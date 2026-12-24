@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 
 from . import simulate
-from .lab import CAPABILITIES, Lab, Scenario
+from .lab import CAPABILITIES, Lab, Scenario, design_ranges
 from .response import Refusal
 
 ACTOR = "assistant"
@@ -60,9 +60,8 @@ def propose(lab: Lab, question: str, dataset: str | None, twin_digest: str | Non
     hold = make("Hold")
     base = dict(twin=twin_digest)
     if re.search(r"\b(matters?|sensitiv\w*|drives?|uncertain\w*)\b", text):
-        ranges = dict(weekly=(0.85 * habitual, 1.15 * habitual), taper_days=(0, 14), taper_cut=(0, 0.5), adherence=(0.8, 1.0))
         return Proposal(question, f"Split the variation in the {weeks}-week outcome between plan choices and model uncertainty",
-                        (Step("sensitivity", dict(**base, weeks=weeks, ranges=ranges), "Ranges are ±15% volume, 0–14 taper days, 0–50% cut, 80–100% adherence"),))
+                        (Step("sensitivity", dict(**base, weeks=weeks, ranges=design_ranges(twin)), "Ranges are ±8% volume, 0–10 taper days, 0–30% cut, 90–100% of sessions done"),))
     if re.search(r"\b(best|explore|sweep|map|grid|range of)\b", text) and "taper" in text:
         return Proposal(question, f"Map taper length and depth at the end of {weeks} weeks",
                         (Step("sweep", dict(**base, weeks=weeks), "Compares each taper with holding"),), notes=("The map shows model output, not a recommendation.",))

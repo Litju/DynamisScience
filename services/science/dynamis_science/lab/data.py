@@ -192,10 +192,11 @@ def athlete_series(tests: pl.DataFrame, exposures: pl.DataFrame, athlete: str, m
         raise Refusal("Unknown sessions can be refused or given the athlete's mean session dose.")
     mine = daily_dose(exposures.filter(pl.col("athlete") == athlete), dose)
     scores = tests.filter((pl.col("athlete") == athlete) & (pl.col("metric") == metric))
+    name = METRICS[metric][0].lower() if metric in METRICS else metric
     if not len(mine):
         raise Refusal(f"{athlete} has no training records.")
     if not len(scores):
-        raise Refusal(f"{athlete} has no {metric} tests.")
+        raise Refusal(f"{athlete} has no {name} tests.")
     start, last_training, last_test = mine["date"].min(), mine["date"].max(), scores["date"].max()
     outside = len(scores.filter(pl.col("date") < start).select("date").unique())
     scores = scores.filter(pl.col("date") >= start)
@@ -206,7 +207,7 @@ def athlete_series(tests: pl.DataFrame, exposures: pl.DataFrame, athlete: str, m
     if (gap := (last_test - last_training).days) > 7:
         raise Refusal(f"Training records stop {gap} days before the last test. Import the missing training or remove later tests.")
     if len(session) < MIN_OBSERVATIONS:
-        raise Refusal(f"{athlete} has {len(session)} {metric} test days with training records; at least {MIN_OBSERVATIONS} are needed.")
+        raise Refusal(f"{athlete} has {len(session)} test days for {name} within the training record; at least {MIN_OBSERVATIONS} are needed.")
     days = max((last_training - start).days, (last_test - start).days) + 1
     if days < 2 * HABITUAL_DAYS:
         raise Refusal(f"Training records span {days} days; at least {2 * HABITUAL_DAYS} are needed.")

@@ -5,6 +5,7 @@ and appends an event naming who asked. Refusals are results too: they are logged
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import io
 import json
@@ -376,13 +377,14 @@ class Lab:
         return dict(replayed=r.digest, kind=kind, matches=worst <= 1e-6, largest_relative_difference=worst, where=path,
                     same_code=stored["environment"]["code"] == environment()["code"], recorded=stored["environment"], current=environment())
 
+    def preview(self, capability: str, request: Request, tick=lambda fraction: None) -> dict:
+        """The same computation and refusals as ``call``, without writing a result or an event."""
+        return self._without_storing(f"_{capability}", request, tick)
+
     def _without_storing(self, method, request, tick):
-        original = self.store
-        self.store = _ReadOnly(original)
-        try:
-            return getattr(self, method)(request, tick)
-        finally:
-            self.store = original
+        reader = copy.copy(self)  # a copy, so a calculation on another thread keeps its own store
+        reader.store = _ReadOnly(self.store)
+        return getattr(reader, method)(request, tick)
 
     def _export(self, r: Export, tick) -> dict:
         path = Path(r.path)
@@ -425,6 +427,12 @@ class _ReadOnly:
 
     def put_blob(self, value):
         return hashlib.sha256(value).hexdigest()
+
+
+def design_ranges(twin: dict) -> dict:
+    """Default sensitivity ranges: modest changes that most athletes have already experienced."""
+    weekly = twin["habitual"] * 7
+    return dict(weekly=(0.92 * weekly, 1.08 * weekly), adherence=(0.9, 1.0), taper_days=(0, 10), taper_cut=(0, 0.3))
 
 
 def _npz(draws) -> bytes:
