@@ -198,6 +198,22 @@ What this means:
 - **When training follows form**, for example when people train more on good days, a link is claimed in 25% of studies although training does nothing. Only an experiment settles that.
 - The first verdict of this study looked only at the group effect. The rule covers every claim, so the verdicts were recomputed for each one from the recorded rates.
 
+### Several outcomes, and who responds more
+
+*Statistics, Who responds more.* One model for one to three outcomes, one or two exposures, and up to two things that may change the response: a group (role, cohort) or a number (body weight). For person *i*, outcome *o*, day *t*:
+
+*y* = shared effects + own level + (common response + part of the group + own response) × fading average of the exposure + slow drift + scatter
+
+- Own levels and own responses of all outcomes share one covariance matrix, and so do the scatters of one day. A person who misses an outcome still counts for the others; what is missing is assumed not to depend on its own value.
+- Every level of a group gets its own deviation, pulled towards zero by a spread that is estimated. Whatever may change the response is also held equal for the level.
+- Priors, in units of the scatter within a person: shared effects normal with SD 5, group spread half-normal with SD 2, own effects and scatter half-*t* with even correlations (Huang and Wand 2013), fading time even on the log scale between the limits given. A half-Cauchy spread was tried first and ran away with two groups, before any qualification run.
+- A fit that has not settled (R-hat above 1.05 or fewer than 100 independent draws) gets one run three times as long and is then refused.
+- Refused: fewer than 12 persons, fewer than two groups of 8, a number with fewer than 20 persons, a group that changes within a person, two groupings that carry the same information, a group without tests of one outcome. Smaller groups are counted but never reported, and nothing is carried over to other persons.
+- Judged on the latest 30% of tests against the same model without groups, each outcome by itself, and the own usual level.
+- Differences between groups are associations. A table shows what else differs between them, and a caution appears when their usual exposure differs.
+
+The log density, shared effects and own effects agree with a dense multivariate normal calculation in Python to 10⁻⁶. Limits: at most 3,000 tests; about a minute for 24 persons and two outcomes, more than ten for 40 persons and three.
+
 ## 8. Finding a plan
 
 You give phases, limits, what must not get worse, and how cautious to be. The search finds the best percentages exactly, because the outcome is a straight line in them for each draw; caution means the mean of the worst share of draws. Half of the draws choose the plan and the other half judge it, so the promise is not flattered by the choice. Without your acceptance a plan stays inside what the persons have already done. If the limits contradict each other, the app names them.

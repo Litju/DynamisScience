@@ -117,7 +117,7 @@ class Capacity(Request):
 
 
 class Respond(Request):
-    """Whether a role, a cohort or a measure of the person changes the response to an exposure, for one to three outcomes in one model. Tests and daily amounts must be in one sheet (Add rows of another sheet). A group is only reported with at least 8 persons."""
+    """Whether a role, a cohort or a measure of the person changes the response to an exposure, for one to three outcomes in one model. Tests and daily amounts must be in one sheet: open the daily amounts and use “Add columns of another sheet” to bring in the tests, matched by person and day. A test on a day without a row of amounts is lost. A group is only reported with at least 8 persons."""
     method: Literal["respond"] = "respond"
     outcomes: Annotated[list[Ref], Field(min_length=1, max_length=3)]
     exposures: Annotated[list[Ref], Field(min_length=1, max_length=2)]
