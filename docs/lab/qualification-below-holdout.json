@@ -1,0 +1,11373 @@
+{
+ "stage": "holdout",
+ "seeds": [
+  90000,
+  90013
+ ],
+ "squads_per_case": 14,
+ "athletes": 12,
+ "days_ahead": 14,
+ "squads_refused": 30,
+ "refused": [
+  {
+   "case": "as assumed, no drift",
+   "squad": 90004,
+   "refused": [
+    "current",
+    "shared drift"
+   ],
+   "effective": [
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "case": "as assumed, no drift",
+   "squad": 90010,
+   "refused": [
+    "current"
+   ],
+   "effective": [
+    1.8005,
+    682.85
+   ]
+  },
+  {
+   "case": "as assumed, drift 0.01",
+   "squad": 90004,
+   "refused": [
+    "current",
+    "shared drift"
+   ],
+   "effective": [
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "case": "as assumed, drift 0.01",
+   "squad": 90010,
+   "refused": [
+    "shared drift"
+   ],
+   "effective": [
+    762.27,
+    2.4172
+   ]
+  },
+  {
+   "case": "as assumed, drift 0.05",
+   "squad": 90001,
+   "refused": [
+    "current",
+    "shared drift"
+   ],
+   "effective": [
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "case": "as assumed, drift 0.05",
+   "squad": 90003,
+   "refused": [
+    "shared drift"
+   ],
+   "effective": [
+    917.76,
+    1.0
+   ]
+  },
+  {
+   "case": "nobody responds",
+   "squad": 90004,
+   "refused": [
+    "current",
+    "shared drift"
+   ],
+   "effective": [
+    1.0202,
+    1.0
+   ]
+  },
+  {
+   "case": "nobody responds",
+   "squad": 90005,
+   "refused": [
+    "current",
+    "shared drift"
+   ],
+   "effective": [
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "case": "nobody responds",
+   "squad": 90011,
+   "refused": [
+    "current",
+    "shared drift"
+   ],
+   "effective": [
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "case": "nobody responds, drift 0.02",
+   "squad": 90004,
+   "refused": [
+    "shared drift"
+   ],
+   "effective": [
+    879.62,
+    1.0
+   ]
+  },
+  {
+   "case": "nobody responds, drift 0.02",
+   "squad": 90005,
+   "refused": [
+    "current",
+    "shared drift"
+   ],
+   "effective": [
+    1.9826,
+    1.0
+   ]
+  },
+  {
+   "case": "nobody responds, drift 0.02",
+   "squad": 90011,
+   "refused": [
+    "current",
+    "shared drift"
+   ],
+   "effective": [
+    1.0039,
+    1.0
+   ]
+  },
+  {
+   "case": "heavy-tailed tests",
+   "squad": 90004,
+   "refused": [
+    "current"
+   ],
+   "effective": [
+    1.0,
+    1184.7
+   ]
+  },
+  {
+   "case": "heavy-tailed tests",
+   "squad": 90010,
+   "refused": [
+    "current"
+   ],
+   "effective": [
+    1.2712,
+    767.16
+   ]
+  },
+  {
+   "case": "good and bad spells",
+   "squad": 90004,
+   "refused": [
+    "shared drift"
+   ],
+   "effective": [
+    600.7,
+    1.0257
+   ]
+  },
+  {
+   "case": "good and bad spells",
+   "squad": 90010,
+   "refused": [
+    "current",
+    "shared drift"
+   ],
+   "effective": [
+    1.0205,
+    1.061
+   ]
+  },
+  {
+   "case": "good and bad spells",
+   "squad": 90011,
+   "refused": [
+    "current"
+   ],
+   "effective": [
+    1.0,
+    653.52
+   ]
+  },
+  {
+   "case": "saturating response",
+   "squad": 90004,
+   "refused": [
+    "current"
+   ],
+   "effective": [
+    1.0,
+    652.15
+   ]
+  },
+  {
+   "case": "a lasting drop",
+   "squad": 90004,
+   "refused": [
+    "current",
+    "shared drift"
+   ],
+   "effective": [
+    1.1444,
+    2.2221
+   ]
+  },
+  {
+   "case": "a lasting drop",
+   "squad": 90010,
+   "refused": [
+    "current"
+   ],
+   "effective": [
+    1.0,
+    789.36
+   ]
+  },
+  {
+   "case": "drift differs by athlete",
+   "squad": 90003,
+   "refused": [
+    "current"
+   ],
+   "effective": [
+    1.8775,
+    724.17
+   ]
+  },
+  {
+   "case": "drift differs by athlete",
+   "squad": 90004,
+   "refused": [
+    "current",
+    "shared drift"
+   ],
+   "effective": [
+    1.7518,
+    1.0
+   ]
+  },
+  {
+   "case": "drift differs by athlete",
+   "squad": 90011,
+   "refused": [
+    "current",
+    "shared drift"
+   ],
+   "effective": [
+    1.0,
+    1.0001
+   ]
+  },
+  {
+   "case": "weekly tests",
+   "squad": 90001,
+   "refused": [
+    "current",
+    "shared drift"
+   ],
+   "effective": [
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "case": "weekly tests",
+   "squad": 90004,
+   "refused": [
+    "current",
+    "shared drift"
+   ],
+   "effective": [
+    1.9952,
+    1.0
+   ]
+  },
+  {
+   "case": "weekly tests",
+   "squad": 90010,
+   "refused": [
+    "current"
+   ],
+   "effective": [
+    2.9462,
+    838.36
+   ]
+  },
+  {
+   "case": "weekly tests",
+   "squad": 90011,
+   "refused": [
+    "shared drift"
+   ],
+   "effective": [
+    862.1,
+    1.0
+   ]
+  },
+  {
+   "case": "large fatigue",
+   "squad": 90004,
+   "refused": [
+    "current"
+   ],
+   "effective": [
+    1.4411,
+    1167.6
+   ]
+  },
+  {
+   "case": "large fatigue",
+   "squad": 90005,
+   "refused": [
+    "shared drift"
+   ],
+   "effective": [
+    867.8,
+    1.0
+   ]
+  },
+  {
+   "case": "large fatigue",
+   "squad": 90010,
+   "refused": [
+    "current"
+   ],
+   "effective": [
+    1.0002,
+    1233.5
+   ]
+  }
+ ],
+ "rule": {
+  "events": 50,
+  "gap": 0.02,
+  "gap_case": 0.05,
+  "ratio": [
+   0.8,
+   1.25
+  ],
+  "brier": "lower than both references, 95% interval by squad excludes zero"
+ },
+ "rates": {
+  "level 1": 0.35997,
+  "level 2": 0.28518,
+  "level 5": 0.12944,
+  "test 1": 0.43272,
+  "test 2": 0.36236,
+  "test 5": 0.18511
+ },
+ "model": "response@1.0.0",
+ "squad_model": "pool@1.0.0",
+ "simulator": "simulate@1.2.0",
+ "seconds": 119,
+ "verdict": {
+  "current|level 1": {
+   "passes": false,
+   "fails": [
+    "stated minus happened +0.032",
+    "as assumed, no drift: +0.101",
+    "nobody responds: +0.173",
+    "saturating response: +0.061",
+    "a lasting drop: -0.054",
+    "weekly tests: +0.052"
+   ]
+  },
+  "shared drift|level 1": {
+   "passes": false,
+   "fails": [
+    "stated minus happened +0.022",
+    "as assumed, no drift: +0.080",
+    "nobody responds: +0.092",
+    "a lasting drop: -0.078"
+   ]
+  },
+  "current|level 2": {
+   "passes": false,
+   "fails": [
+    "stated minus happened +0.020",
+    "as assumed, no drift: +0.067",
+    "nobody responds: +0.086",
+    "saturating response: +0.065",
+    "a lasting drop: -0.089",
+    "weekly tests: +0.058"
+   ]
+  },
+  "shared drift|level 2": {
+   "passes": false,
+   "fails": [
+    "a lasting drop: -0.123"
+   ]
+  },
+  "current|level 5": {
+   "passes": true,
+   "fails": []
+  },
+  "shared drift|level 5": {
+   "passes": false,
+   "fails": [
+    "as assumed, drift 0.05: +0.058"
+   ]
+  },
+  "current|test 1": {
+   "passes": false,
+   "fails": [
+    "saturating response: +0.053",
+    "a lasting drop: -0.092"
+   ]
+  },
+  "shared drift|test 1": {
+   "passes": false,
+   "fails": [
+    "a lasting drop: -0.110"
+   ]
+  },
+  "current|test 2": {
+   "passes": false,
+   "fails": [
+    "saturating response: +0.054",
+    "a lasting drop: -0.069"
+   ]
+  },
+  "shared drift|test 2": {
+   "passes": false,
+   "fails": [
+    "a lasting drop: -0.090"
+   ]
+  },
+  "current|test 5": {
+   "passes": false,
+   "fails": [
+    "stated minus happened +0.023",
+    "as assumed, drift 0.05: +0.059",
+    "saturating response: +0.051",
+    "a lasting drop: -0.052"
+   ]
+  },
+  "shared drift|test 5": {
+   "passes": false,
+   "fails": [
+    "as assumed, drift 0.05: +0.066",
+    "a lasting drop: -0.071"
+   ]
+  }
+ },
+ "spread": {
+  "as assumed, no drift": {
+   "current": {
+    "z_mean": 0.090826,
+    "z_sd": 0.67847,
+    "error_percent": 1.3201,
+    "stated_sd_percent": 1.763
+   },
+   "shared drift": {
+    "z_mean": 0.081998,
+    "z_sd": 0.93894,
+    "error_percent": 1.1834,
+    "stated_sd_percent": 1.1468
+   }
+  },
+  "as assumed, drift 0.01": {
+   "current": {
+    "z_mean": -0.03489,
+    "z_sd": 1.049,
+    "error_percent": 2.2316,
+    "stated_sd_percent": 2.3133
+   },
+   "shared drift": {
+    "z_mean": -0.06429,
+    "z_sd": 1.1424,
+    "error_percent": 2.2339,
+    "stated_sd_percent": 2.079
+   }
+  },
+  "as assumed, drift 0.05": {
+   "current": {
+    "z_mean": 0.079392,
+    "z_sd": 1.0964,
+    "error_percent": 3.7644,
+    "stated_sd_percent": 3.6479
+   },
+   "shared drift": {
+    "z_mean": 0.090526,
+    "z_sd": 0.96487,
+    "error_percent": 3.693,
+    "stated_sd_percent": 3.7752
+   }
+  },
+  "nobody responds": {
+   "current": {
+    "z_mean": -0.069431,
+    "z_sd": 0.51771,
+    "error_percent": 0.81972,
+    "stated_sd_percent": 1.5204
+   },
+   "shared drift": {
+    "z_mean": -0.046834,
+    "z_sd": 0.73495,
+    "error_percent": 0.65762,
+    "stated_sd_percent": 0.86981
+   }
+  },
+  "nobody responds, drift 0.02": {
+   "current": {
+    "z_mean": 0.10193,
+    "z_sd": 1.2623,
+    "error_percent": 2.7616,
+    "stated_sd_percent": 2.5898
+   },
+   "shared drift": {
+    "z_mean": 0.13259,
+    "z_sd": 1.1251,
+    "error_percent": 2.7163,
+    "stated_sd_percent": 2.4598
+   }
+  },
+  "heavy-tailed tests": {
+   "current": {
+    "z_mean": 0.016956,
+    "z_sd": 0.61368,
+    "error_percent": 1.1439,
+    "stated_sd_percent": 1.6772
+   },
+   "shared drift": {
+    "z_mean": 0.0093627,
+    "z_sd": 0.87594,
+    "error_percent": 1.0502,
+    "stated_sd_percent": 1.0686
+   }
+  },
+  "good and bad spells": {
+   "current": {
+    "z_mean": -0.10199,
+    "z_sd": 0.86515,
+    "error_percent": 2.1813,
+    "stated_sd_percent": 2.5961
+   },
+   "shared drift": {
+    "z_mean": -0.093826,
+    "z_sd": 0.82667,
+    "error_percent": 2.2702,
+    "stated_sd_percent": 2.7875
+   }
+  },
+  "saturating response": {
+   "current": {
+    "z_mean": 0.12482,
+    "z_sd": 0.76762,
+    "error_percent": 1.4314,
+    "stated_sd_percent": 1.7476
+   },
+   "shared drift": {
+    "z_mean": 0.099757,
+    "z_sd": 1.0813,
+    "error_percent": 1.2728,
+    "stated_sd_percent": 1.1136
+   }
+  },
+  "a lasting drop": {
+   "current": {
+    "z_mean": -0.34073,
+    "z_sd": 0.99195,
+    "error_percent": 1.7691,
+    "stated_sd_percent": 1.8754
+   },
+   "shared drift": {
+    "z_mean": -0.58159,
+    "z_sd": 1.2379,
+    "error_percent": 1.8806,
+    "stated_sd_percent": 1.4801
+   }
+  },
+  "drift differs by athlete": {
+   "current": {
+    "z_mean": 0.00098038,
+    "z_sd": 0.96421,
+    "error_percent": 2.6722,
+    "stated_sd_percent": 2.366
+   },
+   "shared drift": {
+    "z_mean": 0.0054305,
+    "z_sd": 1.0623,
+    "error_percent": 2.6317,
+    "stated_sd_percent": 2.1916
+   }
+  },
+  "weekly tests": {
+   "current": {
+    "z_mean": -0.0072943,
+    "z_sd": 0.71139,
+    "error_percent": 1.7226,
+    "stated_sd_percent": 2.2695
+   },
+   "shared drift": {
+    "z_mean": 0.032952,
+    "z_sd": 0.92852,
+    "error_percent": 1.5922,
+    "stated_sd_percent": 1.6192
+   }
+  },
+  "large fatigue": {
+   "current": {
+    "z_mean": 0.05985,
+    "z_sd": 0.61801,
+    "error_percent": 1.2733,
+    "stated_sd_percent": 1.846
+   },
+   "shared drift": {
+    "z_mean": 0.031468,
+    "z_sd": 0.85557,
+    "error_percent": 1.1513,
+    "stated_sd_percent": 1.2293
+   }
+  }
+ },
+ "total": {
+  "level 1": {
+   "events": 2514,
+   "happened": 0.37953,
+   "methods": {
+    "current": {
+     "stated": 0.41186,
+     "gap": [
+      0.032331,
+      0.017147,
+      0.047515
+     ],
+     "brier": 0.096436,
+     "reliability": [
+      [
+       0.01393,
+       0.011111,
+       1440
+      ],
+      [
+       0.11952,
+       0.076923,
+       1339
+      ],
+      [
+       0.29156,
+       0.19602,
+       1005
+      ],
+      [
+       0.54277,
+       0.48152,
+       920
+      ],
+      [
+       0.91443,
+       0.91406,
+       1920
+      ]
+     ],
+     "beats own past": [
+      0.13503,
+      0.12681,
+      0.14325
+     ],
+     "beats base rate": [
+      0.13943,
+      0.13027,
+      0.1486
+     ]
+    },
+    "shared drift": {
+     "stated": 0.40121,
+     "gap": [
+      0.021677,
+      0.0085092,
+      0.034844
+     ],
+     "brier": 0.092061,
+     "reliability": [
+      [
+       0.011818,
+       0.016316,
+       1900
+      ],
+      [
+       0.11312,
+       0.078153,
+       1126
+      ],
+      [
+       0.29206,
+       0.24254,
+       771
+      ],
+      [
+       0.54695,
+       0.50227,
+       880
+      ],
+      [
+       0.92515,
+       0.90704,
+       1947
+      ]
+     ],
+     "beats own past": [
+      0.1394,
+      0.13132,
+      0.14749
+     ],
+     "beats base rate": [
+      0.14381,
+      0.13483,
+      0.15279
+     ]
+    },
+    "own past": {
+     "stated": 0.396,
+     "gap": [
+      0.016468,
+      -0.008,
+      0.040936
+     ],
+     "brier": 0.23146,
+     "reliability": [
+      [
+       0.35689,
+       0.32836,
+       3420
+      ],
+      [
+       0.43775,
+       0.43414,
+       3204
+      ]
+     ]
+    },
+    "base rate": {
+     "stated": 0.35997,
+     "gap": [
+      -0.019559,
+      -0.04541,
+      0.006292
+     ],
+     "brier": 0.23587,
+     "reliability": [
+      [
+       0.35997,
+       0.37953,
+       6624
+      ]
+     ]
+    }
+   }
+  },
+  "level 2": {
+   "events": 1970,
+   "happened": 0.2974,
+   "methods": {
+    "current": {
+     "stated": 0.31767,
+     "gap": [
+      0.020264,
+      0.0086732,
+      0.031855
+     ],
+     "brier": 0.077635,
+     "reliability": [
+      [
+       0.014595,
+       0.013802,
+       2246
+      ],
+      [
+       0.10772,
+       0.06113,
+       1505
+      ],
+      [
+       0.28725,
+       0.2294,
+       728
+      ],
+      [
+       0.54712,
+       0.51189,
+       715
+      ],
+      [
+       0.91539,
+       0.91888,
+       1430
+      ]
+     ],
+     "beats own past": [
+      0.12316,
+      0.11392,
+      0.13239
+     ],
+     "beats base rate": [
+      0.13147,
+      0.12146,
+      0.14148
+     ]
+    },
+    "shared drift": {
+     "stated": 0.3064,
+     "gap": [
+      0.0089965,
+      -0.0019277,
+      0.019921
+     ],
+     "brier": 0.075805,
+     "reliability": [
+      [
+       0.0097019,
+       0.012308,
+       2925
+      ],
+      [
+       0.11204,
+       0.09205,
+       956
+      ],
+      [
+       0.29982,
+       0.28752,
+       633
+      ],
+      [
+       0.54904,
+       0.50383,
+       653
+      ],
+      [
+       0.92368,
+       0.91627,
+       1457
+      ]
+     ],
+     "beats own past": [
+      0.12499,
+      0.11603,
+      0.13394
+     ],
+     "beats base rate": [
+      0.1333,
+      0.12353,
+      0.14307
+     ]
+    },
+    "own past": {
+     "stated": 0.30993,
+     "gap": [
+      0.012523,
+      -0.0087638,
+      0.03381
+     ],
+     "brier": 0.20079,
+     "reliability": [
+      [
+       0.176,
+       0.12281,
+       456
+      ],
+      [
+       0.30763,
+       0.29786,
+       5516
+      ],
+      [
+       0.42303,
+       0.41564,
+       652
+      ]
+     ]
+    },
+    "base rate": {
+     "stated": 0.28518,
+     "gap": [
+      -0.012223,
+      -0.036198,
+      0.011752
+     ],
+     "brier": 0.2091,
+     "reliability": [
+      [
+       0.28518,
+       0.2974,
+       6624
+      ]
+     ]
+    }
+   }
+  },
+  "level 5": {
+   "events": 928,
+   "happened": 0.1401,
+   "methods": {
+    "current": {
+     "stated": 0.15586,
+     "gap": [
+      0.015761,
+      0.0087181,
+      0.022804
+     ],
+     "brier": 0.042742,
+     "reliability": [
+      [
+       0.0079399,
+       0.0065359,
+       4437
+      ],
+      [
+       0.10338,
+       0.049934,
+       761
+      ],
+      [
+       0.29416,
+       0.247,
+       417
+      ],
+      [
+       0.54628,
+       0.48844,
+       346
+      ],
+      [
+       0.91526,
+       0.88839,
+       663
+      ]
+     ],
+     "beats own past": [
+      0.065986,
+      0.056315,
+      0.075657
+     ],
+     "beats base rate": [
+      0.077841,
+      0.066252,
+      0.08943
+     ]
+    },
+    "shared drift": {
+     "stated": 0.14944,
+     "gap": [
+      0.0093402,
+      0.0017925,
+      0.016888
+     ],
+     "brier": 0.041689,
+     "reliability": [
+      [
+       0.0044813,
+       0.0051414,
+       4668
+      ],
+      [
+       0.10862,
+       0.092105,
+       608
+      ],
+      [
+       0.29884,
+       0.24484,
+       339
+      ],
+      [
+       0.54256,
+       0.50147,
+       339
+      ],
+      [
+       0.92191,
+       0.88806,
+       670
+      ]
+     ],
+     "beats own past": [
+      0.067039,
+      0.057369,
+      0.076709
+     ],
+     "beats base rate": [
+      0.078894,
+      0.067306,
+      0.090483
+     ]
+    },
+    "own past": {
+     "stated": 0.13094,
+     "gap": [
+      -0.0091571,
+      -0.020804,
+      0.0024901
+     ],
+     "brier": 0.10873,
+     "reliability": [
+      [
+       0.035156,
+       0.027616,
+       1376
+      ],
+      [
+       0.12116,
+       0.11076,
+       3828
+      ],
+      [
+       0.24963,
+       0.3291,
+       1416
+      ],
+      [
+       0.42731,
+       0.0,
+       4
+      ]
+     ]
+    },
+    "base rate": {
+     "stated": 0.12944,
+     "gap": [
+      -0.010657,
+      -0.027972,
+      0.0066585
+     ],
+     "brier": 0.12058,
+     "reliability": [
+      [
+       0.12944,
+       0.1401,
+       6624
+      ]
+     ]
+    }
+   }
+  },
+  "test 1": {
+   "events": 2942,
+   "happened": 0.44414,
+   "methods": {
+    "current": {
+     "stated": 0.45388,
+     "gap": [
+      0.009735,
+      -0.0069776,
+      0.026448
+     ],
+     "brier": 0.16557,
+     "reliability": [
+      [
+       0.016015,
+       0.0091575,
+       546
+      ],
+      [
+       0.12255,
+       0.11302,
+       814
+      ],
+      [
+       0.31284,
+       0.29125,
+       1703
+      ],
+      [
+       0.52285,
+       0.52162,
+       2128
+      ],
+      [
+       0.8741,
+       0.86462,
+       1433
+      ]
+     ],
+     "beats own past": [
+      0.083566,
+      0.075125,
+      0.092007
+     ],
+     "beats base rate": [
+      0.081442,
+      0.073367,
+      0.089516
+     ]
+    },
+    "shared drift": {
+     "stated": 0.45237,
+     "gap": [
+      0.0082249,
+      -0.0085604,
+      0.02501
+     ],
+     "brier": 0.16486,
+     "reliability": [
+      [
+       0.015476,
+       0.0088183,
+       567
+      ],
+      [
+       0.12293,
+       0.11584,
+       846
+      ],
+      [
+       0.31837,
+       0.29795,
+       1705
+      ],
+      [
+       0.52423,
+       0.52216,
+       2076
+      ],
+      [
+       0.87593,
+       0.87203,
+       1430
+      ]
+     ],
+     "beats own past": [
+      0.084271,
+      0.075991,
+      0.092551
+     ],
+     "beats base rate": [
+      0.082147,
+      0.074175,
+      0.090119
+     ]
+    },
+    "own past": {
+     "stated": 0.40313,
+     "gap": [
+      -0.04101,
+      -0.059889,
+      -0.022131
+     ],
+     "brier": 0.24913,
+     "reliability": [
+      [
+       0.36403,
+       0.4307,
+       3420
+      ],
+      [
+       0.44487,
+       0.45849,
+       3204
+      ]
+     ]
+    },
+    "base rate": {
+     "stated": 0.43272,
+     "gap": [
+      -0.011423,
+      -0.030577,
+      0.0077315
+     ],
+     "brier": 0.24701,
+     "reliability": [
+      [
+       0.43272,
+       0.44414,
+       6624
+      ]
+     ]
+    }
+   }
+  },
+  "test 2": {
+   "events": 2449,
+   "happened": 0.36972,
+   "methods": {
+    "current": {
+     "stated": 0.38208,
+     "gap": [
+      0.012363,
+      -0.0035577,
+      0.028284
+     ],
+     "brier": 0.15396,
+     "reliability": [
+      [
+       0.016435,
+       0.016349,
+       734
+      ],
+      [
+       0.12713,
+       0.10813,
+       1193
+      ],
+      [
+       0.29592,
+       0.28054,
+       2153
+      ],
+      [
+       0.52787,
+       0.51022,
+       1419
+      ],
+      [
+       0.87201,
+       0.87111,
+       1125
+      ]
+     ],
+     "beats own past": [
+      0.078139,
+      0.068781,
+      0.087496
+     ],
+     "beats base rate": [
+      0.079124,
+      0.070216,
+      0.088033
+     ]
+    },
+    "shared drift": {
+     "stated": 0.37954,
+     "gap": [
+      0.0098188,
+      -0.006139,
+      0.025777
+     ],
+     "brier": 0.15315,
+     "reliability": [
+      [
+       0.016238,
+       0.020806,
+       769
+      ],
+      [
+       0.12567,
+       0.11139,
+       1185
+      ],
+      [
+       0.29471,
+       0.27994,
+       2129
+      ],
+      [
+       0.52607,
+       0.51262,
+       1426
+      ],
+      [
+       0.87446,
+       0.87354,
+       1115
+      ]
+     ],
+     "beats own past": [
+      0.078945,
+      0.069718,
+      0.088173
+     ],
+     "beats base rate": [
+      0.079931,
+      0.071119,
+      0.088743
+     ]
+    },
+    "own past": {
+     "stated": 0.3175,
+     "gap": [
+      -0.05222,
+      -0.070155,
+      -0.034285
+     ],
+     "brier": 0.23209,
+     "reliability": [
+      [
+       0.17158,
+       0.14085,
+       284
+      ],
+      [
+       0.31045,
+       0.3733,
+       5604
+      ],
+      [
+       0.42745,
+       0.43071,
+       736
+      ]
+     ]
+    },
+    "base rate": {
+     "stated": 0.36236,
+     "gap": [
+      -0.0073562,
+      -0.026284,
+      0.011571
+     ],
+     "brier": 0.23308,
+     "reliability": [
+      [
+       0.36236,
+       0.36972,
+       6624
+      ]
+     ]
+    }
+   }
+  },
+  "test 5": {
+   "events": 1240,
+   "happened": 0.1872,
+   "methods": {
+    "current": {
+     "stated": 0.20977,
+     "gap": [
+      0.022573,
+      0.010715,
+      0.034431
+     ],
+     "brier": 0.089044,
+     "reliability": [
+      [
+       0.018484,
+       0.012291,
+       2034
+      ],
+      [
+       0.11059,
+       0.079087,
+       2453
+      ],
+      [
+       0.28358,
+       0.24869,
+       957
+      ],
+      [
+       0.53008,
+       0.49541,
+       654
+      ],
+      [
+       0.87946,
+       0.87262,
+       526
+      ]
+     ],
+     "beats own past": [
+      0.056772,
+      0.048064,
+      0.065481
+     ],
+     "beats base rate": [
+      0.063115,
+      0.054071,
+      0.072159
+     ]
+    },
+    "shared drift": {
+     "stated": 0.20552,
+     "gap": [
+      0.01832,
+      0.0063016,
+      0.030339
+     ],
+     "brier": 0.088418,
+     "reliability": [
+      [
+       0.018198,
+       0.011268,
+       2130
+      ],
+      [
+       0.10955,
+       0.082576,
+       2422
+      ],
+      [
+       0.28209,
+       0.24861,
+       901
+      ],
+      [
+       0.52905,
+       0.52006,
+       648
+      ],
+      [
+       0.88004,
+       0.86998,
+       523
+      ]
+     ],
+     "beats own past": [
+      0.057399,
+      0.048863,
+      0.065934
+     ],
+     "beats base rate": [
+      0.063741,
+      0.054841,
+      0.072641
+     ]
+    },
+    "own past": {
+     "stated": 0.1364,
+     "gap": [
+      -0.050798,
+      -0.065019,
+      -0.036578
+     ],
+     "brier": 0.14582,
+     "reliability": [
+      [
+       0.029142,
+       0.054404,
+       772
+      ],
+      [
+       0.11526,
+       0.16329,
+       4348
+      ],
+      [
+       0.25209,
+       0.32533,
+       1500
+      ],
+      [
+       0.43256,
+       0.0,
+       4
+      ]
+     ]
+    },
+    "base rate": {
+     "stated": 0.18511,
+     "gap": [
+      -0.0020881,
+      -0.020049,
+      0.015873
+     ],
+     "brier": 0.15216,
+     "reliability": [
+      [
+       0.18511,
+       0.1872,
+       6624
+      ]
+     ]
+    }
+   }
+  }
+ },
+ "cases": {
+  "as assumed, no drift": {
+   "level 1": {
+    "events": 176,
+    "happened": 0.30556,
+    "methods": {
+     "current": {
+      "stated": 0.4062,
+      "gap": [
+       0.10065,
+       0.070065,
+       0.13123
+      ],
+      "brier": 0.086848,
+      "reliability": [
+       [
+        0.01172,
+        0.0,
+        126
+       ],
+       [
+        0.12144,
+        0.0,
+        114
+       ],
+       [
+        0.28563,
+        0.086022,
+        93
+       ],
+       [
+        0.53371,
+        0.3253,
+        83
+       ],
+       [
+        0.92369,
+        0.88125,
+        160
+       ]
+      ],
+      "beats own past": [
+       0.12741,
+       0.10494,
+       0.14988
+      ],
+      "beats base rate": [
+       0.1283,
+       0.10656,
+       0.15004
+      ]
+     },
+     "shared drift": {
+      "stated": 0.38566,
+      "gap": [
+       0.080108,
+       0.059207,
+       0.10101
+      ],
+      "brier": 0.075743,
+      "reliability": [
+       [
+        0.0083085,
+        0.0,
+        188
+       ],
+       [
+        0.10943,
+        0.010638,
+        94
+       ],
+       [
+        0.28651,
+        0.1129,
+        62
+       ],
+       [
+        0.54225,
+        0.36923,
+        65
+       ],
+       [
+        0.94182,
+        0.86228,
+        167
+       ]
+      ],
+      "beats own past": [
+       0.13852,
+       0.11989,
+       0.15714
+      ],
+      "beats base rate": [
+       0.13941,
+       0.12079,
+       0.15803
+      ]
+     },
+     "own past": {
+      "stated": 0.39062,
+      "gap": [
+       0.085064,
+       0.060663,
+       0.10947
+      ],
+      "brier": 0.21426,
+      "reliability": [
+       [
+        0.35549,
+        0.25962,
+        312
+       ],
+       [
+        0.43214,
+        0.35985,
+        264
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.35997,
+      "gap": [
+       0.054414,
+       0.027192,
+       0.081637
+      ],
+      "brier": 0.21515,
+      "reliability": [
+       [
+        0.35997,
+        0.30556,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "level 2": {
+    "events": 134,
+    "happened": 0.23264,
+    "methods": {
+     "current": {
+      "stated": 0.29944,
+      "gap": [
+       0.066796,
+       0.04705,
+       0.086543
+      ],
+      "brier": 0.056234,
+      "reliability": [
+       [
+        0.014135,
+        0.0,
+        202
+       ],
+       [
+        0.11084,
+        0.013986,
+        143
+       ],
+       [
+        0.27983,
+        0.063492,
+        63
+       ],
+       [
+        0.54469,
+        0.40816,
+        49
+       ],
+       [
+        0.91974,
+        0.90756,
+        119
+       ]
+      ],
+      "beats own past": [
+       0.12065,
+       0.10598,
+       0.13531
+      ],
+      "beats base rate": [
+       0.12504,
+       0.1119,
+       0.13819
+      ]
+     },
+     "shared drift": {
+      "stated": 0.27062,
+      "gap": [
+       0.037983,
+       0.021821,
+       0.054144
+      ],
+      "brier": 0.047987,
+      "reliability": [
+       [
+        0.0080568,
+        0.0032787,
+        305
+       ],
+       [
+        0.10832,
+        0.012987,
+        77
+       ],
+       [
+        0.30495,
+        0.2,
+        35
+       ],
+       [
+        0.55824,
+        0.43902,
+        41
+       ],
+       [
+        0.94507,
+        0.90678,
+        118
+       ]
+      ],
+      "beats own past": [
+       0.1289,
+       0.11444,
+       0.14335
+      ],
+      "beats base rate": [
+       0.13329,
+       0.12094,
+       0.14565
+      ]
+     },
+     "own past": {
+      "stated": 0.30459,
+      "gap": [
+       0.071949,
+       0.046396,
+       0.097502
+      ],
+      "brier": 0.17688,
+      "reliability": [
+       [
+        0.18127,
+        0.083333,
+        36
+       ],
+       [
+        0.30529,
+        0.23611,
+        504
+       ],
+       [
+        0.41807,
+        0.33333,
+        36
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.28518,
+      "gap": [
+       0.052541,
+       0.024183,
+       0.0809
+      ],
+      "brier": 0.18128,
+      "reliability": [
+       [
+        0.28518,
+        0.23264,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "level 5": {
+    "events": 50,
+    "happened": 0.086806,
+    "methods": {
+     "current": {
+      "stated": 0.12339,
+      "gap": [
+       0.036588,
+       0.024894,
+       0.048282
+      ],
+      "brier": 0.024946,
+      "reliability": [
+       [
+        0.0082484,
+        0.0,
+        424
+       ],
+       [
+        0.095743,
+        0.0,
+        57
+       ],
+       [
+        0.29548,
+        0.074074,
+        27
+       ],
+       [
+        0.54052,
+        0.45455,
+        22
+       ],
+       [
+        0.91849,
+        0.82609,
+        46
+       ]
+      ],
+      "beats own past": [
+       0.052146,
+       0.035681,
+       0.068612
+      ],
+      "beats base rate": [
+       0.056142,
+       0.039398,
+       0.072886
+      ]
+     },
+     "shared drift": {
+      "stated": 0.10724,
+      "gap": [
+       0.020435,
+       0.0098487,
+       0.031022
+      ],
+      "brier": 0.022305,
+      "reliability": [
+       [
+        0.0023674,
+        0.0,
+        470
+       ],
+       [
+        0.11148,
+        0.037037,
+        27
+       ],
+       [
+        0.307,
+        0.0,
+        12
+       ],
+       [
+        0.55545,
+        0.52174,
+        23
+       ],
+       [
+        0.93611,
+        0.84091,
+        44
+       ]
+      ],
+      "beats own past": [
+       0.054787,
+       0.038391,
+       0.071183
+      ],
+      "beats base rate": [
+       0.058783,
+       0.042184,
+       0.075381
+      ]
+     },
+     "own past": {
+      "stated": 0.11499,
+      "gap": [
+       0.028189,
+       0.0047023,
+       0.051675
+      ],
+      "brier": 0.077092,
+      "reliability": [
+       [
+        0.03413,
+        0.025862,
+        116
+       ],
+       [
+        0.12029,
+        0.086634,
+        404
+       ],
+       [
+        0.24427,
+        0.21429,
+        56
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.12944,
+      "gap": [
+       0.042634,
+       0.019149,
+       0.06612
+      ],
+      "brier": 0.081088,
+      "reliability": [
+       [
+        0.12944,
+        0.086806,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "test 1": {
+    "events": 260,
+    "happened": 0.45139,
+    "methods": {
+     "current": {
+      "stated": 0.4531,
+      "gap": [
+       0.0017153,
+       -0.066028,
+       0.069459
+      ],
+      "brier": 0.19345,
+      "reliability": [
+       [
+        0.019966,
+        0.0,
+        39
+       ],
+       [
+        0.12316,
+        0.2,
+        70
+       ],
+       [
+        0.31785,
+        0.35616,
+        146
+       ],
+       [
+        0.51052,
+        0.4878,
+        205
+       ],
+       [
+        0.8666,
+        0.81034,
+        116
+       ]
+      ],
+      "beats own past": [
+       0.058433,
+       0.044472,
+       0.072393
+      ],
+      "beats base rate": [
+       0.05454,
+       0.040902,
+       0.068178
+      ]
+     },
+     "shared drift": {
+      "stated": 0.44944,
+      "gap": [
+       -0.0019444,
+       -0.070625,
+       0.066737
+      ],
+      "brier": 0.19222,
+      "reliability": [
+       [
+        0.018605,
+        0.0,
+        43
+       ],
+       [
+        0.11683,
+        0.19697,
+        66
+       ],
+       [
+        0.32584,
+        0.35976,
+        164
+       ],
+       [
+        0.52163,
+        0.50259,
+        193
+       ],
+       [
+        0.87506,
+        0.82727,
+        110
+       ]
+      ],
+      "beats own past": [
+       0.059654,
+       0.045791,
+       0.073516
+      ],
+      "beats base rate": [
+       0.055761,
+       0.041745,
+       0.069777
+      ]
+     },
+     "own past": {
+      "stated": 0.39745,
+      "gap": [
+       -0.05394,
+       -0.12194,
+       0.014062
+      ],
+      "brier": 0.25188,
+      "reliability": [
+       [
+        0.36232,
+        0.44872,
+        312
+       ],
+       [
+        0.43897,
+        0.45455,
+        264
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.43272,
+      "gap": [
+       -0.018669,
+       -0.087829,
+       0.050491
+      ],
+      "brier": 0.24799,
+      "reliability": [
+       [
+        0.43272,
+        0.45139,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "test 2": {
+    "events": 212,
+    "happened": 0.36806,
+    "methods": {
+     "current": {
+      "stated": 0.37632,
+      "gap": [
+       0.0082639,
+       -0.052593,
+       0.069121
+      ],
+      "brier": 0.17753,
+      "reliability": [
+       [
+        0.018448,
+        0.018182,
+        55
+       ],
+       [
+        0.12654,
+        0.1619,
+        105
+       ],
+       [
+        0.30475,
+        0.3202,
+        203
+       ],
+       [
+        0.51941,
+        0.43651,
+        126
+       ],
+       [
+        0.86379,
+        0.85057,
+        87
+       ]
+      ],
+      "beats own past": [
+       0.058796,
+       0.043646,
+       0.073947
+      ],
+      "beats base rate": [
+       0.055096,
+       0.039793,
+       0.0704
+      ]
+     },
+     "shared drift": {
+      "stated": 0.37001,
+      "gap": [
+       0.0019514,
+       -0.059393,
+       0.063295
+      ],
+      "brier": 0.17656,
+      "reliability": [
+       [
+        0.019051,
+        0.030303,
+        66
+       ],
+       [
+        0.13072,
+        0.17708,
+        96
+       ],
+       [
+        0.30353,
+        0.32536,
+        209
+       ],
+       [
+        0.52312,
+        0.44715,
+        123
+       ],
+       [
+        0.87239,
+        0.85366,
+        82
+       ]
+      ],
+      "beats own past": [
+       0.05976,
+       0.043992,
+       0.075527
+      ],
+      "beats base rate": [
+       0.056059,
+       0.04045,
+       0.071669
+      ]
+     },
+     "own past": {
+      "stated": 0.31183,
+      "gap": [
+       -0.056223,
+       -0.11723,
+       0.0047865
+      ],
+      "brier": 0.23632,
+      "reliability": [
+       [
+        0.1769,
+        0.4,
+        20
+       ],
+       [
+        0.30693,
+        0.3622,
+        508
+       ],
+       [
+        0.41998,
+        0.41667,
+        48
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.36236,
+      "gap": [
+       -0.0056956,
+       -0.067934,
+       0.056543
+      ],
+      "brier": 0.23262,
+      "reliability": [
+       [
+        0.36236,
+        0.36806,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "test 5": {
+    "events": 100,
+    "happened": 0.17361,
+    "methods": {
+     "current": {
+      "stated": 0.19009,
+      "gap": [
+       0.016476,
+       -0.024629,
+       0.05758
+      ],
+      "brier": 0.10559,
+      "reliability": [
+       [
+        0.018118,
+        0.017143,
+        175
+       ],
+       [
+        0.11768,
+        0.13248,
+        234
+       ],
+       [
+        0.27841,
+        0.20482,
+        83
+       ],
+       [
+        0.52471,
+        0.44,
+        50
+       ],
+       [
+        0.86586,
+        0.79412,
+        34
+       ]
+      ],
+      "beats own past": [
+       0.039706,
+       0.02206,
+       0.057352
+      ],
+      "beats base rate": [
+       0.038012,
+       0.021626,
+       0.054398
+      ]
+     },
+     "shared drift": {
+      "stated": 0.18017,
+      "gap": [
+       0.0065556,
+       -0.034833,
+       0.047944
+      ],
+      "brier": 0.10355,
+      "reliability": [
+       [
+        0.017047,
+        0.016304,
+        184
+       ],
+       [
+        0.11319,
+        0.13445,
+        238
+       ],
+       [
+        0.27638,
+        0.24324,
+        74
+       ],
+       [
+        0.52636,
+        0.4375,
+        48
+       ],
+       [
+        0.87446,
+        0.8125,
+        32
+       ]
+      ],
+      "beats own past": [
+       0.041744,
+       0.023939,
+       0.059548
+      ],
+      "beats base rate": [
+       0.040049,
+       0.023705,
+       0.056393
+      ]
+     },
+     "own past": {
+      "stated": 0.12022,
+      "gap": [
+       -0.053391,
+       -0.095312,
+       -0.01147
+      ],
+      "brier": 0.1453,
+      "reliability": [
+       [
+        0.026731,
+        0.09375,
+        64
+       ],
+       [
+        0.11595,
+        0.17188,
+        448
+       ],
+       [
+        0.2436,
+        0.26562,
+        64
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.18511,
+      "gap": [
+       0.011499,
+       -0.035472,
+       0.05847
+      ],
+      "brier": 0.1436,
+      "reliability": [
+       [
+        0.18511,
+        0.17361,
+        576
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "as assumed, drift 0.01": {
+   "level 1": {
+    "events": 264,
+    "happened": 0.45833,
+    "methods": {
+     "current": {
+      "stated": 0.44344,
+      "gap": [
+       -0.014896,
+       -0.055679,
+       0.025887
+      ],
+      "brier": 0.11042,
+      "reliability": [
+       [
+        0.014881,
+        0.0074627,
+        134
+       ],
+       [
+        0.11179,
+        0.14286,
+        91
+       ],
+       [
+        0.30767,
+        0.31884,
+        69
+       ],
+       [
+        0.5513,
+        0.59574,
+        94
+       ],
+       [
+        0.90533,
+        0.91489,
+        188
+       ]
+      ],
+      "beats own past": [
+       0.1434,
+       0.12584,
+       0.16095
+      ],
+      "beats base rate": [
+       0.14752,
+       0.13005,
+       0.16498
+      ]
+     },
+     "shared drift": {
+      "stated": 0.45013,
+      "gap": [
+       -0.0082037,
+       -0.049174,
+       0.032766
+      ],
+      "brier": 0.11122,
+      "reliability": [
+       [
+        0.011393,
+        0.02069,
+        145
+       ],
+       [
+        0.12528,
+        0.12195,
+        82
+       ],
+       [
+        0.30869,
+        0.37736,
+        53
+       ],
+       [
+        0.54109,
+        0.57692,
+        104
+       ],
+       [
+        0.90998,
+        0.89062,
+        192
+       ]
+      ],
+      "beats own past": [
+       0.14261,
+       0.12367,
+       0.16154
+      ],
+      "beats base rate": [
+       0.14672,
+       0.12768,
+       0.16577
+      ]
+     },
+     "own past": {
+      "stated": 0.40192,
+      "gap": [
+       -0.056414,
+       -0.097407,
+       -0.015421
+      ],
+      "brier": 0.25382,
+      "reliability": [
+       [
+        0.36429,
+        0.43841,
+        276
+       ],
+       [
+        0.43653,
+        0.47667,
+        300
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.35997,
+      "gap": [
+       -0.098363,
+       -0.13857,
+       -0.058153
+      ],
+      "brier": 0.25794,
+      "reliability": [
+       [
+        0.35997,
+        0.45833,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "level 2": {
+    "events": 223,
+    "happened": 0.38715,
+    "methods": {
+     "current": {
+      "stated": 0.3504,
+      "gap": [
+       -0.03675,
+       -0.085408,
+       0.011908
+      ],
+      "brier": 0.10244,
+      "reliability": [
+       [
+        0.013769,
+        0.016216,
+        185
+       ],
+       [
+        0.11098,
+        0.072917,
+        96
+       ],
+       [
+        0.29197,
+        0.51807,
+        83
+       ],
+       [
+        0.53903,
+        0.54795,
+        73
+       ],
+       [
+        0.89963,
+        0.93525,
+        139
+       ]
+      ],
+      "beats own past": [
+       0.14289,
+       0.12586,
+       0.15991
+      ],
+      "beats base rate": [
+       0.14522,
+       0.13015,
+       0.16029
+      ]
+     },
+     "shared drift": {
+      "stated": 0.35719,
+      "gap": [
+       -0.029965,
+       -0.0783,
+       0.018369
+      ],
+      "brier": 0.10174,
+      "reliability": [
+       [
+        0.0098386,
+        0.010526,
+        190
+       ],
+       [
+        0.11349,
+        0.11765,
+        85
+       ],
+       [
+        0.30508,
+        0.43678,
+        87
+       ],
+       [
+        0.55361,
+        0.57895,
+        76
+       ],
+       [
+        0.9102,
+        0.93478,
+        138
+       ]
+      ],
+      "beats own past": [
+       0.14358,
+       0.12388,
+       0.16328
+      ],
+      "beats base rate": [
+       0.14592,
+       0.12822,
+       0.16362
+      ]
+     },
+     "own past": {
+      "stated": 0.31575,
+      "gap": [
+       -0.071406,
+       -0.12584,
+       -0.016977
+      ],
+      "brier": 0.24533,
+      "reliability": [
+       [
+        0.17313,
+        0.25,
+        16
+       ],
+       [
+        0.30915,
+        0.39881,
+        504
+       ],
+       [
+        0.41583,
+        0.32143,
+        56
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.28518,
+      "gap": [
+       -0.10197,
+       -0.15527,
+       -0.048671
+      ],
+      "brier": 0.24766,
+      "reliability": [
+       [
+        0.28518,
+        0.38715,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "level 5": {
+    "events": 99,
+    "happened": 0.17188,
+    "methods": {
+     "current": {
+      "stated": 0.15954,
+      "gap": [
+       -0.012336,
+       -0.052713,
+       0.028042
+      ],
+      "brier": 0.063811,
+      "reliability": [
+       [
+        0.0087348,
+        0.0085227,
+        352
+       ],
+       [
+        0.11188,
+        0.093023,
+        86
+       ],
+       [
+        0.28461,
+        0.43137,
+        51
+       ],
+       [
+        0.524,
+        0.55556,
+        36
+       ],
+       [
+        0.89842,
+        0.90196,
+        51
+       ]
+      ],
+      "beats own past": [
+       0.070982,
+       0.049853,
+       0.09211
+      ],
+      "beats base rate": [
+       0.080323,
+       0.055602,
+       0.10504
+      ]
+     },
+     "shared drift": {
+      "stated": 0.15502,
+      "gap": [
+       -0.016852,
+       -0.056387,
+       0.022683
+      ],
+      "brier": 0.064406,
+      "reliability": [
+       [
+        0.0065064,
+        0.0082873,
+        362
+       ],
+       [
+        0.10589,
+        0.125,
+        80
+       ],
+       [
+        0.28243,
+        0.45833,
+        48
+       ],
+       [
+        0.51531,
+        0.51515,
+        33
+       ],
+       [
+        0.90386,
+        0.88679,
+        53
+       ]
+      ],
+      "beats own past": [
+       0.070387,
+       0.049095,
+       0.091678
+      ],
+      "beats base rate": [
+       0.079729,
+       0.054772,
+       0.10468
+      ]
+     },
+     "own past": {
+      "stated": 0.13858,
+      "gap": [
+       -0.0333,
+       -0.076909,
+       0.010309
+      ],
+      "brier": 0.13479,
+      "reliability": [
+       [
+        0.038413,
+        0.0375,
+        80
+       ],
+       [
+        0.13284,
+        0.15464,
+        388
+       ],
+       [
+        0.23336,
+        0.33333,
+        108
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.12944,
+      "gap": [
+       -0.042435,
+       -0.090151,
+       0.0052812
+      ],
+      "brier": 0.14413,
+      "reliability": [
+       [
+        0.12944,
+        0.17188,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "test 1": {
+    "events": 273,
+    "happened": 0.47396,
+    "methods": {
+     "current": {
+      "stated": 0.46375,
+      "gap": [
+       -0.010205,
+       -0.060575,
+       0.040166
+      ],
+      "brier": 0.14971,
+      "reliability": [
+       [
+        0.021209,
+        0.023256,
+        43
+       ],
+       [
+        0.12198,
+        0.068966,
+        87
+       ],
+       [
+        0.29961,
+        0.25641,
+        117
+       ],
+       [
+        0.53422,
+        0.59043,
+        188
+       ],
+       [
+        0.85184,
+        0.88652,
+        141
+       ]
+      ],
+      "beats own past": [
+       0.10686,
+       0.091783,
+       0.12193
+      ],
+      "beats base rate": [
+       0.10131,
+       0.087793,
+       0.11484
+      ]
+     },
+     "shared drift": {
+      "stated": 0.46447,
+      "gap": [
+       -0.0094838,
+       -0.058946,
+       0.039978
+      ],
+      "brier": 0.15123,
+      "reliability": [
+       [
+        0.020093,
+        0.023256,
+        43
+       ],
+       [
+        0.1198,
+        0.076087,
+        92
+       ],
+       [
+        0.30248,
+        0.2735,
+        117
+       ],
+       [
+        0.54282,
+        0.58242,
+        182
+       ],
+       [
+        0.85541,
+        0.89437,
+        142
+       ]
+      ],
+      "beats own past": [
+       0.10534,
+       0.088473,
+       0.1222
+      ],
+      "beats base rate": [
+       0.099797,
+       0.084725,
+       0.11487
+      ]
+     },
+     "own past": {
+      "stated": 0.40875,
+      "gap": [
+       -0.065209,
+       -0.11562,
+       -0.014802
+      ],
+      "brier": 0.25656,
+      "reliability": [
+       [
+        0.37112,
+        0.44565,
+        276
+       ],
+       [
+        0.44337,
+        0.5,
+        300
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.43272,
+      "gap": [
+       -0.041238,
+       -0.09026,
+       0.0077836
+      ],
+      "brier": 0.25102,
+      "reliability": [
+       [
+        0.43272,
+        0.47396,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "test 2": {
+    "events": 234,
+    "happened": 0.40625,
+    "methods": {
+     "current": {
+      "stated": 0.39449,
+      "gap": [
+       -0.011757,
+       -0.056486,
+       0.032972
+      ],
+      "brier": 0.1515,
+      "reliability": [
+       [
+        0.021048,
+        0.015873,
+        63
+       ],
+       [
+        0.1251,
+        0.075,
+        120
+       ],
+       [
+        0.30931,
+        0.32117,
+        137
+       ],
+       [
+        0.5305,
+        0.57516,
+        153
+       ],
+       [
+        0.84804,
+        0.8932,
+        103
+       ]
+      ],
+      "beats own past": [
+       0.097065,
+       0.080189,
+       0.11394
+      ],
+      "beats base rate": [
+       0.091639,
+       0.07421,
+       0.10907
+      ]
+     },
+     "shared drift": {
+      "stated": 0.39418,
+      "gap": [
+       -0.012072,
+       -0.056286,
+       0.032142
+      ],
+      "brier": 0.15324,
+      "reliability": [
+       [
+        0.020758,
+        0.015152,
+        66
+       ],
+       [
+        0.12183,
+        0.068376,
+        117
+       ],
+       [
+        0.30441,
+        0.34848,
+        132
+       ],
+       [
+        0.5324,
+        0.55901,
+        161
+       ],
+       [
+        0.85523,
+        0.89,
+        100
+       ]
+      ],
+      "beats own past": [
+       0.095326,
+       0.077323,
+       0.11333
+      ],
+      "beats base rate": [
+       0.089899,
+       0.071329,
+       0.10847
+      ]
+     },
+     "own past": {
+      "stated": 0.32299,
+      "gap": [
+       -0.083257,
+       -0.12885,
+       -0.037661
+      ],
+      "brier": 0.24856,
+      "reliability": [
+       [
+        0.18041,
+        0.0,
+        16
+       ],
+       [
+        0.3157,
+        0.426,
+        500
+       ],
+       [
+        0.42182,
+        0.35,
+        60
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.36236,
+      "gap": [
+       -0.04389,
+       -0.088705,
+       0.00092531
+      ],
+      "brier": 0.24314,
+      "reliability": [
+       [
+        0.36236,
+        0.40625,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "test 5": {
+    "events": 134,
+    "happened": 0.23264,
+    "methods": {
+     "current": {
+      "stated": 0.21696,
+      "gap": [
+       -0.015679,
+       -0.058883,
+       0.027524
+      ],
+      "brier": 0.1101,
+      "reliability": [
+       [
+        0.017702,
+        0.0058824,
+        170
+       ],
+       [
+        0.11712,
+        0.1123,
+        187
+       ],
+       [
+        0.28708,
+        0.30702,
+        114
+       ],
+       [
+        0.53194,
+        0.65278,
+        72
+       ],
+       [
+        0.87974,
+        0.90909,
+        33
+       ]
+      ],
+      "beats own past": [
+       0.070085,
+       0.05071,
+       0.08946
+      ],
+      "beats base rate": [
+       0.070681,
+       0.050183,
+       0.091179
+      ]
+     },
+     "shared drift": {
+      "stated": 0.21547,
+      "gap": [
+       -0.017168,
+       -0.060351,
+       0.026016
+      ],
+      "brier": 0.11102,
+      "reliability": [
+       [
+        0.01694,
+        0.0057803,
+        173
+       ],
+       [
+        0.11744,
+        0.10753,
+        186
+       ],
+       [
+        0.28421,
+        0.32143,
+        112
+       ],
+       [
+        0.52714,
+        0.64286,
+        70
+       ],
+       [
+        0.87444,
+        0.91429,
+        35
+       ]
+      ],
+      "beats own past": [
+       0.069165,
+       0.049493,
+       0.088838
+      ],
+      "beats base rate": [
+       0.069762,
+       0.048617,
+       0.090906
+      ]
+     },
+     "own past": {
+      "stated": 0.1438,
+      "gap": [
+       -0.088837,
+       -0.13551,
+       -0.042168
+      ],
+      "brier": 0.18018,
+      "reliability": [
+       [
+        0.022758,
+        0.0,
+        28
+       ],
+       [
+        0.12616,
+        0.21729,
+        428
+       ],
+       [
+        0.23497,
+        0.34167,
+        120
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.18511,
+      "gap": [
+       -0.047529,
+       -0.096476,
+       0.0014178
+      ],
+      "brier": 0.18078,
+      "reliability": [
+       [
+        0.18511,
+        0.23264,
+        576
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "as assumed, drift 0.05": {
+   "level 1": {
+    "events": 292,
+    "happened": 0.50694,
+    "methods": {
+     "current": {
+      "stated": 0.52196,
+      "gap": [
+       0.01502,
+       -0.019909,
+       0.049948
+      ],
+      "brier": 0.098905,
+      "reliability": [
+       [
+        0.013159,
+        0.034783,
+        115
+       ],
+       [
+        0.1093,
+        0.069444,
+        72
+       ],
+       [
+        0.28681,
+        0.25,
+        56
+       ],
+       [
+        0.56575,
+        0.5,
+        82
+       ],
+       [
+        0.91162,
+        0.90837,
+        251
+       ]
+      ],
+      "beats own past": [
+       0.15847,
+       0.13761,
+       0.17933
+      ],
+      "beats base rate": [
+       0.17265,
+       0.14527,
+       0.20002
+      ]
+     },
+     "shared drift": {
+      "stated": 0.52681,
+      "gap": [
+       0.019861,
+       -0.014964,
+       0.054687
+      ],
+      "brier": 0.10113,
+      "reliability": [
+       [
+        0.01535,
+        0.033898,
+        118
+       ],
+       [
+        0.11642,
+        0.064516,
+        62
+       ],
+       [
+        0.29888,
+        0.27119,
+        59
+       ],
+       [
+        0.56914,
+        0.47778,
+        90
+       ],
+       [
+        0.91317,
+        0.91093,
+        247
+       ]
+      ],
+      "beats own past": [
+       0.15625,
+       0.13374,
+       0.17876
+      ],
+      "beats base rate": [
+       0.17043,
+       0.14092,
+       0.19993
+      ]
+     },
+     "own past": {
+      "stated": 0.42368,
+      "gap": [
+       -0.083267,
+       -0.14634,
+       -0.020191
+      ],
+      "brier": 0.25738,
+      "reliability": [
+       [
+        0.37073,
+        0.55952,
+        168
+       ],
+       [
+        0.44548,
+        0.48529,
+        408
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.35997,
+      "gap": [
+       -0.14697,
+       -0.21101,
+       -0.082935
+      ],
+      "brier": 0.27155,
+      "reliability": [
+       [
+        0.35997,
+        0.50694,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "level 2": {
+    "events": 261,
+    "happened": 0.45312,
+    "methods": {
+     "current": {
+      "stated": 0.46647,
+      "gap": [
+       0.013346,
+       -0.021271,
+       0.047963
+      ],
+      "brier": 0.10039,
+      "reliability": [
+       [
+        0.013486,
+        0.034722,
+        144
+       ],
+       [
+        0.11135,
+        0.1039,
+        77
+       ],
+       [
+        0.29129,
+        0.13462,
+        52
+       ],
+       [
+        0.56194,
+        0.55914,
+        93
+       ],
+       [
+        0.9084,
+        0.9,
+        210
+       ]
+      ],
+      "beats own past": [
+       0.15395,
+       0.13237,
+       0.17552
+      ],
+      "beats base rate": [
+       0.17562,
+       0.14324,
+       0.20801
+      ]
+     },
+     "shared drift": {
+      "stated": 0.47604,
+      "gap": [
+       0.022919,
+       -0.0094922,
+       0.05533
+      ],
+      "brier": 0.1017,
+      "reliability": [
+       [
+        0.012811,
+        0.028777,
+        139
+       ],
+       [
+        0.11685,
+        0.090909,
+        66
+       ],
+       [
+        0.29986,
+        0.18182,
+        66
+       ],
+       [
+        0.56213,
+        0.48889,
+        90
+       ],
+       [
+        0.90384,
+        0.90698,
+        215
+       ]
+      ],
+      "beats own past": [
+       0.15263,
+       0.12904,
+       0.17623
+      ],
+      "beats base rate": [
+       0.17431,
+       0.14013,
+       0.20849
+      ]
+     },
+     "own past": {
+      "stated": 0.357,
+      "gap": [
+       -0.096127,
+       -0.15199,
+       -0.040265
+      ],
+      "brier": 0.25433,
+      "reliability": [
+       [
+        0.18728,
+        0.5,
+        8
+       ],
+       [
+        0.33609,
+        0.43868,
+        424
+       ],
+       [
+        0.42798,
+        0.49306,
+        144
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.28518,
+      "gap": [
+       -0.16795,
+       -0.22765,
+       -0.10824
+      ],
+      "brier": 0.27601,
+      "reliability": [
+       [
+        0.28518,
+        0.45312,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "level 5": {
+    "events": 156,
+    "happened": 0.27083,
+    "methods": {
+     "current": {
+      "stated": 0.31462,
+      "gap": [
+       0.043782,
+       0.014647,
+       0.072918
+      ],
+      "brier": 0.09932,
+      "reliability": [
+       [
+        0.0097837,
+        0.0088889,
+        225
+       ],
+       [
+        0.10625,
+        0.084337,
+        83
+       ],
+       [
+        0.28668,
+        0.20548,
+        73
+       ],
+       [
+        0.55072,
+        0.46479,
+        71
+       ],
+       [
+        0.88847,
+        0.79839,
+        124
+       ]
+      ],
+      "beats own past": [
+       0.093385,
+       0.064491,
+       0.12228
+      ],
+      "beats base rate": [
+       0.11816,
+       0.081813,
+       0.1545
+      ]
+     },
+     "shared drift": {
+      "stated": 0.32839,
+      "gap": [
+       0.05756,
+       0.031002,
+       0.084118
+      ],
+      "brier": 0.098133,
+      "reliability": [
+       [
+        0.0093782,
+        0.0048077,
+        208
+       ],
+       [
+        0.11691,
+        0.063158,
+        95
+       ],
+       [
+        0.31243,
+        0.14925,
+        67
+       ],
+       [
+        0.54096,
+        0.5,
+        78
+       ],
+       [
+        0.88258,
+        0.78125,
+        128
+       ]
+      ],
+      "beats own past": [
+       0.094571,
+       0.065513,
+       0.12363
+      ],
+      "beats base rate": [
+       0.11934,
+       0.083151,
+       0.15553
+      ]
+     },
+     "own past": {
+      "stated": 0.19854,
+      "gap": [
+       -0.072292,
+       -0.11484,
+       -0.029745
+      ],
+      "brier": 0.1927,
+      "reliability": [
+       [
+        0.034853,
+        0.0,
+        20
+       ],
+       [
+        0.14727,
+        0.18077,
+        260
+       ],
+       [
+        0.25464,
+        0.36824,
+        296
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.12944,
+      "gap": [
+       -0.14139,
+       -0.18881,
+       -0.093976
+      ],
+      "brier": 0.21747,
+      "reliability": [
+       [
+        0.12944,
+        0.27083,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "test 1": {
+    "events": 283,
+    "happened": 0.49132,
+    "methods": {
+     "current": {
+      "stated": 0.51965,
+      "gap": [
+       0.02833,
+       -0.02102,
+       0.07768
+      ],
+      "brier": 0.14346,
+      "reliability": [
+       [
+        0.020544,
+        0.030769,
+        65
+       ],
+       [
+        0.11229,
+        0.075,
+        80
+       ],
+       [
+        0.2971,
+        0.2439,
+        82
+       ],
+       [
+        0.56571,
+        0.58088,
+        136
+       ],
+       [
+        0.88122,
+        0.82629,
+        213
+       ]
+      ],
+      "beats own past": [
+       0.11275,
+       0.094431,
+       0.13108
+      ],
+      "beats base rate": [
+       0.1099,
+       0.089305,
+       0.13049
+      ]
+     },
+     "shared drift": {
+      "stated": 0.52229,
+      "gap": [
+       0.030972,
+       -0.017503,
+       0.079448
+      ],
+      "brier": 0.14182,
+      "reliability": [
+       [
+        0.022244,
+        0.042254,
+        71
+       ],
+       [
+        0.11644,
+        0.088608,
+        79
+       ],
+       [
+        0.301,
+        0.24051,
+        79
+       ],
+       [
+        0.5636,
+        0.5082,
+        122
+       ],
+       [
+        0.87788,
+        0.85333,
+        225
+       ]
+      ],
+      "beats own past": [
+       0.1144,
+       0.093795,
+       0.13501
+      ],
+      "beats base rate": [
+       0.11154,
+       0.089025,
+       0.13406
+      ]
+     },
+     "own past": {
+      "stated": 0.43051,
+      "gap": [
+       -0.060808,
+       -0.13197,
+       0.010357
+      ],
+      "brier": 0.25622,
+      "reliability": [
+       [
+        0.37756,
+        0.55952,
+        168
+       ],
+       [
+        0.45231,
+        0.46324,
+        408
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.43272,
+      "gap": [
+       -0.058599,
+       -0.13099,
+       0.013796
+      ],
+      "brier": 0.25336,
+      "reliability": [
+       [
+        0.43272,
+        0.49132,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "test 2": {
+    "events": 256,
+    "happened": 0.44444,
+    "methods": {
+     "current": {
+      "stated": 0.47185,
+      "gap": [
+       0.027406,
+       -0.013775,
+       0.068587
+      ],
+      "brier": 0.14086,
+      "reliability": [
+       [
+        0.019149,
+        0.034483,
+        87
+       ],
+       [
+        0.11847,
+        0.085366,
+        82
+       ],
+       [
+        0.29546,
+        0.21277,
+        94
+       ],
+       [
+        0.56327,
+        0.57463,
+        134
+       ],
+       [
+        0.87796,
+        0.8324,
+        179
+       ]
+      ],
+      "beats own past": [
+       0.11213,
+       0.094509,
+       0.12975
+      ],
+      "beats base rate": [
+       0.11279,
+       0.092568,
+       0.13302
+      ]
+     },
+     "shared drift": {
+      "stated": 0.47651,
+      "gap": [
+       0.032066,
+       -0.0081584,
+       0.07229
+      ],
+      "brier": 0.13963,
+      "reliability": [
+       [
+        0.017897,
+        0.047619,
+        84
+       ],
+       [
+        0.11454,
+        0.065934,
+        91
+       ],
+       [
+        0.29702,
+        0.22785,
+        79
+       ],
+       [
+        0.55833,
+        0.53333,
+        135
+       ],
+       [
+        0.87542,
+        0.83422,
+        187
+       ]
+      ],
+      "beats own past": [
+       0.11336,
+       0.092914,
+       0.13381
+      ],
+      "beats base rate": [
+       0.11402,
+       0.091102,
+       0.13694
+      ]
+     },
+     "own past": {
+      "stated": 0.36425,
+      "gap": [
+       -0.080197,
+       -0.13793,
+       -0.022464
+      ],
+      "brier": 0.25299,
+      "reliability": [
+       [
+        0.18513,
+        1.0,
+        4
+       ],
+       [
+        0.33836,
+        0.44059,
+        404
+       ],
+       [
+        0.43077,
+        0.44048,
+        168
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.36236,
+      "gap": [
+       -0.082084,
+       -0.14205,
+       -0.02212
+      ],
+      "brier": 0.25365,
+      "reliability": [
+       [
+        0.36236,
+        0.44444,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "test 5": {
+    "events": 159,
+    "happened": 0.27604,
+    "methods": {
+     "current": {
+      "stated": 0.33489,
+      "gap": [
+       0.05885,
+       0.029784,
+       0.087915
+      ],
+      "brier": 0.12009,
+      "reliability": [
+       [
+        0.015081,
+        0.0,
+        153
+       ],
+       [
+        0.12034,
+        0.061404,
+        114
+       ],
+       [
+        0.30453,
+        0.28283,
+        99
+       ],
+       [
+        0.54539,
+        0.375,
+        104
+       ],
+       [
+        0.84908,
+        0.80189,
+        106
+       ]
+      ],
+      "beats own past": [
+       0.079737,
+       0.05887,
+       0.1006
+      ],
+      "beats base rate": [
+       0.088019,
+       0.062327,
+       0.11371
+      ]
+     },
+     "shared drift": {
+      "stated": 0.34228,
+      "gap": [
+       0.066238,
+       0.038847,
+       0.09363
+      ],
+      "brier": 0.11963,
+      "reliability": [
+       [
+        0.014807,
+        0.0,
+        152
+       ],
+       [
+        0.12015,
+        0.075472,
+        106
+       ],
+       [
+        0.29557,
+        0.18085,
+        94
+       ],
+       [
+        0.53624,
+        0.44348,
+        115
+       ],
+       [
+        0.8506,
+        0.76147,
+        109
+       ]
+      ],
+      "beats own past": [
+       0.080204,
+       0.057172,
+       0.10324
+      ],
+      "beats base rate": [
+       0.088485,
+       0.06138,
+       0.11559
+      ]
+     },
+     "own past": {
+      "stated": 0.20377,
+      "gap": [
+       -0.072271,
+       -0.11238,
+       -0.032165
+      ],
+      "brier": 0.19983,
+      "reliability": [
+       [
+        0.030042,
+        0.0,
+        12
+       ],
+       [
+        0.14712,
+        0.23438,
+        256
+       ],
+       [
+        0.25762,
+        0.32143,
+        308
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.18511,
+      "gap": [
+       -0.090932,
+       -0.13391,
+       -0.047951
+      ],
+      "brier": 0.20811,
+      "reliability": [
+       [
+        0.18511,
+        0.27604,
+        576
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "nobody responds": {
+   "level 1": {
+    "events": 16,
+    "happened": 0.030303,
+    "methods": {
+     "current": {
+      "stated": 0.20294,
+      "gap": [
+       0.17264,
+       0.14392,
+       0.20136
+      ],
+      "brier": 0.074421,
+      "reliability": [
+       [
+        0.039034,
+        0.0,
+        29
+       ],
+       [
+        0.12495,
+        0.027972,
+        286
+       ],
+       [
+        0.27976,
+        0.035928,
+        167
+       ],
+       [
+        0.50647,
+        0.044444,
+        45
+       ],
+       [
+        0.77133,
+        0.0,
+        1
+       ]
+      ],
+      "beats own past": [
+       0.070812,
+       0.054141,
+       0.087483
+      ],
+      "beats base rate": [
+       0.063644,
+       0.048322,
+       0.078966
+      ]
+     },
+     "shared drift": {
+      "stated": 0.12182,
+      "gap": [
+       0.091514,
+       0.067535,
+       0.11549
+      ],
+      "brier": 0.052175,
+      "reliability": [
+       [
+        0.02701,
+        0.011696,
+        171
+       ],
+       [
+        0.10512,
+        0.038023,
+        263
+       ],
+       [
+        0.27052,
+        0.042857,
+        70
+       ],
+       [
+        0.51597,
+        0.047619,
+        21
+       ],
+       [
+        0.76067,
+        0.0,
+        3
+       ]
+      ],
+      "beats own past": [
+       0.093058,
+       0.072175,
+       0.11394
+      ],
+      "beats base rate": [
+       0.08589,
+       0.065473,
+       0.10631
+      ]
+     },
+     "own past": {
+      "stated": 0.36875,
+      "gap": [
+       0.33845,
+       0.31333,
+       0.36357
+      ],
+      "brier": 0.14523,
+      "reliability": [
+       [
+        0.34985,
+        0.02,
+        400
+       ],
+       [
+        0.42782,
+        0.0625,
+        128
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.35997,
+      "gap": [
+       0.32967,
+       0.30482,
+       0.35451
+      ],
+      "brier": 0.13807,
+      "reliability": [
+       [
+        0.35997,
+        0.030303,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "level 2": {
+    "events": 0,
+    "happened": 0.0,
+    "methods": {
+     "current": {
+      "stated": 0.085688,
+      "gap": [
+       0.085688,
+       0.070333,
+       0.10104
+      ],
+      "brier": 0.014865,
+      "reliability": [
+       [
+        0.02679,
+        0.0,
+        237
+       ],
+       [
+        0.10083,
+        0.0,
+        243
+       ],
+       [
+        0.26432,
+        0.0,
+        40
+       ],
+       [
+        0.4775,
+        0.0,
+        8
+       ]
+      ],
+      "beats own past": [
+       0.053123,
+       0.047216,
+       0.05903
+      ],
+      "beats base rate": [
+       0.066462,
+       0.060616,
+       0.072309
+      ]
+     },
+     "shared drift": {
+      "stated": 0.029516,
+      "gap": [
+       0.029516,
+       0.01758,
+       0.041453
+      ],
+      "brier": 0.0049607,
+      "reliability": [
+       [
+        0.011242,
+        0.0,
+        454
+       ],
+       [
+        0.091051,
+        0.0,
+        59
+       ],
+       [
+        0.291,
+        0.0,
+        12
+       ],
+       [
+        0.53889,
+        0.0,
+        3
+       ]
+      ],
+      "beats own past": [
+       0.063028,
+       0.05847,
+       0.067585
+      ],
+      "beats base rate": [
+       0.076367,
+       0.071662,
+       0.081072
+      ]
+     },
+     "own past": {
+      "stated": 0.25531,
+      "gap": [
+       0.25531,
+       0.24546,
+       0.26517
+      ],
+      "brier": 0.067988,
+      "reliability": [
+       [
+        0.17895,
+        0.0,
+        100
+       ],
+       [
+        0.27315,
+        0.0,
+        428
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.28518,
+      "gap": [
+       0.28518,
+       0.28518,
+       0.28518
+      ],
+      "brier": 0.081328,
+      "reliability": [
+       [
+        0.28518,
+        0.0,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "level 5": {
+    "events": 0,
+    "happened": 0.0,
+    "methods": {
+     "current": {
+      "stated": 0.0078384,
+      "gap": [
+       0.0078384,
+       0.0052065,
+       0.01047
+      ],
+      "brier": 0.00036039,
+      "reliability": [
+       [
+        0.005553,
+        0.0,
+        513
+       ],
+       [
+        0.076524,
+        0.0,
+        14
+       ],
+       [
+        0.21867,
+        0.0,
+        1
+       ]
+      ],
+      "beats own past": [
+       0.0050581,
+       0.0041263,
+       0.0059899
+      ],
+      "beats base rate": [
+       0.016394,
+       0.016112,
+       0.016676
+      ]
+     },
+     "shared drift": {
+      "stated": 0.00097601,
+      "gap": [
+       0.00097601,
+       -0.0002478,
+       0.0021998
+      ],
+      "brier": 8.1043e-05,
+      "reliability": [
+       [
+        0.00052091,
+        0.0,
+        526
+       ],
+       [
+        0.12067,
+        0.0,
+        2
+       ]
+      ],
+      "beats own past": [
+       0.0053374,
+       0.0043456,
+       0.0063293
+      ],
+      "beats base rate": [
+       0.016674,
+       0.016525,
+       0.016822
+      ]
+     },
+     "own past": {
+      "stated": 0.061844,
+      "gap": [
+       0.061844,
+       0.054899,
+       0.06879
+      ],
+      "brier": 0.0054185,
+      "reliability": [
+       [
+        0.030139,
+        0.0,
+        280
+       ],
+       [
+        0.095948,
+        0.0,
+        244
+       ],
+       [
+        0.20089,
+        0.0,
+        4
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.12944,
+      "gap": [
+       0.12944,
+       0.12944,
+       0.12944
+      ],
+      "brier": 0.016755,
+      "reliability": [
+       [
+        0.12944,
+        0.0,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "test 1": {
+    "events": 196,
+    "happened": 0.37121,
+    "methods": {
+     "current": {
+      "stated": 0.38199,
+      "gap": [
+       0.010782,
+       -0.036166,
+       0.057729
+      ],
+      "brier": 0.22959,
+      "reliability": [
+       [
+        0.18289,
+        0.0,
+        3
+       ],
+       [
+        0.33979,
+        0.3375,
+        320
+       ],
+       [
+        0.45079,
+        0.42927,
+        205
+       ]
+      ],
+      "beats own past": [
+       0.0088687,
+       -0.0016559,
+       0.019393
+      ],
+      "beats base rate": [
+       0.0076072,
+       -0.000859,
+       0.016073
+      ]
+     },
+     "shared drift": {
+      "stated": 0.38379,
+      "gap": [
+       0.012576,
+       -0.032187,
+       0.057339
+      ],
+      "brier": 0.2312,
+      "reliability": [
+       [
+        0.17533,
+        0.0,
+        2
+       ],
+       [
+        0.35637,
+        0.34311,
+        341
+       ],
+       [
+        0.43658,
+        0.42703,
+        185
+       ]
+      ],
+      "beats own past": [
+       0.00726,
+       -0.00095484,
+       0.015475
+      ],
+      "beats base rate": [
+       0.0059985,
+       -0.0013088,
+       0.013306
+      ]
+     },
+     "own past": {
+      "stated": 0.37559,
+      "gap": [
+       0.0043735,
+       -0.042397,
+       0.051144
+      ],
+      "brier": 0.23846,
+      "reliability": [
+       [
+        0.35668,
+        0.37,
+        400
+       ],
+       [
+        0.43466,
+        0.375,
+        128
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.43272,
+      "gap": [
+       0.061508,
+       0.015502,
+       0.10751
+      ],
+      "brier": 0.2372,
+      "reliability": [
+       [
+        0.43272,
+        0.37121,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "test 2": {
+    "events": 152,
+    "happened": 0.28788,
+    "methods": {
+     "current": {
+      "stated": 0.27989,
+      "gap": [
+       -0.0079861,
+       -0.066329,
+       0.050357
+      ],
+      "brier": 0.20218,
+      "reliability": [
+       [
+        0.16889,
+        0.13793,
+        58
+       ],
+       [
+        0.28448,
+        0.30405,
+        444
+       ],
+       [
+        0.44918,
+        0.34615,
+        26
+       ]
+      ],
+      "beats own past": [
+       -0.0013646,
+       -0.0085478,
+       0.0058187
+      ],
+      "beats base rate": [
+       0.0083719,
+       -0.0038192,
+       0.020563
+      ]
+     },
+     "shared drift": {
+      "stated": 0.27725,
+      "gap": [
+       -0.010626,
+       -0.067089,
+       0.045836
+      ],
+      "brier": 0.20273,
+      "reliability": [
+       [
+        0.16561,
+        0.18421,
+        38
+       ],
+       [
+        0.28048,
+        0.29536,
+        474
+       ],
+       [
+        0.44692,
+        0.3125,
+        16
+       ]
+      ],
+      "beats own past": [
+       -0.00191,
+       -0.0071039,
+       0.0032839
+      ],
+      "beats base rate": [
+       0.0078265,
+       -0.0042914,
+       0.019944
+      ]
+     },
+     "own past": {
+      "stated": 0.26256,
+      "gap": [
+       -0.025316,
+       -0.08512,
+       0.034489
+      ],
+      "brier": 0.20082,
+      "reliability": [
+       [
+        0.17327,
+        0.14286,
+        56
+       ],
+       [
+        0.27316,
+        0.30508,
+        472
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.36236,
+      "gap": [
+       0.074481,
+       0.014717,
+       0.13425
+      ],
+      "brier": 0.21055,
+      "reliability": [
+       [
+        0.36236,
+        0.28788,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "test 5": {
+    "events": 20,
+    "happened": 0.037879,
+    "methods": {
+     "current": {
+      "stated": 0.084322,
+      "gap": [
+       0.046443,
+       0.013168,
+       0.079719
+      ],
+      "brier": 0.038065,
+      "reliability": [
+       [
+        0.033227,
+        0.0,
+        138
+       ],
+       [
+        0.096503,
+        0.048128,
+        374
+       ],
+       [
+        0.24029,
+        0.125,
+        16
+       ]
+      ],
+      "beats own past": [
+       2.0078e-05,
+       -0.0041314,
+       0.0041715
+      ],
+      "beats base rate": [
+       0.020056,
+       0.015533,
+       0.02458
+      ]
+     },
+     "shared drift": {
+      "stated": 0.076761,
+      "gap": [
+       0.038883,
+       0.0045841,
+       0.073181
+      ],
+      "brier": 0.037997,
+      "reliability": [
+       [
+        0.032933,
+        0.0,
+        150
+       ],
+       [
+        0.091358,
+        0.051213,
+        371
+       ],
+       [
+        0.24229,
+        0.14286,
+        7
+       ]
+      ],
+      "beats own past": [
+       8.7999e-05,
+       -0.0026306,
+       0.0028066
+      ],
+      "beats base rate": [
+       0.020124,
+       0.014853,
+       0.025395
+      ]
+     },
+     "own past": {
+      "stated": 0.067074,
+      "gap": [
+       0.029195,
+       -0.0046692,
+       0.06306
+      ],
+      "brier": 0.038085,
+      "reliability": [
+       [
+        0.029085,
+        0.037736,
+        212
+       ],
+       [
+        0.091104,
+        0.038462,
+        312
+       ],
+       [
+        0.20614,
+        0.0,
+        4
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.18511,
+      "gap": [
+       0.14723,
+       0.11337,
+       0.18109
+      ],
+      "brier": 0.058121,
+      "reliability": [
+       [
+        0.18511,
+        0.037879,
+        528
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "nobody responds, drift 0.02": {
+   "level 1": {
+    "events": 200,
+    "happened": 0.37879,
+    "methods": {
+     "current": {
+      "stated": 0.36088,
+      "gap": [
+       -0.017909,
+       -0.091516,
+       0.055698
+      ],
+      "brier": 0.13654,
+      "reliability": [
+       [
+        0.026387,
+        0.010753,
+        93
+       ],
+       [
+        0.11517,
+        0.11972,
+        142
+       ],
+       [
+        0.28755,
+        0.34524,
+        84
+       ],
+       [
+        0.54693,
+        0.61165,
+        103
+       ],
+       [
+        0.86082,
+        0.84906,
+        106
+       ]
+      ],
+      "beats own past": [
+       0.094525,
+       0.068034,
+       0.12102
+      ],
+      "beats base rate": [
+       0.099119,
+       0.071888,
+       0.12635
+      ]
+     },
+     "shared drift": {
+      "stated": 0.38893,
+      "gap": [
+       0.010141,
+       -0.059345,
+       0.079628
+      ],
+      "brier": 0.12182,
+      "reliability": [
+       [
+        0.02208,
+        0.045872,
+        109
+       ],
+       [
+        0.11151,
+        0.040404,
+        99
+       ],
+       [
+        0.28412,
+        0.22353,
+        85
+       ],
+       [
+        0.55592,
+        0.6,
+        115
+       ],
+       [
+        0.86523,
+        0.85833,
+        120
+       ]
+      ],
+      "beats own past": [
+       0.10925,
+       0.078917,
+       0.13957
+      ],
+      "beats base rate": [
+       0.11384,
+       0.08135,
+       0.14633
+      ]
+     },
+     "own past": {
+      "stated": 0.39554,
+      "gap": [
+       0.016748,
+       -0.076709,
+       0.11021
+      ],
+      "brier": 0.23107,
+      "reliability": [
+       [
+        0.35868,
+        0.32,
+        300
+       ],
+       [
+        0.44403,
+        0.45614,
+        228
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.35997,
+      "gap": [
+       -0.018818,
+       -0.11573,
+       0.078096
+      ],
+      "brier": 0.23566,
+      "reliability": [
+       [
+        0.35997,
+        0.37879,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "level 2": {
+    "events": 152,
+    "happened": 0.28788,
+    "methods": {
+     "current": {
+      "stated": 0.2646,
+      "gap": [
+       -0.023277,
+       -0.046437,
+       -0.00011607
+      ],
+      "brier": 0.12846,
+      "reliability": [
+       [
+        0.021485,
+        0.035088,
+        171
+       ],
+       [
+        0.10282,
+        0.16296,
+        135
+       ],
+       [
+        0.28815,
+        0.32911,
+        79
+       ],
+       [
+        0.55363,
+        0.50685,
+        73
+       ],
+       [
+        0.8425,
+        0.87143,
+        70
+       ]
+      ],
+      "beats own past": [
+       0.070967,
+       0.035519,
+       0.10642
+      ],
+      "beats base rate": [
+       0.076551,
+       0.038598,
+       0.1145
+      ]
+     },
+     "shared drift": {
+      "stated": 0.29448,
+      "gap": [
+       0.0066035,
+       -0.012552,
+       0.025759
+      ],
+      "brier": 0.11937,
+      "reliability": [
+       [
+        0.016443,
+        0.023952,
+        167
+       ],
+       [
+        0.11598,
+        0.10526,
+        114
+       ],
+       [
+        0.31342,
+        0.31034,
+        87
+       ],
+       [
+        0.55533,
+        0.5625,
+        80
+       ],
+       [
+        0.84781,
+        0.8,
+        80
+       ]
+      ],
+      "beats own past": [
+       0.080062,
+       0.047516,
+       0.11261
+      ],
+      "beats base rate": [
+       0.085646,
+       0.050254,
+       0.12104
+      ]
+     },
+     "own past": {
+      "stated": 0.30715,
+      "gap": [
+       0.019274,
+       -0.030119,
+       0.068667
+      ],
+      "brier": 0.19943,
+      "reliability": [
+       [
+        0.17691,
+        0.28571,
+        28
+       ],
+       [
+        0.30361,
+        0.27193,
+        456
+       ],
+       [
+        0.42679,
+        0.45455,
+        44
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.28518,
+      "gap": [
+       -0.0026988,
+       -0.053705,
+       0.048307
+      ],
+      "brier": 0.20501,
+      "reliability": [
+       [
+        0.28518,
+        0.28788,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "level 5": {
+    "events": 52,
+    "happened": 0.098485,
+    "methods": {
+     "current": {
+      "stated": 0.10396,
+      "gap": [
+       0.0054785,
+       -0.032898,
+       0.043855
+      ],
+      "brier": 0.065769,
+      "reliability": [
+       [
+        0.01025,
+        0.04918,
+        366
+       ],
+       [
+        0.11496,
+        0.027778,
+        72
+       ],
+       [
+        0.30617,
+        0.13953,
+        43
+       ],
+       [
+        0.5438,
+        0.41176,
+        34
+       ],
+       [
+        0.86226,
+        0.92308,
+        13
+       ]
+      ],
+      "beats own past": [
+       0.020144,
+       0.0016104,
+       0.038678
+      ],
+      "beats base rate": [
+       0.023975,
+       -0.00079502,
+       0.048744
+      ]
+     },
+     "shared drift": {
+      "stated": 0.10735,
+      "gap": [
+       0.0088699,
+       -0.034625,
+       0.052365
+      ],
+      "brier": 0.063845,
+      "reliability": [
+       [
+        0.0090334,
+        0.028653,
+        349
+       ],
+       [
+        0.10387,
+        0.12346,
+        81
+       ],
+       [
+        0.29835,
+        0.12,
+        50
+       ],
+       [
+        0.52636,
+        0.36364,
+        33
+       ],
+       [
+        0.85533,
+        0.93333,
+        15
+       ]
+      ],
+      "beats own past": [
+       0.022068,
+       0.0025698,
+       0.041565
+      ],
+      "beats base rate": [
+       0.025898,
+       0.00026882,
+       0.051528
+      ]
+     },
+     "own past": {
+      "stated": 0.11232,
+      "gap": [
+       0.013837,
+       -0.03036,
+       0.058033
+      ],
+      "brier": 0.085913,
+      "reliability": [
+       [
+        0.034907,
+        0.060606,
+        132
+       ],
+       [
+        0.11654,
+        0.097561,
+        328
+       ],
+       [
+        0.24227,
+        0.17647,
+        68
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.12944,
+      "gap": [
+       0.030955,
+       -0.01208,
+       0.07399
+      ],
+      "brier": 0.089744,
+      "reliability": [
+       [
+        0.12944,
+        0.098485,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "test 1": {
+    "events": 220,
+    "happened": 0.41667,
+    "methods": {
+     "current": {
+      "stated": 0.4161,
+      "gap": [
+       -0.00056439,
+       -0.084939,
+       0.08381
+      ],
+      "brier": 0.16167,
+      "reliability": [
+       [
+        0.026974,
+        0.0,
+        13
+       ],
+       [
+        0.13128,
+        0.074468,
+        94
+       ],
+       [
+        0.30062,
+        0.20859,
+        163
+       ],
+       [
+        0.53438,
+        0.62162,
+        185
+       ],
+       [
+        0.81026,
+        0.87671,
+        73
+       ]
+      ],
+      "beats own past": [
+       0.079401,
+       0.051171,
+       0.10763
+      ],
+      "beats base rate": [
+       0.081644,
+       0.057718,
+       0.10557
+      ]
+     },
+     "shared drift": {
+      "stated": 0.41827,
+      "gap": [
+       0.0015985,
+       -0.080979,
+       0.084176
+      ],
+      "brier": 0.15673,
+      "reliability": [
+       [
+        0.025095,
+        0.0,
+        14
+       ],
+       [
+        0.13376,
+        0.096491,
+        114
+       ],
+       [
+        0.29637,
+        0.19118,
+        136
+       ],
+       [
+        0.54725,
+        0.61497,
+        187
+       ],
+       [
+        0.81302,
+        0.88312,
+        77
+       ]
+      ],
+      "beats own past": [
+       0.084338,
+       0.054479,
+       0.1142
+      ],
+      "beats base rate": [
+       0.086581,
+       0.061505,
+       0.11166
+      ]
+     },
+     "own past": {
+      "stated": 0.40237,
+      "gap": [
+       -0.0143,
+       -0.11338,
+       0.084776
+      ],
+      "brier": 0.24107,
+      "reliability": [
+       [
+        0.36551,
+        0.38667,
+        300
+       ],
+       [
+        0.45086,
+        0.45614,
+        228
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.43272,
+      "gap": [
+       0.016053,
+       -0.084873,
+       0.11698
+      ],
+      "brier": 0.24331,
+      "reliability": [
+       [
+        0.43272,
+        0.41667,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "test 2": {
+    "events": 184,
+    "happened": 0.34848,
+    "methods": {
+     "current": {
+      "stated": 0.34014,
+      "gap": [
+       -0.0083422,
+       -0.097962,
+       0.081277
+      ],
+      "brier": 0.15768,
+      "reliability": [
+       [
+        0.027091,
+        0.0,
+        22
+       ],
+       [
+        0.12413,
+        0.033784,
+        148
+       ],
+       [
+        0.294,
+        0.35593,
+        177
+       ],
+       [
+        0.52994,
+        0.53731,
+        134
+       ],
+       [
+        0.79956,
+        0.93617,
+        47
+       ]
+      ],
+      "beats own past": [
+       0.067795,
+       0.036118,
+       0.099471
+      ],
+      "beats base rate": [
+       0.069558,
+       0.044046,
+       0.095069
+      ]
+     },
+     "shared drift": {
+      "stated": 0.34458,
+      "gap": [
+       -0.0039015,
+       -0.092068,
+       0.084265
+      ],
+      "brier": 0.15373,
+      "reliability": [
+       [
+        0.02525,
+        0.0,
+        24
+       ],
+       [
+        0.116,
+        0.03268,
+        153
+       ],
+       [
+        0.28702,
+        0.37241,
+        145
+       ],
+       [
+        0.52615,
+        0.50641,
+        156
+       ],
+       [
+        0.7978,
+        0.92,
+        50
+       ]
+      ],
+      "beats own past": [
+       0.071746,
+       0.037201,
+       0.10629
+      ],
+      "beats base rate": [
+       0.073509,
+       0.045778,
+       0.10124
+      ]
+     },
+     "own past": {
+      "stated": 0.3144,
+      "gap": [
+       -0.034086,
+       -0.13443,
+       0.066255
+      ],
+      "brier": 0.22547,
+      "reliability": [
+       [
+        0.18084,
+        0.33333,
+        24
+       ],
+       [
+        0.30992,
+        0.33043,
+        460
+       ],
+       [
+        0.43404,
+        0.54545,
+        44
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.36236,
+      "gap": [
+       0.013875,
+       -0.088998,
+       0.11675
+      ],
+      "brier": 0.22724,
+      "reliability": [
+       [
+        0.36236,
+        0.34848,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "test 5": {
+    "events": 88,
+    "happened": 0.16667,
+    "methods": {
+     "current": {
+      "stated": 0.16559,
+      "gap": [
+       -0.001072,
+       -0.066774,
+       0.06463
+      ],
+      "brier": 0.10068,
+      "reliability": [
+       [
+        0.024299,
+        0.0064935,
+        154
+       ],
+       [
+        0.10657,
+        0.11454,
+        227
+       ],
+       [
+        0.28518,
+        0.2963,
+        81
+       ],
+       [
+        0.50159,
+        0.47273,
+        55
+       ],
+       [
+        0.80127,
+        1.0,
+        11
+       ]
+      ],
+      "beats own past": [
+       0.03474,
+       0.013597,
+       0.055884
+      ],
+      "beats base rate": [
+       0.038547,
+       0.015684,
+       0.061409
+      ]
+     },
+     "shared drift": {
+      "stated": 0.16844,
+      "gap": [
+       0.0017715,
+       -0.063248,
+       0.066791
+      ],
+      "brier": 0.099367,
+      "reliability": [
+       [
+        0.022388,
+        0.0,
+        170
+       ],
+       [
+        0.11398,
+        0.10553,
+        199
+       ],
+       [
+        0.28613,
+        0.30851,
+        94
+       ],
+       [
+        0.49831,
+        0.5,
+        54
+       ],
+       [
+        0.7857,
+        1.0,
+        11
+       ]
+      ],
+      "beats own past": [
+       0.036055,
+       0.015002,
+       0.057109
+      ],
+      "beats base rate": [
+       0.039862,
+       0.018916,
+       0.060807
+      ]
+     },
+     "own past": {
+      "stated": 0.11755,
+      "gap": [
+       -0.049118,
+       -0.11419,
+       0.015956
+      ],
+      "brier": 0.13542,
+      "reliability": [
+       [
+        0.030539,
+        0.1,
+        80
+       ],
+       [
+        0.11166,
+        0.14894,
+        376
+       ],
+       [
+        0.24499,
+        0.33333,
+        72
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.18511,
+      "gap": [
+       0.018443,
+       -0.047628,
+       0.084515
+      ],
+      "brier": 0.13923,
+      "reliability": [
+       [
+        0.18511,
+        0.16667,
+        528
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "heavy-tailed tests": {
+   "level 1": {
+    "events": 213,
+    "happened": 0.36979,
+    "methods": {
+     "current": {
+      "stated": 0.4097,
+      "gap": [
+       0.03991,
+       0.0028336,
+       0.076986
+      ],
+      "brier": 0.074178,
+      "reliability": [
+       [
+        0.010946,
+        0.0,
+        148
+       ],
+       [
+        0.12087,
+        0.019231,
+        104
+       ],
+       [
+        0.30472,
+        0.20253,
+        79
+       ],
+       [
+        0.52664,
+        0.47887,
+        71
+       ],
+       [
+        0.92146,
+        0.92529,
+        174
+       ]
+      ],
+      "beats own past": [
+       0.14887,
+       0.12803,
+       0.16971
+      ],
+      "beats base rate": [
+       0.15896,
+       0.13853,
+       0.1794
+      ]
+     },
+     "shared drift": {
+      "stated": 0.39291,
+      "gap": [
+       0.023115,
+       -0.009022,
+       0.055251
+      ],
+      "brier": 0.066161,
+      "reliability": [
+       [
+        0.0077227,
+        0.0,
+        214
+       ],
+       [
+        0.10958,
+        0.054054,
+        74
+       ],
+       [
+        0.30905,
+        0.26786,
+        56
+       ],
+       [
+        0.53157,
+        0.53191,
+        47
+       ],
+       [
+        0.94196,
+        0.91351,
+        185
+       ]
+      ],
+      "beats own past": [
+       0.15689,
+       0.136,
+       0.17778
+      ],
+      "beats base rate": [
+       0.16698,
+       0.14662,
+       0.18735
+      ]
+     },
+     "own past": {
+      "stated": 0.37343,
+      "gap": [
+       0.0036337,
+       -0.034793,
+       0.04206
+      ],
+      "brier": 0.22305,
+      "reliability": [
+       [
+        0.34674,
+        0.31959,
+        388
+       ],
+       [
+        0.42849,
+        0.4734,
+        188
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.35997,
+      "gap": [
+       -0.0098217,
+       -0.049756,
+       0.030112
+      ],
+      "brier": 0.23314,
+      "reliability": [
+       [
+        0.35997,
+        0.36979,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "level 2": {
+    "events": 154,
+    "happened": 0.26736,
+    "methods": {
+     "current": {
+      "stated": 0.30036,
+      "gap": [
+       0.032999,
+       0.01512,
+       0.050878
+      ],
+      "brier": 0.046174,
+      "reliability": [
+       [
+        0.011531,
+        0.0,
+        219
+       ],
+       [
+        0.10838,
+        0.0,
+        130
+       ],
+       [
+        0.28723,
+        0.18868,
+        53
+       ],
+       [
+        0.54166,
+        0.5098,
+        51
+       ],
+       [
+        0.92312,
+        0.95935,
+        123
+       ]
+      ],
+      "beats own past": [
+       0.1376,
+       0.12197,
+       0.15324
+      ],
+      "beats base rate": [
+       0.15002,
+       0.13528,
+       0.16477
+      ]
+     },
+     "shared drift": {
+      "stated": 0.2773,
+      "gap": [
+       0.0099363,
+       -0.0056038,
+       0.025476
+      ],
+      "brier": 0.038994,
+      "reliability": [
+       [
+        0.0068542,
+        0.0,
+        320
+       ],
+       [
+        0.11597,
+        0.050847,
+        59
+       ],
+       [
+        0.28596,
+        0.33333,
+        33
+       ],
+       [
+        0.53844,
+        0.42424,
+        33
+       ],
+       [
+        0.94262,
+        0.96183,
+        131
+       ]
+      ],
+      "beats own past": [
+       0.14479,
+       0.12789,
+       0.16168
+      ],
+      "beats base rate": [
+       0.1572,
+       0.14072,
+       0.17368
+      ]
+     },
+     "own past": {
+      "stated": 0.28228,
+      "gap": [
+       0.01492,
+       -0.0095167,
+       0.039357
+      ],
+      "brier": 0.18378,
+      "reliability": [
+       [
+        0.16475,
+        0.041667,
+        96
+       ],
+       [
+        0.30082,
+        0.31087,
+        460
+       ],
+       [
+        0.42,
+        0.35,
+        20
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.28518,
+      "gap": [
+       0.017819,
+       -0.011846,
+       0.047484
+      ],
+      "brier": 0.1962,
+      "reliability": [
+       [
+        0.28518,
+        0.26736,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "level 5": {
+    "events": 63,
+    "happened": 0.10938,
+    "methods": {
+     "current": {
+      "stated": 0.12319,
+      "gap": [
+       0.013819,
+       -0.0016566,
+       0.029296
+      ],
+      "brier": 0.023509,
+      "reliability": [
+       [
+        0.0059567,
+        0.0,
+        431
+       ],
+       [
+        0.10463,
+        0.06,
+        50
+       ],
+       [
+        0.27525,
+        0.04,
+        25
+       ],
+       [
+        0.5639,
+        0.66667,
+        21
+       ],
+       [
+        0.9069,
+        0.91837,
+        49
+       ]
+      ],
+      "beats own past": [
+       0.066568,
+       0.052993,
+       0.080142
+      ],
+      "beats base rate": [
+       0.074306,
+       0.060348,
+       0.088264
+      ]
+     },
+     "shared drift": {
+      "stated": 0.11273,
+      "gap": [
+       0.0033565,
+       -0.01079,
+       0.017503
+      ],
+      "brier": 0.020194,
+      "reliability": [
+       [
+        0.0017977,
+        0.0,
+        468
+       ],
+       [
+        0.11469,
+        0.12,
+        25
+       ],
+       [
+        0.29514,
+        0.23529,
+        17
+       ],
+       [
+        0.59284,
+        0.53333,
+        15
+       ],
+       [
+        0.92774,
+        0.94118,
+        51
+       ]
+      ],
+      "beats own past": [
+       0.069883,
+       0.056716,
+       0.083049
+      ],
+      "beats base rate": [
+       0.077621,
+       0.063852,
+       0.091391
+      ]
+     },
+     "own past": {
+      "stated": 0.1021,
+      "gap": [
+       -0.007274,
+       -0.018846,
+       0.0042981
+      ],
+      "brier": 0.090076,
+      "reliability": [
+       [
+        0.040189,
+        0.023256,
+        172
+       ],
+       [
+        0.11211,
+        0.125,
+        352
+       ],
+       [
+        0.23911,
+        0.28846,
+        52
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.12944,
+      "gap": [
+       0.020065,
+       0.0040716,
+       0.036058
+      ],
+      "brier": 0.097815,
+      "reliability": [
+       [
+        0.12944,
+        0.10938,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "test 1": {
+    "events": 237,
+    "happened": 0.41146,
+    "methods": {
+     "current": {
+      "stated": 0.44657,
+      "gap": [
+       0.035108,
+       -0.021137,
+       0.091352
+      ],
+      "brier": 0.14932,
+      "reliability": [
+       [
+        0.016222,
+        0.0,
+        54
+       ],
+       [
+        0.11447,
+        0.060606,
+        66
+       ],
+       [
+        0.30964,
+        0.2028,
+        143
+       ],
+       [
+        0.52234,
+        0.53061,
+        196
+       ],
+       [
+        0.87293,
+        0.8547,
+        117
+       ]
+      ],
+      "beats own past": [
+       0.089567,
+       0.068907,
+       0.11023
+      ],
+      "beats base rate": [
+       0.093293,
+       0.075974,
+       0.11061
+      ]
+     },
+     "shared drift": {
+      "stated": 0.44517,
+      "gap": [
+       0.033708,
+       -0.022628,
+       0.090045
+      ],
+      "brier": 0.14869,
+      "reliability": [
+       [
+        0.016078,
+        0.0,
+        60
+       ],
+       [
+        0.11843,
+        0.080645,
+        62
+       ],
+       [
+        0.31231,
+        0.21233,
+        146
+       ],
+       [
+        0.52188,
+        0.52105,
+        190
+       ],
+       [
+        0.87589,
+        0.86441,
+        118
+       ]
+      ],
+      "beats own past": [
+       0.090195,
+       0.070458,
+       0.10993
+      ],
+      "beats base rate": [
+       0.093922,
+       0.077324,
+       0.11052
+      ]
+     },
+     "own past": {
+      "stated": 0.38026,
+      "gap": [
+       -0.031202,
+       -0.088674,
+       0.02627
+      ],
+      "brier": 0.23889,
+      "reliability": [
+       [
+        0.35358,
+        0.37887,
+        388
+       ],
+       [
+        0.43531,
+        0.47872,
+        188
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.43272,
+      "gap": [
+       0.021262,
+       -0.037165,
+       0.079688
+      ],
+      "brier": 0.24261,
+      "reliability": [
+       [
+        0.43272,
+        0.41146,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "test 2": {
+    "events": 196,
+    "happened": 0.34028,
+    "methods": {
+     "current": {
+      "stated": 0.36789,
+      "gap": [
+       0.027616,
+       -0.028342,
+       0.083574
+      ],
+      "brier": 0.13106,
+      "reliability": [
+       [
+        0.01692,
+        0.0,
+        79
+       ],
+       [
+        0.13316,
+        0.070707,
+        99
+       ],
+       [
+        0.29735,
+        0.20765,
+        183
+       ],
+       [
+        0.52062,
+        0.56,
+        125
+       ],
+       [
+        0.86548,
+        0.9,
+        90
+       ]
+      ],
+      "beats own past": [
+       0.086504,
+       0.060161,
+       0.11285
+      ],
+      "beats base rate": [
+       0.093918,
+       0.075052,
+       0.11278
+      ]
+     },
+     "shared drift": {
+      "stated": 0.36437,
+      "gap": [
+       0.024091,
+       -0.031896,
+       0.080078
+      ],
+      "brier": 0.13055,
+      "reliability": [
+       [
+        0.016104,
+        0.012048,
+        83
+       ],
+       [
+        0.13324,
+        0.072165,
+        97
+       ],
+       [
+        0.29739,
+        0.19149,
+        188
+       ],
+       [
+        0.52263,
+        0.60504,
+        119
+       ],
+       [
+        0.87094,
+        0.89888,
+        89
+       ]
+      ],
+      "beats own past": [
+       0.087014,
+       0.061344,
+       0.11268
+      ],
+      "beats base rate": [
+       0.094428,
+       0.076294,
+       0.11256
+      ]
+     },
+     "own past": {
+      "stated": 0.28953,
+      "gap": [
+       -0.05075,
+       -0.10755,
+       0.0060464
+      ],
+      "brier": 0.21756,
+      "reliability": [
+       [
+        0.16379,
+        0.065789,
+        76
+       ],
+       [
+        0.3037,
+        0.37917,
+        480
+       ],
+       [
+        0.42722,
+        0.45,
+        20
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.36236,
+      "gap": [
+       0.022082,
+       -0.036389,
+       0.080554
+      ],
+      "brier": 0.22498,
+      "reliability": [
+       [
+        0.36236,
+        0.34028,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "test 5": {
+    "events": 80,
+    "happened": 0.13889,
+    "methods": {
+     "current": {
+      "stated": 0.18255,
+      "gap": [
+       0.043666,
+       0.017392,
+       0.069939
+      ],
+      "brier": 0.058572,
+      "reliability": [
+       [
+        0.016851,
+        0.0049505,
+        202
+       ],
+       [
+        0.10937,
+        0.033493,
+        209
+       ],
+       [
+        0.28386,
+        0.16867,
+        83
+       ],
+       [
+        0.54562,
+        0.57143,
+        49
+       ],
+       [
+        0.86642,
+        0.90909,
+        33
+       ]
+      ],
+      "beats own past": [
+       0.054587,
+       0.038856,
+       0.070317
+      ],
+      "beats base rate": [
+       0.063163,
+       0.048741,
+       0.077585
+      ]
+     },
+     "shared drift": {
+      "stated": 0.17608,
+      "gap": [
+       0.037194,
+       0.011885,
+       0.062504
+      ],
+      "brier": 0.057453,
+      "reliability": [
+       [
+        0.016175,
+        0.0093897,
+        213
+       ],
+       [
+        0.1094,
+        0.028037,
+        214
+       ],
+       [
+        0.28454,
+        0.18462,
+        65
+       ],
+       [
+        0.54053,
+        0.59615,
+        52
+       ],
+       [
+        0.87392,
+        0.90625,
+        32
+       ]
+      ],
+      "beats own past": [
+       0.055706,
+       0.040193,
+       0.071218
+      ],
+      "beats base rate": [
+       0.064282,
+       0.049967,
+       0.078598
+      ]
+     },
+     "own past": {
+      "stated": 0.10733,
+      "gap": [
+       -0.031561,
+       -0.053984,
+       -0.0091383
+      ],
+      "brier": 0.11316,
+      "reliability": [
+       [
+        0.032026,
+        0.0,
+        72
+       ],
+       [
+        0.10268,
+        0.13839,
+        448
+       ],
+       [
+        0.24134,
+        0.32143,
+        56
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.18511,
+      "gap": [
+       0.046221,
+       0.017202,
+       0.07524
+      ],
+      "brier": 0.12174,
+      "reliability": [
+       [
+        0.18511,
+        0.13889,
+        576
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "good and bad spells": {
+   "level 1": {
+    "events": 223,
+    "happened": 0.42235,
+    "methods": {
+     "current": {
+      "stated": 0.40954,
+      "gap": [
+       -0.012808,
+       -0.073476,
+       0.04786
+      ],
+      "brier": 0.13556,
+      "reliability": [
+       [
+        0.014137,
+        0.02459,
+        122
+       ],
+       [
+        0.12302,
+        0.23469,
+        98
+       ],
+       [
+        0.2958,
+        0.325,
+        80
+       ],
+       [
+        0.55664,
+        0.48052,
+        77
+       ],
+       [
+        0.90021,
+        0.88742,
+        151
+       ]
+      ],
+      "beats own past": [
+       0.11218,
+       0.089111,
+       0.13525
+      ],
+      "beats base rate": [
+       0.1123,
+       0.087537,
+       0.13706
+      ]
+     },
+     "shared drift": {
+      "stated": 0.41952,
+      "gap": [
+       -0.0028245,
+       -0.065647,
+       0.059998
+      ],
+      "brier": 0.14471,
+      "reliability": [
+       [
+        0.013471,
+        0.029412,
+        102
+       ],
+       [
+        0.1265,
+        0.22,
+        100
+       ],
+       [
+        0.29355,
+        0.28571,
+        84
+       ],
+       [
+        0.55539,
+        0.5098,
+        102
+       ],
+       [
+        0.90127,
+        0.87143,
+        140
+       ]
+      ],
+      "beats own past": [
+       0.10304,
+       0.076817,
+       0.12926
+      ],
+      "beats base rate": [
+       0.10316,
+       0.075048,
+       0.13126
+      ]
+     },
+     "own past": {
+      "stated": 0.39667,
+      "gap": [
+       -0.025678,
+       -0.074138,
+       0.022782
+      ],
+      "brier": 0.24774,
+      "reliability": [
+       [
+        0.35865,
+        0.42754,
+        276
+       ],
+       [
+        0.43831,
+        0.41667,
+        252
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.35997,
+      "gap": [
+       -0.062378,
+       -0.11009,
+       -0.014667
+      ],
+      "brier": 0.24786,
+      "reliability": [
+       [
+        0.35997,
+        0.42235,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "level 2": {
+    "events": 161,
+    "happened": 0.30492,
+    "methods": {
+     "current": {
+      "stated": 0.32907,
+      "gap": [
+       0.024145,
+       -0.011087,
+       0.059377
+      ],
+      "brier": 0.10166,
+      "reliability": [
+       [
+        0.013118,
+        0.037267,
+        161
+       ],
+       [
+        0.11825,
+        0.092437,
+        119
+       ],
+       [
+        0.28108,
+        0.18333,
+        60
+       ],
+       [
+        0.5243,
+        0.42667,
+        75
+       ],
+       [
+        0.89715,
+        0.89381,
+        113
+       ]
+      ],
+      "beats own past": [
+       0.10709,
+       0.084476,
+       0.12971
+      ],
+      "beats base rate": [
+       0.11067,
+       0.0892,
+       0.13215
+      ]
+     },
+     "shared drift": {
+      "stated": 0.34279,
+      "gap": [
+       0.037861,
+       0.0019166,
+       0.073806
+      ],
+      "brier": 0.10954,
+      "reliability": [
+       [
+        0.013734,
+        0.014493,
+        138
+       ],
+       [
+        0.11426,
+        0.10526,
+        114
+       ],
+       [
+        0.29233,
+        0.19048,
+        84
+       ],
+       [
+        0.53174,
+        0.39024,
+        82
+       ],
+       [
+        0.89011,
+        0.9,
+        110
+       ]
+      ],
+      "beats own past": [
+       0.099213,
+       0.075107,
+       0.12332
+      ],
+      "beats base rate": [
+       0.10279,
+       0.079782,
+       0.1258
+      ]
+     },
+     "own past": {
+      "stated": 0.30874,
+      "gap": [
+       0.0038135,
+       -0.02598,
+       0.033607
+      ],
+      "brier": 0.20876,
+      "reliability": [
+       [
+        0.17908,
+        0.071429,
+        28
+       ],
+       [
+        0.309,
+        0.3141,
+        468
+       ],
+       [
+        0.41841,
+        0.375,
+        32
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.28518,
+      "gap": [
+       -0.019744,
+       -0.050038,
+       0.01055
+      ],
+      "brier": 0.21234,
+      "reliability": [
+       [
+        0.28518,
+        0.30492,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "level 5": {
+    "events": 69,
+    "happened": 0.13068,
+    "methods": {
+     "current": {
+      "stated": 0.15877,
+      "gap": [
+       0.02809,
+       0.0091849,
+       0.046994
+      ],
+      "brier": 0.045703,
+      "reliability": [
+       [
+        0.010894,
+        0.0031348,
+        319
+       ],
+       [
+        0.10869,
+        0.032258,
+        93
+       ],
+       [
+        0.31419,
+        0.28571,
+        35
+       ],
+       [
+        0.55956,
+        0.42105,
+        38
+       ],
+       [
+        0.88344,
+        0.90698,
+        43
+       ]
+      ],
+      "beats own past": [
+       0.063414,
+       0.048272,
+       0.078556
+      ],
+      "beats base rate": [
+       0.067903,
+       0.052836,
+       0.08297
+      ]
+     },
+     "shared drift": {
+      "stated": 0.16604,
+      "gap": [
+       0.035357,
+       0.01531,
+       0.055404
+      ],
+      "brier": 0.051167,
+      "reliability": [
+       [
+        0.010394,
+        0.0,
+        291
+       ],
+       [
+        0.10424,
+        0.045455,
+        110
+       ],
+       [
+        0.30324,
+        0.22727,
+        44
+       ],
+       [
+        0.572,
+        0.46512,
+        43
+       ],
+       [
+        0.88097,
+        0.85,
+        40
+       ]
+      ],
+      "beats own past": [
+       0.05795,
+       0.04236,
+       0.07354
+      ],
+      "beats base rate": [
+       0.062439,
+       0.047064,
+       0.077814
+      ]
+     },
+     "own past": {
+      "stated": 0.12733,
+      "gap": [
+       -0.0033537,
+       -0.02303,
+       0.016323
+      ],
+      "brier": 0.10912,
+      "reliability": [
+       [
+        0.036473,
+        0.027778,
+        108
+       ],
+       [
+        0.13153,
+        0.14458,
+        332
+       ],
+       [
+        0.22299,
+        0.20455,
+        88
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.12944,
+      "gap": [
+       -0.0012418,
+       -0.025921,
+       0.023438
+      ],
+      "brier": 0.11361,
+      "reliability": [
+       [
+        0.12944,
+        0.13068,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "test 1": {
+    "events": 211,
+    "happened": 0.39962,
+    "methods": {
+     "current": {
+      "stated": 0.42817,
+      "gap": [
+       0.028548,
+       -0.037246,
+       0.094342
+      ],
+      "brier": 0.15049,
+      "reliability": [
+       [
+        0.018788,
+        0.0,
+        66
+       ],
+       [
+        0.11747,
+        0.13333,
+        75
+       ],
+       [
+        0.29138,
+        0.27407,
+        135
+       ],
+       [
+        0.54635,
+        0.44697,
+        132
+       ],
+       [
+        0.87141,
+        0.875,
+        120
+       ]
+      ],
+      "beats own past": [
+       0.095986,
+       0.081655,
+       0.11032
+      ],
+      "beats base rate": [
+       0.090529,
+       0.077798,
+       0.10326
+      ]
+     },
+     "shared drift": {
+      "stated": 0.43226,
+      "gap": [
+       0.032639,
+       -0.034776,
+       0.10005
+      ],
+      "brier": 0.15057,
+      "reliability": [
+       [
+        0.01556,
+        0.0,
+        56
+       ],
+       [
+        0.12215,
+        0.10989,
+        91
+       ],
+       [
+        0.29799,
+        0.288,
+        125
+       ],
+       [
+        0.54293,
+        0.41221,
+        131
+       ],
+       [
+        0.86299,
+        0.888,
+        125
+       ]
+      ],
+      "beats own past": [
+       0.095903,
+       0.080838,
+       0.11097
+      ],
+      "beats base rate": [
+       0.090446,
+       0.076367,
+       0.10452
+      ]
+     },
+     "own past": {
+      "stated": 0.4035,
+      "gap": [
+       0.0038816,
+       -0.057488,
+       0.065251
+      ],
+      "brier": 0.24648,
+      "reliability": [
+       [
+        0.36548,
+        0.43478,
+        276
+       ],
+       [
+        0.44514,
+        0.36111,
+        252
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.43272,
+      "gap": [
+       0.033099,
+       -0.022731,
+       0.088929
+      ],
+      "brier": 0.24102,
+      "reliability": [
+       [
+        0.43272,
+        0.39962,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "test 2": {
+    "events": 167,
+    "happened": 0.31629,
+    "methods": {
+     "current": {
+      "stated": 0.35914,
+      "gap": [
+       0.04285,
+       -0.0088671,
+       0.094567
+      ],
+      "brier": 0.14183,
+      "reliability": [
+       [
+        0.017303,
+        0.011494,
+        87
+       ],
+       [
+        0.12608,
+        0.12174,
+        115
+       ],
+       [
+        0.28312,
+        0.22951,
+        122
+       ],
+       [
+        0.53004,
+        0.42342,
+        111
+       ],
+       [
+        0.86285,
+        0.82796,
+        93
+       ]
+      ],
+      "beats own past": [
+       0.075408,
+       0.054097,
+       0.096719
+      ],
+      "beats base rate": [
+       0.076539,
+       0.055848,
+       0.097229
+      ]
+     },
+     "shared drift": {
+      "stated": 0.36479,
+      "gap": [
+       0.048504,
+       -0.0036984,
+       0.10071
+      ],
+      "brier": 0.14345,
+      "reliability": [
+       [
+        0.016735,
+        0.0,
+        78
+       ],
+       [
+        0.12336,
+        0.14876,
+        121
+       ],
+       [
+        0.28931,
+        0.20168,
+        119
+       ],
+       [
+        0.53326,
+        0.41667,
+        120
+       ],
+       [
+        0.86622,
+        0.83333,
+        90
+       ]
+      ],
+      "beats own past": [
+       0.073788,
+       0.051812,
+       0.095763
+      ],
+      "beats base rate": [
+       0.074918,
+       0.053644,
+       0.096193
+      ]
+     },
+     "own past": {
+      "stated": 0.31599,
+      "gap": [
+       -0.00030167,
+       -0.047022,
+       0.046419
+      ],
+      "brier": 0.21724,
+      "reliability": [
+       [
+        0.17398,
+        0.0,
+        16
+       ],
+       [
+        0.31265,
+        0.32563,
+        476
+       ],
+       [
+        0.42328,
+        0.33333,
+        36
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.36236,
+      "gap": [
+       0.046072,
+       0.0060569,
+       0.086087
+      ],
+      "brier": 0.21837,
+      "reliability": [
+       [
+        0.36236,
+        0.31629,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "test 5": {
+    "events": 77,
+    "happened": 0.14583,
+    "methods": {
+     "current": {
+      "stated": 0.19097,
+      "gap": [
+       0.045135,
+       0.024789,
+       0.065482
+      ],
+      "brier": 0.080108,
+      "reliability": [
+       [
+        0.01558,
+        0.014634,
+        205
+       ],
+       [
+        0.10914,
+        0.049383,
+        162
+       ],
+       [
+        0.27854,
+        0.22388,
+        67
+       ],
+       [
+        0.53275,
+        0.42373,
+        59
+       ],
+       [
+        0.85322,
+        0.74286,
+        35
+       ]
+      ],
+      "beats own past": [
+       0.041589,
+       0.029152,
+       0.054025
+      ],
+      "beats base rate": [
+       0.046001,
+       0.032474,
+       0.059527
+      ]
+     },
+     "shared drift": {
+      "stated": 0.19582,
+      "gap": [
+       0.049984,
+       0.02824,
+       0.071727
+      ],
+      "brier": 0.078975,
+      "reliability": [
+       [
+        0.017333,
+        0.005102,
+        196
+       ],
+       [
+        0.11047,
+        0.048193,
+        166
+       ],
+       [
+        0.28272,
+        0.19444,
+        72
+       ],
+       [
+        0.53998,
+        0.45902,
+        61
+       ],
+       [
+        0.85943,
+        0.78788,
+        33
+       ]
+      ],
+      "beats own past": [
+       0.042722,
+       0.029399,
+       0.056045
+      ],
+      "beats base rate": [
+       0.047134,
+       0.032677,
+       0.061591
+      ]
+     },
+     "own past": {
+      "stated": 0.13256,
+      "gap": [
+       -0.013277,
+       -0.042239,
+       0.015685
+      ],
+      "brier": 0.1217,
+      "reliability": [
+       [
+        0.02945,
+        0.017857,
+        56
+       ],
+       [
+        0.12233,
+        0.16576,
+        368
+       ],
+       [
+        0.22425,
+        0.14423,
+        104
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.18511,
+      "gap": [
+       0.039277,
+       0.011747,
+       0.066806
+      ],
+      "brier": 0.12611,
+      "reliability": [
+       [
+        0.18511,
+        0.14583,
+        528
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "saturating response": {
+   "level 1": {
+    "events": 191,
+    "happened": 0.30609,
+    "methods": {
+     "current": {
+      "stated": 0.36736,
+      "gap": [
+       0.061272,
+       0.012721,
+       0.10982
+      ],
+      "brier": 0.10494,
+      "reliability": [
+       [
+        0.015413,
+        0.014925,
+        134
+       ],
+       [
+        0.1161,
+        0.03937,
+        127
+       ],
+       [
+        0.28595,
+        0.144,
+        125
+       ],
+       [
+        0.54515,
+        0.46535,
+        101
+       ],
+       [
+        0.88773,
+        0.86861,
+        137
+       ]
+      ],
+      "beats own past": [
+       0.11389,
+       0.085893,
+       0.14188
+      ],
+      "beats base rate": [
+       0.11036,
+       0.078325,
+       0.1424
+      ]
+     },
+     "shared drift": {
+      "stated": 0.33945,
+      "gap": [
+       0.033358,
+       -0.012165,
+       0.078881
+      ],
+      "brier": 0.089131,
+      "reliability": [
+       [
+        0.01062,
+        0.013216,
+        227
+       ],
+       [
+        0.11454,
+        0.061856,
+        97
+       ],
+       [
+        0.28577,
+        0.21795,
+        78
+       ],
+       [
+        0.54377,
+        0.48571,
+        70
+       ],
+       [
+        0.9075,
+        0.86184,
+        152
+       ]
+      ],
+      "beats own past": [
+       0.1297,
+       0.10003,
+       0.15936
+      ],
+      "beats base rate": [
+       0.12617,
+       0.092742,
+       0.1596
+      ]
+     },
+     "own past": {
+      "stated": 0.39713,
+      "gap": [
+       0.091041,
+       0.028618,
+       0.15346
+      ],
+      "brier": 0.21883,
+      "reliability": [
+       [
+        0.36151,
+        0.25915,
+        328
+       ],
+       [
+        0.4366,
+        0.35811,
+        296
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.35997,
+      "gap": [
+       0.05388,
+       -0.0085596,
+       0.11632
+      ],
+      "brier": 0.2153,
+      "reliability": [
+       [
+        0.35997,
+        0.30609,
+        624
+       ]
+      ]
+     }
+    }
+   },
+   "level 2": {
+    "events": 113,
+    "happened": 0.18109,
+    "methods": {
+     "current": {
+      "stated": 0.24562,
+      "gap": [
+       0.064532,
+       0.031317,
+       0.097748
+      ],
+      "brier": 0.083416,
+      "reliability": [
+       [
+        0.013981,
+        0.0092593,
+        216
+       ],
+       [
+        0.10542,
+        0.034682,
+        173
+       ],
+       [
+        0.27922,
+        0.17857,
+        84
+       ],
+       [
+        0.53917,
+        0.39437,
+        71
+       ],
+       [
+        0.87843,
+        0.775,
+        80
+       ]
+      ],
+      "beats own past": [
+       0.077508,
+       0.0548,
+       0.10022
+      ],
+      "beats base rate": [
+       0.075715,
+       0.050164,
+       0.10127
+      ]
+     },
+     "shared drift": {
+      "stated": 0.21017,
+      "gap": [
+       0.029083,
+       -0.00081403,
+       0.058981
+      ],
+      "brier": 0.074231,
+      "reliability": [
+       [
+        0.0085905,
+        0.011429,
+        350
+       ],
+       [
+        0.1094,
+        0.074468,
+        94
+       ],
+       [
+        0.28636,
+        0.21951,
+        41
+       ],
+       [
+        0.55029,
+        0.49057,
+        53
+       ],
+       [
+        0.89479,
+        0.77907,
+        86
+       ]
+      ],
+      "beats own past": [
+       0.086693,
+       0.064894,
+       0.10849
+      ],
+      "beats base rate": [
+       0.0849,
+       0.060617,
+       0.10918
+      ]
+     },
+     "own past": {
+      "stated": 0.30172,
+      "gap": [
+       0.12063,
+       0.072443,
+       0.16882
+      ],
+      "brier": 0.16092,
+      "reliability": [
+       [
+        0.18272,
+        0.10714,
+        28
+       ],
+       [
+        0.30114,
+        0.1844,
+        564
+       ],
+       [
+        0.41605,
+        0.1875,
+        32
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.28518,
+      "gap": [
+       0.10409,
+       0.06087,
+       0.14731
+      ],
+      "brier": 0.15913,
+      "reliability": [
+       [
+        0.28518,
+        0.18109,
+        624
+       ]
+      ]
+     }
+    }
+   },
+   "level 5": {
+    "events": 20,
+    "happened": 0.032051,
+    "methods": {
+     "current": {
+      "stated": 0.065547,
+      "gap": [
+       0.033496,
+       0.021817,
+       0.045175
+      ],
+      "brier": 0.023638,
+      "reliability": [
+       [
+        0.0084426,
+        0.0020243,
+        494
+       ],
+       [
+        0.10063,
+        0.028986,
+        69
+       ],
+       [
+        0.29018,
+        0.066667,
+        30
+       ],
+       [
+        0.52807,
+        0.38889,
+        18
+       ],
+       [
+        0.89051,
+        0.61538,
+        13
+       ]
+      ],
+      "beats own past": [
+       0.0099885,
+       0.00092553,
+       0.019051
+      ],
+      "beats base rate": [
+       0.01687,
+       0.0066379,
+       0.027103
+      ]
+     },
+     "shared drift": {
+      "stated": 0.046186,
+      "gap": [
+       0.014135,
+       0.0022726,
+       0.025997
+      ],
+      "brier": 0.021355,
+      "reliability": [
+       [
+        0.002482,
+        0.0018349,
+        545
+       ],
+       [
+        0.1138,
+        0.11111,
+        36
+       ],
+       [
+        0.27378,
+        0.11111,
+        18
+       ],
+       [
+        0.54189,
+        0.41667,
+        12
+       ],
+       [
+        0.91846,
+        0.61538,
+        13
+       ]
+      ],
+      "beats own past": [
+       0.012271,
+       0.0045987,
+       0.019944
+      ],
+      "beats base rate": [
+       0.019153,
+       0.010302,
+       0.028005
+      ]
+     },
+     "own past": {
+      "stated": 0.09762,
+      "gap": [
+       0.065569,
+       0.046798,
+       0.08434
+      ],
+      "brier": 0.033627,
+      "reliability": [
+       [
+        0.036551,
+        0.0,
+        148
+       ],
+       [
+        0.10985,
+        0.024775,
+        444
+       ],
+       [
+        0.21032,
+        0.28125,
+        32
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.12944,
+      "gap": [
+       0.097389,
+       0.081631,
+       0.11315
+      ],
+      "brier": 0.040509,
+      "reliability": [
+       [
+        0.12944,
+        0.032051,
+        624
+       ]
+      ]
+     }
+    }
+   },
+   "test 1": {
+    "events": 233,
+    "happened": 0.3734,
+    "methods": {
+     "current": {
+      "stated": 0.42619,
+      "gap": [
+       0.052794,
+       -0.00059989,
+       0.10619
+      ],
+      "brier": 0.2,
+      "reliability": [
+       [
+        0.023683,
+        0.0,
+        21
+       ],
+       [
+        0.1258,
+        0.075949,
+        79
+       ],
+       [
+        0.31377,
+        0.26178,
+        191
+       ],
+       [
+        0.51631,
+        0.48235,
+        255
+       ],
+       [
+        0.81945,
+        0.69231,
+        78
+       ]
+      ],
+      "beats own past": [
+       0.036788,
+       0.01313,
+       0.060445
+      ],
+      "beats base rate": [
+       0.03749,
+       0.015851,
+       0.05913
+      ]
+     },
+     "shared drift": {
+      "stated": 0.41919,
+      "gap": [
+       0.04579,
+       -0.0050015,
+       0.096581
+      ],
+      "brier": 0.19058,
+      "reliability": [
+       [
+        0.023778,
+        0.0,
+        24
+       ],
+       [
+        0.12489,
+        0.060241,
+        83
+       ],
+       [
+        0.31076,
+        0.23404,
+        188
+       ],
+       [
+        0.51357,
+        0.52174,
+        253
+       ],
+       [
+        0.81947,
+        0.68421,
+        76
+       ]
+      ],
+      "beats own past": [
+       0.046212,
+       0.025584,
+       0.06684
+      ],
+      "beats base rate": [
+       0.046914,
+       0.028164,
+       0.065665
+      ]
+     },
+     "own past": {
+      "stated": 0.40396,
+      "gap": [
+       0.030565,
+       -0.023755,
+       0.084885
+      ],
+      "brier": 0.23679,
+      "reliability": [
+       [
+        0.36834,
+        0.35671,
+        328
+       ],
+       [
+        0.44343,
+        0.39189,
+        296
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.43272,
+      "gap": [
+       0.059323,
+       0.0094274,
+       0.10922
+      ],
+      "brier": 0.23749,
+      "reliability": [
+       [
+        0.43272,
+        0.3734,
+        624
+       ]
+      ]
+     }
+    }
+   },
+   "test 2": {
+    "events": 180,
+    "happened": 0.28846,
+    "methods": {
+     "current": {
+      "stated": 0.34211,
+      "gap": [
+       0.053649,
+       0.0051468,
+       0.10215
+      ],
+      "brier": 0.18421,
+      "reliability": [
+       [
+        0.023477,
+        0.027027,
+        37
+       ],
+       [
+        0.1239,
+        0.08871,
+        124
+       ],
+       [
+        0.30088,
+        0.28185,
+        259
+       ],
+       [
+        0.515,
+        0.42581,
+        155
+       ],
+       [
+        0.80593,
+        0.59184,
+        49
+       ]
+      ],
+      "beats own past": [
+       0.02112,
+       -0.0061695,
+       0.048409
+      ],
+      "beats base rate": [
+       0.026507,
+       0.0010394,
+       0.051974
+      ]
+     },
+     "shared drift": {
+      "stated": 0.33292,
+      "gap": [
+       0.04446,
+       -0.0012504,
+       0.090171
+      ],
+      "brier": 0.17529,
+      "reliability": [
+       [
+        0.024556,
+        0.020833,
+        48
+       ],
+       [
+        0.13106,
+        0.078125,
+        128
+       ],
+       [
+        0.29949,
+        0.28685,
+        251
+       ],
+       [
+        0.51487,
+        0.44444,
+        153
+       ],
+       [
+        0.81459,
+        0.65909,
+        44
+       ]
+      ],
+      "beats own past": [
+       0.030036,
+       0.0051218,
+       0.054951
+      ],
+      "beats base rate": [
+       0.035423,
+       0.012588,
+       0.058259
+      ]
+     },
+     "own past": {
+      "stated": 0.30897,
+      "gap": [
+       0.020505,
+       -0.030727,
+       0.071737
+      ],
+      "brier": 0.20533,
+      "reliability": [
+       [
+        0.18041,
+        0.4375,
+        16
+       ],
+       [
+        0.3055,
+        0.28322,
+        572
+       ],
+       [
+        0.42118,
+        0.30556,
+        36
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.36236,
+      "gap": [
+       0.073898,
+       0.028164,
+       0.11963
+      ],
+      "brier": 0.21071,
+      "reliability": [
+       [
+        0.36236,
+        0.28846,
+        624
+       ]
+      ]
+     }
+    }
+   },
+   "test 5": {
+    "events": 61,
+    "happened": 0.097756,
+    "methods": {
+     "current": {
+      "stated": 0.14889,
+      "gap": [
+       0.05113,
+       0.013063,
+       0.089198
+      ],
+      "brier": 0.086934,
+      "reliability": [
+       [
+        0.021686,
+        0.028409,
+        176
+       ],
+       [
+        0.1139,
+        0.060811,
+        296
+       ],
+       [
+        0.27697,
+        0.20952,
+        105
+       ],
+       [
+        0.50248,
+        0.30769,
+        39
+       ],
+       [
+        0.83692,
+        0.5,
+        8
+       ]
+      ],
+      "beats own past": [
+       -0.00061109,
+       -0.019092,
+       0.01787
+      ],
+      "beats base rate": [
+       0.0088964,
+       -0.0069635,
+       0.024756
+      ]
+     },
+     "shared drift": {
+      "stated": 0.13691,
+      "gap": [
+       0.039156,
+       0.0032817,
+       0.07503
+      ],
+      "brier": 0.082102,
+      "reliability": [
+       [
+        0.021414,
+        0.025126,
+        199
+       ],
+       [
+        0.11051,
+        0.068729,
+        291
+       ],
+       [
+        0.2873,
+        0.21212,
+        99
+       ],
+       [
+        0.50708,
+        0.38462,
+        26
+       ],
+       [
+        0.82081,
+        0.55556,
+        9
+       ]
+      ],
+      "beats own past": [
+       0.0042212,
+       -0.013083,
+       0.021525
+      ],
+      "beats base rate": [
+       0.013729,
+       -0.00082193,
+       0.028279
+      ]
+     },
+     "own past": {
+      "stated": 0.10285,
+      "gap": [
+       0.0050916,
+       -0.038001,
+       0.048184
+      ],
+      "brier": 0.086323,
+      "reliability": [
+       [
+        0.032825,
+        0.10227,
+        88
+       ],
+       [
+        0.10792,
+        0.081349,
+        504
+       ],
+       [
+        0.21558,
+        0.34375,
+        32
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.18511,
+      "gap": [
+       0.087354,
+       0.047211,
+       0.1275
+      ],
+      "brier": 0.095831,
+      "reliability": [
+       [
+        0.18511,
+        0.097756,
+        624
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "a lasting drop": {
+   "level 1": {
+    "events": 305,
+    "happened": 0.52951,
+    "methods": {
+     "current": {
+      "stated": 0.47595,
+      "gap": [
+       -0.053567,
+       -0.089823,
+       -0.017312
+      ],
+      "brier": 0.10603,
+      "reliability": [
+       [
+        0.013097,
+        0.037383,
+        107
+       ],
+       [
+        0.12481,
+        0.15464,
+        97
+       ],
+       [
+        0.30413,
+        0.36842,
+        76
+       ],
+       [
+        0.53784,
+        0.61176,
+        85
+       ],
+       [
+        0.90904,
+        0.9763,
+        211
+       ]
+      ],
+      "beats own past": [
+       0.15893,
+       0.14305,
+       0.17481
+      ],
+      "beats base rate": [
+       0.17185,
+       0.15571,
+       0.18799
+      ]
+     },
+     "shared drift": {
+      "stated": 0.45109,
+      "gap": [
+       -0.078428,
+       -0.11198,
+       -0.044875
+      ],
+      "brier": 0.11804,
+      "reliability": [
+       [
+        0.0095589,
+        0.045113,
+        133
+       ],
+       [
+        0.1148,
+        0.19512,
+        82
+       ],
+       [
+        0.29157,
+        0.46154,
+        78
+       ],
+       [
+        0.53732,
+        0.65169,
+        89
+       ],
+       [
+        0.92049,
+        0.97423,
+        194
+       ]
+      ],
+      "beats own past": [
+       0.14692,
+       0.13232,
+       0.16152
+      ],
+      "beats base rate": [
+       0.15984,
+       0.14543,
+       0.17424
+      ]
+     },
+     "own past": {
+      "stated": 0.39386,
+      "gap": [
+       -0.13565,
+       -0.19334,
+       -0.077968
+      ],
+      "brier": 0.26496,
+      "reliability": [
+       [
+        0.35282,
+        0.51667,
+        300
+       ],
+       [
+        0.43847,
+        0.54348,
+        276
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.35997,
+      "gap": [
+       -0.16954,
+       -0.23058,
+       -0.10851
+      ],
+      "brier": 0.27787,
+      "reliability": [
+       [
+        0.35997,
+        0.52951,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "level 2": {
+    "events": 260,
+    "happened": 0.45139,
+    "methods": {
+     "current": {
+      "stated": 0.36219,
+      "gap": [
+       -0.089199,
+       -0.13017,
+       -0.04823
+      ],
+      "brier": 0.12054,
+      "reliability": [
+       [
+        0.013918,
+        0.042945,
+        163
+       ],
+       [
+        0.10414,
+        0.23333,
+        120
+       ],
+       [
+        0.29458,
+        0.40541,
+        74
+       ],
+       [
+        0.565,
+        0.76543,
+        81
+       ],
+       [
+        0.91516,
+        0.96377,
+        138
+       ]
+      ],
+      "beats own past": [
+       0.14831,
+       0.1194,
+       0.17723
+      ],
+      "beats base rate": [
+       0.15472,
+       0.12586,
+       0.18358
+      ]
+     },
+     "shared drift": {
+      "stated": 0.32816,
+      "gap": [
+       -0.12323,
+       -0.16325,
+       -0.083201
+      ],
+      "brier": 0.14102,
+      "reliability": [
+       [
+        0.011554,
+        0.073394,
+        218
+       ],
+       [
+        0.11782,
+        0.32632,
+        95
+       ],
+       [
+        0.29078,
+        0.56716,
+        67
+       ],
+       [
+        0.55253,
+        0.75,
+        72
+       ],
+       [
+        0.93585,
+        0.97581,
+        124
+       ]
+      ],
+      "beats own past": [
+       0.12783,
+       0.10114,
+       0.15452
+      ],
+      "beats base rate": [
+       0.13424,
+       0.10656,
+       0.16191
+      ]
+     },
+     "own past": {
+      "stated": 0.30267,
+      "gap": [
+       -0.14872,
+       -0.21466,
+       -0.082788
+      ],
+      "brier": 0.26885,
+      "reliability": [
+       [
+        0.17923,
+        0.45455,
+        44
+       ],
+       [
+        0.30878,
+        0.44727,
+        512
+       ],
+       [
+        0.41772,
+        0.55,
+        20
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.28518,
+      "gap": [
+       -0.16621,
+       -0.23333,
+       -0.099088
+      ],
+      "brier": 0.27526,
+      "reliability": [
+       [
+        0.28518,
+        0.45139,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "level 5": {
+    "events": 88,
+    "happened": 0.15278,
+    "methods": {
+     "current": {
+      "stated": 0.15653,
+      "gap": [
+       0.0037569,
+       -0.012811,
+       0.020325
+      ],
+      "brier": 0.051591,
+      "reliability": [
+       [
+        0.0075562,
+        0.011142,
+        359
+       ],
+       [
+        0.10379,
+        0.087912,
+        91
+       ],
+       [
+        0.28802,
+        0.21622,
+        37
+       ],
+       [
+        0.53592,
+        0.55882,
+        34
+       ],
+       [
+        0.89325,
+        0.89091,
+        55
+       ]
+      ],
+      "beats own past": [
+       0.072145,
+       0.045904,
+       0.098387
+      ],
+      "beats base rate": [
+       0.07839,
+       0.050399,
+       0.10638
+      ]
+     },
+     "shared drift": {
+      "stated": 0.13063,
+      "gap": [
+       -0.022145,
+       -0.039476,
+       -0.004813
+      ],
+      "brier": 0.051236,
+      "reliability": [
+       [
+        0.0053027,
+        0.016092,
+        435
+       ],
+       [
+        0.11159,
+        0.19512,
+        41
+       ],
+       [
+        0.28846,
+        0.47368,
+        19
+       ],
+       [
+        0.54069,
+        0.55172,
+        29
+       ],
+       [
+        0.90773,
+        0.92308,
+        52
+       ]
+      ],
+      "beats own past": [
+       0.0725,
+       0.048675,
+       0.096325
+      ],
+      "beats base rate": [
+       0.078745,
+       0.053263,
+       0.10423
+      ]
+     },
+     "own past": {
+      "stated": 0.11905,
+      "gap": [
+       -0.03373,
+       -0.070218,
+       0.0027583
+      ],
+      "brier": 0.12374,
+      "reliability": [
+       [
+        0.033844,
+        0.057692,
+        104
+       ],
+       [
+        0.11984,
+        0.15051,
+        392
+       ],
+       [
+        0.22594,
+        0.2875,
+        80
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.12944,
+      "gap": [
+       -0.023338,
+       -0.062701,
+       0.016025
+      ],
+      "brier": 0.12998,
+      "reliability": [
+       [
+        0.12944,
+        0.15278,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "test 1": {
+    "events": 340,
+    "happened": 0.59028,
+    "methods": {
+     "current": {
+      "stated": 0.49847,
+      "gap": [
+       -0.091809,
+       -0.14399,
+       -0.039626
+      ],
+      "brier": 0.18199,
+      "reliability": [
+       [
+        0.020505,
+        0.0,
+        33
+       ],
+       [
+        0.12393,
+        0.26667,
+        60
+       ],
+       [
+        0.31724,
+        0.42975,
+        121
+       ],
+       [
+        0.54009,
+        0.64253,
+        221
+       ],
+       [
+        0.86,
+        0.92199,
+        141
+       ]
+      ],
+      "beats own past": [
+       0.093813,
+       0.076219,
+       0.11141
+      ],
+      "beats base rate": [
+       0.084689,
+       0.068658,
+       0.10072
+      ]
+     },
+     "shared drift": {
+      "stated": 0.48016,
+      "gap": [
+       -0.11012,
+       -0.1614,
+       -0.058841
+      ],
+      "brier": 0.188,
+      "reliability": [
+       [
+        0.018719,
+        0.0,
+        38
+       ],
+       [
+        0.12567,
+        0.29508,
+        61
+       ],
+       [
+        0.3159,
+        0.472,
+        125
+       ],
+       [
+        0.53426,
+        0.64069,
+        231
+       ],
+       [
+        0.87018,
+        0.95041,
+        121
+       ]
+      ],
+      "beats own past": [
+       0.0878,
+       0.070703,
+       0.1049
+      ],
+      "beats base rate": [
+       0.078676,
+       0.062475,
+       0.094878
+      ]
+     },
+     "own past": {
+      "stated": 0.4007,
+      "gap": [
+       -0.18958,
+       -0.24046,
+       -0.1387
+      ],
+      "brier": 0.2758,
+      "reliability": [
+       [
+        0.35967,
+        0.56667,
+        300
+       ],
+       [
+        0.44529,
+        0.61594,
+        276
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.43272,
+      "gap": [
+       -0.15756,
+       -0.21383,
+       -0.10129
+      ],
+      "brier": 0.26667,
+      "reliability": [
+       [
+        0.43272,
+        0.59028,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "test 2": {
+    "events": 281,
+    "happened": 0.48785,
+    "methods": {
+     "current": {
+      "stated": 0.41871,
+      "gap": [
+       -0.069134,
+       -0.11851,
+       -0.019758
+      ],
+      "brier": 0.18364,
+      "reliability": [
+       [
+        0.021067,
+        0.06,
+        50
+       ],
+       [
+        0.12929,
+        0.275,
+        80
+       ],
+       [
+        0.29861,
+        0.33908,
+        174
+       ],
+       [
+        0.52616,
+        0.59639,
+        166
+       ],
+       [
+        0.85358,
+        0.92453,
+        106
+       ]
+      ],
+      "beats own past": [
+       0.099686,
+       0.076445,
+       0.12293
+      ],
+      "beats base rate": [
+       0.081955,
+       0.060232,
+       0.10368
+      ]
+     },
+     "shared drift": {
+      "stated": 0.39808,
+      "gap": [
+       -0.089766,
+       -0.13783,
+       -0.041699
+      ],
+      "brier": 0.18884,
+      "reliability": [
+       [
+        0.017744,
+        0.096154,
+        52
+       ],
+       [
+        0.12825,
+        0.26087,
+        92
+       ],
+       [
+        0.30681,
+        0.35829,
+        187
+       ],
+       [
+        0.5165,
+        0.64,
+        150
+       ],
+       [
+        0.86025,
+        0.93684,
+        95
+       ]
+      ],
+      "beats own past": [
+       0.094492,
+       0.0727,
+       0.11628
+      ],
+      "beats base rate": [
+       0.076761,
+       0.055932,
+       0.097589
+      ]
+     },
+     "own past": {
+      "stated": 0.30992,
+      "gap": [
+       -0.17793,
+       -0.2332,
+       -0.12266
+      ],
+      "brier": 0.28333,
+      "reliability": [
+       [
+        0.15683,
+        0.0,
+        16
+       ],
+       [
+        0.30949,
+        0.50746,
+        536
+       ],
+       [
+        0.42147,
+        0.375,
+        24
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.36236,
+      "gap": [
+       -0.12549,
+       -0.18714,
+       -0.063835
+      ],
+      "brier": 0.2656,
+      "reliability": [
+       [
+        0.36236,
+        0.48785,
+        576
+       ]
+      ]
+     }
+    }
+   },
+   "test 5": {
+    "events": 156,
+    "happened": 0.27083,
+    "methods": {
+     "current": {
+      "stated": 0.21891,
+      "gap": [
+       -0.051925,
+       -0.099736,
+       -0.0041134
+      ],
+      "brier": 0.13871,
+      "reliability": [
+       [
+        0.018469,
+        0.035211,
+        142
+       ],
+       [
+        0.11496,
+        0.16964,
+        224
+       ],
+       [
+        0.28413,
+        0.35238,
+        105
+       ],
+       [
+        0.52961,
+        0.61765,
+        68
+       ],
+       [
+        0.86139,
+        0.91892,
+        37
+       ]
+      ],
+      "beats own past": [
+       0.076617,
+       0.052353,
+       0.10088
+      ],
+      "beats base rate": [
+       0.066123,
+       0.046253,
+       0.085992
+      ]
+     },
+     "shared drift": {
+      "stated": 0.19968,
+      "gap": [
+       -0.07115,
+       -0.11934,
+       -0.022965
+      ],
+      "brier": 0.14325,
+      "reliability": [
+       [
+        0.018692,
+        0.044025,
+        159
+       ],
+       [
+        0.11473,
+        0.20168,
+        238
+       ],
+       [
+        0.27807,
+        0.36047,
+        86
+       ],
+       [
+        0.53754,
+        0.66667,
+        60
+       ],
+       [
+        0.86582,
+        0.90909,
+        33
+       ]
+      ],
+      "beats own past": [
+       0.072076,
+       0.050265,
+       0.093887
+      ],
+      "beats base rate": [
+       0.061582,
+       0.043223,
+       0.079941
+      ]
+     },
+     "own past": {
+      "stated": 0.12428,
+      "gap": [
+       -0.14656,
+       -0.20392,
+       -0.089195
+      ],
+      "brier": 0.21533,
+      "reliability": [
+       [
+        0.02746,
+        0.1,
+        60
+       ],
+       [
+        0.11641,
+        0.28271,
+        428
+       ],
+       [
+        0.22856,
+        0.32955,
+        88
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.18511,
+      "gap": [
+       -0.085723,
+       -0.14519,
+       -0.026252
+      ],
+      "brier": 0.20483,
+      "reliability": [
+       [
+        0.18511,
+        0.27083,
+        576
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "drift differs by athlete": {
+   "level 1": {
+    "events": 233,
+    "happened": 0.44129,
+    "methods": {
+     "current": {
+      "stated": 0.45065,
+      "gap": [
+       0.0093649,
+       -0.026721,
+       0.04545
+      ],
+      "brier": 0.10443,
+      "reliability": [
+       [
+        0.015466,
+        0.0076336,
+        131
+       ],
+       [
+        0.11826,
+        0.13514,
+        74
+       ],
+       [
+        0.28982,
+        0.26984,
+        63
+       ],
+       [
+        0.53887,
+        0.55,
+        80
+       ],
+       [
+        0.9211,
+        0.89444,
+        180
+       ]
+      ],
+      "beats own past": [
+       0.14158,
+       0.11241,
+       0.17075
+      ],
+      "beats base rate": [
+       0.14874,
+       0.1156,
+       0.18187
+      ]
+     },
+     "shared drift": {
+      "stated": 0.46349,
+      "gap": [
+       0.022206,
+       -0.016694,
+       0.061105
+      ],
+      "brier": 0.10668,
+      "reliability": [
+       [
+        0.011418,
+        0.0079365,
+        126
+       ],
+       [
+        0.11311,
+        0.10769,
+        65
+       ],
+       [
+        0.29192,
+        0.23438,
+        64
+       ],
+       [
+        0.55076,
+        0.50526,
+        95
+       ],
+       [
+        0.92657,
+        0.91011,
+        178
+       ]
+      ],
+      "beats own past": [
+       0.13933,
+       0.1087,
+       0.16996
+      ],
+      "beats base rate": [
+       0.14648,
+       0.11213,
+       0.18083
+      ]
+     },
+     "own past": {
+      "stated": 0.39568,
+      "gap": [
+       -0.045605,
+       -0.10429,
+       0.013075
+      ],
+      "brier": 0.24601,
+      "reliability": [
+       [
+        0.36271,
+        0.38636,
+        264
+       ],
+       [
+        0.42865,
+        0.49621,
+        264
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.35997,
+      "gap": [
+       -0.081318,
+       -0.14283,
+       -0.019804
+      ],
+      "brier": 0.25317,
+      "reliability": [
+       [
+        0.35997,
+        0.44129,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "level 2": {
+    "events": 179,
+    "happened": 0.33902,
+    "methods": {
+     "current": {
+      "stated": 0.36338,
+      "gap": [
+       0.024369,
+       0.00027283,
+       0.048465
+      ],
+      "brier": 0.089174,
+      "reliability": [
+       [
+        0.012398,
+        0.011834,
+        169
+       ],
+       [
+        0.11001,
+        0.078431,
+        102
+       ],
+       [
+        0.29799,
+        0.21429,
+        56
+       ],
+       [
+        0.55465,
+        0.56923,
+        65
+       ],
+       [
+        0.92508,
+        0.88235,
+        136
+       ]
+      ],
+      "beats own past": [
+       0.12826,
+       0.095846,
+       0.16066
+      ],
+      "beats base rate": [
+       0.13781,
+       0.10564,
+       0.16998
+      ]
+     },
+     "shared drift": {
+      "stated": 0.37727,
+      "gap": [
+       0.038258,
+       0.014506,
+       0.062009
+      ],
+      "brier": 0.094516,
+      "reliability": [
+       [
+        0.010194,
+        0.017857,
+        168
+       ],
+       [
+        0.11671,
+        0.059524,
+        84
+       ],
+       [
+        0.31603,
+        0.23188,
+        69
+       ],
+       [
+        0.54587,
+        0.44776,
+        67
+       ],
+       [
+        0.9236,
+        0.89286,
+        140
+       ]
+      ],
+      "beats own past": [
+       0.12291,
+       0.090137,
+       0.15569
+      ],
+      "beats base rate": [
+       0.13247,
+       0.0998,
+       0.16513
+      ]
+     },
+     "own past": {
+      "stated": 0.31546,
+      "gap": [
+       -0.023553,
+       -0.077922,
+       0.030815
+      ],
+      "brier": 0.21743,
+      "reliability": [
+       [
+        0.16985,
+        0.041667,
+        24
+       ],
+       [
+        0.3167,
+        0.34664,
+        476
+       ],
+       [
+        0.41927,
+        0.46429,
+        28
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.28518,
+      "gap": [
+       -0.053835,
+       -0.10837,
+       0.0006964
+      ],
+      "brier": 0.22698,
+      "reliability": [
+       [
+        0.28518,
+        0.33902,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "level 5": {
+    "events": 97,
+    "happened": 0.18371,
+    "methods": {
+     "current": {
+      "stated": 0.19285,
+      "gap": [
+       0.0091338,
+       -0.022753,
+       0.041021
+      ],
+      "brier": 0.055203,
+      "reliability": [
+       [
+        0.0089313,
+        0.0,
+        330
+       ],
+       [
+        0.096264,
+        0.056604,
+        53
+       ],
+       [
+        0.29881,
+        0.42222,
+        45
+       ],
+       [
+        0.54795,
+        0.5,
+        28
+       ],
+       [
+        0.90256,
+        0.84722,
+        72
+       ]
+      ],
+      "beats own past": [
+       0.08483,
+       0.050855,
+       0.11881
+      ],
+      "beats base rate": [
+       0.097705,
+       0.058296,
+       0.13711
+      ]
+     },
+     "shared drift": {
+      "stated": 0.19557,
+      "gap": [
+       0.01186,
+       -0.024809,
+       0.048529
+      ],
+      "brier": 0.05556,
+      "reliability": [
+       [
+        0.0076,
+        0.0,
+        320
+       ],
+       [
+        0.10456,
+        0.074627,
+        67
+       ],
+       [
+        0.30762,
+        0.32432,
+        37
+       ],
+       [
+        0.54048,
+        0.60606,
+        33
+       ],
+       [
+        0.90995,
+        0.84507,
+        71
+       ]
+      ],
+      "beats own past": [
+       0.084473,
+       0.050011,
+       0.11894
+      ],
+      "beats base rate": [
+       0.097348,
+       0.057667,
+       0.13703
+      ]
+     },
+     "own past": {
+      "stated": 0.14587,
+      "gap": [
+       -0.037838,
+       -0.075702,
+       2.6074e-05
+      ],
+      "brier": 0.14003,
+      "reliability": [
+       [
+        0.03845,
+        0.083333,
+        60
+       ],
+       [
+        0.12693,
+        0.13272,
+        324
+       ],
+       [
+        0.23326,
+        0.34028,
+        144
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.12944,
+      "gap": [
+       -0.054272,
+       -0.099279,
+       -0.009265
+      ],
+      "brier": 0.15291,
+      "reliability": [
+       [
+        0.12944,
+        0.18371,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "test 1": {
+    "events": 233,
+    "happened": 0.44129,
+    "methods": {
+     "current": {
+      "stated": 0.47167,
+      "gap": [
+       0.030386,
+       -0.012883,
+       0.073656
+      ],
+      "brier": 0.16507,
+      "reliability": [
+       [
+        0.016295,
+        0.023256,
+        43
+       ],
+       [
+        0.12555,
+        0.096386,
+        83
+       ],
+       [
+        0.30244,
+        0.34615,
+        104
+       ],
+       [
+        0.53602,
+        0.43827,
+        162
+       ],
+       [
+        0.87966,
+        0.86029,
+        136
+       ]
+      ],
+      "beats own past": [
+       0.083424,
+       0.053406,
+       0.11344
+      ],
+      "beats base rate": [
+       0.081555,
+       0.053001,
+       0.11011
+      ]
+     },
+     "shared drift": {
+      "stated": 0.47555,
+      "gap": [
+       0.034264,
+       -0.006957,
+       0.075485
+      ],
+      "brier": 0.16623,
+      "reliability": [
+       [
+        0.017045,
+        0.0,
+        44
+       ],
+       [
+        0.12524,
+        0.096386,
+        83
+       ],
+       [
+        0.30753,
+        0.34951,
+        103
+       ],
+       [
+        0.54429,
+        0.45912,
+        159
+       ],
+       [
+        0.87575,
+        0.83453,
+        139
+       ]
+      ],
+      "beats own past": [
+       0.082263,
+       0.053642,
+       0.11088
+      ],
+      "beats base rate": [
+       0.080394,
+       0.053428,
+       0.10736
+      ]
+     },
+     "own past": {
+      "stated": 0.40251,
+      "gap": [
+       -0.038777,
+       -0.089509,
+       0.011956
+      ],
+      "brier": 0.2485,
+      "reliability": [
+       [
+        0.36955,
+        0.43939,
+        264
+       ],
+       [
+        0.43547,
+        0.44318,
+        264
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.43272,
+      "gap": [
+       -0.0085679,
+       -0.059574,
+       0.042438
+      ],
+      "brier": 0.24663,
+      "reliability": [
+       [
+        0.43272,
+        0.44129,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "test 2": {
+    "events": 196,
+    "happened": 0.37121,
+    "methods": {
+     "current": {
+      "stated": 0.40588,
+      "gap": [
+       0.034667,
+       -9.8545e-05,
+       0.069432
+      ],
+      "brier": 0.14643,
+      "reliability": [
+       [
+        0.017022,
+        0.016667,
+        60
+       ],
+       [
+        0.11947,
+        0.10476,
+        105
+       ],
+       [
+        0.30019,
+        0.26154,
+        130
+       ],
+       [
+        0.53314,
+        0.456,
+        125
+       ],
+       [
+        0.88028,
+        0.86111,
+        108
+       ]
+      ],
+      "beats own past": [
+       0.086372,
+       0.054001,
+       0.11874
+      ],
+      "beats base rate": [
+       0.087061,
+       0.05727,
+       0.11685
+      ]
+     },
+     "shared drift": {
+      "stated": 0.41043,
+      "gap": [
+       0.039221,
+       0.0064385,
+       0.072003
+      ],
+      "brier": 0.14687,
+      "reliability": [
+       [
+        0.019579,
+        0.015385,
+        65
+       ],
+       [
+        0.12393,
+        0.10784,
+        102
+       ],
+       [
+        0.30171,
+        0.25664,
+        113
+       ],
+       [
+        0.5235,
+        0.43796,
+        137
+       ],
+       [
+        0.87371,
+        0.85586,
+        111
+       ]
+      ],
+      "beats own past": [
+       0.085932,
+       0.054956,
+       0.11691
+      ],
+      "beats base rate": [
+       0.086621,
+       0.058032,
+       0.11521
+      ]
+     },
+     "own past": {
+      "stated": 0.32271,
+      "gap": [
+       -0.048506,
+       -0.098895,
+       0.0018836
+      ],
+      "brier": 0.2328,
+      "reliability": [
+       [
+        0.17244,
+        0.0,
+        20
+       ],
+       [
+        0.31939,
+        0.38261,
+        460
+       ],
+       [
+        0.41711,
+        0.41667,
+        48
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.36236,
+      "gap": [
+       -0.0088521,
+       -0.060155,
+       0.04245
+      ],
+      "brier": 0.23349,
+      "reliability": [
+       [
+        0.36236,
+        0.37121,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "test 5": {
+    "events": 119,
+    "happened": 0.22538,
+    "methods": {
+     "current": {
+      "stated": 0.24065,
+      "gap": [
+       0.015274,
+       -0.022279,
+       0.052827
+      ],
+      "brier": 0.094496,
+      "reliability": [
+       [
+        0.017821,
+        0.012195,
+        164
+       ],
+       [
+        0.11438,
+        0.0875,
+        160
+       ],
+       [
+        0.28401,
+        0.25581,
+        86
+       ],
+       [
+        0.5348,
+        0.49206,
+        63
+       ],
+       [
+        0.86771,
+        0.90909,
+        55
+       ]
+      ],
+      "beats own past": [
+       0.078914,
+       0.043735,
+       0.11409
+      ],
+      "beats base rate": [
+       0.081709,
+       0.049526,
+       0.11389
+      ]
+     },
+     "shared drift": {
+      "stated": 0.24232,
+      "gap": [
+       0.016938,
+       -0.020121,
+       0.053997
+      ],
+      "brier": 0.093449,
+      "reliability": [
+       [
+        0.016609,
+        0.0062112,
+        161
+       ],
+       [
+        0.11464,
+        0.071895,
+        153
+       ],
+       [
+        0.26842,
+        0.23864,
+        88
+       ],
+       [
+        0.52288,
+        0.49296,
+        71
+       ],
+       [
+        0.85425,
+        0.92727,
+        55
+       ]
+      ],
+      "beats own past": [
+       0.07996,
+       0.045178,
+       0.11474
+      ],
+      "beats base rate": [
+       0.082755,
+       0.050861,
+       0.11465
+      ]
+     },
+     "own past": {
+      "stated": 0.1511,
+      "gap": [
+       -0.074279,
+       -0.12613,
+       -0.022428
+      ],
+      "brier": 0.17341,
+      "reliability": [
+       [
+        0.026731,
+        0.083333,
+        24
+       ],
+       [
+        0.12081,
+        0.18895,
+        344
+       ],
+       [
+        0.23488,
+        0.325,
+        160
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.18511,
+      "gap": [
+       -0.040269,
+       -0.09274,
+       0.012202
+      ],
+      "brier": 0.1762,
+      "reliability": [
+       [
+        0.18511,
+        0.22538,
+        528
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "weekly tests": {
+   "level 1": {
+    "events": 180,
+    "happened": 0.375,
+    "methods": {
+     "current": {
+      "stated": 0.4268,
+      "gap": [
+       0.051799,
+       0.017708,
+       0.085889
+      ],
+      "brier": 0.092792,
+      "reliability": [
+       [
+        0.015756,
+        0.0,
+        112
+       ],
+       [
+        0.12596,
+        0.047619,
+        84
+       ],
+       [
+        0.30386,
+        0.15625,
+        64
+       ],
+       [
+        0.53924,
+        0.45833,
+        72
+       ],
+       [
+        0.90706,
+        0.89865,
+        148
+       ]
+      ],
+      "beats own past": [
+       0.14291,
+       0.11802,
+       0.1678
+      ],
+      "beats base rate": [
+       0.14181,
+       0.11627,
+       0.16734
+      ]
+     },
+     "shared drift": {
+      "stated": 0.42056,
+      "gap": [
+       0.045558,
+       0.014524,
+       0.076593
+      ],
+      "brier": 0.089215,
+      "reliability": [
+       [
+        0.0095934,
+        0.014184,
+        141
+       ],
+       [
+        0.11245,
+        0.057971,
+        69
+       ],
+       [
+        0.2956,
+        0.19643,
+        56
+       ],
+       [
+        0.54369,
+        0.40984,
+        61
+       ],
+       [
+        0.93488,
+        0.90196,
+        153
+       ]
+      ],
+      "beats own past": [
+       0.14649,
+       0.11705,
+       0.17593
+      ],
+      "beats base rate": [
+       0.14539,
+       0.11546,
+       0.17531
+      ]
+     },
+     "own past": {
+      "stated": 0.39116,
+      "gap": [
+       0.016157,
+       -0.063657,
+       0.095971
+      ],
+      "brier": 0.2357,
+      "reliability": [
+       [
+        0.35284,
+        0.35547,
+        256
+       ],
+       [
+        0.43495,
+        0.39732,
+        224
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.35997,
+      "gap": [
+       -0.01503,
+       -0.090813,
+       0.060753
+      ],
+      "brier": 0.2346,
+      "reliability": [
+       [
+        0.35997,
+        0.375,
+        480
+       ]
+      ]
+     }
+    }
+   },
+   "level 2": {
+    "events": 132,
+    "happened": 0.275,
+    "methods": {
+     "current": {
+      "stated": 0.33295,
+      "gap": [
+       0.057951,
+       0.033592,
+       0.082311
+      ],
+      "brier": 0.063138,
+      "reliability": [
+       [
+        0.013535,
+        0.0,
+        152
+       ],
+       [
+        0.11004,
+        0.0,
+        106
+       ],
+       [
+        0.29352,
+        0.125,
+        56
+       ],
+       [
+        0.54288,
+        0.42857,
+        56
+       ],
+       [
+        0.90233,
+        0.91818,
+        110
+       ]
+      ],
+      "beats own past": [
+       0.13268,
+       0.10096,
+       0.16439
+      ],
+      "beats base rate": [
+       0.13634,
+       0.10553,
+       0.16715
+      ]
+     },
+     "shared drift": {
+      "stated": 0.31638,
+      "gap": [
+       0.041378,
+       0.01874,
+       0.064016
+      ],
+      "brier": 0.055542,
+      "reliability": [
+       [
+        0.0095353,
+        0.0,
+        208
+       ],
+       [
+        0.10837,
+        0.013333,
+        75
+       ],
+       [
+        0.29263,
+        0.18919,
+        37
+       ],
+       [
+        0.5387,
+        0.40909,
+        44
+       ],
+       [
+        0.92431,
+        0.91379,
+        116
+       ]
+      ],
+      "beats own past": [
+       0.14027,
+       0.10854,
+       0.17201
+      ],
+      "beats base rate": [
+       0.14394,
+       0.11278,
+       0.17509
+      ]
+     },
+     "own past": {
+      "stated": 0.29876,
+      "gap": [
+       0.023765,
+       -0.042806,
+       0.090335
+      ],
+      "brier": 0.19581,
+      "reliability": [
+       [
+        0.18462,
+        0.19444,
+        36
+       ],
+       [
+        0.30137,
+        0.28125,
+        416
+       ],
+       [
+        0.40685,
+        0.28571,
+        28
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.28518,
+      "gap": [
+       0.01018,
+       -0.055886,
+       0.076246
+      ],
+      "brier": 0.19948,
+      "reliability": [
+       [
+        0.28518,
+        0.275,
+        480
+       ]
+      ]
+     }
+    }
+   },
+   "level 5": {
+    "events": 66,
+    "happened": 0.1375,
+    "methods": {
+     "current": {
+      "stated": 0.15294,
+      "gap": [
+       0.015436,
+       -0.0067147,
+       0.037587
+      ],
+      "brier": 0.047205,
+      "reliability": [
+       [
+        0.0085614,
+        0.0,
+        304
+       ],
+       [
+        0.093137,
+        0.029412,
+        68
+       ],
+       [
+        0.30692,
+        0.4,
+        40
+       ],
+       [
+        0.5624,
+        0.46429,
+        28
+       ],
+       [
+        0.91123,
+        0.875,
+        40
+       ]
+      ],
+      "beats own past": [
+       0.06485,
+       0.045115,
+       0.084585
+      ],
+      "beats base rate": [
+       0.071453,
+       0.051524,
+       0.091382
+      ]
+     },
+     "shared drift": {
+      "stated": 0.13873,
+      "gap": [
+       0.0012347,
+       -0.018553,
+       0.021022
+      ],
+      "brier": 0.041963,
+      "reliability": [
+       [
+        0.0046893,
+        0.0028249,
+        354
+       ],
+       [
+        0.10714,
+        0.12903,
+        31
+       ],
+       [
+        0.30093,
+        0.30435,
+        23
+       ],
+       [
+        0.54041,
+        0.54839,
+        31
+       ],
+       [
+        0.9253,
+        0.90244,
+        41
+       ]
+      ],
+      "beats own past": [
+       0.070092,
+       0.049702,
+       0.090482
+      ],
+      "beats base rate": [
+       0.076696,
+       0.055866,
+       0.097525
+      ]
+     },
+     "own past": {
+      "stated": 0.1186,
+      "gap": [
+       -0.018898,
+       -0.056653,
+       0.018857
+      ],
+      "brier": 0.11206,
+      "reliability": [
+       [
+        0.03826,
+        0.057692,
+        104
+       ],
+       [
+        0.12035,
+        0.11824,
+        296
+       ],
+       [
+        0.21658,
+        0.3125,
+        80
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.12944,
+      "gap": [
+       -0.00806,
+       -0.048984,
+       0.032864
+      ],
+      "brier": 0.11866,
+      "reliability": [
+       [
+        0.12944,
+        0.1375,
+        480
+       ]
+      ]
+     }
+    }
+   },
+   "test 1": {
+    "events": 216,
+    "happened": 0.45,
+    "methods": {
+     "current": {
+      "stated": 0.45579,
+      "gap": [
+       0.0057889,
+       -0.049909,
+       0.061486
+      ],
+      "brier": 0.17133,
+      "reliability": [
+       [
+        0.019711,
+        0.0,
+        30
+       ],
+       [
+        0.12828,
+        0.16456,
+        79
+       ],
+       [
+        0.3057,
+        0.27619,
+        105
+       ],
+       [
+        0.52562,
+        0.51282,
+        156
+       ],
+       [
+        0.85416,
+        0.85455,
+        110
+       ]
+      ],
+      "beats own past": [
+       0.07837,
+       0.047565,
+       0.10917
+      ],
+      "beats base rate": [
+       0.076464,
+       0.049413,
+       0.10352
+      ]
+     },
+     "shared drift": {
+      "stated": 0.4578,
+      "gap": [
+       0.0078028,
+       -0.048643,
+       0.064249
+      ],
+      "brier": 0.17151,
+      "reliability": [
+       [
+        0.016111,
+        0.0,
+        30
+       ],
+       [
+        0.124,
+        0.1375,
+        80
+       ],
+       [
+        0.31024,
+        0.29,
+        100
+       ],
+       [
+        0.52293,
+        0.52174,
+        161
+       ],
+       [
+        0.86355,
+        0.84404,
+        109
+       ]
+      ],
+      "beats own past": [
+       0.078199,
+       0.049688,
+       0.10671
+      ],
+      "beats base rate": [
+       0.076293,
+       0.051259,
+       0.10133
+      ]
+     },
+     "own past": {
+      "stated": 0.40218,
+      "gap": [
+       -0.04782,
+       -0.090197,
+       -0.0054436
+      ],
+      "brier": 0.2497,
+      "reliability": [
+       [
+        0.36386,
+        0.44141,
+        256
+       ],
+       [
+        0.44597,
+        0.45982,
+        224
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.43272,
+      "gap": [
+       -0.01728,
+       -0.055391,
+       0.020831
+      ],
+      "brier": 0.2478,
+      "reliability": [
+       [
+        0.43272,
+        0.45,
+        480
+       ]
+      ]
+     }
+    }
+   },
+   "test 2": {
+    "events": 170,
+    "happened": 0.35417,
+    "methods": {
+     "current": {
+      "stated": 0.38595,
+      "gap": [
+       0.031781,
+       -0.035424,
+       0.098985
+      ],
+      "brier": 0.14991,
+      "reliability": [
+       [
+        0.018357,
+        0.0,
+        43
+       ],
+       [
+        0.12128,
+        0.12621,
+        103
+       ],
+       [
+        0.3026,
+        0.19565,
+        138
+       ],
+       [
+        0.53067,
+        0.53571,
+        112
+       ],
+       [
+        0.84262,
+        0.83333,
+        84
+       ]
+      ],
+      "beats own past": [
+       0.073255,
+       0.044735,
+       0.10178
+      ],
+      "beats base rate": [
+       0.078889,
+       0.052427,
+       0.10535
+      ]
+     },
+     "shared drift": {
+      "stated": 0.38498,
+      "gap": [
+       0.03081,
+       -0.035825,
+       0.097445
+      ],
+      "brier": 0.14823,
+      "reliability": [
+       [
+        0.017681,
+        0.0,
+        46
+       ],
+       [
+        0.11749,
+        0.12245,
+        98
+       ],
+       [
+        0.30147,
+        0.19858,
+        141
+       ],
+       [
+        0.51889,
+        0.5283,
+        106
+       ],
+       [
+        0.84216,
+        0.83146,
+        89
+       ]
+      ],
+      "beats own past": [
+       0.074937,
+       0.047959,
+       0.10191
+      ],
+      "beats base rate": [
+       0.08057,
+       0.055983,
+       0.10516
+      ]
+     },
+     "own past": {
+      "stated": 0.31046,
+      "gap": [
+       -0.043708,
+       -0.094448,
+       0.0070319
+      ],
+      "brier": 0.22317,
+      "reliability": [
+       [
+        0.17612,
+        0.0,
+        12
+       ],
+       [
+        0.30724,
+        0.35,
+        440
+       ],
+       [
+        0.41854,
+        0.57143,
+        28
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.36236,
+      "gap": [
+       0.0081933,
+       -0.043097,
+       0.059484
+      ],
+      "brier": 0.2288,
+      "reliability": [
+       [
+        0.36236,
+        0.35417,
+        480
+       ]
+      ]
+     }
+    }
+   },
+   "test 5": {
+    "events": 78,
+    "happened": 0.1625,
+    "methods": {
+     "current": {
+      "stated": 0.21168,
+      "gap": [
+       0.049179,
+       0.016963,
+       0.081396
+      ],
+      "brier": 0.079574,
+      "reliability": [
+       [
+        0.019765,
+        0.021583,
+        139
+       ],
+       [
+        0.11233,
+        0.017544,
+        171
+       ],
+       [
+        0.28085,
+        0.2,
+        80
+       ],
+       [
+        0.50021,
+        0.48148,
+        54
+       ],
+       [
+        0.83809,
+        0.83333,
+        36
+       ]
+      ],
+      "beats own past": [
+       0.051791,
+       0.036704,
+       0.066878
+      ],
+      "beats base rate": [
+       0.057031,
+       0.044869,
+       0.069193
+      ]
+     },
+     "shared drift": {
+      "stated": 0.2063,
+      "gap": [
+       0.043797,
+       0.013905,
+       0.07369
+      ],
+      "brier": 0.077893,
+      "reliability": [
+       [
+        0.018872,
+        0.020548,
+        146
+       ],
+       [
+        0.11149,
+        0.017442,
+        172
+       ],
+       [
+        0.27571,
+        0.21918,
+        73
+       ],
+       [
+        0.50535,
+        0.5,
+        54
+       ],
+       [
+        0.84787,
+        0.82857,
+        35
+       ]
+      ],
+      "beats own past": [
+       0.053472,
+       0.039446,
+       0.067498
+      ],
+      "beats base rate": [
+       0.058712,
+       0.047492,
+       0.069932
+      ]
+     },
+     "own past": {
+      "stated": 0.12704,
+      "gap": [
+       -0.035463,
+       -0.073298,
+       0.0023717
+      ],
+      "brier": 0.13136,
+      "reliability": [
+       [
+        0.028047,
+        0.05,
+        40
+       ],
+       [
+        0.11626,
+        0.14722,
+        360
+       ],
+       [
+        0.22502,
+        0.2875,
+        80
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.18511,
+      "gap": [
+       0.02261,
+       -0.018585,
+       0.063805
+      ],
+      "brier": 0.1366,
+      "reliability": [
+       [
+        0.18511,
+        0.1625,
+        480
+       ]
+      ]
+     }
+    }
+   }
+  },
+  "large fatigue": {
+   "level 1": {
+    "events": 221,
+    "happened": 0.41856,
+    "methods": {
+     "current": {
+      "stated": 0.45834,
+      "gap": [
+       0.039784,
+       0.029117,
+       0.050451
+      ],
+      "brier": 0.030821,
+      "reliability": [
+       [
+        0.0046949,
+        0.0,
+        189
+       ],
+       [
+        0.10509,
+        0.02,
+        50
+       ],
+       [
+        0.2854,
+        0.061224,
+        49
+       ],
+       [
+        0.54607,
+        0.25926,
+        27
+       ],
+       [
+        0.97247,
+        0.98592,
+        213
+       ]
+      ],
+      "beats own past": [
+       0.20628,
+       0.19582,
+       0.21674
+      ],
+      "beats base rate": [
+       0.21598,
+       0.20249,
+       0.22947
+      ]
+     },
+     "shared drift": {
+      "stated": 0.44886,
+      "gap": [
+       0.030304,
+       0.017109,
+       0.043499
+      ],
+      "brier": 0.027894,
+      "reliability": [
+       [
+        0.0039941,
+        0.0088496,
+        226
+       ],
+       [
+        0.11571,
+        0.0,
+        39
+       ],
+       [
+        0.31167,
+        0.15385,
+        26
+       ],
+       [
+        0.51441,
+        0.14286,
+        21
+       ],
+       [
+        0.98463,
+        0.98148,
+        216
+       ]
+      ],
+      "beats own past": [
+       0.20921,
+       0.19637,
+       0.22205
+      ],
+      "beats base rate": [
+       0.21891,
+       0.20329,
+       0.23452
+      ]
+     },
+     "own past": {
+      "stated": 0.42257,
+      "gap": [
+       0.0040077,
+       -0.028001,
+       0.036017
+      ],
+      "brier": 0.2371,
+      "reliability": [
+       [
+        0.36338,
+        0.31579,
+        152
+       ],
+       [
+        0.4465,
+        0.46011,
+        376
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.35997,
+      "gap": [
+       -0.058591,
+       -0.093175,
+       -0.024006
+      ],
+      "brier": 0.2468,
+      "reliability": [
+       [
+        0.35997,
+        0.41856,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "level 2": {
+    "events": 201,
+    "happened": 0.38068,
+    "methods": {
+     "current": {
+      "stated": 0.409,
+      "gap": [
+       0.028318,
+       0.017072,
+       0.039565
+      ],
+      "brier": 0.019339,
+      "reliability": [
+       [
+        0.0058796,
+        0.0,
+        227
+       ],
+       [
+        0.1128,
+        0.0,
+        61
+       ],
+       [
+        0.29674,
+        0.071429,
+        28
+       ],
+       [
+        0.5605,
+        0.4,
+        20
+       ],
+       [
+        0.9803,
+        0.99479,
+        192
+       ]
+      ],
+      "beats own past": [
+       0.20606,
+       0.19116,
+       0.22096
+      ],
+      "beats base rate": [
+       0.22554,
+       0.20361,
+       0.24748
+      ]
+     },
+     "shared drift": {
+      "stated": 0.39916,
+      "gap": [
+       0.01848,
+       0.0098193,
+       0.02714
+      ],
+      "brier": 0.013739,
+      "reliability": [
+       [
+        0.0041443,
+        0.0,
+        268
+       ],
+       [
+        0.10408,
+        0.0,
+        34
+       ],
+       [
+        0.278,
+        0.066667,
+        15
+       ],
+       [
+        0.52783,
+        0.33333,
+        12
+       ],
+       [
+        0.98293,
+        0.98492,
+        199
+       ]
+      ],
+      "beats own past": [
+       0.21166,
+       0.19798,
+       0.22534
+      ],
+      "beats base rate": [
+       0.23114,
+       0.21042,
+       0.25187
+      ]
+     },
+     "own past": {
+      "stated": 0.36901,
+      "gap": [
+       -0.011668,
+       -0.050642,
+       0.027307
+      ],
+      "brier": 0.2254,
+      "reliability": [
+       [
+        0.17156,
+        0.0,
+        12
+       ],
+       [
+        0.33652,
+        0.35526,
+        304
+       ],
+       [
+        0.42679,
+        0.43868,
+        212
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.28518,
+      "gap": [
+       -0.095502,
+       -0.13637,
+       -0.054635
+      ],
+      "brier": 0.24488,
+      "reliability": [
+       [
+        0.28518,
+        0.38068,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "level 5": {
+    "events": 168,
+    "happened": 0.31818,
+    "methods": {
+     "current": {
+      "stated": 0.31836,
+      "gap": [
+       0.00017551,
+       -0.0062072,
+       0.0065582
+      ],
+      "brier": 0.011228,
+      "reliability": [
+       [
+        0.0043125,
+        0.0,
+        320
+       ],
+       [
+        0.09056,
+        0.0,
+        25
+       ],
+       [
+        0.28987,
+        0.2,
+        10
+       ],
+       [
+        0.54663,
+        0.5625,
+        16
+       ],
+       [
+        0.97327,
+        1.0,
+        157
+       ]
+      ],
+      "beats own past": [
+       0.1961,
+       0.17935,
+       0.21285
+      ],
+      "beats base rate": [
+       0.24134,
+       0.21349,
+       0.26919
+      ]
+     },
+     "shared drift": {
+      "stated": 0.31426,
+      "gap": [
+       -0.0039192,
+       -0.010238,
+       0.0023992
+      ],
+      "brier": 0.009393,
+      "reliability": [
+       [
+        0.0013412,
+        0.0029412,
+        340
+       ],
+       [
+        0.11262,
+        0.0,
+        13
+       ],
+       [
+        0.286,
+        0.25,
+        4
+       ],
+       [
+        0.4803,
+        0.44444,
+        9
+       ],
+       [
+        0.97867,
+        1.0,
+        162
+       ]
+      ],
+      "beats own past": [
+       0.19793,
+       0.17975,
+       0.21612
+      ],
+      "beats base rate": [
+       0.24317,
+       0.21411,
+       0.27224
+      ]
+     },
+     "own past": {
+      "stated": 0.23767,
+      "gap": [
+       -0.080508,
+       -0.11524,
+       -0.045775
+      ],
+      "brier": 0.20733,
+      "reliability": [
+       [
+        0.029468,
+        0.0,
+        52
+       ],
+       [
+        0.12637,
+        0.15625,
+        64
+       ],
+       [
+        0.27981,
+        0.38725,
+        408
+       ],
+       [
+        0.42731,
+        0.0,
+        4
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.12944,
+      "gap": [
+       -0.18874,
+       -0.22571,
+       -0.15177
+      ],
+      "brier": 0.25257,
+      "reliability": [
+       [
+        0.12944,
+        0.31818,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "test 1": {
+    "events": 240,
+    "happened": 0.45455,
+    "methods": {
+     "current": {
+      "stated": 0.48008,
+      "gap": [
+       0.025535,
+       -0.0083554,
+       0.059426
+      ],
+      "brier": 0.08591,
+      "reliability": [
+       [
+        0.0056499,
+        0.0071942,
+        139
+       ],
+       [
+        0.11458,
+        0.052632,
+        38
+       ],
+       [
+        0.3123,
+        0.25,
+        76
+       ],
+       [
+        0.51707,
+        0.43678,
+        87
+       ],
+       [
+        0.95544,
+        0.95745,
+        188
+       ]
+      ],
+      "beats own past": [
+       0.16261,
+       0.14395,
+       0.18126
+      ],
+      "beats base rate": [
+       0.1625,
+       0.14533,
+       0.17967
+      ]
+     },
+     "shared drift": {
+      "stated": 0.47748,
+      "gap": [
+       0.022939,
+       -0.0077475,
+       0.053626
+      ],
+      "brier": 0.085737,
+      "reliability": [
+       [
+        0.0057546,
+        0.0069444,
+        144
+       ],
+       [
+        0.11099,
+        0.090909,
+        33
+       ],
+       [
+        0.30786,
+        0.24691,
+        81
+       ],
+       [
+        0.51957,
+        0.42683,
+        82
+       ],
+       [
+        0.95787,
+        0.96277,
+        188
+       ]
+      ],
+      "beats own past": [
+       0.16278,
+       0.14282,
+       0.18274
+      ],
+      "beats base rate": [
+       0.16267,
+       0.14358,
+       0.18177
+      ]
+     },
+     "own past": {
+      "stated": 0.4294,
+      "gap": [
+       -0.025144,
+       -0.063436,
+       0.013148
+      ],
+      "brier": 0.24852,
+      "reliability": [
+       [
+        0.37022,
+        0.45395,
+        152
+       ],
+       [
+        0.45333,
+        0.45479,
+        376
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.43272,
+      "gap": [
+       -0.021825,
+       -0.058686,
+       0.015035
+      ],
+      "brier": 0.24841,
+      "reliability": [
+       [
+        0.43272,
+        0.45455,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "test 2": {
+    "events": 221,
+    "happened": 0.41856,
+    "methods": {
+     "current": {
+      "stated": 0.43938,
+      "gap": [
+       0.020823,
+       -0.004058,
+       0.045705
+      ],
+      "brier": 0.073429,
+      "reliability": [
+       [
+        0.0058675,
+        0.0066225,
+        151
+       ],
+       [
+        0.13074,
+        0.092593,
+        54
+       ],
+       [
+        0.29487,
+        0.19565,
+        92
+       ],
+       [
+        0.52123,
+        0.46154,
+        52
+       ],
+       [
+        0.9487,
+        0.96648,
+        179
+       ]
+      ],
+      "beats own past": [
+       0.16505,
+       0.145,
+       0.18509
+      ],
+      "beats base rate": [
+       0.1731,
+       0.15335,
+       0.19285
+      ]
+     },
+     "shared drift": {
+      "stated": 0.4357,
+      "gap": [
+       0.017136,
+       -0.0060705,
+       0.040343
+      ],
+      "brier": 0.072104,
+      "reliability": [
+       [
+        0.0058684,
+        0.0063694,
+        157
+       ],
+       [
+        0.13604,
+        0.13462,
+        52
+       ],
+       [
+        0.2891,
+        0.15385,
+        91
+       ],
+       [
+        0.52695,
+        0.56,
+        50
+       ],
+       [
+        0.95167,
+        0.96067,
+        178
+       ]
+      ],
+      "beats own past": [
+       0.16637,
+       0.14476,
+       0.18798
+      ],
+      "beats base rate": [
+       0.17442,
+       0.15331,
+       0.19553
+      ]
+     },
+     "own past": {
+      "stated": 0.37626,
+      "gap": [
+       -0.042297,
+       -0.078627,
+       -0.0059674
+      ],
+      "brier": 0.23848,
+      "reliability": [
+       [
+        0.16626,
+        0.0,
+        8
+       ],
+       [
+        0.33943,
+        0.40541,
+        296
+       ],
+       [
+        0.43243,
+        0.45089,
+        224
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.36236,
+      "gap": [
+       -0.056201,
+       -0.088985,
+       -0.023416
+      ],
+      "brier": 0.24653,
+      "reliability": [
+       [
+        0.36236,
+        0.41856,
+        528
+       ]
+      ]
+     }
+    }
+   },
+   "test 5": {
+    "events": 168,
+    "happened": 0.31818,
+    "methods": {
+     "current": {
+      "stated": 0.3344,
+      "gap": [
+       0.016216,
+       0.0025222,
+       0.02991
+      ],
+      "brier": 0.04715,
+      "reliability": [
+       [
+        0.0096019,
+        0.0046296,
+        216
+       ],
+       [
+        0.10868,
+        0.031579,
+        95
+       ],
+       [
+        0.27432,
+        0.15789,
+        38
+       ],
+       [
+        0.56946,
+        0.63415,
+        41
+       ],
+       [
+        0.94486,
+        0.95652,
+        138
+       ]
+      ],
+      "beats own past": [
+       0.16072,
+       0.14596,
+       0.17549
+      ],
+      "beats base rate": [
+       0.1875,
+       0.1664,
+       0.2086
+      ]
+     },
+     "shared drift": {
+      "stated": 0.33071,
+      "gap": [
+       0.012532,
+       0.0011253,
+       0.023938
+      ],
+      "brier": 0.048091,
+      "reliability": [
+       [
+        0.0096593,
+        0.0044053,
+        227
+       ],
+       [
+        0.10588,
+        0.045455,
+        88
+       ],
+       [
+        0.28503,
+        0.21622,
+        37
+       ],
+       [
+        0.5727,
+        0.59459,
+        37
+       ],
+       [
+        0.94511,
+        0.95683,
+        139
+       ]
+      ],
+      "beats own past": [
+       0.15978,
+       0.14378,
+       0.17578
+      ],
+      "beats base rate": [
+       0.18656,
+       0.16451,
+       0.20861
+      ]
+     },
+     "own past": {
+      "stated": 0.2429,
+      "gap": [
+       -0.075279,
+       -0.10836,
+       -0.042195
+      ],
+      "brier": 0.20787,
+      "reliability": [
+       [
+        0.025699,
+        0.0,
+        36
+       ],
+       [
+        0.11175,
+        0.11842,
+        76
+       ],
+       [
+        0.28423,
+        0.38592,
+        412
+       ],
+       [
+        0.43256,
+        0.0,
+        4
+       ]
+      ]
+     },
+     "base rate": {
+      "stated": 0.18511,
+      "gap": [
+       -0.13307,
+       -0.16793,
+       -0.098209
+      ],
+      "brier": 0.23465,
+      "reliability": [
+       [
+        0.18511,
+        0.31818,
+        528
+       ]
+      ]
+     }
+    }
+   }
+  }
+ }
+}

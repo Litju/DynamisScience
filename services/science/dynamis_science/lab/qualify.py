@@ -5,6 +5,7 @@ how often the training-signal gate opens, and how often scenario contrasts cover
 
 ``python -m dynamis_science.lab.qualify out.json 30 squads`` runs whole squads through the product instead, from
 files to squad model, and adds: does pooling help, and is "likely to be highest" as reliable as it claims?
+The chance of being below usual has its own study, ``qualify_below``.
 """
 from __future__ import annotations
 
@@ -133,13 +134,7 @@ def one_squad(job) -> dict:
             ranks.append(dict(scale=scale, chance=chance.tolist(), best=(np.arange(len(names)) == real.argmax()).tolist(), hits={
                 rule: bool(pick.argmax() == real.argmax()) for rule, pick in (("model", chance), ("last test", score("last")), ("last four tests", score("recent")), ("all tests", score("usual")))},
                 loss={rule: float(real.max() - real[pick.argmax()]) for rule, pick in (("model", chance), ("last test", score("last")), ("last four tests", score("recent")), ("all tests", score("usual")))}))
-        under = []
-        for margin in (1, 2, 5):   # "how many will be under their usual?" after two harder weeks, when there is something to find
-            out = lab.call("rank", dict(twins=ids, pools=use, on=str(now + timedelta(days)), plan=PLANS[2], scale="own", margin=margin, accept_exploratory=True))["outcomes"][0]
-            fell = [known[a["athlete"]]["More"] < known[a["athlete"]]["usual"] * (1 - margin / 100) for a in out["athletes"]]
-            low, high = np.searchsorted(np.cumsum(out["below_count"]), (0.025, 0.975))
-            under.append(dict(margin=margin, chance=[a["chance_below"] for a in out["athletes"]], fell=fell, count_inside=bool(low <= sum(fell) <= high)))
-    return dict(seed=seed, responders=responders, under=under, squad_gate=joined["gate"]["supported"], alone=float(np.mean([k["alone"] for k in known.values()])),
+    return dict(seed=seed, responders=responders, squad_gate=joined["gate"]["supported"], alone=float(np.mean([k["alone"] for k in known.values()])),
                 contrasts=contrasts, groups=groups, ranks=ranks)
 
 
@@ -160,11 +155,6 @@ def squads(count: int, workers: int) -> dict:
     def reliability(chance, happened, edges):
         return [dict(stated=chance[b].mean(), happened=happened[b].mean(), count=int(b.sum())) for lo, hi in zip(edges, edges[1:]) if (b := (chance >= lo) & (chance < hi)).any()]
 
-    for margin in (1, 2, 5):
-        mine = [u for r in mixed for u in r["under"] if u["margin"] == margin]
-        chance, fell = np.concatenate([u["chance"] for u in mine]), np.concatenate([u["fell"] for u in mine])
-        out[f"more_than_{margin}_percent_under_usual"] = dict(reliability=reliability(chance, fell, [0, 0.05, 0.2, 0.5, 0.8, 1.01]), stated=chance.mean(), happened=fell.mean(),
-                                                              brier=np.mean((chance - fell) ** 2), brier_same_for_all=np.mean((fell.mean() - fell) ** 2), count_interval95=np.mean([u["count_inside"] for u in mine]))
     for scale in ("units", "own"):
         mine = [k for r in mixed for k in r["ranks"] if k["scale"] == scale]
         chance, best = np.concatenate([k["chance"] for k in mine]), np.concatenate([k["best"] for k in mine])

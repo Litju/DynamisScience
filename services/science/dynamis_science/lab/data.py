@@ -57,13 +57,17 @@ def label(metric: str) -> str:
     return LABELS.get(metric, metric.replace("_", " ").capitalize())
 
 
-def read(path: str | Path) -> tuple[pl.DataFrame, bytes]:
+def read(path: str | Path, part: str | None = None) -> tuple[pl.DataFrame, bytes]:
     path = Path(path)
     if not path.is_file():
         raise Refusal(f"{path.name} is not a readable file.")
     if path.stat().st_size > MAX_BYTES:
         raise Refusal(f"{path.name} is larger than {MAX_BYTES // 1024**2} MiB.")
-    raw, kind = path.read_bytes(), path.suffix.lower()
+    return read_bytes(path.read_bytes(), path.name, part)
+
+
+def read_bytes(raw: bytes, name: str, part: str | None = None) -> tuple[pl.DataFrame, bytes]:
+    kind = Path(name).suffix.lower()
     try:
         if kind in (".csv", ".tsv", ".txt"):
             sample = raw[:4096].decode("utf-8-sig", "replace").splitlines()[0] if raw else ""
@@ -72,9 +76,9 @@ def read(path: str | Path) -> tuple[pl.DataFrame, bytes]:
         if kind == ".parquet":
             return pl.read_parquet(io.BytesIO(raw)), raw
         if kind == ".xlsx":
-            return pl.read_excel(io.BytesIO(raw), engine="openpyxl"), raw
+            return pl.read_excel(io.BytesIO(raw), engine="openpyxl", **(dict(sheet_name=part) if part else {})), raw
     except Exception as error:
-        raise Refusal(f"{path.name} could not be read as {kind[1:]}: {error}") from error
+        raise Refusal(f"{name} could not be read as {kind[1:]}: {error}") from error
     raise Refusal(f"{kind or 'This file type'} is not supported. Use CSV, TSV, Parquet or XLSX.")
 
 

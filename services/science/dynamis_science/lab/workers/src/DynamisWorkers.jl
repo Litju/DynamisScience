@@ -1,0 +1,59 @@
+# One job, one process. Reads numbers from the job folder, runs one named method, writes numbers back.
+module DynamisWorkers
+using LinearAlgebra, Random, Statistics
+struct Refusal <: Exception
+    message::String
+end
+refuse(words...) = throw(Refusal(string(words...)))
+const JOB = Ref("")
+const METHODS = Dict{String,Function}()
+progress(share) = write(joinpath(JOB[], "progress.txt"), string(round(share; digits=4), "\n"))
+
+function read_job()
+    given = Dict{String,Any}()
+    for line in eachline(joinpath(JOB[], "job.txt"))
+        x = split(line, '\t')
+        if x[1] == "method"
+            given["method"] = String(x[2])
+        elseif x[1] == "seed"
+            given["seed"] = parse(Int, x[2])
+        elseif x[1] == "number"
+            given[String(x[2])] = parse(Float64, x[3])
+        else
+            shape = parse.(Int, x[3:end])
+            value = Vector{Float64}(undef, prod(shape))
+            read!(joinpath(JOB[], x[2] * ".f64"), value)
+            given[String(x[2])] = length(shape) == 2 ? reshape(value, shape...) : value
+        end
+    end
+    given
+end
+function write_result(result)
+    open(joinpath(JOB[], "done.txt"), "w") do done
+        for (name, value) in pairs(result)
+            array = value isa AbstractArray ? collect(Float64, value) : [Float64(value)]
+            write(joinpath(JOB[], "$name.f64"), array)
+            println(done, join([string(name), size(array)...], '\t'))
+        end
+    end
+end
+include("state_space.jl")
+function main(folder)
+    JOB[] = folder
+    given = read_job()
+    haskey(METHODS, given["method"]) || error("unknown method ", given["method"])
+    try
+        write_result(METHODS[given["method"]](given))
+    catch e
+        e isa Refusal || rethrow()
+        write(joinpath(folder, "refused.txt"), e.message)
+    end
+end
+
+# Compile the methods once, when the package is first loaded, so that later jobs start in about a second.
+if ccall(:jl_generating_output, Cint, ()) == 1
+    ccall(:jl_tag_newly_inferred_enable, Cvoid, ())
+    include("warm.jl")
+    ccall(:jl_tag_newly_inferred_disable, Cvoid, ())
+end
+end

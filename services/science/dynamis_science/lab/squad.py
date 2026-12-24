@@ -89,6 +89,47 @@ class Rank(Request):
     accept_exploratory: bool = False
 
 
+class Forecast(Request):
+    """Expected level of chosen athletes on every day of one plan, against their own usual level."""
+    twins: Annotated[list[str], Field(min_length=1, max_length=200)]
+    pools: list[str] = []
+    on: date
+    who: Who = Who()
+    plan: SquadScenario = SquadScenario(name="As the last four weeks")
+    seed: Annotated[int, Field(ge=0, le=2**31)] = 1
+    accept_exploratory: bool = False
+
+
+class Factor(Request):
+    """One part of a plan and the values to try."""
+    name: Literal["volume", "taper_days", "taper_cut", "minutes", "match_rpe", "rest_after"]
+    values: Annotated[list[Annotated[float, Field(ge=0, le=600)]], Field(min_length=1, max_length=20)]
+
+
+class SquadSweep(Request):
+    """Change one or two parts of a plan over a grid and compare each version with the plan as given, for a whole group."""
+    twins: Annotated[list[str], Field(min_length=1, max_length=200)]
+    pools: list[str] = []
+    on: date
+    who: Who = Who()
+    plan: SquadScenario = SquadScenario(name="As the last four weeks")   # when it has rules, only the plans in the rules change
+    x: Factor
+    y: Factor | None = None
+    seed: Annotated[int, Field(ge=0, le=2**31)] = 1
+    accept_exploratory: bool = False
+
+
+class SessionValue(Request):
+    """What each planned session adds to, or takes from, the expected level on one date, compared with missing it."""
+    twins: Annotated[list[str], Field(min_length=1, max_length=200)]
+    pools: list[str] = []
+    on: date
+    who: Who = Who()
+    plan: SquadScenario = SquadScenario(name="As the last four weeks")
+    seed: Annotated[int, Field(ge=0, le=2**31)] = 1
+    accept_exploratory: bool = False
+
+
 @dataclass(frozen=True)
 class Member:
     athlete: str
@@ -198,6 +239,16 @@ def horizon(start: date, on: date) -> int:
     return days
 
 
+def _aligned(members: list[Member], seed: int):
+    """Each member with their draws in the order that keeps shared squad uncertainty shared; see ``paths``."""
+    count = min(len(m.draws) for m in members)
+    shared = np.random.default_rng([seed, 7]).permutation(count)  # two squad models may hold the same random numbers; one order per outcome
+    for index, member in enumerate(members):
+        rng = np.random.default_rng([seed, 5, index])
+        order = shared if member.basis == "squad" else rng.permutation(len(member.draws))[:count]
+        yield member, member.draws.take(order), rng
+
+
 def paths(members: list[Member], scenarios: list[SquadScenario], roster: pl.DataFrame, start: date, on: date, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Expected performance on ``on`` (scenario, athlete, draw); the members' average percent of their own usual
     result (scenario, day, draw); and their average planned load (scenario, day). Days count to ``on``.
@@ -206,19 +257,89 @@ def paths(members: list[Member], scenarios: list[SquadScenario], roster: pl.Data
     its draws, because they share what is unknown about the squad. Other athletes are independent: their
     stored models may share a random seed, so their draws are reshuffled with their own stream.
     """
-    out, average, load = [], 0, 0
-    count, last = min(len(m.draws) for m in members), horizon(start, on)
-    shared = np.random.default_rng([seed, 7]).permutation(count)  # two squad models may hold the same random numbers; one order per outcome
-    for index, member in enumerate(members):
-        rng = np.random.default_rng([seed, 5, index])
-        order = shared if member.basis == "squad" else rng.permutation(len(member.draws))[:count]
-        draws = member.draws.take(order)
+    out, average, load, last = [], 0, 0, horizon(start, on)
+    for member, draws, rng in _aligned(members, seed):
         plans = [build_plan(member, s, roster, start, on) for s in scenarios]
         found = simulate.run(draws, plans, member.habitual, int(rng.integers(2**31)))
         out.append([found[p.name][-1] for p in plans])
         average = average + np.array([found[p.name][-last - 1:] for p in plans]) * 100 / member.usual / len(members)
         load = load + np.array([p.dose[-last:] for p in plans]) / len(members)
     return np.swapaxes(np.array(out), 0, 1), average, load
+
+
+def daily(members: list[Member], plan: SquadScenario, roster: pl.DataFrame, start: date, on: date, seed: int) -> np.ndarray:
+    """(athlete, day, draw) expected level as percent above each athlete's own usual, from the first planned day to ``on``."""
+    last = horizon(start, on)
+    return np.array([100 * (simulate.run(draws, [build_plan(m, plan, roster, start, on)], m.habitual, int(rng.integers(2**31)))[plan.name][-last:] / m.usual - 1)
+                     for m, draws, rng in _aligned(members, seed)], np.float32)
+
+
+def forecast(value: np.ndarray, members: list[Member]) -> dict:
+    return dict(days=[_interval(value[:, d]) for d in range(value.shape[1])],
+                athletes=[dict(athlete=m.athlete, basis=m.basis, **_interval(value[i, -1])) for i, m in enumerate(members)])
+
+
+def _percent_per_dose(member: Member, draws: simulate.Draws, days: int) -> np.ndarray:
+    """(day, draw) percent of usual gained on the last day per unit of dose on each day. The model is linear in dose, so this is exact."""
+    return 100 * simulate.influence(draws, days - np.arange(days)) / member.habitual / member.usual
+
+
+def vary(plan: SquadScenario, **change) -> SquadScenario:
+    """The plan with some parts changed: in its rules when it has them, otherwise in its default."""
+    new = lambda spec: PlanSpec.model_validate(spec.model_dump() | change)  # noqa: E731
+    return plan.model_copy(update=dict(rules=[Rule(who=r.who, plan=new(r.plan)) for r in plan.rules]) if plan.rules else dict(plan=new(plan.plan)))
+
+
+def _certain(plan: SquadScenario) -> None:
+    if any(spec.adherence < 1 for spec in (plan.plan, *(r.plan for r in plan.rules))):
+        raise Refusal("This question is answered for plans that are carried out in full. Set the completed share to 100%.")
+
+
+def sweep(members: list[Member], twins: dict[str, dict], roster: pl.DataFrame, start: date, r: SquadSweep, margin: float) -> tuple[dict, np.ndarray]:
+    """Every version against the plan as given: the group's average percent, and how many athletes would leave their recorded loads."""
+    _certain(r.plan)
+    whole = {"taper_days", "rest_after"}
+    if any(f.name in whole and any(v % 1 for v in f.values) for f in (r.x, r.y) if f):
+        raise Refusal("Days must be whole numbers.")
+    if r.y and r.y.name == r.x.name:
+        raise Refusal("Choose two different parts of the plan.")
+    cast = lambda f, v: {f.name: int(v) if f.name in whole else v}  # noqa: E731
+    try:
+        versions = [vary(r.plan, **cast(r.x, x), **(cast(r.y, y) if r.y else {})) for y in (r.y.values if r.y else [None]) for x in r.x.values]
+    except ValueError as error:
+        raise Refusal(f"One of these values is outside what a plan allows: {error.errors()[0]['msg'].lower()}.") from error
+    if len(versions) > 400:
+        raise Refusal("A sweep is limited to 400 versions.")
+    total, beyond, own = 0, np.zeros(len(versions), int), []
+    for m, draws, _ in _aligned(members, r.seed):
+        base = np.array(build_plan(m, r.plan, roster, start, r.on).dose)
+        dose = np.array([build_plan(m, v, roster, start, r.on).dose for v in versions])
+        effect = (dose - base) @ _percent_per_dose(m, draws, len(base))
+        total = total + effect / len(members)
+        own.append(effect.mean(axis=1))
+        past = np.asarray(twins[m.digest]["series"]["dose"], float)
+        path, out = np.c_[np.tile(past, (len(dose), 1)), dose], np.zeros(len(dose), bool)
+        for window, (low, high) in twins[m.digest]["dose_range"].items():
+            w = int(window)
+            summed = np.cumsum(np.c_[np.zeros(len(path)), path], axis=1)
+            mean = ((summed[:, w:] - summed[:, :-w]) / w)[:, len(past) - w + 1:]
+            out |= (mean.max(axis=1) > high * (1 + margin)) | (mean.min(axis=1) < low * (1 - margin))
+        beyond += out
+    own, shape = np.array(own), (len(r.y.values) if r.y else 1, len(r.x.values))
+    cells = [dict(**_interval(total[i]), chance_higher=float((total[i] > 0).mean()), beyond=int(beyond[i]), least=dict(athlete=members[k].athlete, mean=float(own[k, i])))
+             for i in range(len(versions)) for k in [int(own[:, i].argmin())]]
+    return dict(x=r.x.model_dump(), y=r.y.model_dump() if r.y else None, athletes=len(members), cells=[cells[j * shape[1]:(j + 1) * shape[1]] for j in range(shape[0])]), beyond
+
+
+def session_value(members: list[Member], roster: pl.DataFrame, start: date, on: date, plan: SquadScenario, seed: int) -> dict:
+    """The group's average percent gained or lost on the date because one day's training is done and not missed."""
+    _certain(plan)
+    last, total, load = horizon(start, on), 0, 0
+    for m, draws, _ in _aligned(members, seed):
+        dose = np.array(build_plan(m, plan, roster, start, on).dose)
+        total = total + (dose[:, None] * _percent_per_dose(m, draws, len(dose)))[-last:] / len(members)
+        load = load + dose[-last:] / len(members)
+    return dict(days=[dict(day=d, date=(start + timedelta(d)).isoformat(), load=float(load[d]), **_interval(total[d])) for d in range(last) if load[d] > 0])
 
 
 def _interval(x) -> dict:

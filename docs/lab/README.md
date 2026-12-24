@@ -11,7 +11,8 @@ This is the first deep slice of the refoundation (RES-966). It replaces the inte
 | [evidence-methods.md](evidence-methods.md) | The literature on response models, twins, uncertainty, datasets and software |
 | [preservation.md](preservation.md) | What happened to each earlier branch, issue and component |
 | [use-cases.md](use-cases.md) | The questions performance staff ask, and what the lab does about each |
-| [concept/index.html](concept/index.html) | The studio with an invented squad; opens in a browser, nothing to install |
+| [design.md](design.md) | The design language: colour, type, and the rules every chart follows |
+| [concept/index.html](concept/index.html) | The first mock-up, with an invented squad; opens in a browser, nothing to install |
 
 ## Run it
 
@@ -25,18 +26,32 @@ This opens the **studio**, the current design. The first screen brings in your f
 
 The folder is the workspace: every dataset, model and result lives in it. Without a folder the earlier window asks for one and remembers it. The same work is available from the command line: `python -m dynamis_science.lab --help`.
 
+### Julia and R
+
+Both are optional. The app looks for them on the path; a fixed place can be given:
+
+```powershell
+$env:DYNAMIS_R = "C:\path\to\R\bin\Rscript.exe"
+$env:DYNAMIS_JULIA = "D:\path\to\julia\bin\julia.exe"
+$env:DYNAMIS_JULIA_DEPOT = "D:\path\to\julia-depot"
+```
+
+Checked with R 4.6.2 (package `nlme`, part of every R installation) and Julia 1.13.5 (standard library only).
+
 ## Storage rule
 
 This device has little room on its system disk, so these rules apply to every task, issue and run:
 
 1. Work on **D:**. Workspaces, environments, caches, temporary files and evidence go there. Set `TEMP` and `TMP` to a folder on D: before long runs.
-2. Keep **at least 14 GB free on C:**. Check both disks before and after heavy work. If C: is below 14 GB, write nothing to it and tell the owner.
+2. Keep **at least 15 GB free on C:** (target 20) and aim for 20 GB on D:. Check both disks before and after heavy work. Below 15 GB on C:, write nothing to it and tell the owner.
 3. Delete only what the run itself created. Anything else needs the owner's yes, after looking at what it holds.
 4. The app never picks a folder on its own. It shows where the workspace is and how much room is left, and warns below 2 GB.
 
 ## Decisions
 
-**1. Keep Python and the installed scientific stack.** NumPy, SciPy and Polars cover the slice; no dependency was added. Previews of a 23-athlete squad take about 50 ms, so dragging a day updates the picture while the hand moves. Rejected: Electron (a second runtime), PyMC (adds about 60 MB and a compiler step; the model has a closed form given three grid parameters), a rewrite in another language (would discard qualified science). Revisit when a needed model has no closed form or low-dimensional integral.
+**1. Keep Python as the application, and add Julia and R as bounded workers.** Julia is for modelling and simulation, R for statistics and independent checks. A worker is one process for one job: it starts when a method needs it, has a time and memory limit, gets numbers and group codes only, and is gone before the call returns. There is no server and nothing runs in the background. Without Julia or R the app still works, and says which methods are off.
+
+*Earlier decision, kept for the record:* NumPy, SciPy and Polars cover the slice; no dependency was added. Previews of a 23-athlete squad take about 50 ms, so dragging a day updates the picture while the hand moves. Rejected: Electron (a second runtime), PyMC (adds about 60 MB and a compiler step; the model has a closed form given three grid parameters), a rewrite in another language (would discard qualified science). Revisit when a needed model has no closed form or low-dimensional integral.
 
 **2. New package beside the old one.** `dynamis_science/lab` does not import the old application, and the old application does not import it. Either can be removed or rolled back alone.
 
@@ -75,9 +90,12 @@ files ─► data ─► response (one athlete) ─► pool (squad) ─► simul
 | `lab.py`, `store.py` | Capabilities, limits, cancellation, history, replay, export |
 | `guide.py`, `session.py` | Assistant; interface state and the question library |
 | `monitor.py`, `availability.py`, `comeback.py` | Answers from the records, without a model |
-| `studio/` | The studio: page, chart engine and local server |
+| `sheets.py` | Tables of any subject and measurement: typed columns, units, steps, revisions, SQL questions |
+| `analyse.py` | Nine statistical methods on a sheet |
+| `methods.py`, `engines.py`, `workers/` | Typed methods that run in Julia or R, and the bounded process around them |
+| `studio/` | The studio: two pages (squad labs; data and statistics), chart engine, chart and card kit, local server |
 | `ui/` | The earlier native window |
-| `qualify.py`, `synthetic.py` | Reliability studies and the invented squad |
+| `qualify.py`, `qualify_workers.py`, `synthetic.py` | Reliability studies and the invented squad |
 
 **History.** A record is stored under the hash of its content together with its inputs, settings and the hash of the code that made it. Rebuilding a model adds a revision; it never replaces one. *Recompute and compare* runs a stored result again and reports the largest difference.
 
@@ -105,10 +123,15 @@ files ─► data ─► response (one athlete) ─► pool (squad) ─► simul
 | 9 | Saved results recompute to the same numbers; damage is detected | `test_saved_results_can_be_recomputed_and_checked`, `test_lab_workspace.py` |
 | 10 | Keyboard, small windows, dark mode, named controls | `test_lab_ui.py` |
 | 11 | The studio answers only this computer, may only add saved results, and shows the engine's numbers | `test_lab_studio.py` |
-| 12 | **Owner accepts the product** | Open. No test can replace it |
-| 13 | **Works on the owner's real data** | Open. Everything so far uses synthetic data |
+| 12 | A table of any subjects comes in with types and units, is changed in recorded steps, analysed, and taken out | `test_lab_sheets.py`, `test_lab_studio.py` |
+| 13 | The statistics agree with R on published datasets and keep their error rates | `test_lab_analyse.py` |
+| 14 | A Julia or R job stays inside its limits, can be cancelled and leaves nothing behind | `test_lab_engines.py`, `qualification-workers.json` |
+| 15 | **Owner accepts the product** | Open. No test can replace it |
+| 16 | **Works on the owner's real data** | Open. Everything so far uses synthetic data |
 
 ```powershell
 cd services/science
-.venv\Scripts\python -m pytest tests/test_lab_model.py tests/test_lab_workspace.py tests/test_lab_squad.py tests/test_lab_pool.py tests/test_lab_ui.py tests/test_lab_monitor.py tests/test_lab_studio.py
+.venv\Scripts\python -m pytest tests/test_lab_model.py tests/test_lab_workspace.py tests/test_lab_squad.py tests/test_lab_pool.py tests/test_lab_ui.py tests/test_lab_monitor.py tests/test_lab_studio.py tests/test_lab_sheets.py tests/test_lab_analyse.py tests/test_lab_engines.py
 ```
+
+On a computer with 8 GB of memory, run them in at most three parts side by side.

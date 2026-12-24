@@ -20,17 +20,17 @@ import numpy as np
 import polars as pl
 from pydantic import Field, ValidationError, field_validator
 
-from . import availability, comeback, data, monitor, pool, response, simulate, squad
+from . import analyse, availability, comeback, data, monitor, pool, response, sheets, simulate, squad
 from .availability import Availability
 from .comeback import Comeback
 from .monitor import AfterMatch, Loads, Programme, RealChange
 from .response import LOAD_FREE, Limit, Priors, Refusal
-from .squad import Rank, Request, SquadSimulate
+from .squad import Forecast, Rank, Request, SessionValue, SquadSimulate, SquadSweep
 from .store import Workspace, canonical, rounded
 
 RANGE_MARGIN = 0.15   # tolerated departure from the athlete's observed 7- and 28-day dose range
 MAX_HORIZON = 84
-SOURCES = ("data.py", "response.py", "simulate.py", "pool.py", "squad.py", "monitor.py", "availability.py", "comeback.py", "lab.py")
+SOURCES = ("data.py", "response.py", "simulate.py", "pool.py", "squad.py", "sheets.py", "analyse.py", "methods.py", "engines.py", "monitor.py", "availability.py", "comeback.py", "lab.py")
 
 
 class Cancelled(Exception):
@@ -155,11 +155,16 @@ CAPABILITIES = {  # name -> (request type, writes to the workspace or disk)
     "import_data": (ImportData, True), "check_data": (CheckData, False), "calibrate": (Calibrate, True), "pool": (Pool, True),
     "simulate": (Simulate, True), "sensitivity": (Sensitivity, True), "sweep": (Sweep, True),
     "stress": (Stress, True), "squad": (SquadSimulate, True), "rank": (Rank, True),
+    "forecast": (Forecast, True), "squad_sweep": (SquadSweep, True), "session_value": (SessionValue, True),
     "load_check": (Loads, True), "after_match": (AfterMatch, True), "real_change": (RealChange, True), "programme": (Programme, True),
     "availability": (Availability, True), "return_plan": (Comeback, True), "replay": (Replay, False), "export": (Export, True),
+    "read_file": (sheets.ReadFile, False), "add_sheet": (sheets.AddSheet, True), "view_sheet": (sheets.ViewSheet, False), "change_sheet": (sheets.ChangeSheet, True),
+    "restore_sheet": (sheets.RestoreSheet, True), "query_sheets": (sheets.QuerySheets, False), "save_query": (sheets.SaveQuery, True), "export_sheet": (sheets.ExportSheet, True),
+    "analyse": (analyse.Analyse, True),
 }
 
 
+FROM_REQUEST = ("pool", "squad", "rank", "forecast", "squad_sweep", "session_value")   # results that hold their whole request
 DESCRIBED = ("load_check", "after_match", "real_change", "programme", "availability", "return_plan")   # stored under their own name
 
 
@@ -182,16 +187,26 @@ class Lab:
         self.store = Workspace(folder)
         self._loaded: dict = {}   # recent athlete sets; objects never change, so this cannot go stale
 
-    def call(self, capability: str, request: dict | Request, actor: str = "researcher", tick=lambda fraction: None) -> dict:
-        """Validate, run and log one capability. Raises Refusal with a readable reason."""
+    def _checked(self, capability: str, request: dict | Request) -> Request:
         if capability not in CAPABILITIES:
             raise Refusal(f"There is no capability called {capability!r}.")
         kind = CAPABILITIES[capability][0]
         try:
-            request = request if isinstance(request, kind) else kind.model_validate(request)
+            return request if isinstance(request, kind) else kind.model_validate(request)
         except ValidationError as error:
             first = error.errors()[0]
             raise Refusal(f"{'.'.join(map(str, first['loc'])) or capability}: {first['msg']}") from error
+
+    def look(self, capability: str, request: dict | Request, tick=lambda fraction: None) -> dict:
+        """The checks and the computation of ``call`` with nothing written."""
+        try:
+            return self.preview(capability, self._checked(capability, request), tick)
+        except KeyError as error:
+            raise Refusal(str(error.args[0]) if error.args else str(error)) from error
+
+    def call(self, capability: str, request: dict | Request, actor: str = "researcher", tick=lambda fraction: None) -> dict:
+        """Validate, run and log one capability. Raises Refusal with a readable reason."""
+        request = self._checked(capability, request)
         asked = request.model_dump(mode="json")
         try:
             result = getattr(self, f"_{capability}")(request, tick)
@@ -261,6 +276,106 @@ class Lab:
                     limits=[dict(message=n) for n in notes], result=result, environment=environment())
         name = "/".join([kind, *(getattr(r, k) for k in ("athlete", "metric") if hasattr(r, k))])
         return dict(digest=self.store.put(kind, body, name), **rounded(body))
+
+    # general research tables ------------------------------------------------------------------------
+
+    def sheet(self, digest: str) -> tuple[pl.DataFrame, dict[str, dict]]:
+        body = self.store.get(digest, "sheet")
+        frame = pl.read_parquet(io.BytesIO(self.store.get_blob(body["tables"]["data"])))
+        return frame, {c: body["columns"][c] for c in frame.columns if c in body["columns"]}     # the store sorts names; the table knows their order
+
+    def _put_sheet(self, name: str, frame: pl.DataFrame, columns: dict, **how) -> dict:
+        buffer = io.BytesIO()
+        frame.write_parquet(buffer)
+        body = dict(name=name, columns=columns, rows=len(frame), tables=dict(data=self.store.put_blob(buffer.getvalue())), quality=sheets.quality(frame, columns), environment=environment(), **how)
+        return dict(digest=self.store.put("sheet", body, f"sheet/{name}"), **rounded(body))
+
+    def _read_file(self, r: sheets.ReadFile, tick) -> dict:
+        frame, _ = data.read(r.path, r.part)
+        proposal = sheets.propose(frame)
+        parts = []
+        if Path(r.path).suffix.lower() == ".xlsx":
+            from openpyxl import load_workbook
+            book = load_workbook(r.path, read_only=True)
+            parts = book.sheetnames
+            book.close()
+        return dict(rows=len(frame), columns=proposal, parts=parts, head=[[None if v is None else str(v) for v in row] for row in frame.head(20).iter_rows()])
+
+    def _add_sheet(self, r: sheets.AddSheet, tick) -> dict:
+        frame, raw = data.read(r.path, r.part)
+        columns = r.columns or {k: sheets.Column(**v) for k, v in sheets.propose(frame).items()}
+        table, aside = sheets.admit(frame, columns)
+        return self._put_sheet(r.name, table, {k: v.model_dump() for k, v in columns.items()}, parents=[], origin=r.origin, rights=r.rights or "Not stated", set_aside=aside,
+                               made=dict(how="file", file=Path(r.path).name, part=r.part, sha256=self.store.put_blob(raw), rows=len(frame)))
+
+    def _view_sheet(self, r: sheets.ViewSheet, tick) -> dict:
+        body = self.store.get(r.sheet, "sheet")
+        frame, columns = self.sheet(r.sheet)
+        if r.where:
+            frame = frame.filter(pl.all_horizontal([sheets.condition(c, columns).fill_null(False) for c in r.where]))
+        if r.by:
+            if r.by not in columns:
+                raise Refusal(f"There is no column {r.by!r}.")
+            frame = frame.sort(r.by, descending=r.descending, nulls_last=True, maintain_order=True)
+        page = frame.slice(r.offset, r.limit)
+        return dict(sheet=r.sheet, found=len(frame), numbers=page["_row"].to_list() if "_row" in page.columns else None, head=sheets.rows(page.select(*columns)), columns=columns, **{k: body[k] for k in ("name", "rows", "quality", "origin", "rights", "set_aside", "made", "parents")})
+
+    def _change_sheet(self, r: sheets.ChangeSheet, tick) -> dict:
+        old, others = self.store.get(r.sheet, "sheet"), []
+
+        def fetch(digest):
+            others.append(digest)
+            return self.sheet(digest)
+        frame, columns, report = sheets.apply(*self.sheet(r.sheet), r.steps, fetch)
+        origins = {old["origin"], *(self.store.get(d, "sheet")["origin"] for d in others)}
+        return self._put_sheet(r.name or old["name"], frame, columns, parents=[r.sheet, *others], origin=origins.pop() if len(origins) == 1 else "UNSTATED", rights=self._rights([r.sheet, *others]), set_aside=[],
+                               made=dict(how="steps", steps=[s.model_dump(mode="json") for s in r.steps], report=report))
+
+    def _rights(self, digests: list[str]) -> str:
+        return "; ".join(dict.fromkeys(self.store.get(d, "sheet")["rights"] for d in digests))[:2000]
+
+    def _restore_sheet(self, r: sheets.RestoreSheet, tick) -> dict:
+        body = self.store.get(r.sheet, "sheet")
+        if r.sheet not in [v["digest"] for v in self.store.history(f"sheet/{r.name}") if v["name"] == f"sheet/{r.name}"]:
+            raise Refusal(f"This is not an earlier revision of {r.name}.")
+        return dict(digest=self.store.put("sheet", body, f"sheet/{r.name}"), **body)
+
+    def _ask_sheets(self, sheets_: dict[str, str], sql: str, most: int):
+        tables = {name: (frame.drop("_row", strict=False), columns) for name, digest in sheets_.items() for frame, columns in [self.sheet(digest)]}
+        return *sheets.ask(tables, sql, most), [c for _, c in tables.values()]
+
+    def _query_sheets(self, r: sheets.QuerySheets, tick) -> dict:
+        found, more, _ = self._ask_sheets(r.sheets, r.sql, r.limit)
+        return dict(columns=found.columns, head=[[v if isinstance(v, (int, float, bool, str, type(None))) and v == v and abs(v if isinstance(v, (int, float)) else 0) < float("inf") else str(v) for v in row] for row in found.iter_rows()], more=more)
+
+    def _save_query(self, r: sheets.SaveQuery, tick) -> dict:
+        found, more, sources = self._ask_sheets(r.sheets, r.sql, sheets.MAX_ANSWER)
+        if more:
+            raise Refusal(f"The answer has more than {sheets.MAX_ANSWER:,} rows. Narrow the question.")
+        if not len(found):
+            raise Refusal("The answer has no rows.")
+        frame, columns = sheets.typed(found, sources)
+        parents = list(dict.fromkeys(r.sheets.values()))
+        origins = {self.store.get(d, "sheet")["origin"] for d in parents}
+        return self._put_sheet(r.name, frame, columns, parents=parents, origin=origins.pop() if len(origins) == 1 else "UNSTATED", rights=self._rights(parents), set_aside=[], made=dict(how="sql", sql=r.sql, sheets=r.sheets))
+
+    def _export_sheet(self, r: sheets.ExportSheet, tick) -> dict:
+        path, body = Path(r.path), self.store.get(r.sheet, "sheet")
+        if path.suffix.lower() not in (".csv", ".xlsx", ".parquet") or not path.parent.is_dir():
+            raise Refusal("Export to a .csv, .xlsx or .parquet file in an existing folder.")
+        about = path.with_name(path.name + ".about.json")
+        if path.exists() or about.exists():
+            raise Refusal(f"{path.name} already exists; choose another name.")
+        raw = sheets.write(*self.sheet(r.sheet), path.suffix.lower())
+        path.write_bytes(raw)
+        about.write_text(json.dumps(dict(digest=r.sheet, file=path.name, sha256=hashlib.sha256(raw).hexdigest(), **body), indent=2, ensure_ascii=False), "utf-8")
+        return dict(path=str(path), about=str(about), sha256=hashlib.sha256(raw).hexdigest(), rows=body["rows"])
+
+    def _analyse(self, r: analyse.Analyse, tick) -> dict:
+        source = self.store.get(r.sheet, "sheet")
+        out = analyse.run(*self.sheet(r.sheet), r.run, tick)
+        body = dict(sheet=r.sheet, sheet_name=source["name"], origin=source["origin"], method=r.run.method, request=r.model_dump(mode="json"), **out, environment=environment())
+        return dict(digest=self.store.put("analyse", body, f"analyse/{source['name']}/{r.run.method}"), **rounded(body))
 
     # what the records say, without a model --------------------------------------------------------
 
@@ -654,23 +769,59 @@ class Lab:
                     meaning="The expected level on that date: not one test result, which also varies by chance, and not match performance. Outcomes are treated as independent, and so are athletes apart from what a squad model shares.", environment=environment())
         return dict(digest=self.store.put("rank", body, "rank/" + "+".join(metrics)), **rounded(body))
 
+    def _group(self, r, need_training: bool, scenarios: list | None = None):
+        """The athletes a one-plan question can use, and the parts every such result shares."""
+        members, twins, roster = self.members(r.twins, r.pools)
+        if len({m.metric for m in members}) != 1:
+            raise Refusal("Ask about one outcome at a time.")
+        chosen, start = set(squad.select(roster, [m.athlete for m in members], r.who)), squad.first_day(members)
+        members, left_out, limits = self._suitable([m for m in members if m.athlete in chosen] or _nobody(), twins, roster, scenarios or [r.plan], start, r.on, r.accept_exploratory, need_training)
+        if not members:
+            raise _none(left_out)("No chosen athlete can be simulated. " + " ".join(f"{x['athlete']}: {x['reason']}" for x in left_out[:3]))
+        first = twins[members[0].digest]
+        shared = dict(twins=sorted(m.digest for m in members), request=r.model_dump(mode="json"), origin=first["origin"], metric=first["metric"], unit="%",
+                      status="EXPLORATORY" if limits else "WITHIN VALIDATED LIMITS", limits=limits, left_out=left_out)
+        return members, twins, roster, start, shared
+
+    def _keep(self, kind: str, shared: dict, result: dict, meaning: str) -> dict:
+        body = shared | dict(result=result, meaning=meaning, environment=environment())
+        return dict(digest=self.store.put(kind, body, f"{kind}/{shared['metric']}"), **rounded(body))
+
+    def _forecast(self, r: Forecast, tick) -> dict:
+        members, _, roster, start, shared = self._group(r, False)
+        return self._keep("forecast", shared, squad.forecast(squad.daily(members, r.plan, roster, start, r.on, r.seed), members),
+                          "Days hold all chosen athletes together: where one of them, picked at random, is expected to be. One test also varies by chance.")
+
+    def _squad_sweep(self, r: SquadSweep, tick) -> dict:
+        members, twins, roster, start, shared = self._group(r, True)
+        result, beyond = squad.sweep(members, twins, roster, start, r, RANGE_MARGIN)
+        if beyond.any():
+            shared |= dict(status="EXPLORATORY", limits=[*shared["limits"], dict(message=f"{int((beyond > 0).sum())} of {len(beyond)} versions take at least one athlete beyond the loads they have done.")])
+        return self._keep("squad_sweep", shared, result, "Differences from the plan as given. This kind of model favours long, deep tapers, so an edge of the grid is not a best plan.")
+
+    def _session_value(self, r: SessionValue, tick) -> dict:
+        members, _, roster, start, shared = self._group(r, True)
+        return self._keep("session_value", shared, squad.session_value(members, roster, start, r.on, r.plan, r.seed), "One session done, compared with the same session missed. A session that costs on this date may still build later.")
+
     # evidence ---------------------------------------------------------------------------------
 
     def _replay(self, r: Replay, tick) -> dict:
         kind = next((o["kind"] for o in self.store.history() if o["digest"] == r.digest), None)
-        if kind not in ("twin", "pool", "simulation", "sensitivity", "sweep", "stress", "squad", "rank", *DESCRIBED):
-            raise Refusal("Only twins and computed results can be replayed.")
+        if kind not in ("twin", "pool", "simulation", "sensitivity", "sweep", "stress", "sheet", "analyse", *FROM_REQUEST, *DESCRIBED):
+            raise Refusal("Only sheets, twins and computed results can be replayed.")
         stored = self.store.get(r.digest, kind)
+        if kind == "sheet":
+            return self._replay_sheet(r.digest)
         if kind == "twin":
             request = Calibrate(**{k: stored[k] for k in ("dataset", "athlete", "metric", "dose", "unknown", "family", "draws", "seed")})
             again = self._without_storing("_calibrate", request, tick)
-        elif kind in ("pool", "squad", "rank", *DESCRIBED):
+        elif kind in ("analyse", *FROM_REQUEST, *DESCRIBED):
             again = self._without_storing(f"_{kind}", CAPABILITIES[kind][0](**stored["request"]), tick)
         else:
             capability, model = {"simulation": ("_simulate", Simulate), "sensitivity": ("_sensitivity", Sensitivity),
                                  "sweep": ("_sweep", Sweep), "stress": ("_stress", Stress)}[kind]
             again = self._without_storing(capability, model(twin=stored["twin"], **stored["request"]), tick)
-        ignore = {"digest", "environment", "draws_file"}
+        ignore = {"digest", "environment", "draws_file", "worker"}
         withdrawn = withdrawn_from(stored)
         if withdrawn:   # an older record holds numbers the lab no longer computes; the rest must still match
             ignore |= {"withheld"}
@@ -679,6 +830,23 @@ class Lab:
         worst, path = _difference({k: v for k, v in stored.items() if k not in ignore}, {k: v for k, v in again.items() if k not in ignore})
         return dict(replayed=r.digest, kind=kind, withdrawn=withdrawn, matches=worst <= 1e-6, largest_relative_difference=worst, where=path,
                     same_code=stored["environment"]["code"] == environment()["code"], recorded=stored["environment"], current=environment())
+
+    def _replay_sheet(self, digest: str) -> dict:
+        """Make the sheet again from its original file or its parents and compare every cell."""
+        body, reader = self.store.get(digest, "sheet"), copy.copy(self)
+        reader.store = _ReadOnly(self.store)
+        made, (stored, columns) = body["made"], self.sheet(digest)
+        if made["how"] == "file":
+            frame, _ = data.read_bytes(self.store.get_blob(made["sha256"]), made["file"], made["part"])
+            again, now = sheets.admit(frame, {k: sheets.Column(**v) for k, v in columns.items()})[0], columns
+        elif made["how"] == "steps":
+            request = sheets.ChangeSheet(sheet=body["parents"][0], steps=made["steps"])
+            again, now, _ = sheets.apply(*self.sheet(request.sheet), request.steps, self.sheet)
+        else:
+            found, _, sources = self._ask_sheets(made["sheets"], made["sql"], sheets.MAX_ANSWER)
+            again, now = sheets.typed(found, sources)
+        same = now == columns and stored.equals(again.select(stored.columns)) if set(stored.columns) <= set(again.columns) else False
+        return dict(replayed=digest, kind="sheet", withdrawn=[], matches=bool(same), largest_relative_difference=0.0 if same else float("inf"), where="" if same else "cells", same_code=body["environment"]["code"] == environment()["code"], recorded=body["environment"], current=environment())
 
     def preview(self, capability: str, request: Request, tick=lambda fraction: None) -> dict:
         """The same computation and refusals as ``call``, without writing a result or an event."""
@@ -704,7 +872,7 @@ class Lab:
             if digest not in kinds:
                 raise Refusal(f"No object {digest[:12]} in this workspace.")
             chain[digest] = self.store.get(digest)
-            queue += [chain[digest][k] for k in ("twin", "dataset") if k in chain[digest]] + chain[digest].get("twins", [])
+            queue += [chain[digest][k] for k in ("twin", "dataset", "sheet") if k in chain[digest]] + chain[digest].get("twins", []) + chain[digest].get("parents", [])
             asked = chain[digest].get("request", {})
             queue += [asked["pool"]] if asked.get("pool") else asked.get("pools", [])
         temporary = path.with_suffix(".partial")
@@ -789,6 +957,12 @@ def summary_text(body: dict, kind: str, digest: str) -> str:
     lines = [f"# {kind.replace('_', ' ').capitalize()} {digest[:12]}", "", f"Data origin: **{body['origin']}**", f"Status: **{body.get('status', 'n/a')}**"]
     lines += [f"- {limit['message']}" for limit in body.get("limits", [])]
     lines += [f"- **Do not use `below_count` and `chance_below` in this record.** {reason}" for reason in withdrawn_from(body)]
+    if kind == "analyse":
+        lines += ["", body["reading"], ""] + [f"- {c}" for c in body["cautions"]]
+        for t in body["tables"]:
+            lines += ["", f"## {t['title']}", "", "| " + " | ".join(t["head"]) + " |", "|" + " --- |" * len(t["head"])]
+            lines += ["| " + " | ".join("" if v is None else f"{v:.4g}" if isinstance(v, float) else str(v).replace("|", "\\|") for v in row) + " |" for row in t["rows"][:200]]
+        return "\n".join([*lines, "", f"{body['left_out']} rows left out for missing values. Sheet `{body['sheet']}`.", "", f"Environment: `{json.dumps(body['environment'])}`", ""])
     if kind == "simulation":
         s = body["summary"]
         lines += ["", f"Expected {body['metric']} on day {s['day']} after {body['now']}, {body['unit']}. Contrasts are against {s['reference']}.", "",

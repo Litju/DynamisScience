@@ -1,6 +1,6 @@
 # Methods
 
-Versions: `response@1.0.0`, `pool@1.0.0`, `simulate@1.1.0`, `monitor@1.0.0`, `availability@1.0.0`, `comeback@1.0.0`. Numbered references are in [evidence-methods.md](evidence-methods.md); named ones in [evidence.md](evidence.md).
+Versions: `response@1.0.0`, `pool@1.0.0`, `simulate@1.2.0`, `monitor@1.1.0`, `availability@1.0.0`, `comeback@1.0.0`, `worker@1.0.0`. Numbered references are in [evidence-methods.md](evidence-methods.md); named ones in [evidence.md](evidence.md).
 
 **Status words.** *Verified*: the code agrees with independent calculations. *Qualified on synthetic data*: its error rates were measured where the truth is known. *Empirically validated*: its forecasts were checked on real athletes, prospectively. **Nothing here is empirically validated yet.**
 
@@ -91,7 +91,15 @@ Non-responders are pulled toward the squad: a true effect of zero was estimated 
 
 **Match day.** Ranks come from joint draws: chance of the top *k*, expected place and a 95% place interval. Comparisons can be against own usual, in raw units, or divided by body mass^0.67 (there is no universal exponent; see evidence §b6). When outcomes are combined the weights are the user's, and the app shows how often each athlete stays on top under any weights.
 
-**Below usual** means more than 5% under the athlete's own average. The count for a squad is a joint distribution, not a sum of labels. It does not model events that hit everybody together, such as travel, so it can look too certain.
+**Below usual is withdrawn.** The app no longer states a chance of being under one's own usual level, in any screen, export or assistant answer. In a study on new seeds with the rule fixed beforehand, 11 of 12 checks failed ([qualification-below-holdout.json](qualification-below-holdout.json)):
+
+| Under own usual by more than | Level: stated | Level: happened | Next test: stated | Next test: happened |
+|---|---|---|---|---|
+| 1% | 0.41 | 0.38 | 0.45 | 0.44 |
+| 2% | 0.32 | 0.30 | 0.38 | 0.37 |
+| 5% | 0.16 | 0.14 | 0.21 | 0.19 |
+
+The averages are close, but the chances are not right for each athlete. Main cause: the model is unsure how much a level drifts by itself, and spreads its forecasts too widely when there is little drift (stated SD 1.76%, real 1.32%). It was not tuned until it passed. It returns only after a repair and a new study on seeds that nobody has seen.
 
 **What a result means.** It describes the athlete's underlying level, not one noisy test. It is a model consequence of observed training, **not a proven causal effect**: coaches choose training in response to how athletes feel. It is not match performance.
 
@@ -122,19 +130,50 @@ These need less data than a model, so they also serve athletes who cannot be mod
 
 **What these never say.** Who will be injured, whether an athlete may return, or which load is dangerous.
 
-**The studio page.** It draws with 300 of the stored draws per athlete. A test compares its arithmetic with the engine on fixed plans (24 results) and allows a difference of 0.1%. Saving a plan runs the engine on every draw.
+**The studio page.** It calculates no science. Every number it shows is asked from the engine in the same words that saving uses, and a test checks that what is shown and what is stored are equal. The page gets a sample of the draws only to draw shapes with.
 
-## 6. Method matrix
+## 6. Sheets and statistics
+
+A **sheet** is a table of any subjects, measurements and times. Each column has a type, a role (subject, time, group, condition, trial, outcome, exposure, covariate) and a unit. A cell that does not fit its type becomes missing and is listed with its row. A change is a recorded step that makes a new revision; nothing is overwritten. SQL questions only read.
+
+The person is the unit of independence: methods that need one row per person average or refuse repeated rows, and say so. Every result is worded as an association. Checked against R on four datasets that come with R (`tests/lab_reference`), against direct maximisation of the likelihood, or against known simulated truth.
+
+| Method | What it does |
+|---|---|
+| Describe, count | Centre, spread, missing values; chi-square only for independent rows |
+| Relate | Correlation; within persons when they have several rows |
+| Compare | Welch or paired difference with a small-sample effect size; several groups with Games-Howell pairs; repeated conditions with the Greenhouse-Geisser correction and Holm-adjusted pairs |
+| Regress | Linear regression with robust intervals; a power relation estimates a body-size exponent, it never assumes one |
+| Mixed (R, `nlme`) | Own level and own slope per person; neighbouring tests may resemble each other |
+| Reliability | Typical error, smallest detectable change, intraclass correlation |
+| Components | Principal components, one row per person |
+| Trend (Julia) | A drifting level at uneven times, with a forecast |
+
+**False alarms** with no true effect, 400 studies at the 5% level: two groups 6.8%, four groups 5.8%, paired 7.0%, regression 5.8%. The simulation error of such a figure is about 1.1 points, so paired and two-group results are at the upper edge of what chance explains.
+
+**Workers**, 100 repeats per case ([qualification-workers.json](qualification-workers.json)), share of 95% intervals that hold the truth:
+
+| Trend (Julia) | Level | New test | | Mixed slope (R) | |
+|---|---|---|---|---|---|
+| No drift | 0.99 | 0.96 | | No effect | 0.95 |
+| Slow drift | 0.88 | 0.95 | | 8 athletes | 0.98 |
+| Fast drift | 0.93 | 0.95 | | 20 athletes, 30% missing | 0.94 |
+| Heavy-tailed noise | 0.89 | 0.97 | | Own slopes, modelled / ignored | 0.98 / **0.74** |
+| Sudden step | 1.00 | 0.99 | | Serial noise, modelled / ignored | 0.96 / **0.76** |
+
+So the level's interval is somewhat too narrow with slow drift or heavy tails, and a mixed model that leaves out real own slopes or serial noise is far too sure. A job takes about 1 second and 110 to 225 MB.
+
+## 7. Method matrix
 
 | Method | Status | Next gate |
 |---|---|---|
 | Single-athlete response model | Verified; qualified on synthetic data | Prospective forecasts on real athletes |
 | Squad partial pooling | Verified; qualified on synthetic data | Position as a predictor; real squad |
 | Plan comparison, groups, match day | Verified; qualified on synthetic data | Real matches |
-| Below usual | Verified arithmetic; **failed its reliability check**, chances too high | Repair, then a study with enough true cases at 5% |
+| Below usual | **Withdrawn**: failed its check on new seeds | Repair of the drift uncertainty, then a new study on unseen seeds |
 | Taper map, session value, sensitivity | Verified | Reliability study for the chosen cell |
 | Load, after a match, real change, programme, coming back, availability | Verified on synthetic data | Real squads; other sports and women's football for the rates |
-| Mixed models and other test–retest statistics (earlier application) | As documented in the earlier application; not re-qualified here | Bring into the lab when needed |
+| Sheet statistics, mixed model (R), trend (Julia) | Verified against R; error rates measured on synthetic data | Independent review; real tables |
 | Test calendar design | Planned; answerable with the present model | Simulate schedules |
 | Position or role effects in general | Not possible with one squad | Several teams |
 | Loss and regain over a break | Not possible without a recorded break | Data |

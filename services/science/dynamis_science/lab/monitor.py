@@ -18,7 +18,7 @@ from . import data
 from .response import Refusal
 from .squad import Request, Who
 
-VERSION = "monitor@1.0.0"
+VERSION = "monitor@1.1.0"
 MATCHES = ("match", "game")
 Dose = Literal["volume_load", "session_rpe", "sets"]
 MIN_WEEKS = 4             # earlier weeks with training that a usual week needs
@@ -242,7 +242,7 @@ def real_change(tests: dict, people: list[str], latest: int, baseline: int, smal
             aside.append(dict(athlete=a, reason="Every earlier test is identical, so test noise cannot be estimated."))
             continue
         change = 100 * (values[-latest:].mean() / before.mean() - 1)
-        rows.append(dict(athlete=a, **interval(change, np.sqrt(v * (1 / latest + 1 / len(before))), k, smallest), noise=float(np.sqrt(v)), now=float(values[-latest:].mean()),
+        rows.append(dict(athlete=a, **interval(change, np.sqrt(v * (1 / latest + 1 / len(before))), k, smallest), noise=float(np.sqrt(v)), scatter=float(1.96 * np.sqrt(v)), now=float(values[-latest:].mean()),
                          usual=float(before.mean()), tests=len(before), date=dates[-1].isoformat(), series=(100 * values[-latest - baseline:] / before.mean() - 100).tolist()))
     if not rows:
         raise Refusal("Every earlier test is identical, so test noise cannot be estimated.")

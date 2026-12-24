@@ -317,3 +317,58 @@ def test_who_is_best_needs_a_measure_with_a_known_direction():
     _more_is_better("CMJ_HEIGHT")
     with pytest.raises(Refusal, match="higher SPRINT_10M is better"):
         _more_is_better("SPRINT_10M")
+
+
+# plan maps, session values and forecasts ----------------------------------------------------------------
+
+def test_a_plan_map_agrees_with_full_simulation_and_with_the_limits_of_each_athlete(ready):
+    lab, twins = ready
+    ask = dict(twins=digests(twins), on=on(twins, 14), accept_exploratory=True)
+    out = lab.call("squad_sweep", ask | dict(x=dict(name="taper_days", values=[0, 5, 10]), y=dict(name="taper_cut", values=[0.3, 0.8])))
+    plans = [dict(name="Base")] + [dict(name=f"{d} {c}", plan=dict(taper_days=d, taper_cut=c)) for c in (0.3, 0.8) for d in (0, 5, 10)]
+    for part in (plans[:4], [plans[0], *plans[4:]]):
+        full = lab.call("squad", ask | dict(scenarios=part, reference="Base"))["result"]["groups"][0]["scenarios"][1:]
+        row = out["result"]["cells"][0 if part is not None and part[1]["name"].endswith("0.3") else 1]
+        for cell, s in zip(row, full):
+            for key in ("mean", "low95", "high95"):
+                assert cell[key] == pytest.approx(s["percent"][key], abs=1e-8)
+            assert cell["chance_higher"] == pytest.approx(s["chance_higher"], abs=0.01)
+    members, stored, roster = lab.members(digests(twins))
+    start = squad.first_day(members)
+    kept = [m for m in members if m.athlete not in {x["athlete"] for x in out["left_out"]}]
+    for j, c in enumerate((0.3, 0.8)):
+        for i, d in enumerate((0, 5, 10)):
+            plan = SquadScenario(name="v", plan=PlanSpec(taper_days=d, taper_cut=c))
+            beyond = [any(f["code"] == "OUTSIDE_DOSE_RANGE" for f in lab.limits(stored[m.digest], [squad.build_plan(m, plan, roster, start, date.fromisoformat(ask["on"]))])) for m in kept]
+            assert out["result"]["cells"][j][i]["beyond"] == sum(beyond)
+    assert lab.call("replay", dict(digest=out["digest"]))["matches"]
+
+
+def test_a_session_is_worth_the_difference_between_doing_and_missing_it(ready):
+    lab, twins = ready
+    ask = dict(twins=digests(twins), on=on(twins, 7), accept_exploratory=True)
+    out = lab.call("session_value", ask)["result"]["days"]
+    assert out and all(d["load"] > 0 for d in out)
+    first = out[0]
+    without = dict(name="Without", plan=dict(days={first["date"]: 0}))
+    full = lab.call("squad", ask | dict(scenarios=[without, dict(name="With")], reference="Without"))["result"]["groups"][0]["scenarios"][1]
+    assert first["mean"] == pytest.approx(full["percent"]["mean"], abs=1e-8) and first["low95"] == pytest.approx(full["percent"]["low95"], abs=1e-8)
+
+
+def test_a_forecast_ends_where_the_athletes_end(ready):
+    lab, twins = ready
+    out = lab.call("forecast", dict(twins=digests(twins), on=on(twins, 7)))
+    ranks = {a["athlete"]: a["mean"] for a in lab.call("rank", dict(twins=digests(twins), on=on(twins, 7)))["outcomes"][0]["athletes"]}
+    assert len(out["result"]["days"]) == 7
+    for a in out["result"]["athletes"]:
+        assert a["mean"] == pytest.approx(ranks[a["athlete"]], abs=0.35)      # other random numbers, same expectation
+    assert out["result"]["days"][-1]["mean"] == pytest.approx(np.mean([a["mean"] for a in out["result"]["athletes"]]), abs=1e-3)
+
+
+def test_plan_maps_refuse_what_they_cannot_answer(ready):
+    lab, twins = ready
+    ask = dict(twins=digests(twins), on=on(twins, 7), x=dict(name="taper_days", values=[1, 2]))
+    for more, words in ((dict(x=dict(name="taper_days", values=[1.5])), "whole"), (dict(y=dict(name="taper_days", values=[1])), "two different"),
+                        (dict(x=dict(name="taper_cut", values=[2])), "outside what a plan allows"), (dict(plan=dict(name="a", plan=dict(adherence=0.8))), "carried out in full")):
+        with pytest.raises(Refusal, match=words):
+            lab.call("squad_sweep", ask | more)
