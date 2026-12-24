@@ -19,7 +19,7 @@ from .response import Refusal
 
 VERSION = "joint@1.0.0"
 MIN_PERSONS, MIN_GROUP, MIN_NUMBER = 12, 8, 20       # persons in all, in a group that is reported, and for a number that may change the response
-DRAWS, WARM, THIN = 1000, 1500, 12
+DRAWS, WARM, THIN = 1000, 1500, (12, 36)
 
 
 class Moderators:
@@ -94,12 +94,16 @@ def _fit(panels: list[Panel], cuts: list[dict], who: Moderators, r: Respond, see
     ev = [c[np.lexsort((ev[2], ev[1], ev[0]))] for c in ev]
     scale, n, span = usual.mean(0), cuts[0]["X"].shape[1], max(np.ptp(t), 1e-9)
     X, m = np.concatenate([c["X"] for c in cuts]), who.M.shape[1]
-    out, proof = methods.call("joint", dict(draws=DRAWS, warm=WARM, thin=THIN, span=span, drift=r.drift, outcomes=O),
-                              dict(outcome=np.concatenate([(c["y"] - c["mean"]) / c["within"] for c in cuts])[order], time=t[order], person=p[order] + 1., which=o[order] + 1., day=day[order] + 1., shared=X[order], moderators=who.M[p[order]],
-                                   pool=np.array(who.pool, float), event_person=ev[0], event_term=ev[1], event_time=ev[2], event_amount=ev[3], usual=usual, begins=begins, fade_low=np.full(K, r.fades_from), fade_high=np.full(K, r.fades_to),
-                                   scale=scale, prior=np.r_[1000., np.full(n - 1, 5.)]), seed=seed, tick=tick)
-    if (rhat := out["rhat"].max()) > 1.05 or (effective := out["effective"].min()) < 100:
-        raise Refusal(f"The calculation did not settle (R-hat {rhat:.2f}, {out['effective'].min():.0f} independent draws). Use fewer outcomes or groups, or a narrower range of fading times.")
+    arrays = dict(outcome=np.concatenate([(c["y"] - c["mean"]) / c["within"] for c in cuts])[order], time=t[order], person=p[order] + 1., which=o[order] + 1., day=day[order] + 1., shared=X[order], moderators=who.M[p[order]],
+                  pool=np.array(who.pool, float), event_person=ev[0], event_term=ev[1], event_time=ev[2], event_amount=ev[3], usual=usual, begins=begins, fade_low=np.full(K, r.fades_from), fade_high=np.full(K, r.fades_to),
+                  scale=scale, prior=np.r_[1000., np.full(n - 1, 5.)])
+    for thin in THIN:      # most fits settle in the short run; the others get one longer run before they are refused
+        out, proof = methods.call("joint", dict(draws=DRAWS, warm=WARM, thin=thin, span=span, drift=r.drift, outcomes=O), arrays, seed=seed, tick=tick)
+        rhat, effective = float(out["rhat"].max()), float(out["effective"].min())
+        if settled := rhat <= 1.05 and effective >= 100:
+            break
+    if not settled:
+        raise Refusal(f"The calculation did not settle (R-hat {rhat:.2f}, {effective:.0f} independent draws). Use fewer outcomes or groups, or a narrower range of fading times.")
     D, w = len(out["log_posterior"]), O * (1 + K)
     out["effects"] = out["beta"].reshape(D, O, n + K * m)[:, :, n:].reshape(D, O, K, m)      # draws × outcomes × exposures × columns of the person
     own, fits = out["own"].reshape(D, w + O, len(persons)).transpose(0, 2, 1), []

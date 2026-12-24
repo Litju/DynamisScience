@@ -29,7 +29,7 @@ METHODS = {
                           "Dense multivariate normal in Python; exact mixture quantiles in SciPy"),
     "panel": Method("julia", "1.0.0", ("theta", "log_posterior", "beta", "sigma", "own", "noise", "rhat", "effective"), Budget(240, 1536), 20_000,
                     "Dense multivariate normal in Python; known simulated truth"),
-    "joint": Method("julia", "1.0.0", ("tau", "walk", "pull", "own_cov", "scatter_cov", "beta", "own", "log_posterior", "rhat", "effective"), Budget(900, 1536), 5_000,
+    "joint": Method("julia", "1.0.0", ("tau", "walk", "pull", "own_cov", "scatter_cov", "beta", "own", "log_posterior", "rhat", "effective"), Budget(900, 1536), 3_000,
                     "Dense multivariate normal in Python; known simulated truth"),
     "mixed_model": Method("r", "1.0.0", ("estimate", "se", "df", "p", "low", "high", "group_cov", "residual_sd", "serial_phi", "group_effect", "fitted", "residual", "loglik",
                                          "r2_marginal", "singular", "normality_p"), Budget(120, 2048), 50_000,

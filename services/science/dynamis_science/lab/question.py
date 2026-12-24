@@ -25,7 +25,7 @@ INTENTS = [  # first match wins: the narrow ones stand first
     ("search", r"\b(best plan|find (a|the) plan|optim\w*|best way to train|plan that)\b"),
     ("project", r"\b(what (would )?happens? if|what if|if (we|they|he|she|i) (train|do|did|run|cut|add|stop|rest))\b"),
     ("experiment", r"\b(randomi\w*|experiment|trial|does .* work|how many (persons|people|athletes|subjects) do (we|i) need|sample size|power analysis)\b"),
-    ("fit", r"\b(respond\w*|response to|effect of .* (on|over)|depends? on .* over time|fad(e|es|ing)|model)\b"),
+    ("fit", r"\b(respond\w*|response (to|of)|effect of .* (on|over)|depends? on .* over time|fad(e|es|ing)|model)\b"),
     ("place", r"\bcompared? (to|with) (others|persons|people|athletes) (like|alike|of the same)\b|\bnormal for\b|\bagainst others\b"),
     ("adjust", r"\b(adjust\w*|held equal|same (size|mass|weight|age)|taking .* into account|allowing for|corrected for)\b"),
     ("compare", r"\b(compare|differen\w*|between (the )?(groups?|teams?|sexes|conditions?)|(higher|lower|better|worse|stronger|faster|more|less) (in|than)|versus|vs)\b"),

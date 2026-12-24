@@ -60,3 +60,53 @@ def test_the_worker_agrees_with_one_dense_normal():
     spread = np.array([np.sqrt(np.diag(G - G @ Z[p == i].T @ np.linalg.solve(V[np.ix_(p == i, p == i)], Z[p == i] @ G))) for i in range(P)])
     mean, sd = (out["own"][:, c].reshape(6, P).T[:, :4] for c in (0, 1))
     assert np.abs((mean - centre) / spread).max() < 5 / np.sqrt(4000) and sd == pytest.approx(spread, rel=.08)
+
+
+@pytest.fixture(scope="module")
+def kept(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("joint")
+    frame, truth = study(41, BASE | dict(groups=(12, 4, 12), gap=.12, missing=.33))
+    frame.write_csv(folder / "squad.csv")
+    lab = Lab(folder / "ws")
+    sheet = lab.call("add_sheet", dict(path=str(folder / "squad.csv"), name="Squad", columns={k: {a: b for a, b in v.items() if b} for k, v in KINDS.items()}, origin="SYNTHETIC"))["digest"]
+    return dict(lab=lab, truth=truth, out=lab.call("analyse", dict(sheet=sheet, run=ASK)))
+
+
+def test_known_truth_comes_back_with_a_third_of_one_outcome_missing(kept):
+    out, T = kept["out"], {t["title"].split(" (")[0]: t["rows"] for t in kept["out"]["tables"]}
+    response = {(r[0].split()[0], r[2]): r[5:] for r in T["Response to 10% more for a long time"]}
+    for j, outcome in enumerate(("jump", "sprint")):
+        for g in (0, 2):
+            low, high = response[outcome, f"role: R{g}"]
+            assert low < kept["truth"]["response"][j][g] < high
+    assert not any("R1" in r[2] for r in T["Response to 10% more for a long time"] + T["Differences in response"])        # four persons: counted, never reported
+    assert any("fewer than 8 persons: role: R1 (4)" in c for c in out["cautions"]) and any("not assigned at random" in c for c in out["cautions"])
+    low, high = next(r[4:] for r in T["What moves together"] if r[1].startswith("Scatter"))
+    assert low < kept["truth"]["linked"] < high < 0
+    assert out["evaluation"]["against"]["Own usual level"]["verdict"] == "better" and set(out["evaluation"]["against"]) == {"Same model, no groups", "Each outcome by itself", "Own usual level"}
+
+
+def test_a_stored_result_can_be_made_again(kept):
+    assert kept["lab"].call("replay", dict(digest=kept["out"]["digest"]))["matches"]
+
+
+def test_what_cannot_be_told_is_refused():
+    frame, _ = study(5, BASE)
+    also = frame.with_columns(pl.col("role").alias("cohort"), (pl.col("who") + pl.col("day").dt.month().cast(pl.String)).alias("moving"))
+    kinds = KINDS | {k: KINDS["role"] for k in ("cohort", "moving")}
+
+    def why(f=frame, **more):
+        with pytest.raises(Refusal) as e:
+            analyse.run(f, {k: v for k, v in kinds.items() if k in f.columns}, analyse.Analyse(sheet="x", run=ASK | more).run)
+        return str(e.value)
+
+    assert "at least two groups of 8" in why(study(5, BASE | dict(groups=(16, 7)))[0])
+    assert "changes within a person" in why(also, moderators=["moving"])
+    assert "same information" in why(also, moderators=["role", "cohort"])
+    assert "at least 20 persons" in why(study(5, BASE | dict(groups=(8, 8)))[0], moderators=["weight"])
+    assert "use Models" in why(outcomes=["jump"], moderators=[])
+    assert "Use every column once" in why(outcomes=["jump", "x"])
+    assert "cannot change the response" in why(moderators=["jump"])
+    three = study(5, BASE | dict(groups=(8, 8, 8)))[0]
+    assert "no tests of one of the outcomes" in why(three.with_columns(pl.when(pl.col("role") != "R2").then(pl.col("sprint")).alias("sprint")))
+    assert "at least 12 persons" in why(frame.filter(pl.col("who") < "P10"), moderators=[])
