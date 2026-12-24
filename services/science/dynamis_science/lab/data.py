@@ -22,6 +22,7 @@ HABITUAL_DAYS = 28
 STATUSES = ("performed", "missed", "unknown")
 MIN_SESSIONS_FOR_MEAN = 3
 MAX_UNKNOWN = 0.10
+MAX_RPE, MAX_MINUTES = 10, 600   # a session above either is a typing error or another scale
 
 # canonical unit, conversions to it, and the range outside which a value is set aside for review
 METRICS = {
@@ -30,6 +31,7 @@ METRICS = {
     "MEAN_VELOCITY": ("Mean concentric velocity at a fixed load", "m/s", {"m/s": 1, "cm/s": 0.01}, (0.05, 3)),
     "E1RM": ("Estimated one-repetition maximum", "kg", {"kg": 1, "lb": 0.45359237}, (10, 500)),
 }
+LABELS = {"CMJ_HEIGHT": "Jump height", "IMTP_PEAK_FORCE": "Peak pull force", "MEAN_VELOCITY": "Bar velocity", "E1RM": "Estimated 1RM"}
 DOSES = {
     "volume_load": ("Volume load", "kg", "sets x reps x load, performed sets"),
     "session_rpe": ("Session RPE load", "AU", "session RPE x minutes"),
@@ -45,6 +47,10 @@ EXPOSURES = {"athlete": TESTS["athlete"], "date": TESTS["date"], "status": ("sta
 ROSTER = {"athlete": TESTS["athlete"]}
 NO_LIFTING = ("match", "game", "pitch", "field", "run", "running", "conditioning", "swim", "bike")  # activities with no volume load
 REQUIRED = {"roster": ("athlete",), "tests": ("athlete", "date", "metric", "value", "unit"), "exposures": ("athlete", "date", "status")}
+
+
+def label(metric: str) -> str:
+    return LABELS.get(metric, metric.replace("_", " ").capitalize())
 
 
 def read(path: str | Path) -> tuple[pl.DataFrame, bytes]:
@@ -100,10 +106,21 @@ def normalise(frame: pl.DataFrame, role: str, mapping: dict[str, str]) -> tuple[
     if unknown := [c for c in mapping.values() if c not in frame.columns]:
         raise Refusal(f"Column {unknown[0]!r} is not in this file.")
     rows, aside, seen = [], [], set()
+    block, current, earlier = None, {}, {}   # rows of this athlete-day, and of the ones before it in the file
     for number, source in enumerate(frame.iter_rows(named=True), start=2):
         get = lambda field: source[mapping[field]] if field in mapping else None  # noqa: E731
         athlete, day = str(get("athlete") or "").strip(), _day(get("date"))
         reason = "no athlete" if not athlete else "date is not YYYY-MM-DD" if day is None else None
+        if not reason:
+            # Equal rows side by side are normal in a set-by-set log. The same row in a later block, or a whole session twice, is a copy.
+            if (athlete, day) != block:
+                earlier |= current
+                block, current = (athlete, day), {}
+            content = tuple(map(str, source.values()))
+            whole = role == "exposures" and all(_number(get(f)) is None for f in ("sets", "reps", "load_kg"))
+            copied = earlier.get(content) or (current.get(content) if whole else None)
+            current.setdefault(content, number)
+            reason = f"the same as row {copied}" if copied else None
         if role == "tests" and not reason:
             metric, unit = str(get("metric") or "").strip().upper().replace(" ", "_"), str(get("unit") or "").strip()
             value, trial = _number(get("value")), _number(get("trial"))
@@ -134,6 +151,10 @@ def normalise(frame: pl.DataFrame, role: str, mapping: dict[str, str]) -> tuple[
                 reason = f"status {status!r} is not performed, missed or unknown"
             elif any(v is not None and v < 0 for v in values.values()):
                 reason = "negative training quantity"
+            elif (values["rpe"] or 0) > MAX_RPE:
+                reason = f"session RPE {values['rpe']:g} is above {MAX_RPE}"
+            elif (values["minutes"] or 0) > MAX_MINUTES:
+                reason = f"{values['minutes']:g} minutes is longer than {MAX_MINUTES}"
             else:
                 rows.append(dict(athlete=athlete, date=day, status=status, activity=str(get("activity") or "").strip().lower(), **values, row=number))
         if reason:
@@ -213,7 +234,7 @@ def athlete_series(tests: pl.DataFrame, exposures: pl.DataFrame, athlete: str, m
                    unknown: str = "refuse") -> AthleteSeries:
     """Align one athlete's training and tests on whole days, or refuse with the reason."""
     if unknown not in ("refuse", "session_mean"):
-        raise Refusal("Unknown sessions can be refused or given the athlete's mean session dose.")
+        raise Refusal("Unknown sessions can be refused or given the athlete's usual training day.")
     mine = daily_dose(exposures.filter(pl.col("athlete") == athlete), dose)
     scores = tests.filter((pl.col("athlete") == athlete) & (pl.col("metric") == metric))
     name = METRICS[metric][0].lower() if metric in METRICS else metric
@@ -232,6 +253,8 @@ def athlete_series(tests: pl.DataFrame, exposures: pl.DataFrame, athlete: str, m
         raise Refusal(f"Training records stop {gap} days before the last test. Import the missing training or remove later tests.")
     if len(session) < MIN_OBSERVATIONS:
         raise Refusal(f"{athlete} has {len(session)} test days for {name} within the training record; at least {MIN_OBSERVATIONS} are needed.")
+    if session["value"].mean() <= 0:
+        raise Refusal(f"{athlete}'s {name} averages zero or less; the model needs an outcome that is above zero.")
     days = max((last_training - start).days, (last_test - start).days) + 1
     if days < 2 * HABITUAL_DAYS:
         raise Refusal(f"Training records span {days} days; at least {2 * HABITUAL_DAYS} are needed.")
@@ -242,14 +265,15 @@ def athlete_series(tests: pl.DataFrame, exposures: pl.DataFrame, athlete: str, m
     if unresolved:
         if unknown == "refuse":
             raise Refusal(f"{len(unresolved)} training days have an unknown {DOSES[dose][0].lower()}. Resolve them, "
-                          "or choose to use the athlete's mean session dose.")
+                          "or choose to use the athlete's usual training day.")
         if len(unresolved) > MAX_UNKNOWN * len(mine):
             raise Refusal(f"{len(unresolved)} of {len(mine)} training days are unknown, above the {MAX_UNKNOWN:.0%} limit for filling in.")
-        known = values[np.setdiff1d(np.flatnonzero(values > 0), unresolved)]
+        # from the first days only, so that later training cannot leak into the forecasts that check the model
+        known = values[np.setdiff1d(np.flatnonzero(values[:HABITUAL_DAYS] > 0), unresolved)]
         if len(known) < MIN_SESSIONS_FOR_MEAN:
-            raise Refusal("Too few known sessions to estimate a mean session dose.")
-        values[unresolved] = known.mean()
-        assumptions.append(f"{len(unresolved)} unknown training days were given the athlete's mean session dose.")
+            raise Refusal(f"Too few known sessions in the first {HABITUAL_DAYS} days to estimate a usual training day.")
+        values[unresolved] += known.mean()
+        assumptions.append(f"Unknown sessions on {len(unresolved)} days were given the athlete's mean training day of the first {HABITUAL_DAYS} days.")
     habitual = float(values[:HABITUAL_DAYS].mean())
     if habitual <= 0:
         raise Refusal(f"No {DOSES[dose][0].lower()} in the first {HABITUAL_DAYS} days, so there is no habitual dose to compare with.")

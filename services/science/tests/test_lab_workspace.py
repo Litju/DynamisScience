@@ -2,13 +2,14 @@
 import json
 import sqlite3
 import zipfile
-from datetime import date
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 
 import polars as pl
 import pytest
 
 from dynamis_science.lab import data, guide, simulate, synthetic
-from dynamis_science.lab.lab import Cancelled, Lab, tool_schemas
+from dynamis_science.lab.lab import Cancelled, Lab, Scenario, tool_schemas
 from dynamis_science.lab.response import Refusal
 from dynamis_science.lab.store import IntegrityError, Workspace
 
@@ -250,3 +251,66 @@ def test_copied_workspace_reopens_with_identical_results(ready, tmp_path):
 def test_tool_schemas_are_plain_json_with_descriptions():
     schemas = json.loads(json.dumps(tool_schemas()))
     assert {s["name"] for s in schemas} >= {"calibrate", "simulate", "replay"} and all(s["description"] and s["input_schema"]["type"] == "object" for s in schemas)
+
+
+# repairs from the independent science review ------------------------------------------------------
+
+def test_overlapping_exports_do_not_double_training_but_equal_sets_stay():
+    sets = [dict(Athlete="a", Date=d, Status="performed", Sets="1", Reps="5", Load_kg="100", Minutes="", RPE="") for d in ("2026-01-01", "2026-01-01", "2026-01-03")]
+    whole = [dict(Athlete="a", Date="2026-01-05", Status="performed", Sets="", Reps="", Load_kg="", Minutes="60", RPE="7")]
+    frame = pl.DataFrame([*sets, *whole, *whole, *sets])
+    table, aside = data.normalise(frame, "exposures", data.propose_mapping(frame, "exposures"))
+    assert table["date"].to_list() == [date(2026, 1, 1)] * 2 + [date(2026, 1, 3), date(2026, 1, 5)]
+    assert [x["row"] for x in aside] == [6, 7, 8, 9] and all("the same as row" in x["reason"] for x in aside)
+
+
+def test_impossible_sessions_are_set_aside():
+    frame = pl.DataFrame([dict(Athlete="a", Date=f"2026-01-0{i}", Status="performed", Minutes=m, RPE=r) for i, (m, r) in enumerate([(60, 7), (60, 70), (900, 5)], 1)])
+    table, aside = data.normalise(frame, "exposures", data.propose_mapping(frame, "exposures"))
+    assert len(table) == 1 and "above 10" in aside[0]["reason"] and "longer than 600" in aside[1]["reason"]
+
+
+def test_unknown_sessions_use_only_the_first_weeks_and_add_to_the_day():
+    days = [date(2026, 1, 1) + timedelta(d) for d in range(0, 98, 2)]
+    exposures = pl.concat([_exposures(days[:14]), _exposures(days[14:]).with_columns(minutes=pl.lit(120.0)), _exposures([days[20]], "unknown")])
+    tests = pl.DataFrame(dict(athlete=["a"] * 14, date=[days[0] + timedelta(7 * i) for i in range(14)], metric=["CMJ_HEIGHT"] * 14, value=[40.0 + i % 3 for i in range(14)], unit=["cm"] * 14, trial=[1] * 14))
+    series = data.athlete_series(tests, exposures, "a", "CMJ_HEIGHT", "session_rpe", "session_mean")
+    assert series.dose[40] == 120 * 7 + 60 * 7   # the known session of that day, and a usual day of the first weeks
+
+
+def test_forecast_distance_counts_from_the_last_test(ready):
+    lab, _, twin = ready
+    late = {**twin, "series": {**twin["series"], "dose": [*twin["series"]["dose"], *[0.0] * 21]}}
+    hold = [Scenario(**plan(twin, "Hold"))]
+    codes = lambda t: [x["code"] for x in lab.limits(t, hold)]  # noqa: E731
+    assert "BEYOND_VALIDATED_HORIZON" in codes({**late, "horizon": 60}) and "BEYOND_VALIDATED_HORIZON" not in codes({**twin, "horizon": 60})
+
+
+def test_impossible_ranges_and_days_are_refused(ready):
+    lab, _, twin = ready
+    for ranges in (dict(volume=(-1, 1)), dict(adherence=(0.9, 1.4)), dict(taper_cut=(0.3, 0.1))):
+        with pytest.raises(Refusal, match="must rise"):
+            lab.call("sensitivity", dict(twin=twin["digest"], weeks=4, ranges=ranges))
+    with pytest.raises(Refusal, match="42 days long"):
+        lab.call("stress", dict(twin=twin["digest"], scenario=plan(twin, "Hold"), day=60))
+
+
+def test_a_map_with_every_plan_beyond_the_record_is_refused(ready):
+    lab, _, twin = ready
+    request = dict(twin=twin["digest"], weeks=4, taper_days=[21], taper_cuts=[1.0])
+    with pytest.raises(Refusal, match="1 of these 1 plans"):
+        lab.call("sweep", request)
+    assert lab.call("sweep", {**request, "accept_exploratory": True})["status"] == "EXPLORATORY"
+
+
+def test_lost_files_are_reported_and_repaired_by_storing_again(tmp_path):
+    store = Workspace(tmp_path / "w")
+    digest = store.put_blob(b"draws")
+    store.put("thing", dict(draws_file=digest), "thing/x")
+    (tmp_path / "w" / "blobs" / digest).unlink()
+    assert store.verify()["missing"] == [digest]
+    with pytest.raises(IntegrityError, match="missing"):
+        store.get_blob(digest)
+    with ThreadPoolExecutor(4) as pool:
+        assert set(pool.map(lambda _: store.put_blob(b"draws"), range(20))) == {digest}
+    assert store.get_blob(digest) == b"draws" and store.verify()["missing"] == []

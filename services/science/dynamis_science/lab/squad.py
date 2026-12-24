@@ -143,14 +143,23 @@ def group(roster: pl.DataFrame, athletes: list[str], by: str | None, bands: list
         return {a: str(value.get(a) or "Not recorded") for a in athletes}
     known = [value[a] for a in athletes if value.get(a) is not None]
     if not known:
-        raise Refusal(f"{by} is empty for these athletes.")
+        return dict.fromkeys(athletes, "Not recorded")
     cuts = sorted(set(bands or [float(np.median(known))]))
     labels = [f"under {cuts[0]:g}", *(f"{a:g} to under {b:g}" for a, b in zip(cuts, cuts[1:])), f"{cuts[-1]:g} and over"]
     return {a: "Not recorded" if value.get(a) is None else labels[int(np.searchsorted(cuts, value[a], side="right"))] for a in athletes}
 
 
-def build_plan(member: Member, scenario: SquadScenario, roster: pl.DataFrame, days: int) -> simulate.Plan:
-    """The scenario written out as this athlete's own daily doses."""
+def first_day(members: list[Member]) -> date:
+    """Plans start for everyone, chosen or not, on the day after the squad's last record."""
+    return max(m.now for m in members)
+
+
+def build_plan(member: Member, scenario: SquadScenario, roster: pl.DataFrame, start: date, on: date) -> simulate.Plan:
+    """The scenario written out as this athlete's own daily doses up to ``on``.
+
+    An athlete whose records end earlier than the others' is assumed to follow their usual week until the plan starts.
+    """
+    begins, days = (start - member.now).days, (on - member.now).days
     spec = next((r.plan for r in scenario.rules if select(roster, [member.athlete], _restrict(r.who, member.athlete))), scenario.plan)
     plan = simulate.block(scenario.name, member.week, days, member.now.weekday(), spec.volume, spec.taper_days, spec.taper_cut, adherence=spec.adherence)
     if spec.matches and member.dose != "session_rpe":
@@ -161,18 +170,18 @@ def build_plan(member: Member, scenario: SquadScenario, roster: pl.DataFrame, da
         minutes = row[minutes][0] if minutes in roster.columns and len(row) else None
         if not isinstance(minutes, (int, float)):
             raise Refusal(f"{member.athlete} has no {spec.minutes!r} in the roster.")
-    dose = list(plan.dose)
+    dose = [*simulate.block("", member.week, days, member.now.weekday()).dose[:begins], *plan.dose[begins:]]
     for match in spec.matches:
         for day in range((match - member.now).days + 1, (match - member.now).days + 1 + spec.rest_after):
-            if 0 <= day < days:
+            if begins <= day < days:
                 dose[day] = 0.0
     for match in spec.matches:  # after rest days, so back-to-back matches are both played
-        if 0 <= (match - member.now).days < days:
+        if begins <= (match - member.now).days < days:
             dose[(match - member.now).days] = float(minutes) * spec.match_rpe
     for day, share in spec.days.items():
-        if 0 <= (day - member.now).days < days:
+        if begins <= (day - member.now).days < days:
             dose[(day - member.now).days] *= share
-    return simulate.Plan(plan.name, tuple(dose), spec.adherence)
+    return simulate.Plan(plan.name, tuple(dose), spec.adherence, begins=begins)
 
 
 def _restrict(who: Who, athlete: str) -> Who:
@@ -182,14 +191,14 @@ def _restrict(who: Who, athlete: str) -> Who:
     return Who(where=who.where)
 
 
-def horizon(member: Member, on: date) -> int:
-    days = (on - member.now).days
+def horizon(start: date, on: date) -> int:
+    days = (on - start).days
     if not 1 <= days <= MAX_DAYS:
-        raise Refusal(f"Choose a date from 1 to {MAX_DAYS} days after the records end ({member.now - timedelta(days=1):%d %B %Y}).")
+        raise Refusal(f"Choose a date from 1 to {MAX_DAYS} days after the records end ({start - timedelta(days=1):%d %B %Y}).")
     return days
 
 
-def paths(members: list[Member], scenarios: list[SquadScenario], roster: pl.DataFrame, on: date, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def paths(members: list[Member], scenarios: list[SquadScenario], roster: pl.DataFrame, start: date, on: date, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Expected performance on ``on`` (scenario, athlete, draw); the members' average percent of their own usual
     result (scenario, day, draw); and their average planned load (scenario, day). Days count to ``on``.
 
@@ -198,16 +207,15 @@ def paths(members: list[Member], scenarios: list[SquadScenario], roster: pl.Data
     stored models may share a random seed, so their draws are reshuffled with their own stream.
     """
     out, average, load = [], 0, 0
-    count, last = min(len(m.draws) for m in members), min((on - m.now).days for m in members)
+    count, last = min(len(m.draws) for m in members), horizon(start, on)
+    shared = np.random.default_rng([seed, 7]).permutation(count)  # two squad models may hold the same random numbers; one order per outcome
     for index, member in enumerate(members):
         rng = np.random.default_rng([seed, 5, index])
-        order = np.arange(count) if member.basis == "squad" else rng.permutation(len(member.draws))[:count]
+        order = shared if member.basis == "squad" else rng.permutation(len(member.draws))[:count]
         draws = member.draws.take(order)
-        days = horizon(member, on)
-        plans = [build_plan(member, s, roster, days) for s in scenarios]
+        plans = [build_plan(member, s, roster, start, on) for s in scenarios]
         found = simulate.run(draws, plans, member.habitual, int(rng.integers(2**31)))
         out.append([found[p.name][-1] for p in plans])
-        # records may end a few days apart, so the shared timeline covers the days every athlete has
         average = average + np.array([found[p.name][-last - 1:] for p in plans]) * 100 / member.usual / len(members)
         load = load + np.array([p.dose[-last:] for p in plans]) / len(members)
     return np.swapaxes(np.array(out), 0, 1), average, load

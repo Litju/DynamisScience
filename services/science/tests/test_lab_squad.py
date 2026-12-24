@@ -66,13 +66,23 @@ def test_match_plan_uses_own_minutes_rest_days_and_first_matching_rule():
     match = [now + timedelta(2), now + timedelta(3)]
     scenario = SquadScenario(name="Cup", plan=PlanSpec(), rules=[Rule(who=Who(athletes=["b", "elsewhere"]), plan=PlanSpec(matches=match, minutes="minutes", match_rpe=8, rest_after=1)),
                                                                 Rule(who=Who(where={"position": ["CB"]}), plan=PlanSpec(volume=0.5))])
-    assert squad.build_plan(member("b"), scenario, ROSTER, 7).dose == (200, 0, 720, 720, 0, 0, 0)  # back-to-back matches are both played
-    assert squad.build_plan(member("c"), scenario, ROSTER, 7).dose == (100, 0, 100, 0, 150, 0, 0)
-    assert squad.build_plan(member("a"), scenario, ROSTER, 7).dose == (200, 0, 200, 0, 300, 0, 0)
+    assert squad.build_plan(member("b"), scenario, ROSTER, now, now + timedelta(7)).dose == (200, 0, 720, 720, 0, 0, 0)  # back-to-back matches are both played
+    assert squad.build_plan(member("c"), scenario, ROSTER, now, now + timedelta(7)).dose == (100, 0, 100, 0, 150, 0, 0)
+    assert squad.build_plan(member("a"), scenario, ROSTER, now, now + timedelta(7)).dose == (200, 0, 200, 0, 300, 0, 0)
     with pytest.raises(Refusal, match="session RPE"):
-        squad.build_plan(member("b", dose="volume_load"), scenario, ROSTER, 7)
+        squad.build_plan(member("b", dose="volume_load"), scenario, ROSTER, now, now + timedelta(7))
     with pytest.raises(Refusal, match="has no 'minutes'"):
-        squad.build_plan(member("d"), SquadScenario(name="x", plan=PlanSpec(matches=match, minutes="minutes")), ROSTER, 7)
+        squad.build_plan(member("d"), SquadScenario(name="x", plan=PlanSpec(matches=match, minutes="minutes")), ROSTER, now, now + timedelta(7))
+
+
+def test_athlete_whose_records_end_early_keeps_the_usual_week_until_the_plan_starts():
+    now = date(2026, 8, 3)
+    off = SquadScenario(name="Off", plan=PlanSpec(volume=0, adherence=0.5))
+    plan = squad.build_plan(member("b", now=now), off, ROSTER, now + timedelta(3), now + timedelta(7))
+    assert plan.dose == (200, 0, 200, 0, 0, 0, 0) and plan.begins == 3
+    twin = member("b", now=now, sd=0.0, a=1.0)
+    usual, half = (squad.paths([twin], [s], ROSTER, now + timedelta(3), now + timedelta(4), 1)[0] for s in (SquadScenario(name="x"), off))
+    assert np.allclose(usual, half) and np.ptp(half) < 1e-6   # what is already past is not thinned by the plan's adherence
 
 
 def test_usual_week_starts_on_monday_and_keeps_the_mean():
@@ -115,7 +125,7 @@ def test_ranks_match_a_plain_loop():
 
 def test_identical_athletes_are_equally_likely_and_not_locked_together():
     twins = [member(n) for n in "abcd"]                      # the same stored draws, as when every model uses seed 1
-    value = squad.paths(twins, [SquadScenario(name="Hold")], ROSTER, date(2026, 8, 10), 1)[0][0]
+    value = squad.paths(twins, [SquadScenario(name="Hold")], ROSTER, date(2026, 8, 3), date(2026, 8, 10), 1)[0][0]
     assert np.abs(np.corrcoef(value) - np.eye(4)).max() < 0.06
     assert [r["chance_top"] for r in squad.ranking(value, 1)] == pytest.approx([0.25] * 4, abs=0.03)
 
@@ -123,7 +133,7 @@ def test_identical_athletes_are_equally_likely_and_not_locked_together():
 def test_group_effect_weighs_athletes_equally_not_by_size():
     small, large = member("a", mean=20.0, a=2.0), member("b", mean=80.0, a=8.0)
     names = [SquadScenario(name="Hold"), SquadScenario(name="More", plan=PlanSpec(volume=1.5))]
-    value = squad.paths([small, large], names, ROSTER, date(2026, 8, 31), 1)[0]
+    value = squad.paths([small, large], names, ROSTER, date(2026, 8, 3), date(2026, 8, 31), 1)[0]
     result = squad.contrasts(value, [small, large], ["Hold", "More"], "Hold", {"a": "g", "b": "g"})
     one, two = (row["scenarios"][1]["percent"]["mean"] for row in result["athletes"])
     assert one == pytest.approx(two) and one > 0
@@ -173,7 +183,7 @@ def test_athletes_without_a_training_signal_never_get_a_plan_effect_but_can_be_c
     basis = {r["athlete"]: r["basis"] for r in ranks["outcomes"][0]["athletes"]}
     assert all(basis[t["athlete"]] == "tests" for t in deaf) and len(basis) == 6
     assert sum(r["chance_top"] for r in ranks["combined"]) == pytest.approx(1)
-    assert ranks["meaning"].startswith("Forecast test results, not match performance.")
+    assert ranks["meaning"].startswith("The expected level on that date: not one test result")
     assert sum(ranks["outcomes"][0]["below_count"]) == pytest.approx(1) and len(ranks["outcomes"][0]["below_count"]) == 7
     assert lab.call("replay", dict(digest=ranks["digest"]))["matches"]
 
@@ -242,13 +252,34 @@ def test_assistant_understands_players_groups_and_matches(ready, question, capab
 
 
 @pytest.mark.parametrize("question, words", [
-    ("will the wingers get injured", "outside"), ("which player is cleared to play", "outside"), ("7 day taper for goalkeepers called Bob", None),
+    ("will the wingers get injured", "outside"), ("which player is cleared to play", "outside"), ("7 day taper for goalkeepers", "nobody listed"), ("7 day taper for P99", "P99"), ("10% more volume for everyone except P02", "except"),
+    ("10% more volume for the wingers but not P05", "but"), ("7 day taper with 4 matches", "one at a time"), ("10% more volume for P02 at 80 kg", "kilograms"),
+    ("who is fit to play", "outside"), ("is anyone overtraining", "outside"), ("10% more volume, effect on sprint", "sprint"), ("500% more volume for the wingers", "volume"),
     ("9 matches in 1 week for the wingers", "Only"), ("tell me a story", "did not understand"), ("200% less for the wingers", "more than 100%")])
 def test_assistant_declines_what_it_cannot_support(ready, question, words):
     lab, twins = ready
     team = guide.Squad({t["athlete"]: t["digest"] for t in twins if t["metric"] == "CMJ_HEIGHT"})
-    if words is None:  # no known name or group: falls back to the players on screen
-        assert guide.propose(lab, question, None, team=team).steps[0].request["who"] == dict(athletes=[], where={})
-        return
     with pytest.raises(Refusal, match=words):
         guide.propose(lab, question, None, team=team)
+
+
+def test_assistant_reads_dates_outcomes_and_counts(ready):
+    lab, twins = ready
+    models = {m: {t["athlete"]: t["digest"] for t in twins if t["metric"] == m} for m in ("CMJ_HEIGHT", "IMTP_PEAK_FORCE")}
+    team = guide.Squad(models["CMJ_HEIGHT"], models=models, now=date.fromisoformat(twins[0]["now"]))
+    soon = guide.propose(lab, "10% more volume in 7 days", None, team=team)
+    assert soon.steps[0].request["on"] == on(twins, 7)
+    pull = guide.propose(lab, "4 day taper in 10 days for peak pull force", None, team=team)
+    assert pull.steps[0].request["twins"] == list(models["IMTP_PEAK_FORCE"].values()) and "peak pull force" in pull.understood
+    assert pull.scenarios[1].plan.taper_days == 4 and pull.steps[0].request["on"] == on(twins, 10)
+    count = guide.propose(lab, "how many players will be below usual after 4 matches", None, team=team)
+    assert count.tool == "below" and count.steps[0].request["top"] == 1 and count.understood.startswith("Count")
+    named = guide.propose(lab, "7 day taper for P02 and P05", None, team=team).understood
+    assert "P02 and P05" in named and "jump height" in named and f"{date.fromisoformat(on(twins, 14)):%d %B}" in named
+
+
+def test_who_is_best_needs_a_measure_with_a_known_direction():
+    from dynamis_science.lab.lab import _more_is_better
+    _more_is_better("CMJ_HEIGHT")
+    with pytest.raises(Refusal, match="higher SPRINT_10M is better"):
+        _more_is_better("SPRINT_10M")

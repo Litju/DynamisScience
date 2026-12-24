@@ -9,6 +9,8 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import threading
+import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -46,6 +48,17 @@ def rounded(value):
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+_WRITING = threading.Lock()
+
+
+def _files(body) -> set[str]:
+    """Digests of the stored files that an object refers to."""
+    if not isinstance(body, dict):
+        return set()
+    named = {v for k, v in body.items() if k in ("draws_file", "sha256")} | set((body.get("tables") or {}).values())
+    return named.union(*map(_files, body.values()))
 
 
 class Workspace:
@@ -100,14 +113,18 @@ class Workspace:
     def put_blob(self, data: bytes) -> str:
         digest = hashlib.sha256(data).hexdigest()
         path = self.folder / "blobs" / digest
-        if not path.exists():
-            temporary = path.with_suffix(".partial")
-            temporary.write_bytes(data)
-            temporary.replace(path)
+        with _WRITING:  # also repairs a lost or damaged file when the same content is stored again
+            if not path.exists() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+                temporary = path.with_name(f"{uuid.uuid4().hex}.partial")
+                temporary.write_bytes(data)
+                temporary.replace(path)
         return digest
 
     def get_blob(self, digest: str) -> bytes:
-        data = (self.folder / "blobs" / digest).read_bytes()
+        try:
+            data = (self.folder / "blobs" / digest).read_bytes()
+        except FileNotFoundError:
+            raise IntegrityError(f"Stored file {digest[:12]} is missing from this workspace.") from None
         if hashlib.sha256(data).hexdigest() != digest:
             raise IntegrityError(f"Stored file {digest[:12]} does not match its digest.")
         return data
@@ -136,12 +153,12 @@ class Workspace:
         with self._connect() as db:
             sqlite = db.execute("PRAGMA integrity_check").fetchone()[0]
             digests = [r[0] for r in db.execute("SELECT digest FROM objects")]
-        bad = []
+        bad, needed = [], set()
         for digest in digests:
             try:
-                self.get(digest)
+                needed |= _files(self.get(digest))
             except IntegrityError:
                 bad.append(digest)
         blobs = [p for p in (self.folder / "blobs").iterdir() if p.suffix != ".partial"]
         bad += [p.name for p in blobs if hashlib.sha256(p.read_bytes()).hexdigest() != p.name]
-        return dict(sqlite=sqlite, objects=len(digests), files=len(blobs), damaged=bad)
+        return dict(sqlite=sqlite, objects=len(digests), files=len(blobs), damaged=bad, missing=sorted(needed - {p.name for p in blobs}))

@@ -13,7 +13,7 @@ from scipy.linalg import solve_triangular
 
 from .response import LOAD_FREE, TREND_DAYS, Posterior, Refusal, _noise_cholesky, component
 
-VERSION = "simulate@1.1.0"
+VERSION = "simulate@1.2.0"
 
 
 @dataclass(frozen=True)
@@ -89,6 +89,7 @@ class Plan:
     dose: tuple[float, ...]
     adherence: float = 1.0   # probability each session is performed
     dose_cv: float = 0.0     # session-to-session deviation from the planned dose
+    begins: int = 0          # days before this one are already decided: adherence and deviation do not apply
 
 
 def even_week(weekly: float, weekdays: tuple[int, ...] = (0, 2, 4)) -> tuple[float, ...]:
@@ -129,7 +130,8 @@ def run(draws: Draws, plans: list[Plan], habitual: float, seed: int) -> dict[str
         if not np.all(np.isfinite(dose)) or np.any(dose < 0) or not 0 <= plan.adherence <= 1 or not 0 <= plan.dose_cv <= 1:
             raise Refusal(f"{plan.name}: doses must be finite and non-negative, adherence and dose CV within 0 to 1.")
         spread = np.sqrt(np.log1p(plan.dose_cv**2))
-        actual = dose[:, None] * (done < plan.adherence) * np.exp(spread * wobble - spread**2 / 2)
+        planned = (np.arange(H) >= plan.begins)[:, None]
+        actual = dose[:, None] * np.where(planned, (done < plan.adherence) * np.exp(spread * wobble - spread**2 / 2), 1)
         out[plan.name] = draws.level + draws.slope * np.arange(H + 1)[:, None] + drift + _response(draws, actual / habitual - 1)
     out["noise"] = noise
     return out
@@ -188,10 +190,11 @@ def worst_case(draws: Draws, plan: Plan, habitual: float, day: int, missed: int 
     are exact, not found by search.
     """
     dose = np.asarray(plan.dose, float)[:day]
-    if day < 1 or missed < 0 or not 0 <= deviation <= 1:
+    if not 1 <= day <= len(plan.dose) or missed < 0 or not 0 <= deviation <= 1:
         raise Refusal("Check the comparison day, missed-session count and dose deviation.")
     effect = dose / habitual * influence(draws, day - np.arange(day)).mean(axis=1)
     session = np.flatnonzero(dose > 0)
+    session = session[session >= plan.begins]
     worst = session[np.argsort(-effect[session])][:missed]
     worst = worst[effect[worst] > 0]  # missing a session that costs performance would help
     kept = np.setdiff1d(session, worst)
