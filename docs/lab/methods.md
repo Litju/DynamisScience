@@ -178,10 +178,10 @@ Every model is judged on later dates it has not seen, against simple forecasts. 
 
 | Truth | Plan, group | Plan, person | Fading time | Test scatter | Later tests | Claims an effect |
 |---|---|---|---|---|---|---|
-| As assumed | 1.00 | **0.89** | 1.00 | 0.90 | 0.96 | 100% |
-| No effect | 0.97 | 1.00 | – | **0.90** | 0.96 | 3% |
+| As assumed | 1.00 | **0.889** | 1.00 | 0.90 | 0.96 | 100% |
+| No effect | 0.97 | 1.00 | – | **0.897** | 0.96 | 3% |
 | No effect, drifting | 0.97 | 0.98 | – | 0.93 | 0.94 | 2% |
-| Drifting | 0.90 | **0.90** | 0.95 | **0.88** | 0.93 | 100% |
+| Drifting | 0.90 | **0.898** | 0.95 | **0.875** | 0.93 | 100% |
 | 8 persons, 8 tests | 0.95 | 0.92 | 1.00 | 0.95 | 0.96 | 100% |
 | Very different persons | 1.00 | 0.95 | 0.97 | 1.00 | 0.94 | 92% |
 | Effect levels off | **0.65** | **0.82** | 0.97 | 0.95 | 0.96 | 100% |
