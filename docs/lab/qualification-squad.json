@@ -1,8 +1,8 @@
 {
- "source_commit": "1f7b744",
+ "source_commit": "eda2a54",
  "model": "response@1.0.0",
  "squad_model": "pool@1.0.0",
- "simulator": "simulate@1.1.0",
+ "simulator": "simulate@1.2.0",
  "squads": 20,
  "players": 12,
  "gate_opens": {
@@ -17,34 +17,34 @@
   "squad, Taper, responders": {
    "count": 191,
    "truth": 1.2710183435288849,
-   "bias": -0.08170268084040319,
-   "rmse": 0.32221448972577127,
-   "coverage95": 0.9738219895287958,
-   "width95": 1.4248250646547016
+   "bias": -0.08200589401684297,
+   "rmse": 0.3238955723342884,
+   "coverage95": 0.9790575916230366,
+   "width95": 1.4231273683112198
   },
   "squad, Taper, non-responders": {
    "count": 49,
    "truth": 0.0,
-   "bias": 0.13691482352520407,
-   "rmse": 0.3252701329958614,
+   "bias": 0.1375060950656735,
+   "rmse": 0.32719230602535915,
    "coverage95": 0.9795918367346939,
-   "width95": 1.4907461789789798
+   "width95": 1.495818847554286
   },
   "squad, More, responders": {
    "count": 191,
    "truth": -0.6854916781297252,
-   "bias": 0.0335727043187306,
-   "rmse": 0.18789504134373983,
+   "bias": 0.03380978584370443,
+   "rmse": 0.1889054533899332,
    "coverage95": 0.9895287958115183,
-   "width95": 0.8863807950614344
+   "width95": 0.8841053031835865
   },
   "squad, More, non-responders": {
    "count": 49,
    "truth": 0.0,
-   "bias": -0.04890288912061224,
-   "rmse": 0.1890100101547556,
-   "coverage95": 0.9795918367346939,
-   "width95": 0.9379142055318368
+   "bias": -0.049218909063897955,
+   "rmse": 0.19020616448552288,
+   "coverage95": 1.0,
+   "width95": 0.9392735818263063
   },
   "alone, Taper, responders": {
    "count": 52,
@@ -67,49 +67,131 @@
   "Taper": {
    "count": 20,
    "truth": 2.4370849949312654,
-   "bias": -0.08441088478126531,
-   "rmse": 0.26863970197247994,
+   "bias": -0.08399936633126528,
+   "rmse": 0.26748164832890864,
    "coverage95": 1.0,
-   "width95": 1.18128039375
+   "width95": 1.171056932825
   },
   "More": {
    "count": 20,
    "truth": -1.3138946944821261,
-   "bias": 0.03776229845712638,
-   "rmse": 0.16488165570069854,
+   "bias": 0.03761656367712636,
+   "rmse": 0.1644039629457529,
    "coverage95": 1.0,
-   "width95": 0.76550681238
+   "width95": 0.7583721622149999
   }
+ },
+ "more_than_1_percent_under_usual": {
+  "reliability": [
+   {
+    "stated": 0.029750000000000002,
+    "happened": 0.0,
+    "count": 2
+   },
+   {
+    "stated": 0.14014062500000002,
+    "happened": 0.078125,
+    "count": 64
+   },
+   {
+    "stated": 0.336609375,
+    "happened": 0.296875,
+    "count": 128
+   },
+   {
+    "stated": 0.612525,
+    "happened": 0.55,
+    "count": 40
+   },
+   {
+    "stated": 0.86125,
+    "happened": 0.8333333333333334,
+    "count": 6
+   }
+  ],
+  "stated": 0.3407625,
+  "happened": 0.2916666666666667,
+  "brier": 0.17523532291666666,
+  "brier_same_for_all": 0.20659722222222227,
+  "count_interval95": 1.0
+ },
+ "more_than_2_percent_under_usual": {
+  "reliability": [
+   {
+    "stated": 0.03197115384615385,
+    "happened": 0.0,
+    "count": 52
+   },
+   {
+    "stated": 0.11231021897810219,
+    "happened": 0.014598540145985401,
+    "count": 137
+   },
+   {
+    "stated": 0.28465909090909086,
+    "happened": 0.022727272727272728,
+    "count": 44
+   },
+   {
+    "stated": 0.5589285714285714,
+    "happened": 0.14285714285714285,
+    "count": 7
+   }
+  ],
+  "stated": 0.13952708333333336,
+  "happened": 0.016666666666666666,
+  "brier": 0.039838780208333334,
+  "brier_same_for_all": 0.01638888888888889,
+  "count_interval95": 1.0
+ },
+ "more_than_5_percent_under_usual": {
+  "reliability": [
+   {
+    "stated": 0.007195278969957083,
+    "happened": 0.0,
+    "count": 233
+   },
+   {
+    "stated": 0.07664285714285714,
+    "happened": 0.0,
+    "count": 7
+   }
+  ],
+  "stated": 0.009220833333333334,
+  "happened": 0.0,
+  "brier": 0.00030363125000000004,
+  "brier_same_for_all": 0.0,
+  "count_interval95": 1.0
  },
  "highest_units": {
   "reliability": [
    {
-    "stated": 0.0014572864321608042,
+    "stated": 0.0014267676767676768,
     "happened": 0.0,
-    "count": 199
+    "count": 198
    },
    {
-    "stated": 0.09079999999999999,
+    "stated": 0.09761538461538463,
     "happened": 0.0,
-    "count": 10
+    "count": 13
    },
    {
-    "stated": 0.17891666666666664,
+    "stated": 0.18612499999999998,
     "happened": 0.0,
-    "count": 6
+    "count": 4
    },
    {
-    "stated": 0.39491666666666664,
+    "stated": 0.39208333333333334,
     "happened": 0.3333333333333333,
     "count": 6
    },
    {
-    "stated": 0.8083684210526316,
+    "stated": 0.8079736842105262,
     "happened": 0.9473684210526315,
     "count": 19
    }
   ],
-  "brier": 0.0110248625,
+  "brier": 0.010643858333333334,
   "brier_equal_chances": 0.0763888888888889,
   "picks_the_best": {
    "model": 0.95,
@@ -127,32 +209,32 @@
  "highest_own": {
   "reliability": [
    {
-    "stated": 0.019153846153846157,
+    "stated": 0.019093023255813954,
     "happened": 0.0,
-    "count": 130
+    "count": 129
    },
    {
-    "stated": 0.08901515151515152,
-    "happened": 0.06060606060606061,
-    "count": 66
+    "stated": 0.08801492537313434,
+    "happened": 0.05970149253731343,
+    "count": 67
    },
    {
-    "stated": 0.2193676470588235,
-    "happened": 0.35294117647058826,
-    "count": 34
+    "stated": 0.21650000000000003,
+    "happened": 0.3333333333333333,
+    "count": 33
    },
    {
-    "stated": 0.38775,
-    "happened": 0.25,
-    "count": 8
+    "stated": 0.3814444444444445,
+    "happened": 0.3333333333333333,
+    "count": 9
    },
    {
-    "stated": 0.53725,
+    "stated": 0.53125,
     "happened": 1.0,
     "count": 2
    }
   ],
-  "brier": 0.05849315624999999,
+  "brier": 0.058127237500000005,
   "brier_equal_chances": 0.07638888888888887,
   "picks_the_best": {
    "model": 0.45,
@@ -161,11 +243,11 @@
    "all tests": 0.1
   },
   "loss_when_picking": {
-   "model": 0.005585360077390633,
+   "model": 0.006064564767713288,
    "last test": 0.016327057539138885,
    "last four tests": 0.017139027324997863,
    "all tests": 0.01620567539522596
   }
  },
- "seconds": 636
+ "seconds": 783
 }

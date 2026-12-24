@@ -1,7 +1,7 @@
 {
- "source_commit": "1f7b744",
+ "source_commit": "eda2a54",
  "model": "response@1.0.0",
- "simulator": "simulate@1.1.0",
+ "simulator": "simulate@1.2.0",
  "athletes_per_case": 40,
  "noise_sd": 1.1,
  "cases": {
@@ -397,5 +397,5 @@
    }
   }
  },
- "seconds": 219
+ "seconds": 271
 }

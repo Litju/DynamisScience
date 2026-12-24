@@ -15,7 +15,7 @@ and says why.
 | Question | What is known | Statistics | State |
 | --- | --- | --- | --- |
 | Who is best placed for the crucial match? | Tests predict test levels; links from jumps to match output are weak | Posterior ranks, chance of top *k* | Works: Simulation lab, Match day |
-| How many players will be under their usual level? | No agreed threshold exists; a cut-off is a decision, not a fact [1] | Joint simulation of counts | Works: Below usual |
+| How many players will be under their usual level? | No agreed threshold exists; a cut-off is a decision, not a fact [1] | Joint simulation of counts | Works, exploratory: chances were too high in the reliability study ([methods](methods.md)) |
 | Rotate, or play the same team? | Muscle injury rate was 21 % lower with 6 days between matches than with 3 or fewer; total injury rate did not differ [2] | Paired plan comparison | Works for test levels. The injury side is shown as evidence only |
 | How long does a match take out of us? | Hamstring force and jumps are still down at 72 h in some studies [3]; in women's football jumps were down at 12 h and 24 h (effect −0.38, −0.42) [4] | Within-athlete change by days since the match, athletes resampled | Works: Twin lab, After a match |
 | How many minutes can this player give? | One prediction model missed by 22.5 minutes on average, R² 0.17 [5] | Regression, survival to substitution | Planned |

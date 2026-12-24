@@ -34,7 +34,7 @@ y = μ + a·F(t) + g·G(t) + D(t) + e
 
 From [qualification.json](qualification.json). Test noise 1.1 cm on a 38 cm jump, 30 weeks, a test every 4 days unless stated.
 
-| Truth | Gate opens | 95% interval of a taper's effect contains the truth |
+| Truth | Gate opens | 95% interval of a taper's effect contains the truth (all athletes) |
 |---|---|---|
 | No effect (3 cases, 120 athletes) | 0% | 97% |
 | Small effect | 5% | 97% |
@@ -48,6 +48,7 @@ From [qualification.json](qualification.json). Test noise 1.1 cm on a 38 cm jump
 
 **Known weaknesses.**
 - Effects are somewhat overstated, most with little data: with 16 weeks and an open gate, a true gain of 1.36 cm was estimated 0.59 cm too high on average.
+- When only athletes with an open gate are counted, coverage is lower with little data: 88% for a taper and for 30% more volume with 16 weeks (24 athletes), and 88% for more volume with weekly tests. More volume is made to look worse than it is: with 16 weeks its true effect of −0.20 cm was estimated at −1.16 cm.
 - 80% intervals cover too little (62–93%). The app shows only 95% intervals.
 - 40 athletes per case leave an uncertainty of about ±7 points on a 95% figure.
 
@@ -69,11 +70,16 @@ From [qualification-squad.json](qualification-squad.json), run through the produ
 |---|---|
 | Gate opens when athletes respond / when none does | 100% / 0% |
 | Same for athletes alone, responding squads | 22% |
-| 95% interval of a taper's effect, responders / non-responders | 97% / 98% |
+| 95% interval of a taper's effect, responders / non-responders | 98% / 98% |
 | 95% interval of the squad average | 100% (20 squads) |
-| Average error of a taper's effect, squad model / alone when its gate opened | 0.32 / 0.46 cm |
+| Average error of a taper's effect, squad model / alone when its gate opened (191 and 52 athletes, not the same ones) | 0.32 / 0.46 cm |
 | Picks the athlete who truly will be highest: model / last test / last four tests / all tests | 95% / 50% / 75% / 85% |
 | Picks who will be highest against their own usual | 45% / 15% / 15% / 10% |
+| More than 1% under usual after two harder weeks: chance stated / how often it happened | 34% / 29% |
+| More than 2% under usual: stated / happened | **14% / 2%** |
+| More than 5% under usual (the app's setting): stated / happened | 0.9% / never in 240 athletes |
+
+**Chances of being under usual are too high.** At 2% they were less accurate than giving every athlete the same chance. At 5% it never happened, so the app's own setting is untested. Read the under-usual screens as exploratory until this is repaired.
 
 Non-responders are pulled toward the squad: a true effect of zero was estimated 0.14 cm above zero on average.
 
@@ -124,7 +130,8 @@ These need less data than a model, so they also serve athletes who cannot be mod
 |---|---|---|
 | Single-athlete response model | Verified; qualified on synthetic data | Prospective forecasts on real athletes |
 | Squad partial pooling | Verified; qualified on synthetic data | Position as a predictor; real squad |
-| Plan comparison, groups, match day, below usual | Verified; qualified on synthetic data | Real matches |
+| Plan comparison, groups, match day | Verified; qualified on synthetic data | Real matches |
+| Below usual | Verified arithmetic; **failed its reliability check**, chances too high | Repair, then a study with enough true cases at 5% |
 | Taper map, session value, sensitivity | Verified | Reliability study for the chosen cell |
 | Load, after a match, real change, programme, coming back, availability | Verified on synthetic data | Real squads; other sports and women's football for the rates |
 | Mixed models and other test–retest statistics (earlier application) | As documented in the earlier application; not re-qualified here | Bring into the lab when needed |
