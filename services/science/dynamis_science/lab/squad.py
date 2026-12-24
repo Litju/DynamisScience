@@ -80,7 +80,7 @@ class Rank(Request):
     plan: SquadScenario = SquadScenario(name="As the last four weeks")
     top: Annotated[int, Field(ge=1, le=50)] = 1
     scale: Literal["own", "units", "mass"] = "own"   # "own" is percent above each athlete's own mean test
-    margin: Annotated[float, Field(ge=0, le=50)] = 5.0   # percent under their own mean that counts as below usual
+    margin: Annotated[float, Field(ge=0, le=50)] = 5.0   # no longer used; kept so that saved requests can still be replayed
     exponent: Annotated[float, Field(ge=0, le=1)] = 0.67
     weights: dict[str, Annotated[float, Field(ge=0)]] = {}   # outcome -> weight, only when several are compared
     group_by: str | None = None
@@ -255,8 +255,15 @@ def timeline(average: np.ndarray, load: np.ndarray, names: list[str], reference:
     return [dict(name=n, percent=bands(average[s]), difference=bands(average[s] - base), load=load[s].tolist()) for s, n in enumerate(names)]
 
 
+BELOW_WITHDRAWN = ("The chance of being below usual is withdrawn. In 20 synthetic squads the lab gave a 14% chance of being more than 2% under usual, "
+                   "and it happened to 2% of athletes. At 5% there were no cases to check it with.")
+
+
 def below_usual(value: np.ndarray, usual: np.ndarray, margin: float) -> tuple[np.ndarray, list[float]]:
-    """Chance that each athlete is more than ``margin`` percent under their own mean, and the distribution of how many are."""
+    """Chance that each athlete is more than ``margin`` percent under their own mean, and the distribution of how many are.
+
+    For reliability studies only. It failed its check, so no capability returns it: see ``BELOW_WITHDRAWN``.
+    """
     below = value < usual[:, None] * (1 - margin / 100)
     return below.mean(axis=1), (np.bincount(below.sum(axis=0), minlength=len(value) + 1) / value.shape[1]).tolist()
 

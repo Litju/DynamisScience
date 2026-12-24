@@ -369,10 +369,7 @@ def test_the_page_shows_what_the_assistant_ran(window):
     saved = window.session.lab.store.get(window.session.lab.store.history("rank/")[0]["digest"])
     assert page.request()[1][0].model_dump(mode="json") == saved["request"]
     window.ask("how many players will be below usual after 2 matches")
-    assert "Count who" in said(window), said(window)
-    press(window, "Run")
-    settle(window)
-    assert page.tool == "below"
+    assert "withdrawn" in said(window), said(window)
 
 
 def test_a_choice_the_data_cannot_answer_is_explained(window):

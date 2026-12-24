@@ -10,7 +10,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QBoxLayout, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLineEdit, QProgressBar, QVBoxLayout, QWidget
 
 from .. import data, session, squad
-from ..lab import MAX_HORIZON, Rank, Sensitivity, SquadSimulate, Stress, Sweep, design_ranges, summary_text
+from ..lab import MAX_HORIZON, Rank, Sensitivity, SquadSimulate, Stress, Sweep, design_ranges, summary_text, withdrawn_from
 from ..response import Limit, Refusal
 from ..session import QUESTIONS, label
 from ..squad import PlanSpec, SquadScenario, Who
@@ -579,7 +579,7 @@ class SimPage(Page):
     def build(self):
         self.records = Records(self)
         self.tool, self.top, self.scale, self.mix, self.missed = "match", 3, "own", {}, 2
-        self.tabs = Tabs([("match", "Match day"), ("below", "Below usual"), ("available", "Availability"), ("taper", "Taper map"), ("miss", "Session value"), ("matters", "What matters")], self.switch, "Simulation")
+        self.tabs = Tabs([("match", "Match day"), ("available", "Availability"), ("taper", "Taper map"), ("miss", "Session value"), ("matters", "What matters")], self.switch, "Simulation")
         self.under = QComboBox()
         self.under.setAccessibleName("Under the plan")
         self.under.activated.connect(lambda i: self.window.select(i))
@@ -589,16 +589,14 @@ class SimPage(Page):
         self.table = marks.table("Results")
         self.table.cellClicked.connect(self.clicked)
         self.table.cellActivated.connect(self.clicked)   # Enter
-        self.charts = [marks.CountChart() for _ in range(session.MAX_PLANS)]
-        self.captions = [text(role="head") for _ in self.charts]
         self.foot = text(role="small")
         self.scales = Tabs([("own", "Own usual"), ("units", "Raw"), ("mass", "Body mass")], self.scale_by, "Compare by")
         self.places = Dial("Places", 1, 1, 1, lambda v: f"Top {v}", self.set_places)
         self.weights = stack(spacing=6)
         self.side = stack(text("Compare by", "head"), self.scales, self.places, self.weights, text("What this is not", "head"),
                           text("These are expected levels on a test, not match performance. Skill, tactics, opponent and health are not in this data, and published links between jump tests and match output are weak.", "small"),
-                          text("Below usual means more than 5% under the athlete’s own average.", "small"), None)
-        main = stack(self.table, *(w for pair in zip(self.captions, self.charts) for w in pair), self.foot, None)
+                          None)
+        main = stack(self.table, self.foot, None)
         self.split = row(main, self.side, spacing=24)
         return scrolled(stack(self.tabs, self.head, self.sub, row(self.under_label, self.under, self.save, None), self.notice, self.split, self.records.view, None, margin=24))
 
@@ -616,15 +614,13 @@ class SimPage(Page):
         self.window.refresh()
 
     def request(self):
-        """(capability, typed requests, one per plan for the count of athletes below usual)."""
+        """(capability, typed requests)."""
         s = self.s
-        if self.tool in ("match", "below"):
+        if self.tool == "match":
             people = s.people()
             if len(people) < 2:
                 raise Refusal("Choose at least two athletes to compare.")
             self.top = min(self.top, len(people) - 1)
-            if self.tool == "below":
-                return "rank", [Rank.model_validate(s.rank(1, plan=p)) for p in s.view.plans]
             return "rank", [Rank.model_validate(s.rank(self.top, self.scale, {m: w / 100 for m, w in self.mix.items()} or None))]
         athlete, base = s.single()
         weeks = max(1, s.view.days // 7)
@@ -659,8 +655,7 @@ class SimPage(Page):
         self.under_label.setVisible(picking and not self.window.narrow)
         choose(self.under, [(p.name, i) for i, p in enumerate(s.view.plans)], s.view.selected)
         self.side.setVisible(self.tool == "match")
-        for w in (self.table, *self.captions, *self.charts):
-            w.hide()
+        self.table.hide()
         self.save.setEnabled(False)
         if not s.twins:
             return self.say("No models yet", "Build the athletes’ models on the Data page.")
@@ -706,37 +701,16 @@ class SimPage(Page):
         how = "Outcomes combined with your weights." if not one else f"{label(s.view.metric)}, " + dict(own="each athlete against their own usual.", units=f"in {unit}.", mass="divided by body mass to the power 0.67.")[self.scale]
         self.say(f"{names} {'is' if len(best) == 1 else 'are'} most likely to test highest on {s.on:%A %d %B}",
                  ("They stand clear of the others. " if clear_cut else f"It is close: {close} athletes have a real chance of the top {self.top if self.top > 1 else 'place'}. ") + how)
-        lines = [["", dict(text="Place", mark=("axis", 1.0, float(len(rows)), "place")), "", "", "", ""]]
+        lines = [["", dict(text="Place", mark=("axis", 1.0, float(len(rows)), "place")), "", "", ""]]
         for r in rows:
             x = first[r["athlete"]]
             level = f"{marks.number(x['mean'], 1, True)}%" if self.scale == "own" else f"{marks.number(x['mean'], marks.digits(unit))} {unit if self.scale == 'units' else ''}"
             lines.append([dict(text=self.window.named(r["athlete"]), value=r["athlete"]), dict(text=f"{r['rank_low95']} to {r['rank_high95']}", mark=("interval", 1.0, float(len(rows)), [(r["rank_low95"], r["expected_rank"], r["rank_high95"], 0)], False)),
-                          dict(text=marks.chance(r["chance_top"]), mark=("meter", r["chance_top"])), marks.chance(r["chance_top"]), level if one else marks.chance(r.get("top_under_any_weights")), marks.chance(x["chance_below"])])
+                          dict(text=marks.chance(r["chance_top"]), mark=("meter", r["chance_top"])), marks.chance(r["chance_top"]), level if one else marks.chance(r.get("top_under_any_weights"))])
         marks.fill(self.table, [("Athlete", 160, False), (f"Place, 1 to {len(rows)}, 95% interval", 0, False), (f"Chance of top {self.top}", 130, False), ("", 80, False),
-                                (("Against usual" if self.scale == "own" else "Expected") if one else "Under any weights", 140, True), ("Below usual" if one else f"Below usual, {label(out['outcomes'][0]['metric']).lower()}", 110 if one else 210, True)], lines, 34)
+                                (("Against usual" if self.scale == "own" else "Expected") if one else "Under any weights", 140, True)], lines, 34)
         self.table.show()
         self.foot.setText(("The share of all possible weightings that keep an athlete on top shows how far the answer rests on your weights. " if not one else "") + "Select an athlete to plan with them.")
-
-    def show_below(self, found):
-        s, plan = self.s, self.s.view.selected
-        self.left_out(found[plan]["left_out"])
-        counts = [f["outcomes"][0]["below_count"] for f in found]
-        mean = [sum(i * c for i, c in enumerate(x)) for x in counts]
-        last = max(1, *(max(i for i, c in enumerate(x) if c > 0.004) for x in counts)) + 1
-        tallest = max(max(x) for x in counts)
-        total = len(found[plan]["outcomes"][0]["athletes"])
-        self.say(f"{'Probably none' if mean[plan] < 0.5 else f'About {mean[plan]:.0f}'} of {total} athletes would be below usual under “{s.view.plans[plan].name}”",
-                 f"{s.who_label()}, {label(s.view.metric).lower()} on {s.on:%A %d %B}. Below usual means more than 5% under the athlete’s own average.")
-        for i, (caption, chart, x) in enumerate(zip(self.captions, self.charts, counts)):
-            caption.setText(f"{s.view.plans[i].name}: about {mean[i]:.1f} athletes")
-            chart.show_counts(x, i, last, tallest, s.view.plans[i].name)
-            caption.show()
-            chart.show()
-        rows = {r["athlete"]: [r["chance_below"]] for r in found[plan]["outcomes"][0]["athletes"]}
-        order = sorted(rows, key=lambda a: -rows[a][0])[:8]
-        cell = lambda f, a: next((marks.chance(r["chance_below"]) for r in f["outcomes"][0]["athletes"] if r["athlete"] == a), "Left out")  # noqa: E731
-        marks.fill(self.table, [("Most likely to be below", 0, False), *((p.name, 150, True) for p in s.view.plans)], [[dict(text=self.window.named(a), value=a), *(cell(f, a) for f in found)] for a in order])
-        self.table.show()
 
     def show_taper(self, found):
         out, r = found[0], found[0]["result"]
@@ -813,7 +787,7 @@ class SimPage(Page):
             name = f"{days}-day taper, −{cut:.0%}"
             self.window.change(plans=(SquadScenario(name=session.USUAL), SquadScenario(name=name, plan=PlanSpec(taper_days=days, taper_cut=cut))), selected=1)
             self.window.go("scenario", "plans")
-        elif self.tool in ("match", "below") and value:
+        elif self.tool == "match" and value:
             self.window.change(who=Who(athletes=[value]))
             self.window.go("scenario", "plans")
 
@@ -876,7 +850,7 @@ class EvidencePage(Page):
         words = [f"{ {'SYNTHETIC': 'Synthetic data', 'EMPIRICAL': 'Measured data'}.get(b['origin'], 'Origin not stated')}."]
         if b.get("status"):
             words.append({"SUPPORTED": "Training signal supported.", "NOT SUPPORTED": "Training signal not supported."}.get(b["status"], b["status"].capitalize() + "."))
-        words += [x["message"] for x in b.get("limits", [])[:2]]
+        words += [x["message"] for x in b.get("limits", [])[:2]] + withdrawn_from(b)
         if "environment" in b:
             words.append(f"Code {b['environment']['code'][:10]}, Python {b['environment']['python']}, NumPy {b['environment']['numpy']}.")
         self.summary.setText(" ".join(words))

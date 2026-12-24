@@ -22,7 +22,7 @@ ACTOR = "assistant"
 EXAMPLES = ("compare a 10 day taper with holding for 6 weeks", "add 20% volume for 6 weeks", "find the best taper length and depth",
             "what matters most", "what if two sessions are missed", "which athletes can be modelled", "calibrate A02 IMTP")
 SQUAD_EXAMPLES = ("4 matches in 2 weeks for the starters, with lighter training", "who is best placed for the match", "7 day taper of 40% for P20",
-                  "10% more volume for the midfielders", "how many players will be below usual after 4 matches", "how many will be available over 8 weeks", "who needs a top up", "has anyone really changed", "return plan for P12")
+                  "10% more volume for the midfielders", "how many will be available over 8 weeks", "who needs a top up", "has anyone really changed", "return plan for P12")
 SQUAD_INJURIES = re.compile(r"\b(availab\w*|prevention|how (?:often|many)\b.*\binjur\w*|injury (?:rates?|burden|costs?))\b")
 OUT_OF_SCOPE = re.compile(r"\b(injur\w*|diagnos\w*|medical|readiness|optimal|prescri\w*|return to play|fit(?:ness)? to play|over-?train\w*|cleared|clearance)\b", re.I)
 EXCEPTION = re.compile(r"\b(except|excluding|without|not|but|other than|apart from)\b")
@@ -82,6 +82,8 @@ def _propose(lab: Lab, question: str, dataset: str | None, twin_digest: str | No
     if not records and (found := OUT_OF_SCOPE.search(text)):
         raise Refusal(f"“{found.group(0)}” is outside what this model can support. It can compare training plans you describe, "
                       "with uncertainty; it cannot advise on health, readiness or a best programme.")
+    if team and re.search(r"\bhow many\b|\b(below|under)\b(?!\s*\d)", text):
+        raise Refusal(squad.BELOW_WITHDRAWN + " Ask who is best placed, or compare two plans, instead.")
     if found := EXCEPTION.search(text):
         raise Refusal(f"I cannot follow “{found.group(0)}”, and guessing could reverse what you mean. Name who or what to include.")
     if "taper" in text and (re.search(r"\b(match|matches|games?|add|increase|more|raise|harder|extra)\b", text) or len(re.findall(r"\d\s*%", text)) > 1):
@@ -247,10 +249,9 @@ def _squad(lab: Lab, question: str, text: str, team: Squad) -> Proposal:
         plan = SquadScenario(name=f"{matches} matches, {minutes:g} min" if matches else "Usual week", plan=PlanSpec(**busy) if matches else PlanSpec())
         if len(people) < 2:
             raise Refusal("Comparing players needs at least two of them.")
-        counting = "how many" in text or "below" in text
-        what = f"Count who of {label} would be below their usual {named(asked).lower()}" if counting else f"Compare {label} with each other on {named(asked).lower()}, each against their own usual"
+        what = f"Compare {label} with each other on {named(asked).lower()}, each against their own usual"
         return Proposal(question, f"{what}, on {now + timedelta(days):%d %B}",
-                        (Step("rank", dict(**base, plan=plan.model_dump(mode="json"), top=1 if counting else min(3, len(people) - 1)), "Forecasts test results, not match performance"),), (plan,), tool="below" if counting else "match")
+                        (Step("rank", dict(**base, plan=plan.model_dump(mode="json"), top=min(3, len(people) - 1)), "Forecasts test results, not match performance"),), (plan,), tool="match")
     hold, lighter = SquadScenario(name="Usual week"), re.search(r"\b(light\w*|less|reduc\w*|rest\w*|manag\w*|cut|lower|fewer)\b", text)
     if matches:
         plans = [SquadScenario(name=f"{matches} matches, {minutes:g} min", plan=PlanSpec(**busy))]

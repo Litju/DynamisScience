@@ -383,30 +383,3 @@ class AheadChart(_Still):
         self.setYRange(floor, squad, padding=0.02)
         self.legend([name for name, _ in seasons])
         self.setAccessibleName(f"{self.words}. Average on the last day: " + "; ".join(f"{name} {t['mean'][-1]:.1f}" for name, t in seasons))
-
-
-class CountChart(pg.PlotWidget):
-    """Chance of each number of athletes being below usual, one plan per chart."""
-
-    def __init__(self):
-        super().__init__()
-        self.setFixedHeight(150)
-        self.setMenuEnabled(False)
-        self.hideButtons()
-        self.setMouseEnabled(False, False)
-
-    def show_counts(self, chances: list[float], slot: int, last: int, tallest: float, name: str):
-        self.clear()
-        self.setBackground(look.token("bg"))
-        for side in ("left", "bottom"):
-            axis = self.getAxis(side)
-            axis.setPen(look.token("line"))
-            axis.setTextPen(look.token("soft"))
-            axis.setStyle(tickFont=look.font(size=12), tickLength=0)
-        shown = chances[:last + 1]
-        self.addItem(pg.BarGraphItem(x=np.arange(len(shown)), height=[100 * c for c in shown], width=0.9, brush=look.slot(slot), pen=None))
-        self.getAxis("bottom").setTicks([[(i, str(i)) for i in range(last + 1)]])
-        self.getAxis("left").setTicks([[(v, f"{v:g}%") for v in ticks(0, 100 * tallest, 2)]])
-        self.setXRange(-0.6, last + 0.6, padding=0)
-        self.setYRange(0, 105 * tallest, padding=0)
-        self.setAccessibleName(f"{name}: " + ", ".join(f"{i} athletes {chance(c)}" for i, c in enumerate(shown) if c >= 0.005))

@@ -1,4 +1,5 @@
 """Squad scenarios and match-day comparisons against closed forms, single-athlete runs and known synthetic truth."""
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
@@ -184,8 +185,25 @@ def test_athletes_without_a_training_signal_never_get_a_plan_effect_but_can_be_c
     assert all(basis[t["athlete"]] == "tests" for t in deaf) and len(basis) == 6
     assert sum(r["chance_top"] for r in ranks["combined"]) == pytest.approx(1)
     assert ranks["meaning"].startswith("The expected level on that date: not one test result")
-    assert sum(ranks["outcomes"][0]["below_count"]) == pytest.approx(1) and len(ranks["outcomes"][0]["below_count"]) == 7
     assert lab.call("replay", dict(digest=ranks["digest"]))["matches"]
+
+
+def test_the_chance_of_being_below_usual_is_withheld_and_older_records_say_so(ready, tmp_path):
+    lab, twins = ready
+    ranks = lab.call("rank", dict(twins=digests(twins), on=on(twins, 7), accept_exploratory=True, margin=2))
+    assert ranks["withheld"][0]["output"] == "below_usual" and "chance_below" not in str(ranks) and "below_count" not in str(ranks)
+    old = {k: v for k, v in lab.store.get(ranks["digest"]).items() if k != "withheld"}   # as saved before the withdrawal
+    for outcome in old["outcomes"]:
+        outcome["below_count"] = [1.0]
+        for row in outcome["athletes"]:
+            row["chance_below"] = 0.14
+    saved = lab.store.put("rank", old, "rank/old")
+    again = lab.call("replay", dict(digest=saved))
+    assert again["matches"] and "withdrawn" in again["withdrawn"][0]
+    assert lab.store.get(saved)["outcomes"][0]["below_count"] == [1.0]   # history is flagged, never edited
+    lab.call("export", dict(digest=saved, path=str(tmp_path / "old.zip")))
+    with zipfile.ZipFile(tmp_path / "old.zip") as bundle:
+        assert "Do not use" in bundle.read("summary.md").decode()
 
 
 def test_several_outcomes_need_the_users_own_weights(ready):
@@ -286,8 +304,10 @@ def test_assistant_reads_dates_outcomes_and_counts(ready):
     pull = guide.propose(lab, "4 day taper in 10 days for peak pull force", None, team=team)
     assert pull.steps[0].request["twins"] == list(models["IMTP_PEAK_FORCE"].values()) and "peak pull force" in pull.understood
     assert pull.scenarios[1].plan.taper_days == 4 and pull.steps[0].request["on"] == on(twins, 10)
-    count = guide.propose(lab, "how many players will be below usual after 4 matches", None, team=team)
-    assert count.tool == "below" and count.steps[0].request["top"] == 1 and count.understood.startswith("Count")
+    for asked in ("how many players will be below usual after 4 matches", "who will be under their usual"):
+        with pytest.raises(Refusal, match="withdrawn"):
+            guide.propose(lab, asked, None, team=team)
+    assert guide.propose(lab, "7 day taper for players under 75 kg", None, team=team).steps
     named = guide.propose(lab, "7 day taper for P02 and P05", None, team=team).understood
     assert "P02 and P05" in named and "jump height" in named and f"{date.fromisoformat(on(twins, 14)):%d %B}" in named
 

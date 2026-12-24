@@ -105,3 +105,10 @@ def test_the_page_calculates_what_the_engine_calculated():
     script = page.read_text("utf-8") + studio.read_text("utf-8") + "\nconsole.log(Engine.parity(), DATA.squads[Engine.METRICS[0]].parity.length)"
     largest, players = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, encoding="utf-8", check=True, timeout=60).stdout.split()
     assert float(largest) < 1e-3 and int(players) == 6
+
+
+def test_the_page_holds_no_copy_of_a_withdrawn_calculation():
+    here = Path(__file__).parents[1] / "dynamis_science/lab/studio"
+    assert "below(" not in (here / "engine.js").read_text("utf-8")
+    page = (here / "studio.js").read_text("utf-8")
+    assert "lens === 'below'" not in page and "E.below" not in page

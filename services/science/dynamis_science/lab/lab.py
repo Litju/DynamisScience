@@ -628,13 +628,12 @@ class Lab:
             mine = sorted((m for m in members if m.metric == metric and m.athlete in athletes), key=lambda m: m.athlete)
             value = squad.paths(mine, [r.plan], roster, start, r.on, r.seed + 1000 * index)[0][0]
             usual = np.array([m.usual for m in mine])
-            chance_below, count_below = squad.below_usual(value, usual, r.margin)
             if r.scale == "own":
                 value = 100 * (value / usual[:, None] - 1)
             elif r.scale == "mass":
                 value = value / np.array([mass[m.athlete] ** r.exponent for m in mine])[:, None]
-            outcomes.append(dict(metric=metric, unit="%" if r.scale == "own" else twins[mine[0].digest]["unit"], below_count=count_below, athletes=[
-                dict(athlete=m.athlete, basis=m.basis, usual=m.usual, chance_below=float(chance_below[i]), **squad._interval(value[i]), **place)
+            outcomes.append(dict(metric=metric, unit="%" if r.scale == "own" else twins[mine[0].digest]["unit"], athletes=[
+                dict(athlete=m.athlete, basis=m.basis, usual=m.usual, **squad._interval(value[i]), **place)
                 for i, (m, place) in enumerate(zip(mine, squad.ranking(value, r.top)))]))
             centre = value.mean(axis=1)  # standardised by the spread between these athletes, so outcomes in different units can be weighed
             scaled = (value - centre.mean()) / centre.std(ddof=1)
@@ -651,6 +650,7 @@ class Lab:
         origin = next(iter(twins.values()))["origin"]
         body = dict(twins=sorted(m.digest for m in members if m.athlete in athletes), request=r.model_dump(mode="json"), origin=origin, weights=weights,
                     status="EXPLORATORY" if limits else "WITHIN VALIDATED LIMITS", limits=limits, left_out=left_out, outcomes=outcomes, combined=combined,
+                    withheld=[dict(output="below_usual", reason=squad.BELOW_WITHDRAWN)],
                     meaning="The expected level on that date: not one test result, which also varies by chance, and not match performance. Outcomes are treated as independent, and so are athletes apart from what a squad model shares.", environment=environment())
         return dict(digest=self.store.put("rank", body, "rank/" + "+".join(metrics)), **rounded(body))
 
@@ -671,8 +671,13 @@ class Lab:
                                  "sweep": ("_sweep", Sweep), "stress": ("_stress", Stress)}[kind]
             again = self._without_storing(capability, model(twin=stored["twin"], **stored["request"]), tick)
         ignore = {"digest", "environment", "draws_file"}
+        withdrawn = withdrawn_from(stored)
+        if withdrawn:   # an older record holds numbers the lab no longer computes; the rest must still match
+            ignore |= {"withheld"}
+            stored = {**stored, "outcomes": [{k: v if k != "athletes" else [{n: x for n, x in a.items() if n != "chance_below"} for a in v]
+                                              for k, v in o.items() if k != "below_count"} for o in stored["outcomes"]]}
         worst, path = _difference({k: v for k, v in stored.items() if k not in ignore}, {k: v for k, v in again.items() if k not in ignore})
-        return dict(replayed=r.digest, kind=kind, matches=worst <= 1e-6, largest_relative_difference=worst, where=path,
+        return dict(replayed=r.digest, kind=kind, withdrawn=withdrawn, matches=worst <= 1e-6, largest_relative_difference=worst, where=path,
                     same_code=stored["environment"]["code"] == environment()["code"], recorded=stored["environment"], current=environment())
 
     def preview(self, capability: str, request: Request, tick=lambda fraction: None) -> dict:
@@ -729,6 +734,11 @@ class _ReadOnly:
         return hashlib.sha256(value).hexdigest()
 
 
+def withdrawn_from(body: dict) -> list[str]:
+    """Why numbers inside a saved record must no longer be used. The record itself is never changed."""
+    return [squad.BELOW_WITHDRAWN] if any("below_count" in o for o in body.get("outcomes", [])) else []
+
+
 def _lead(twin: dict, days: int) -> int:
     """Days from the last test to the end of a plan. Forecasts are checked by this lead, not by the length of a plan."""
     return len(twin["series"]["dose"]) - twin["series"]["day"][-1] + days
@@ -778,6 +788,7 @@ def _difference(a, b, path="") -> tuple[float, str]:
 def summary_text(body: dict, kind: str, digest: str) -> str:
     lines = [f"# {kind.replace('_', ' ').capitalize()} {digest[:12]}", "", f"Data origin: **{body['origin']}**", f"Status: **{body.get('status', 'n/a')}**"]
     lines += [f"- {limit['message']}" for limit in body.get("limits", [])]
+    lines += [f"- **Do not use `below_count` and `chance_below` in this record.** {reason}" for reason in withdrawn_from(body)]
     if kind == "simulation":
         s = body["summary"]
         lines += ["", f"Expected {body['metric']} on day {s['day']} after {body['now']}, {body['unit']}. Contrasts are against {s['reference']}.", "",

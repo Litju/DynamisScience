@@ -69,8 +69,6 @@ function rank(v, top) {
   for (let j = 0; j < N; j++) v.map((x, i) => [x[j], i]).sort((a, b) => b[0] - a[0]).forEach(([, i], r) => { place[i][j] = r + 1; if (r < top) first[i] += 1 / N; });
   return v.map((_, i) => ({top: Math.min(1, first[i]), low: qs(place[i], [.025])[0], high: qs(place[i], [.975])[0], place: mean(place[i])}));
 }
-/** Chance of 0, 1, 2 … athletes more than 5 % under their own usual at the same time. */
-function below(o) { const v = field({...o, scale: 'own'}), n = new Float64Array(o.ids.length + 1), each = v.map(x => mean(x.map(y => +(y < -5)))); for (let j = 0; j < N; j++) n[v.filter(x => x[j] < -5).length] += 1 / N; return {n, each, expected: n.reduce((a, p, k) => a + p * k, 0)}; }
 /** The plan's effect alone, averaged over athletes, as percent of usual. */
 const quiet = (metric, ids, p, H, applies) => mean(ids.map(i => 100 * mean(path(metric, i, dose(i, p, H, metric, applies), false)[H]) / models(metric)[i].usual));
 /** Largest gap between this page and the engine on one fixed plan. */
@@ -79,6 +77,6 @@ function parity() {
     const x = dose(i, p, 14, metric), g = [6, 10]; if (k) { const w = models(metric)[i].week; x.forEach((_, d) => { x[d] = w[weekday(d)] * .9 * (d >= 9 ? .7 : 1); }); g.forEach(d => { if (d + 1 < 14) x[d + 1] = 0; }); g.forEach(d => { x[d] = lasts(R[i]) * 8; }); }
     return Math.abs(mean(path(metric, i, x, false)[14]) / want[k] - 1); }))), 0);
 }
-return {R, METRICS, N, PAST, mean, qs, sum, at, iso, weekday, models, index, plan, gameDays, dose, path, beyond, trained, compare, field, rank, below, quiet, parity};
+return {R, METRICS, N, PAST, mean, qs, sum, at, iso, weekday, models, index, plan, gameDays, dose, path, beyond, trained, compare, field, rank, quiet, parity};
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

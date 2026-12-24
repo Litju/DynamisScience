@@ -242,7 +242,6 @@ _tall = lambda name, **k: SquadScenario(name=name, plan=PlanSpec(**k))  # noqa: 
 MATCH, HEAVY, BACK, AVAILABLE, CHANGED, GROUPS, ONE, LATER, NEVER = "Match week", "Heavy minutes", "Coming back", "Injuries and availability", "Has it changed?", "Groups", "One athlete", "Planned, not possible yet", "Questions it will not answer"
 QUESTIONS = (
     Question(MATCH, "Who is best placed for the crucial match?", "Everyone, one week ahead", "sim", lambda s: _plans(_usual, days=7), tool="match"),
-    Question(MATCH, "How many athletes will be below their usual level?", "Everyone, after four matches in two weeks", "sim", lambda s: _plans(_usual, _busy(s, "Cup run")), tool="below"),
     Question(MATCH, "Who could start in one position?", "One position, one week ahead", "sim",
              lambda s: _plans(_usual, days=7, who=Who(where={"position": [str(s.roster["position"].drop_nulls()[-1])]})), ("position",), "match"),
     Question(HEAVY, "How do we train the few who carry the most minutes?", "Starters, four matches in two weeks", "scenario",
@@ -266,6 +265,7 @@ QUESTIONS = (
     Question(ONE, "What does each athlete’s twin know?", "Every athlete’s tests and model", "twin", lambda s: dict(who=Who())),
     Question(ONE, "How long should this athlete’s taper be?", "One athlete, every length and depth", "sim", lambda s: _plans(_usual, who=Who(athletes=[_clearest(s)])), tool="taper"),
     Question(ONE, "Which sessions matter most before the match?", "One athlete, session by session", "sim", lambda s: _plans(_usual, who=Who(athletes=[_clearest(s)])), tool="miss"),
+    Question(LATER, "How many athletes will be below their usual level?", "Withdrawn: its chances were too high when checked"),
     Question(LATER, "What are our chances over the season?", "Needs a results file"),
     Question(LATER, "Does this work for this one athlete?", "Needs a randomised schedule"),
     Question(LATER, "How much high-speed running will an athlete deliver?", "Needs repeated match tracking"),
