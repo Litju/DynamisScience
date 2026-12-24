@@ -21,7 +21,7 @@ import polars as pl
 from pydantic import Field, ValidationError
 
 from . import data, pool, response, simulate, squad
-from .response import LOAD_FREE, Priors, Refusal
+from .response import LOAD_FREE, Limit, Priors, Refusal
 from .squad import Rank, Request, SquadSimulate
 from .store import Workspace, canonical, rounded
 
@@ -348,7 +348,7 @@ class Lab:
     def _status(self, twin: dict, scenarios: list[Scenario], accept: bool) -> tuple[str, list[dict]]:
         found = self.limits(twin, scenarios)
         if found and not accept:
-            raise Refusal(" ".join(f["message"] for f in found) + " Run it as exploratory to see model output anyway.")
+            raise Limit(" ".join(f["message"] for f in found) + " Run it as exploratory to see model output anyway.")
         return ("EXPLORATORY" if found else "WITHIN VALIDATED LIMITS"), found
 
     # simulation -------------------------------------------------------------------------------
@@ -384,8 +384,8 @@ class Lab:
         value = lambda key, end, default: r.ranges[key][end] if key in r.ranges else default  # noqa: E731
         light = dict(volume=value("volume", 0, 1.0) * value("adherence", 0, 1.0),
                      taper_days=round(value("taper_days", 1, 0)), taper_cut=min(1.0, max(0.0, value("taper_cut", 1, 0))))
-        corners = [self._design(twin, r.weeks, name="Lightest corner", **light),
-                   self._design(twin, r.weeks, name="Heaviest corner", volume=value("volume", 1, 1.0))]
+        corners = [self._design(twin, r.weeks, name="The lightest plan in this range", **light),
+                   self._design(twin, r.weeks, name="The heaviest plan in this range", volume=value("volume", 1, 1.0))]
         status, limits = self._corner_status(twin, corners, r.accept_exploratory)
         result = simulate.sensitivity(draws, twin["habitual"], twin["usual_week"], r.weeks * 7,
                                       date.fromisoformat(twin["now"]).weekday(), dict(r.ranges), r.seed)
@@ -456,7 +456,7 @@ class Lab:
         kept, out, limits = [], [], []
         latest = max(m.now for m in members)
         for m in members:
-            reason, days = None, squad.horizon(m, on)
+            reason, days, beyond = None, squad.horizon(m, on), False
             if (behind := (latest - m.now).days) > squad.STALE_DAYS:
                 reason = f"Records end {behind} days before the rest of the squad's."
             elif need_training and not m.trained:
@@ -470,10 +470,11 @@ class Lab:
                 elif days > t["horizon"]:
                     found = [dict(message=f"Forecasts are checked to {t['horizon']} days; this date is {days} days ahead.")]
                 if found and not accept:
+                    beyond = True
                     reason = " ".join(x["message"] for x in found)
                 limits += [dict(athlete=m.athlete, metric=m.metric, message=x["message"]) for x in found if accept]
             if reason:
-                out.append(dict(athlete=m.athlete, metric=m.metric, reason=reason))
+                out.append(dict(athlete=m.athlete, metric=m.metric, reason=reason, acceptable=beyond))
             else:
                 kept.append(m)
         return kept, out, limits
@@ -488,7 +489,7 @@ class Lab:
         chosen = set(squad.select(roster, [m.athlete for m in members], r.who))
         members, left_out, limits = self._suitable([m for m in members if m.athlete in chosen] or _nobody(), twins, roster, r.scenarios, r.on, r.accept_exploratory, True)
         if not members:
-            raise Refusal("No chosen athlete can be simulated. " + " ".join(f"{x['athlete']}: {x['reason']}" for x in left_out[:3]))
+            raise _none(left_out)("No chosen athlete can be simulated. " + " ".join(f"{x['athlete']}: {x['reason']}" for x in left_out[:3]))
         tick(0.2)
         groups = squad.group(roster, [m.athlete for m in members], r.group_by, r.bands)
         values, average, load = squad.paths(members, r.scenarios, roster, r.on, r.seed)
@@ -507,10 +508,10 @@ class Lab:
         chosen = set(squad.select(roster, sorted({m.athlete for m in members}), r.who))
         members, left_out, limits = self._suitable([m for m in members if m.athlete in chosen] or _nobody(), twins, roster, [r.plan], r.on, r.accept_exploratory, False)
         have = {a: {m.metric for m in members if m.athlete == a} for a in {m.athlete for m in members}}
-        left_out += [dict(athlete=a, metric=None, reason="Some of the chosen outcomes cannot be forecast for this athlete.") for a, k in sorted(have.items()) if k != set(metrics)]
+        left_out += [dict(athlete=a, metric=None, acceptable=False, reason="Some of the chosen outcomes cannot be forecast for this athlete.") for a, k in sorted(have.items()) if k != set(metrics)]
         athletes = sorted(a for a, k in have.items() if k == set(metrics))
         if len(athletes) < 2:
-            raise Refusal("At least two athletes with a usable forecast are needed. " + " ".join(f"{x['athlete']}: {x['reason']}" for x in left_out[:3]))
+            raise _none(left_out)("At least two athletes with a usable forecast are needed. " + " ".join(f"{x['athlete']}: {x['reason']}" for x in left_out[:3]))
         mass = {}
         if r.scale == "mass":
             if "body_mass" not in roster.columns or not roster["body_mass"].dtype.is_numeric():
@@ -534,6 +535,8 @@ class Lab:
             centre = value.mean(axis=1)  # standardised by the spread between these athletes, so outcomes in different units can be weighed
             scaled = (value - centre.mean()) / centre.std(ddof=1)
             standard.append(scaled.mean(axis=1))
+            if index:  # a pooled and an unpooled outcome can hold different numbers of draws; any prefix is a valid sample
+                total, scaled = total[:, :scaled.shape[1]], scaled[:, :total.shape[1]]
             total = total + weights[metric] / sum(weights.values()) * scaled
             tick((index + 1) / len(metrics))
         groups = squad.group(roster, athletes, r.group_by, r.bands)
@@ -620,6 +623,10 @@ class _ReadOnly:
 
     def put_blob(self, value):
         return hashlib.sha256(value).hexdigest()
+
+
+def _none(left_out: list[dict]) -> type[Refusal]:
+    return Limit if any(x["acceptable"] for x in left_out) else Refusal
 
 
 def _nobody():

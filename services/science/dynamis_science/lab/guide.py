@@ -59,7 +59,8 @@ def propose(lab: Lab, question: str, dataset: str | None, twin_digest: str | Non
     if found := OUT_OF_SCOPE.search(text):
         raise Refusal(f"“{found.group(0)}” is outside what this model can support. It can compare training plans you describe, "
                       "with uncertainty; it cannot advise on health, readiness or a best programme.")
-    if re.search(r"\b(which|who|check|ready)\b.*\b(athletes?|model\w*|calibrat\w*)\b|\bcheck data\b", text):
+    comparing = team and re.search(r"\b(best|placed|highest|rank|below|start)\b", text)
+    if not comparing and re.search(r"\b(which|who|check|ready)\b.*\b(athletes?|model\w*|calibrat\w*)\b|\bcheck data\b", text):
         return Proposal(question, "List which athletes have enough data", (Step("check_data", dict(dataset=_need(dataset, "dataset")), "Read only"),))
     if re.search(r"\b(calibrate|fit|model)\b", text):
         return _calibration(lab, question, text, _need(dataset, "dataset"))
@@ -150,6 +151,9 @@ def _squad(lab: Lab, question: str, text: str, team: Squad) -> Proposal:
         return replace(alone, steps=tuple(replace(s, request={**s.request, "pool": pool}) for s in alone.steps))
     matches = int(_number(r"(\d+)\s*(?:matches|match|games|game)\b", text, 4 if re.search(r"\b(cup|congest\w*|fixture\w*)\b", text) else 0))
     minutes, change = _number(r"(\d+)\s*min", text, 90.0), _number(r"(\d+(?:\.\d+)?)\s*%", text, None)
+    if not weeks:  # no date was asked for, so look as far ahead as the matches need
+        days = next((d for d in range(days, 85) if len(match_days(now, now + timedelta(d), matches)) >= matches), days)
+        base["on"] = (now + timedelta(days)).isoformat()
     busy = dict(matches=match_days(now, now + timedelta(days), matches), minutes=minutes, match_rpe=8.0)
     if matches and len(busy["matches"]) < matches:
         raise Refusal(f"Only {len(busy['matches'])} midweek and weekend dates fit in {days} days; choose a later date or fewer matches.")
@@ -162,7 +166,7 @@ def _squad(lab: Lab, question: str, text: str, team: Squad) -> Proposal:
     hold, lighter = SquadScenario(name="Usual week"), re.search(r"\b(light\w*|less|reduc\w*|rest\w*|manag\w*|cut|lower|fewer)\b", text)
     if matches:
         plans = [SquadScenario(name=f"{matches} matches, {minutes:g} min", plan=PlanSpec(**busy))]
-        plans = [plans[0], SquadScenario(name="Same, lighter training", plan=PlanSpec(**busy, volume=1 - (change or 30) / 100, rest_after=1))] if lighter else [hold, plans[0]]
+        plans = [plans[0], SquadScenario(name=f"{matches} matches, lighter training", plan=PlanSpec(**busy, volume=1 - (change or 30) / 100, rest_after=1))] if lighter else [hold, plans[0]]
     elif "taper" in text:
         length, cut = int(_number(r"(\d+)\s*-?\s*days?", text, 7)), (40 if change is None else change)
         if not 0 < length <= days or not 0 < cut <= 100:

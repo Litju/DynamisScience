@@ -40,6 +40,10 @@ class Refusal(ValueError):
     """The requested computation has no defensible answer with these inputs."""
 
 
+class Limit(Refusal):
+    """Outside what the record supports; the person may still ask to see it, marked exploratory."""
+
+
 @dataclass(frozen=True)
 class Priors:
     tau1_median: float = 40.0   # days
