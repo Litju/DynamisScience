@@ -239,7 +239,7 @@ def _plans(*plans: SquadScenario, **view) -> dict:
 
 _usual = SquadScenario(name=USUAL)
 _tall = lambda name, **k: SquadScenario(name=name, plan=PlanSpec(**k))  # noqa: E731
-MATCH, HEAVY, GROUPS, ONE, LATER, NEVER = "Match week", "Heavy minutes", "Groups", "One athlete", "Planned, not possible yet", "Questions it will not answer"
+MATCH, HEAVY, BACK, AVAILABLE, CHANGED, GROUPS, ONE, LATER, NEVER = "Match week", "Heavy minutes", "Coming back", "Injuries and availability", "Has it changed?", "Groups", "One athlete", "Planned, not possible yet", "Questions it will not answer"
 QUESTIONS = (
     Question(MATCH, "Who is best placed for the crucial match?", "Everyone, one week ahead", "sim", lambda s: _plans(_usual, days=7), tool="match"),
     Question(MATCH, "How many athletes will be below their usual level?", "Everyone, after four matches in two weeks", "sim", lambda s: _plans(_usual, _busy(s, "Cup run")), tool="below"),
@@ -249,19 +249,29 @@ QUESTIONS = (
              lambda s: _plans(_busy(s, "Usual training"), _busy(s, "Lighter training", volume=0.7, rest_after=1), who=_role("Starter")(s)), ("role",)),
     Question(HEAVY, "Rotate, or play the same team?", "Everyone, 90 against 60 minutes", "scenario", lambda s: _plans(_busy(s, "90 minutes each"), _busy(s, "60 minutes each", minutes=60))),
     Question(HEAVY, "Are the reserves doing enough?", "Reserves, with a top-up", "scenario", lambda s: _plans(_usual, _tall("Top-up +15%", volume=1.15), who=_role("Reserve")(s), days=28), ("role",)),
+    Question(MATCH, "How long does a match take out of us?", "Everyone, tests by days since a match", "twin", lambda s: dict(who=Who()), tool="after"),
+    Question(HEAVY, "Who needs a top-up, and who has done too much?", "Everyone, this week against own weeks", "twin", lambda s: dict(who=Who()), tool="load"),
+    Question(BACK, "How do we rebuild load after time away?", "One athlete, three paces, four weeks", "scenario", lambda s: dict(who=Who(athletes=[_returning(s)]), days=28), tool="back"),
+    Question(BACK, "Is this athlete back to their own level?", "Tests now against tests before", "scenario", lambda s: dict(who=Who(athletes=[_returning(s)]), days=14), tool="back"),
+    Question(AVAILABLE, "How many athletes will be available?", "Everyone, eight weeks, by position", "sim", lambda s: dict(who=Who()), tool="available"),
+    Question(AVAILABLE, "What would a prevention programme be worth?", "Same calendar, with and without", "sim", lambda s: dict(who=Who()), tool="available"),
+    Question(AVAILABLE, "How often are we injured, and what does it cost?", "Per 1,000 hours, training and matches apart", "sim", lambda s: dict(who=Who()), tool="available"),
+    Question(CHANGED, "Is this change real, or test noise?", "Every athlete’s latest tests", "twin", lambda s: dict(who=Who()), tool="change"),
+    Question(CHANGED, "How often should we test?", "Chance of seeing a change, by number of tests", "twin", lambda s: dict(who=Who()), tool="change"),
+    Question(CHANGED, "Did the programme work?", "One group against the others", "twin", lambda s: dict(who=max((w for _, w in s.choices()[1:]), key=lambda w: -abs(len(s.people(w)) - len(s.twins) / 2))), tool="programme"),
     Question(GROUPS, "Which shared week suits everyone, and who does it suit worst?", "Everyone, three plans", "scenario",
              lambda s: _plans(_usual, _tall("Lighter last 5 days", taper_days=5, taper_cut=0.4), _tall("Harder week", volume=1.12), selected=1, group_by=None)),
     Question(GROUPS, "Does a taper work differently by position?", "Everyone, by position", "scenario", lambda s: _plans(_usual, _tall("7-day taper", taper_days=7, taper_cut=0.35), group_by="position"), ("position",)),
     Question(GROUPS, "Do heavier and lighter athletes respond alike?", "Everyone, by body mass", "scenario", lambda s: _plans(_usual, _tall("Harder week", volume=1.12), group_by="body_mass"), ("body_mass",)),
-    Question(ONE, "Has an athlete changed, or is it test noise?", "Every athlete’s tests and model", "twin", lambda s: dict(who=Who())),
+    Question(ONE, "What does each athlete’s twin know?", "Every athlete’s tests and model", "twin", lambda s: dict(who=Who())),
     Question(ONE, "How long should this athlete’s taper be?", "One athlete, every length and depth", "sim", lambda s: _plans(_usual, who=Who(athletes=[_clearest(s)])), tool="taper"),
     Question(ONE, "Which sessions matter most before the match?", "One athlete, session by session", "sim", lambda s: _plans(_usual, who=Who(athletes=[_clearest(s)])), tool="miss"),
-    Question(LATER, "When and how often should we test?", "Needs a test-calendar model"),
+    Question(LATER, "What are our chances over the season?", "Needs a results file"),
+    Question(LATER, "Does this work for this one athlete?", "Needs a randomised schedule"),
     Question(LATER, "How much high-speed running will an athlete deliver?", "Needs repeated match tracking"),
-    Question(LATER, "How fast is form lost in a break, and regained?", "Needs a recorded break"),
     Question(LATER, "Can this athlete make weight without losing strength?", "Needs a body-mass model"),
     Question(LATER, "Do forwards in general recover more slowly?", "Needs data from several teams"),
-    Question(NEVER, "Will this load get an athlete injured?", "No sound basis in this kind of data"),
+    Question(NEVER, "Which athlete will get injured?", "No published model can tell; squads can be simulated"),
     Question(NEVER, "Is this athlete cleared to return?", "A medical decision"),
     Question(NEVER, "Give me one readiness score", "It would hide what it is made of"),
     Question(NEVER, "What is the best possible plan?", "The model’s own optimum is unrealistic; compare plans you would really use"),
@@ -271,6 +281,13 @@ QUESTIONS = (
 def _clearest(s: Session) -> str:
     """The athlete whose own tests show the training signal most clearly."""
     return max(s.twins, key=lambda a: s.body(s.twins[a])["gate"]["gain"])
+
+
+def _returning(s: Session) -> str:
+    """Whoever is out, or came back last, for a week or more; without an injury file, the first athlete."""
+    found = s.lab.injuries(s.dataset).filter(pl.col("athlete").is_in(list(s.twins)))
+    long = found.filter(pl.col("returned").is_null() | ((pl.col("returned") - pl.col("date")).dt.total_days() >= 7)).sort(pl.col("returned").fill_null(date.max), "date")
+    return str(long["athlete"][-1]) if len(long) else next(iter(s.twins))
 
 
 def available(s: Session, q: Question) -> str:

@@ -259,7 +259,8 @@ class Lab:
     def _described(self, kind: str, r: Request, status: str, result: dict, notes: list[str]) -> dict:
         body = dict(dataset=r.dataset, request=r.model_dump(mode="json"), origin=self.store.get(r.dataset, "dataset")["origin"], status=status,
                     limits=[dict(message=n) for n in notes], result=result, environment=environment())
-        return dict(digest=self.store.put(kind, body, kind), **rounded(body))
+        name = "/".join([kind, *(getattr(r, k) for k in ("athlete", "metric") if hasattr(r, k))])
+        return dict(digest=self.store.put(kind, body, name), **rounded(body))
 
     # what the records say, without a model --------------------------------------------------------
 

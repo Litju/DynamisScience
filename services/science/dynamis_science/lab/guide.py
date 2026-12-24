@@ -22,7 +22,8 @@ ACTOR = "assistant"
 EXAMPLES = ("compare a 10 day taper with holding for 6 weeks", "add 20% volume for 6 weeks", "find the best taper length and depth",
             "what matters most", "what if two sessions are missed", "which athletes can be modelled", "calibrate A02 IMTP")
 SQUAD_EXAMPLES = ("4 matches in 2 weeks for the starters, with lighter training", "who is best placed for the match", "7 day taper of 40% for P20",
-                  "10% more volume for the midfielders", "how many players will be below usual after 4 matches")
+                  "10% more volume for the midfielders", "how many players will be below usual after 4 matches", "how many will be available over 8 weeks", "who needs a top up", "has anyone really changed", "return plan for P12")
+SQUAD_INJURIES = re.compile(r"\b(availab\w*|prevention|how (?:often|many)\b.*\binjur\w*|injury (?:rates?|burden|costs?))\b")
 OUT_OF_SCOPE = re.compile(r"\b(injur\w*|diagnos\w*|medical|readiness|optimal|prescri\w*|return to play|fit(?:ness)? to play|over-?train\w*|cleared|clearance)\b", re.I)
 EXCEPTION = re.compile(r"\b(except|excluding|without|not|but|other than|apart from)\b")
 ALIASES = {"CMJ_HEIGHT": r"cmj|jump\w*", "IMTP_PEAK_FORCE": "imtp|pull|peak force", "MEAN_VELOCITY": "bar velocity|velocity|vbt|bar speed", "E1RM": "e?1rm"}
@@ -75,7 +76,10 @@ def propose(lab: Lab, question: str, dataset: str | None, twin_digest: str | Non
 def _propose(lab: Lab, question: str, dataset: str | None, twin_digest: str | None, team: Squad | None) -> Proposal:
     """Read-only. With ``team``, plans fit many athletes; otherwise the question is about one model. Raises Refusal when the question is out of scope or not understood."""
     text = question.lower().strip()
-    if found := OUT_OF_SCOPE.search(text):
+    records = _records(lab, question, text, dataset, team) if team else None
+    if records and not EXCEPTION.search(text):
+        return records
+    if not records and (found := OUT_OF_SCOPE.search(text)):
         raise Refusal(f"“{found.group(0)}” is outside what this model can support. It can compare training plans you describe, "
                       "with uncertainty; it cannot advise on health, readiness or a best programme.")
     if found := EXCEPTION.search(text):
@@ -131,6 +135,43 @@ def _propose(lab: Lab, question: str, dataset: str | None, twin_digest: str | No
     limits = lab.limits(twin, scenarios)
     return Proposal(question, f"Compare {names} over {weeks} weeks for {twin['athlete']}", (Step("simulate", request, "Same draws for every plan"),),
                     tuple(scenarios), tuple(x["message"] for x in limits))
+
+
+def _records(lab: Lab, question: str, text: str, dataset: str | None, team: Squad) -> Proposal | None:
+    """Questions the records answer without a model. None when the question is about something else."""
+    first = lab.store.get(next(iter(team.twins.values())), "twin")
+    metric = next((m for m, words in ALIASES.items() if re.search(rf"\b({words})\b", text)), first["metric"])
+    roster, now = lab.roster(first["dataset"]), team.now or date.fromisoformat(first["now"])
+    base = dict(dataset=first["dataset"])
+    if SQUAD_INJURIES.search(text) and not re.search(r"\b(who|which)\b", text):
+        weeks = int(_number(r"(\d+)\s*-?\s*weeks?", text, 8))
+        if not 1 <= weeks <= 40:
+            raise Refusal("Availability can be simulated 1 to 40 weeks ahead.")
+        who, on = _who(text, roster) or team.who, now + timedelta(7 * weeks)
+        per = 1 if re.search(r"\bone (?:match|game)\b|\b1 (?:match|game)\b", text) else 2
+        play = [d for d in match_days(now, on, 999) if per == 2 or d.weekday() == 5]
+        name = "Two matches a week" if per == 2 else "One match a week"
+        seasons = [dict(name=name, matches=[d.isoformat() for d in play]), dict(name="Same, with prevention programme", matches=[d.isoformat() for d in play], programme=True)]
+        return Proposal(question, f"Simulate how many athletes are available over {weeks} weeks, {name.lower()}, with and without a prevention programme",
+                        (Step("availability", dict(**base, on=on.isoformat(), who=who.model_dump(), seasons=seasons), "For the squad as a whole; it cannot say who will be injured"),))
+    if re.search(r"\b(top.?ups?\b|(?:did|done|doing) (?:too|enough|less|more)|load (?:check|this week|last week)|undertrained|too much (?:load|training))", text):
+        return Proposal(question, "Compare everyone’s last seven days with their own earlier weeks", (Step("load_check", dict(**base, dose=first["dose"], who=(_who(text, roster) or team.who).model_dump()), "Shows load, never an injury risk"),))
+    if re.search(r"\b(real(?:ly)? chang\w*|chang\w* real\w*|test noise|beyond noise)\b", text):
+        return Proposal(question, f"Compare the latest {named(metric).lower()} tests with each athlete’s own earlier ones", (Step("real_change", dict(**base, metric=metric, who=(_who(text, roster) or team.who).model_dump()), "States how many flags chance alone would give"),))
+    if re.search(r"\b(recover\w*|days?) (?:\w+ ){0,2}after (?:a |the |each )?(?:match|game)", text):
+        return Proposal(question, f"Estimate how far {named(metric).lower()} is down on each day after a match", (Step("after_match", dict(**base, metric=metric, who=(_who(text, roster) or team.who).model_dump()), "An average of these athletes"),))
+    if re.search(r"\b(return\w*|com(?:e|ing) back|rebuild\w*)\b", text) and not re.search(r"\b(clear\w*|allowed|safe|ready|can)\b|to play", text):
+        who = _who(text, roster)
+        athlete = who.athletes[0] if who and len(who.athletes) == 1 else None
+        if not athlete:
+            raise Refusal("Name the one athlete who is coming back, for example “return plan for " + next(iter(team.twins)) + "”.")
+        weeks = int(_number(r"(\d+)\s*-?\s*weeks?", text, 4))
+        if not 1 <= weeks <= 12:
+            raise Refusal("Plans can run from 1 to 12 weeks.")
+        ramps = [dict(name="Your plan", first=0.5, weeks=weeks), dict(name="Two weeks longer", first=0.5, weeks=weeks + 2), dict(name="Straight back", first=1, weeks=0)]
+        return Proposal(question, f"Lay out ways to rebuild {athlete}’s load, compared {weeks} weeks from now",
+                        (Step("return_plan", dict(**base, athlete=athlete, dose=first["dose"], match=(now + timedelta(7 * weeks)).isoformat(), ramps=ramps), "A load plan, not a clearance"),))
+    return None
 
 
 def _who(text: str, roster) -> Who | None:

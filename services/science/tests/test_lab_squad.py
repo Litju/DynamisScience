@@ -254,13 +254,27 @@ def test_assistant_understands_players_groups_and_matches(ready, question, capab
 @pytest.mark.parametrize("question, words", [
     ("will the wingers get injured", "outside"), ("which player is cleared to play", "outside"), ("7 day taper for goalkeepers", "nobody listed"), ("7 day taper for P99", "P99"), ("10% more volume for everyone except P02", "except"),
     ("10% more volume for the wingers but not P05", "but"), ("7 day taper with 4 matches", "one at a time"), ("10% more volume for P02 at 80 kg", "kilograms"),
-    ("who is fit to play", "outside"), ("is anyone overtraining", "outside"), ("10% more volume, effect on sprint", "sprint"), ("500% more volume for the wingers", "volume"),
+    ("who is likely to get injured next month", "outside"), ("which players will be available after injury", "outside"), ("is P02 ready to return to play", "outside"), ("return plan for the wingers", "one athlete"), ("return plan except P02", "except"),
+    ("availability over 60 weeks", "40 weeks"), ("who is fit to play", "outside"), ("is anyone overtraining", "outside"), ("10% more volume, effect on sprint", "sprint"), ("500% more volume for the wingers", "volume"),
     ("9 matches in 1 week for the wingers", "Only"), ("tell me a story", "did not understand"), ("200% less for the wingers", "more than 100%")])
 def test_assistant_declines_what_it_cannot_support(ready, question, words):
     lab, twins = ready
     team = guide.Squad({t["athlete"]: t["digest"] for t in twins if t["metric"] == "CMJ_HEIGHT"})
     with pytest.raises(Refusal, match=words):
         guide.propose(lab, question, None, team=team)
+
+
+@pytest.mark.parametrize("question, capability, check", [
+    ("how many will be available over 6 weeks", "availability", lambda r: len(r["seasons"]) == 2 and r["seasons"][1]["programme"]),
+    ("what would a prevention programme be worth with one match a week", "availability", lambda r: len(r["seasons"][0]["matches"]) == 8),
+    ("how often are we injured", "availability", lambda r: r["who"] == dict(athletes=[], where={})), ("who did too much this week", "load_check", lambda r: r["weeks"] == 8),
+    ("which wingers have really changed", "real_change", lambda r: r["who"]["where"] == dict(position=["Winger"])), ("recovery after a match in peak pull force", "after_match", lambda r: r["metric"] == "IMTP_PEAK_FORCE"),
+    ("rebuild the load of P05 in 3 weeks", "return_plan", lambda r: r["athlete"] == "P05" and r["ramps"][0]["weeks"] == 3)])
+def test_assistant_finds_answers_in_the_records(ready, question, capability, check):
+    from dynamis_science.lab.lab import CAPABILITIES
+    lab, twins = ready
+    step = guide.propose(lab, question, None, team=guide.Squad({t["athlete"]: t["digest"] for t in twins if t["metric"] == "CMJ_HEIGHT"})).steps[0]
+    assert step.capability == capability and check(CAPABILITIES[capability][0].model_validate(step.request).model_dump(mode="json")), step.request
 
 
 def test_assistant_reads_dates_outcomes_and_counts(ready):
