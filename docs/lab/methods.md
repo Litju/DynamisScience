@@ -1,6 +1,6 @@
 # Methods
 
-Versions: `response@1.0.0`, `pool@1.0.0`, `simulate@1.1.0`. Numbered references are in [evidence-methods.md](evidence-methods.md); named ones in [evidence.md](evidence.md).
+Versions: `response@1.0.0`, `pool@1.0.0`, `simulate@1.1.0`, `monitor@1.0.0`, `availability@1.0.0`, `comeback@1.0.0`. Numbered references are in [evidence-methods.md](evidence-methods.md); named ones in [evidence.md](evidence.md).
 
 **Status words.** *Verified*: the code agrees with independent calculations. *Qualified on synthetic data*: its error rates were measured where the truth is known. *Empirically validated*: its forecasts were checked on real athletes, prospectively. **Nothing here is empirically validated yet.**
 
@@ -19,6 +19,10 @@ y = μ + a·F(t) + g·G(t) + D(t) + e
 **Computation.** Given τ₁, τ₂ and λ, everything else integrates out exactly (normal-inverse-gamma). The three are integrated on a 17 × 13 × 7 grid. No random sampling enters the fit.
 
 **Why not the classic fitness-fatigue fit.** With one athlete's sparse tests its parameters cannot be identified [1–4]. So the parameters are not reported as measurements of "fitness" or "fatigue"; only forecasts and plan differences are, with their full uncertainty.
+
+**Rows that count.** A row repeated later in a file, or a whole session given twice, is treated as a copy and listed. Equal rows side by side are kept: they are normal in a set-by-set log. A session whose load is unknown is never counted as zero. The model refuses until the person chooses to give it the athlete's mean training day.
+
+**Start day.** Every plan starts the day after the squad's last record. An athlete whose records end earlier is assumed to follow their usual week until then.
 
 **Minimum data.** 12 test days, 56 days of training records, at most 10% of training days unknown.
 
@@ -93,9 +97,28 @@ Non-responders are pulled toward the squad: a true effect of zero was estimated 
 |---|---|---|
 | Taper map | Mean difference over a grid of length × depth; cells beyond recorded loads stay empty | Agrees with single simulations |
 | Session value | Effect of each session on the target day; worst missed sessions are exact because the model is linear | Brute force over all subsets |
-| What matters | Sobol indices, 8 scrambled replicates; the whole posterior is one input because its parameters are correlated | Ishigami function; linear closed form |
+| What matters | Sobol indices, 8 scrambled replicates; the whole posterior is one input because its parameters are correlated | Linear closed form; the indices themselves come from SciPy |
 
-## 5. Method matrix
+## 5. Tools that read the records without a model
+
+These need less data than a model, so they also serve athletes who cannot be modelled. All of them describe; none shows a cause.
+
+| Tool | Method | Minimum | Check |
+|---|---|---|---|
+| This week's load | Last seven days against the lowest, median and highest of the athlete's own earlier weeks (up to eight); weeks without training are left out | 4 earlier weeks | Known weeks |
+| After a match | Percent difference by days since the match, against the longest gap; athlete intercepts, errors clustered by athlete. Tests on a match day are left out | Two gaps, each with 10 tests from 3 athletes | Recovers a known dip; interval coverage |
+| Real change | Latest test against the mean of the earlier ones. Noise comes from successive differences, and athletes with few tests borrow the squad's noise (Smyth 2004) | 5 test days | False flags stay near 5% when nothing changed; a true change is found as often as stated |
+| Did a programme work | Difference in percent change between groups, adjusted for the starting level. Without a comparison group it shows a change and says it is not an effect | 4 athletes a side | Coverage of a known effect; spread of individual response |
+| Coming back | Weekly load in equal steps up to the athlete's own usual before the break (last 8 weeks). Tests against their own level before it | 4 weeks before the break | Known ramp |
+| Who we will have | Simulated seasons: Poisson injuries per hour, logged lengths of absence, 4,000 seasons that share the same luck | 8 athletes | Published rates give back the published absence |
+
+**Availability, assumptions.** Rates start from 49 men's elite football clubs over 18 seasons ([doi 10.1136/bjsports-2020-103159](https://doi.org/10.1136/bjsports-2020-103159)): 3.4 injuries per 1,000 hours in training, 23.8 in matches. They count as 8 injuries' worth of evidence and give way to the squad's own record. The prevention programme uses the prediction interval for a new team, 0.38 to 1.32 ([doi 10.1007/s40279-022-01797-7](https://doi.org/10.1007/s40279-022-01797-7)), so it may do nothing. **Limits:** every athlete has the squad's rate per hour, and the higher risk just after a return is not modelled. Other sports, women's and youth squads need their own record; the starting rates do not describe them.
+
+**What these never say.** Who will be injured, whether an athlete may return, or which load is dangerous.
+
+**The studio page.** It draws with 300 of the stored draws per athlete. A test compares its arithmetic with the engine on fixed plans (24 results) and allows a difference of 0.1%. Saving a plan runs the engine on every draw.
+
+## 6. Method matrix
 
 | Method | Status | Next gate |
 |---|---|---|
@@ -103,7 +126,8 @@ Non-responders are pulled toward the squad: a true effect of zero was estimated 
 | Squad partial pooling | Verified; qualified on synthetic data | Position as a predictor; real squad |
 | Plan comparison, groups, match day, below usual | Verified; qualified on synthetic data | Real matches |
 | Taper map, session value, sensitivity | Verified | Reliability study for the chosen cell |
-| Test–retest change, mixed models, ICC (earlier application) | As documented in the earlier application; not re-qualified here | Bring into the lab when needed |
+| Load, after a match, real change, programme, coming back, availability | Verified on synthetic data | Real squads; other sports and women's football for the rates |
+| Mixed models and other test–retest statistics (earlier application) | As documented in the earlier application; not re-qualified here | Bring into the lab when needed |
 | Test calendar design | Planned; answerable with the present model | Simulate schedules |
 | Position or role effects in general | Not possible with one squad | Several teams |
 | Loss and regain over a break | Not possible without a recorded break | Data |

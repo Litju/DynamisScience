@@ -10,17 +10,20 @@ This is the first deep slice of the refoundation (RES-966). It replaces the inte
 | [evidence.md](evidence.md) | What staff ask in high-performance sport, the numbers behind the synthetic squad, claims to avoid |
 | [evidence-methods.md](evidence-methods.md) | The literature on response models, twins, uncertainty, datasets and software |
 | [preservation.md](preservation.md) | What happened to each earlier branch, issue and component |
-| [concept/index.html](concept/index.html) | The clickable design, on synthetic data |
+| [use-cases.md](use-cases.md) | The questions performance staff ask, and what the lab does about each |
+| [concept/index.html](concept/index.html) | The studio with an invented squad; opens in a browser, nothing to install |
 
 ## Run it
 
 ```powershell
 uv sync --locked --directory services/science
 cd services/science
-.venv\Scripts\python -m dynamis_science.lab.ui D:\DynamisLab
+.venv\Scripts\python -m dynamis_science.lab.studio D:\DynamisLab
 ```
 
-The folder is the workspace: every dataset, model and result lives in it. Without a folder the app asks for one and remembers it. "Add a synthetic football squad" on the Data page gives 23 invented players to try it with. The same work is available from the command line: `python -m dynamis_science.lab --help`.
+This opens the **studio**, the current design. The first screen brings in your files or a sample squad. The earlier window still runs with `dynamis_science.lab.ui` and the same folder; it is needed for programme analysis, matching columns by hand, spreadsheet files, record history and export.
+
+The folder is the workspace: every dataset, model and result lives in it. Without a folder the earlier window asks for one and remembers it. The same work is available from the command line: `python -m dynamis_science.lab --help`.
 
 ## Storage rule
 
@@ -33,7 +36,7 @@ This device has little room on its system disk, so these rules apply to every ta
 
 ## Decisions
 
-**1. Keep Python, Qt and the installed scientific stack.** NumPy, SciPy, Polars, Qt Widgets and pyqtgraph already cover the slice; no dependency was added. Previews of a 23-athlete squad take about 50 ms, so dragging a day updates the picture while the hand moves. Rejected: a web or Electron shell (a second runtime for no gain), PyMC (adds about 60 MB and a compiler step; the model has a closed form given three grid parameters), a rewrite in another language (would discard qualified science). Revisit when a needed model has no closed form or low-dimensional integral.
+**1. Keep Python and the installed scientific stack.** NumPy, SciPy and Polars cover the slice; no dependency was added. Previews of a 23-athlete squad take about 50 ms, so dragging a day updates the picture while the hand moves. Rejected: Electron (a second runtime), PyMC (adds about 60 MB and a compiler step; the model has a closed form given three grid parameters), a rewrite in another language (would discard qualified science). Revisit when a needed model has no closed form or low-dimensional integral.
 
 **2. New package beside the old one.** `dynamis_science/lab` does not import the old application, and the old application does not import it. Either can be removed or rolled back alone.
 
@@ -49,7 +52,11 @@ This device has little room on its system disk, so these rules apply to every ta
 
 The owner then asked for named twin, scenario and simulation labs that work for individuals, groups, positions, roles, body weight and match days. The structure became: *Questions* (what staff ask, ready to run), *Twin lab*, *Scenario lab*, *Simulation lab*, *Evidence*, with one bar above them that says who, which outcome and which day.
 
+The owner then rejected the flat look of the window. The **studio** keeps the structure and changes how it is shown: one stage, one chart, and each chart turns into the next. Depth carries meaning (a solid shape is a distribution, its height is density), and motion shows what changed. It is plain HTML and WebGL2 drawn by the computer's own browser engine, served by Python's standard library to this computer only, through an address that changes on every start. Qt widgets could not draw this without the Quick 3D add-on, a further large download. People, pitches and other sports scenery were tried and rejected: the picture is the statistics.
+
 **5. The assistant proposes, a person decides.** It is a small rule-based planner, not a language model: no paid call, no data leaves the computer. It turns a sentence into typed steps and shows them. *Run* saves the results under the actor "assistant"; *Edit as my plan* turns them into the person's own; *Discard* leaves nothing behind. It refuses injury, medical, readiness and "optimal plan" questions. Everything it can do can also be done by hand.
+
+**6. Places for the other products exist now.** The Connect screen has eleven docks. Four are live from files; seven say *Not connected*. The labs show the matching slot where a plan would be sent or a record brought in. No connection is built (RES-1025).
 
 ## How it fits together
 
@@ -67,7 +74,9 @@ files ─► data ─► response (one athlete) ─► pool (squad) ─► simul
 | `simulate.py`, `squad.py` | Plans, groups, rankings, sweeps, sensitivity |
 | `lab.py`, `store.py` | Capabilities, limits, cancellation, history, replay, export |
 | `guide.py`, `session.py` | Assistant; interface state and the question library |
-| `ui/` | The native window |
+| `monitor.py`, `availability.py`, `comeback.py` | Answers from the records, without a model |
+| `studio/` | The studio: page, chart engine and local server |
+| `ui/` | The earlier native window |
 | `qualify.py`, `synthetic.py` | Reliability studies and the invented squad |
 
 **History.** A record is stored under the hash of its content together with its inputs, settings and the hash of the code that made it. Rebuilding a model adds a revision; it never replaces one. *Recompute and compare* runs a stored result again and reports the largest difference.
@@ -95,10 +104,11 @@ files ─► data ─► response (one athlete) ─► pool (squad) ─► simul
 | 8 | By hand and through the assistant give the same request | `test_the_assistant_proposes_and_the_person_decides` |
 | 9 | Saved results recompute to the same numbers; damage is detected | `test_saved_results_can_be_recomputed_and_checked`, `test_lab_workspace.py` |
 | 10 | Keyboard, small windows, dark mode, named controls | `test_lab_ui.py` |
-| 11 | **Owner accepts the product** | Open. No test can replace it |
-| 12 | **Works on the owner's real data** | Open. Everything so far uses synthetic data |
+| 11 | The studio answers only this computer, may only add saved results, and shows the engine's numbers | `test_lab_studio.py` |
+| 12 | **Owner accepts the product** | Open. No test can replace it |
+| 13 | **Works on the owner's real data** | Open. Everything so far uses synthetic data |
 
 ```powershell
 cd services/science
-.venv\Scripts\python -m pytest tests/test_lab_model.py tests/test_lab_workspace.py tests/test_lab_squad.py tests/test_lab_pool.py tests/test_lab_ui.py
+.venv\Scripts\python -m pytest tests/test_lab_model.py tests/test_lab_workspace.py tests/test_lab_squad.py tests/test_lab_pool.py tests/test_lab_ui.py tests/test_lab_monitor.py tests/test_lab_studio.py
 ```
