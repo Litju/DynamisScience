@@ -7,6 +7,10 @@
 ![Scientific stack](https://img.shields.io/badge/NumPy%20%C2%B7%20SciPy%20%C2%B7%20statsmodels-science-4B8BBE)
 ![Licence](https://img.shields.io/badge/licence-All%20rights%20reserved-B22222)
 
+## Next direction: the lab
+
+A new workbench is being built beside the application described below. It models how each athlete and squad responds to training, runs scenarios for one athlete, a group, a position, a role or a body-mass band, and looks ahead to a match. So far it is checked on synthetic data only. See [docs/lab](docs/lab/README.md).
+
 ## What it does
 
 DynamisScience brings two local workflows into one desktop application:
