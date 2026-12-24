@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .availability import PUBLISHED
 from .response import component
 
 START = date(2026, 1, 5)  # a Monday
@@ -82,20 +83,22 @@ def _write(folder: Path, tables: dict[str, list[dict]], truth: dict) -> dict:
 
 # position -> (players, body mass mean, jump height mean); masses, loads, match RPE and test noise follow the
 # published football values listed in docs/lab/evidence.md, jump differences between positions are assumed
+KINDS = ("Hamstring", "Adductor", "Calf", "Ankle ligament")
 FOOTBALL = {"Goalkeeper": (2, 84, 42.0), "Centre back": (4, 83, 41.0), "Full back": (4, 75, 42.0),
             "Midfielder": (6, 72, 40.0), "Winger": (4, 70, 43.0), "Striker": (3, 79.5, 42.0)}
 MINUTES = {"Starter": 90, "Rotation": 55, "Reserve": 15}
 SESSIONS = {0: (45, 3.0), 1: (75, 6.0), 3: (70, 5.5), 4: (45, 3.5)}  # weekday -> minutes, RPE in a one-match week
 
 
-def generate_squad(folder: str | Path, seed: int = 20261224, weeks: int = 28, positions: dict | None = None, responders: float = 0.8, noise_scale: float = 1.0) -> dict:
+def generate_squad(folder: str | Path, seed: int = 20261224, weeks: int = 28, positions: dict | None = None, responders: float = 0.8, noise_scale: float = 1.0, injured: bool = False) -> dict:
     """A football squad with a match calendar, session-RPE load, jump and pull tests, and a roster.
 
     Congested periods have a midweek match; players respond differently and some do not respond at all.
+    With ``injured``, players miss time at published rates, and one returns from five weeks away two weeks before the end.
     """
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    exposures, tests, roster, truth, number = [], [], [], {}, 0
+    exposures, tests, roster, injuries, truth, number = [], [], [], [], {}, 0
     for position, (players, mass, jump) in (positions or FOOTBALL).items():
         for k in range(players):
             number += 1
@@ -105,8 +108,11 @@ def generate_squad(folder: str | Path, seed: int = 20261224, weeks: int = 28, po
             responds = rng.random() < responders
             effect = (rng.normal(0.20, 0.05), rng.normal(-0.20, 0.05)) if responds else (0.0, 0.0)  # share of the athlete's level
             days = weeks * 7
-            dose = np.zeros(days)
+            dose, luck, back = np.zeros(days), np.random.default_rng([seed, number, 1]), 0
+            planted = days - 49 if number == 12 else None
             for day in range(days):
+                if day < back:
+                    continue
                 week, weekday = divmod(day, 7)
                 congested, off = week % 9 in (5, 6, 7), week % 14 == 13   # three two-match weeks in nine; a free week
                 kind, minutes, rpe = "pitch", *SESSIONS.get(weekday, (0, 0.0))
@@ -125,17 +131,25 @@ def generate_squad(folder: str | Path, seed: int = 20261224, weeks: int = 28, po
                 minutes, rpe = round(minutes * rng.normal(1, 0.06)), int(np.clip(round(rpe + rng.normal(0, 0.7)), 1, 10))
                 dose[day] = minutes * rpe
                 exposures.append(dict(athlete=athlete, date=START + timedelta(day), activity=kind, status="performed", minutes=minutes, rpe=rpe))
+                rate, mean, sd = PUBLISHED["match" if kind == "match" else "training"]
+                if injured and (day == planted or luck.random() < rate / 1000 * minutes / 60):
+                    s2 = np.log(1 + (sd / mean) ** 2)
+                    out = 35 if day == planted else max(1, round(luck.lognormal(np.log(mean) - s2 / 2, np.sqrt(s2))))
+                    back = day + 1 + out
+                    injuries.append(dict(athlete=athlete, date=START + timedelta(day), returned=START + timedelta(back) if back < days else None,
+                                         setting="match" if kind == "match" else "training", kind=str(luck.choice(KINDS, p=(0.3, 0.2, 0.2, 0.3)))))
             F, G = component(dose / dose[:28].mean() - 1, np.array(TAU)).T
             levels = {}
+            away = {x["date"] + timedelta(k) for x in injuries if x["athlete"] == athlete for k in range(1, ((x["returned"] or START + timedelta(days)) - x["date"]).days)}
             for metric, level, noise, trial_noise, every, trials in (
                     ("CMJ_HEIGHT", rng.normal(jump, 3.0), 0.030 * noise_scale, 0.022 * noise_scale, (1, 4), 3),
                     ("IMTP_PEAK_FORCE", 165 * body**0.67 * rng.normal(1, 0.07), 0.035 * noise_scale, 0.02 * noise_scale, (1,), 2)):
                 unit, levels[metric] = UNITS[metric], float(level)
                 for day in range(7, days):
-                    if day % 7 in every:
+                    if day % 7 in every and START + timedelta(day) not in away:
                         session = level * (1 + effect[0] * F[day] + effect[1] * G[day] + rng.normal(0, noise))
                         tests += [dict(athlete=athlete, date=START + timedelta(day), metric=metric, trial=t + 1,
                                        value=round(session + level * rng.normal(0, trial_noise), 2), unit=unit) for t in range(trials)]
             roster.append(dict(athlete=athlete, position=position, role=status, body_mass=body, expected_minutes=MINUTES[status]))
             truth[athlete] = dict(position=position, responds=bool(responds), effect_share=effect, level=levels)
-    return _write(folder, dict(exposures=exposures, tests=tests, roster=roster), dict(label="SYNTHETIC", seed=seed, tau_days=TAU, athletes=truth))
+    return _write(folder, dict(exposures=exposures, tests=tests, roster=roster) | (dict(injuries=injuries) if injured else {}), dict(label="SYNTHETIC", seed=seed, tau_days=TAU, athletes=truth))

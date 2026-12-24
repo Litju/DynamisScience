@@ -45,8 +45,12 @@ EXPOSURES = {"athlete": TESTS["athlete"], "date": TESTS["date"], "status": ("sta
              "minutes": ("minutes", "duration_min", "duration"), "rpe": ("rpe", "session_rpe", "srpe"),
              "activity": ("activity", "session_type", "type")}
 ROSTER = {"athlete": TESTS["athlete"]}
+INJURIES = {"athlete": TESTS["athlete"], "date": ("date", "injured", "injury_date", "date_injured", "start"),
+            "returned": ("returned", "return_date", "date_returned", "available_again", "end"),
+            "setting": ("setting", "occasion", "activity", "during"), "kind": ("kind", "type", "injury", "injury_type", "diagnosis", "location")}
+SETTINGS = {"training": "training", "practice": "training", "session": "training", "match": "match", "game": "match", "competition": "match"}
 NO_LIFTING = ("match", "game", "pitch", "field", "run", "running", "conditioning", "swim", "bike")  # activities with no volume load
-REQUIRED = {"roster": ("athlete",), "tests": ("athlete", "date", "metric", "value", "unit"), "exposures": ("athlete", "date", "status")}
+REQUIRED = {"roster": ("athlete",), "injuries": ("athlete", "date"), "tests": ("athlete", "date", "metric", "value", "unit"), "exposures": ("athlete", "date", "status")}
 
 
 def label(metric: str) -> str:
@@ -76,7 +80,7 @@ def read(path: str | Path) -> tuple[pl.DataFrame, bytes]:
 
 def propose_mapping(frame: pl.DataFrame, role: str) -> dict[str, str]:
     columns = {re.sub(r"[^a-z0-9]+", "_", c.strip().lower()).strip("_"): c for c in frame.columns}
-    fields = dict(tests=TESTS, exposures=EXPOSURES, roster=ROSTER)[role]
+    fields = dict(tests=TESTS, exposures=EXPOSURES, roster=ROSTER, injuries=INJURIES)[role]
     return {field: columns[name] for field, names in fields.items() if (name := next((n for n in names if n in columns), None))}
 
 
@@ -188,6 +192,32 @@ def normalise_roster(frame: pl.DataFrame, mapping: dict[str, str]) -> pl.DataFra
             raise Refusal(f"Roster column {column!r} is unnamed or repeated.")
         out[key] = number if number.is_not_null().sum() == text.is_not_null().sum() and number.is_not_null().any() else text
     return pl.DataFrame(out).sort("athlete")
+
+
+def normalise_injuries(frame: pl.DataFrame, mapping: dict[str, str], athletes: set[str]) -> tuple[pl.DataFrame, list[dict]]:
+    """One row per injury. No return date means still out; a setting other than training or a match is "other"."""
+    if missing := [f for f in REQUIRED["injuries"] if mapping.get(f) not in frame.columns]:
+        raise Refusal(f"Map the {' and '.join(missing)} column before importing injuries.")
+    rows, aside, seen = [], [], set()
+    for number, source in enumerate(frame.iter_rows(named=True), start=2):
+        get = lambda field: source.get(mapping.get(field))  # noqa: E731
+        athlete, day, back = str(get("athlete") or "").strip(), _day(get("date")), _day(get("returned"))
+        given = str(get("returned") if get("returned") is not None else "").strip()
+        reason = ("no athlete" if not athlete else f"{athlete} has no training records" if athlete not in athletes else "date is not YYYY-MM-DD" if day is None
+                  else "return date is not YYYY-MM-DD" if given and back is None else "the return is before the injury" if back and back < day
+                  else "the same athlete and date twice" if (athlete, day) in seen else None)
+        if reason:
+            aside.append(dict(row=number, reason=reason))
+            continue
+        seen.add((athlete, day))
+        rows.append(dict(athlete=athlete, date=day, returned=back, setting=SETTINGS.get(str(get("setting") or "").strip().lower(), "other"),
+                         kind=str(get("kind") or "").strip().capitalize() or "Not stated", row=number))
+    if frame.height and not rows:
+        raise Refusal(f"No usable injury rows. First problem: {aside[0]['reason']}.")
+    return pl.DataFrame(rows, schema=NO_INJURIES.schema).sort("athlete", "date"), aside
+
+
+NO_INJURIES = pl.DataFrame(schema=dict(athlete=pl.String, date=pl.Date, returned=pl.Date, setting=pl.String, kind=pl.String, row=pl.Int64))
 
 
 def daily_dose(exposures: pl.DataFrame, dose: str) -> pl.DataFrame:

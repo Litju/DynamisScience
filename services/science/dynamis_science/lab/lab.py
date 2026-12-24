@@ -20,14 +20,17 @@ import numpy as np
 import polars as pl
 from pydantic import Field, ValidationError, field_validator
 
-from . import data, pool, response, simulate, squad
+from . import availability, comeback, data, monitor, pool, response, simulate, squad
+from .availability import Availability
+from .comeback import Comeback
+from .monitor import AfterMatch, Loads, Programme, RealChange
 from .response import LOAD_FREE, Limit, Priors, Refusal
 from .squad import Rank, Request, SquadSimulate
 from .store import Workspace, canonical, rounded
 
 RANGE_MARGIN = 0.15   # tolerated departure from the athlete's observed 7- and 28-day dose range
 MAX_HORIZON = 84
-SOURCES = ("data.py", "response.py", "simulate.py", "pool.py", "squad.py", "lab.py")
+SOURCES = ("data.py", "response.py", "simulate.py", "pool.py", "squad.py", "monitor.py", "availability.py", "comeback.py", "lab.py")
 
 
 class Cancelled(Exception):
@@ -41,6 +44,8 @@ class ImportData(Request):
     tests: str
     roster: str | None = None   # one row per athlete; other columns such as position, role or body mass become groupings
     roster_columns: dict[str, str] | None = None
+    injuries: str | None = None   # one row per injury: athlete, date, return date, training or match, and optionally its kind
+    injury_columns: dict[str, str] | None = None
     origin: Literal["SYNTHETIC", "EMPIRICAL", "UNSTATED"] = "UNSTATED"
     rights: Annotated[str, Field(max_length=500)] = ""
     exposure_columns: dict[str, str] | None = None
@@ -149,8 +154,13 @@ class Pool(Request):
 CAPABILITIES = {  # name -> (request type, writes to the workspace or disk)
     "import_data": (ImportData, True), "check_data": (CheckData, False), "calibrate": (Calibrate, True), "pool": (Pool, True),
     "simulate": (Simulate, True), "sensitivity": (Sensitivity, True), "sweep": (Sweep, True),
-    "stress": (Stress, True), "squad": (SquadSimulate, True), "rank": (Rank, True), "replay": (Replay, False), "export": (Export, True),
+    "stress": (Stress, True), "squad": (SquadSimulate, True), "rank": (Rank, True),
+    "load_check": (Loads, True), "after_match": (AfterMatch, True), "real_change": (RealChange, True), "programme": (Programme, True),
+    "availability": (Availability, True), "return_plan": (Comeback, True), "replay": (Replay, False), "export": (Export, True),
 }
+
+
+DESCRIBED = ("load_check", "after_match", "real_change", "programme", "availability", "return_plan")   # stored under their own name
 
 
 def tool_schemas() -> list[dict]:
@@ -216,6 +226,14 @@ class Lab:
             table.write_parquet(buffer)
             tables["roster"] = self.store.put_blob(buffer.getvalue())
             sources["roster"] = dict(file=Path(r.roster).name, sha256=self.store.put_blob(raw), columns=mapping, rows=len(frame), used=len(table), set_aside=0)
+        if r.injuries:
+            frame, raw = data.read(r.injuries)
+            mapping = r.injury_columns or data.propose_mapping(frame, "injuries")
+            athletes = set(pl.read_parquet(io.BytesIO(self.store.get_blob(tables["exposures"])))["athlete"])
+            (table, problems), buffer = data.normalise_injuries(frame, mapping, athletes), io.BytesIO()
+            table.write_parquet(buffer)
+            tables["injuries"], aside["injuries"] = self.store.put_blob(buffer.getvalue()), problems[:1000]
+            sources["injuries"] = dict(file=Path(r.injuries).name, sha256=self.store.put_blob(raw), columns=mapping, rows=len(frame), used=len(table), set_aside=len(problems))
         body = dict(name=r.name, origin=r.origin, rights=r.rights or "Not stated", tables=tables, sources=sources, set_aside=aside)
         digest = self.store.put("dataset", body, f"dataset/{r.name}")
         return dict(digest=digest, **body)
@@ -228,6 +246,74 @@ class Lab:
     def roster(self, dataset: str) -> pl.DataFrame:
         found = self.store.get(dataset, "dataset")["tables"].get("roster")
         return pl.read_parquet(io.BytesIO(self.store.get_blob(found))) if found else pl.DataFrame({"athlete": sorted(set(self.tables(dataset)[1]["athlete"]))})
+
+    def injuries(self, dataset: str) -> pl.DataFrame:
+        found = self.store.get(dataset, "dataset")["tables"].get("injuries")
+        return pl.read_parquet(io.BytesIO(self.store.get_blob(found))) if found else data.NO_INJURIES
+
+    def _people(self, dataset: str, who: squad.Who, known: list[str]) -> list[str]:
+        if unknown := set(who.athletes) - set(known):
+            raise Refusal(f"{min(unknown)} has no records of this kind in the dataset.")
+        return squad.select(self.roster(dataset), sorted(known), who) or _nobody()
+
+    def _described(self, kind: str, r: Request, status: str, result: dict, notes: list[str]) -> dict:
+        body = dict(dataset=r.dataset, request=r.model_dump(mode="json"), origin=self.store.get(r.dataset, "dataset")["origin"], status=status,
+                    limits=[dict(message=n) for n in notes], result=result, environment=environment())
+        return dict(digest=self.store.put(kind, body, kind), **rounded(body))
+
+    # what the records say, without a model --------------------------------------------------------
+
+    def _load_check(self, r: Loads, tick) -> dict:
+        d = monitor.diary(self.tables(r.dataset)[1], r.dose)
+        people = self._people(r.dataset, r.who, d.athletes)
+        result = monitor.loads(d, people, r.weeks)
+        out = dict(zip(people, availability.absent(d, self.injuries(r.dataset), people)[:, -1]))
+        for row in result["athletes"]:
+            row["out"] = bool(out[row["athlete"]])
+        return self._described("load_check", r, "DESCRIPTIVE", result | dict(unit=data.DOSES[r.dose][1]),
+                               ["Load compared with the athlete's own weeks. It says nothing about injury risk: managing load by such ratios did not reduce injuries when tested."])
+
+    def _tested(self, dataset: str, metric: str, who: squad.Who) -> tuple[dict, list[str]]:
+        found = monitor.test_days(self.tables(dataset)[0], metric)
+        return found, self._people(dataset, who, list(found))
+
+    def _after_match(self, r: AfterMatch, tick) -> dict:
+        tests, people = self._tested(r.dataset, r.metric, r.who)
+        result = monitor.after_match(monitor.diary(self.tables(r.dataset)[1], "session_rpe"), tests, people, r.minutes, r.longest)
+        return self._described("after_match", r, "DESCRIPTIVE", result,
+                               ["The average of these athletes. Training between the match and the test is part of the difference, and an average back at zero does not show that each athlete has recovered."])
+
+    def _real_change(self, r: RealChange, tick) -> dict:
+        return self._described("real_change", r, "DESCRIPTIVE", monitor.real_change(*self._tested(r.dataset, r.metric, r.who), r.latest, r.baseline, r.smallest),
+                               ["Test noise is taken from each athlete's own earlier tests and shared across the squad when there are few."])
+
+    def _programme(self, r: Programme, tick) -> dict:
+        if r.end <= r.start:
+            raise Refusal("The programme must end after it starts.")
+        tests, treated = self._tested(r.dataset, r.metric, r.who)
+        others = self._people(r.dataset, r.against, list(tests)) if r.against else []
+        if both := set(treated) & set(others):
+            raise Refusal(f"{min(both)} is in both groups.")
+        notes = (["No comparison group: these athletes might have changed as much without the programme."] if not others else
+                 [] if r.randomised else ["Athletes were not assigned at random, so other differences between the groups could explain this."])
+        return self._described("programme", r, "COMPARED" if others else "DESCRIPTIVE", monitor.programme(tests, treated, others, r), notes)
+
+    def _availability(self, r: Availability, tick) -> dict:
+        d, injuries, roster = monitor.diary(self.tables(r.dataset)[1], "session_rpe"), self.injuries(r.dataset), self.roster(r.dataset)
+        people = self._people(r.dataset, r.who, d.athletes)
+        result = availability.simulate(d, injuries, people, squad.group(roster, people, r.group_by, None), r) | dict(record=availability.record(d, injuries, people))
+        notes = ["Injuries are drawn from rates per hour for the whole squad. It cannot say who will be injured."]
+        if r.rates == "football":
+            notes.append("Your record is combined with published rates from men's elite football. For another sport, level or sex, use only your own record.")
+        if any(s.programme for s in r.seasons):
+            notes.append("The effect of a prevention programme is drawn from the range expected in a new team, which includes no benefit. The evidence is of very low certainty.")
+        return self._described("availability", r, "SIMULATED", result, notes)
+
+    def _return_plan(self, r: Comeback, tick) -> dict:
+        tests, exposures = self.tables(r.dataset)
+        found = {m: monitor.test_days(tests, m) for m in sorted(set(tests["metric"]))}
+        return self._described("return_plan", r, "PLAN", comeback.plan(monitor.diary(exposures, r.dose), self.injuries(r.dataset), found, r) | dict(unit=data.DOSES[r.dose][1]),
+                               ["A load plan, not a clearance. Whether and when this athlete returns is a medical decision."])
 
     def _check_data(self, r: CheckData, tick) -> dict:
         tests, exposures = self.tables(r.dataset)
@@ -571,13 +657,13 @@ class Lab:
 
     def _replay(self, r: Replay, tick) -> dict:
         kind = next((o["kind"] for o in self.store.history() if o["digest"] == r.digest), None)
-        if kind not in ("twin", "pool", "simulation", "sensitivity", "sweep", "stress", "squad", "rank"):
+        if kind not in ("twin", "pool", "simulation", "sensitivity", "sweep", "stress", "squad", "rank", *DESCRIBED):
             raise Refusal("Only twins and computed results can be replayed.")
         stored = self.store.get(r.digest, kind)
         if kind == "twin":
             request = Calibrate(**{k: stored[k] for k in ("dataset", "athlete", "metric", "dose", "unknown", "family", "draws", "seed")})
             again = self._without_storing("_calibrate", request, tick)
-        elif kind in ("pool", "squad", "rank"):
+        elif kind in ("pool", "squad", "rank", *DESCRIBED):
             again = self._without_storing(f"_{kind}", CAPABILITIES[kind][0](**stored["request"]), tick)
         else:
             capability, model = {"simulation": ("_simulate", Simulate), "sensitivity": ("_sensitivity", Sensitivity),
@@ -689,7 +775,7 @@ def _difference(a, b, path="") -> tuple[float, str]:
 
 
 def summary_text(body: dict, kind: str, digest: str) -> str:
-    lines = [f"# {kind.capitalize()} {digest[:12]}", "", f"Data origin: **{body['origin']}**", f"Status: **{body.get('status', 'n/a')}**"]
+    lines = [f"# {kind.replace('_', ' ').capitalize()} {digest[:12]}", "", f"Data origin: **{body['origin']}**", f"Status: **{body.get('status', 'n/a')}**"]
     lines += [f"- {limit['message']}" for limit in body.get("limits", [])]
     if kind == "simulation":
         s = body["summary"]
