@@ -199,6 +199,6 @@ def test_no_backdated_imported_redrawn_or_posthoc_allocation(service,prospective
         with pytest.raises(store.ResearchValidation,match=pattern):
             service.save_protocol(inv['id'],{**plan(),**changes},inv['version'])
     other=service.create_individual_investigation(prospective['id'],'P01','Invalid historical draw')
-    p=plan(); p['testing_dates']=[d.replace(str(datetime.now().year),'2020',1) for d in p['testing_dates']]
+    p=plan(); p['testing_dates']=[(datetime.fromisoformat(d)-timedelta(days=3650)).isoformat() for d in p['testing_dates']]
     with pytest.raises(store.ResearchValidation,match='future at allocation'):
         service.save_protocol(other['id'],p,other['version'])
