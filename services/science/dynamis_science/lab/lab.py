@@ -20,7 +20,7 @@ import numpy as np
 import polars as pl
 from pydantic import Field, ValidationError, field_validator
 
-from . import analyse, availability, comeback, data, monitor, pool, response, sheets, simulate, squad
+from . import analyse, availability, brief, comeback, data, experiment, models, monitor, pool, question, response, search, sheets, simulate, squad
 from .availability import Availability
 from .comeback import Comeback
 from .monitor import AfterMatch, Loads, Programme, RealChange
@@ -30,7 +30,7 @@ from .store import Workspace, canonical, rounded
 
 RANGE_MARGIN = 0.15   # tolerated departure from the athlete's observed 7- and 28-day dose range
 MAX_HORIZON = 84
-SOURCES = ("data.py", "response.py", "simulate.py", "pool.py", "squad.py", "sheets.py", "analyse.py", "methods.py", "engines.py", "monitor.py", "availability.py", "comeback.py", "lab.py")
+SOURCES = ("data.py", "response.py", "simulate.py", "pool.py", "squad.py", "sheets.py", "analyse.py", "models.py", "search.py", "experiment.py", "question.py", "brief.py", "methods.py", "engines.py", "monitor.py", "availability.py", "comeback.py", "lab.py")
 
 
 class Cancelled(Exception):
@@ -161,10 +161,11 @@ CAPABILITIES = {  # name -> (request type, writes to the workspace or disk)
     "read_file": (sheets.ReadFile, False), "add_sheet": (sheets.AddSheet, True), "view_sheet": (sheets.ViewSheet, False), "change_sheet": (sheets.ChangeSheet, True),
     "restore_sheet": (sheets.RestoreSheet, True), "query_sheets": (sheets.QuerySheets, False), "save_query": (sheets.SaveQuery, True), "export_sheet": (sheets.ExportSheet, True),
     "analyse": (analyse.Analyse, True),
+    "fit_model": (models.FitModel, True), "project_model": (models.ProjectModel, True), "search_plans": (search.SearchPlans, True), "register_experiment": (experiment.RegisterExperiment, True), "analyse_experiment": (experiment.AnalyseExperiment, True), "compare_models": (models.CompareModels, False), "check_model": (models.CheckModel, False), "plan_question": (question.PlanQuestion, False), "write_brief": (brief.WriteBrief, True),
 }
 
 
-FROM_REQUEST = ("pool", "squad", "rank", "forecast", "squad_sweep", "session_value")   # results that hold their whole request
+FROM_REQUEST = ("pool", "squad", "rank", "forecast", "squad_sweep", "session_value", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief")   # results that hold their whole request
 DESCRIBED = ("load_check", "after_match", "real_change", "programme", "availability", "return_plan")   # stored under their own name
 
 
@@ -376,6 +377,93 @@ class Lab:
         out = analyse.run(*self.sheet(r.sheet), r.run, tick)
         body = dict(sheet=r.sheet, sheet_name=source["name"], origin=source["origin"], method=r.run.method, request=r.model_dump(mode="json"), **out, environment=environment())
         return dict(digest=self.store.put("analyse", body, f"analyse/{source['name']}/{r.run.method}"), **rounded(body))
+
+    # models of any repeated measurement ----------------------------------------------------------
+
+    def _panel(self, r: models.FitModel) -> models.Panel:
+        tests = self.sheet(r.sheet)
+        return models.Panel(tests, self.sheet(r.exposure_sheet) if r.exposure_sheet else tests, r)
+
+    def fitted(self, digest: str) -> tuple[models.Fitted, models.Panel, dict]:
+        body = self.store.get(digest, "fit_model")
+        r = models.FitModel(**body["request"])
+        panel = self._panel(r)
+        return models.Fitted(panel.cut(), r.exposures, r.trend, r.drift, models.unpack(self.store.get_blob(body["draws_file"]))), panel, body
+
+    def _fit_model(self, r: models.FitModel, tick) -> dict:
+        source, tests = self.store.get(r.sheet, "sheet"), self.sheet(r.sheet)
+        out, arrays = models.run(tests, self.sheet(r.exposure_sheet) if r.exposure_sheet else tests, r, tick)
+        body = dict(name=r.name, sheet=r.sheet, sheet_name=source["name"], origin=source["origin"], method="model", version=models.VERSION, request=r.model_dump(mode="json"), **out, draws_file=self.store.put_blob(models.pack(arrays)),
+                    parents=[d for d in (r.exposure_sheet,) if d], environment=environment())
+        return dict(digest=self.store.put("fit_model", body, f"model/{r.name}"), **rounded(body))
+
+    def _project_model(self, r: models.ProjectModel, tick) -> dict:
+        fitted, panel, body = self.fitted(r.model)
+        out = dict(model=r.model, name=body["name"], origin=body["origin"], method="projection", request=r.model_dump(mode="json"), **models.project(fitted, panel, body, r, tick), environment=environment())
+        return dict(digest=self.store.put("project_model", out, f"projection/{body['name']}"), **rounded(out))
+
+    def _search_plans(self, r: search.SearchPlans, tick) -> dict:
+        fitted, panel, body = self.fitted(r.model)
+        guards = [(g, *self.fitted(g.model)) for g in r.guards]
+        out = dict(model=r.model, name=body["name"], origin=body["origin"], method="search", version=search.VERSION, request=r.model_dump(mode="json"), **search.search(fitted, panel, body, r, guards, tick), parents=[g.model for g in r.guards], environment=environment())
+        return dict(digest=self.store.put("search_plans", out, f"search/{body['name']}"), **rounded(out))
+
+    def _plan_question(self, r: question.PlanQuestion, tick) -> dict:
+        def newest(prefix: str, first: str | None) -> list[dict]:
+            seen = dict.fromkeys(e["name"] for e in self.store.history(prefix))
+            out = [self.store.latest(n) for n in seen]
+            return [dict(digest=d) for d in ([first] if first else []) + [d for d in out if d != first]]
+        tables = [q | {k: self.store.get(q["digest"], "sheet")[k] for k in ("name", "columns")} for q in newest("sheet/", r.sheet)]
+        fits = [q | dict(name=b["name"], outcome=b["request"]["outcome"], exposures=[e["column"] for e in b["request"]["exposures"]]) for q in newest("model/", r.model) for b in [self.store.get(q["digest"], "fit_model")] if b["request"]["exposures"]]
+        return question.plan(r, tables, fits)
+
+    def _write_brief(self, r: brief.WriteBrief, tick) -> dict:
+        kinds = {o["digest"]: o["kind"] for o in self.store.history()}
+        if lost := [d for d in r.results if d not in kinds]:
+            raise Refusal(f"No result {lost[0][:12]} in this workspace.")
+        body = dict(title=r.title, parents=r.results, method="brief", version=brief.VERSION, request=r.model_dump(mode="json"), **brief.write(r, [(d, kinds[d], self.store.get(d)) for d in r.results]), environment=environment())
+        # what had already changed when the brief was written; a later replay may find more, so it is not compared
+        sources = [b if "sheet_name" in b else self.store.get(b["model"], "fit_model") for b in map(self.store.get, r.results) if "sheet_name" in b or kinds.get(b.get("model")) == "fit_model"]
+        body["changed"] = sorted({b["sheet_name"] for b in sources if self.store.latest(f"sheet/{b['sheet_name']}") != b["sheet"]})
+        return dict(digest=self.store.put("write_brief", body, f"brief/{r.title}"), **rounded(body))
+
+    def _register_experiment(self, r: experiment.RegisterExperiment, tick) -> dict:
+        if (old := self.store.latest(f"experiment/{r.name}")) and self.store.get(old)["request"] != r.model_dump(mode="json"):
+            raise Refusal(f"An experiment called {r.name} is already registered. A registration is not changed. Register a changed one under another name.")
+        body = dict(name=r.name, origin="DESIGN", method="experiment", version=experiment.VERSION, request=r.model_dump(mode="json"), **experiment.register(r), environment=environment())
+        return dict(digest=self.store.put("register_experiment", body, f"experiment/{r.name}"), **rounded(body))
+
+    def _analyse_experiment(self, r: experiment.AnalyseExperiment, tick) -> dict:
+        plan, source = self.store.get(r.experiment, "register_experiment"), self.store.get(r.sheet, "sheet")
+        at = next(e["created_at"] for e in self.store.history(f"experiment/{plan['name']}") if e["digest"] == r.experiment)
+        earlier = [e for e in self.store.history(f"outcome/{plan['name']}") if self.store.get(e["digest"], "analyse_experiment")["experiment"] == r.experiment]
+        body = dict(experiment=r.experiment, name=plan["name"], sheet=r.sheet, sheet_name=source["name"], origin=source["origin"], method="outcome", version=experiment.VERSION, request=r.model_dump(mode="json"),
+                    **experiment.analyse(plan, *self.sheet(r.sheet), r, at), environment=environment())
+        body["earlier_looks"] = sum(self.store.get(e["digest"])["sheet"] != r.sheet for e in earlier)
+        return dict(digest=self.store.put("analyse_experiment", body, f"outcome/{plan['name']}"), **rounded(body))
+
+    def _compare_models(self, r: models.CompareModels, tick) -> dict:
+        old, new = self.store.get(r.older, "fit_model"), self.store.get(r.newer, "fit_model")
+        a, b = old["request"], new["request"]
+        if a["outcome"] != b["outcome"]:
+            raise Refusal("The two models have different outcomes.")
+        fitted, was, _ = self.fitted(r.older)
+        now = models.Panel(self.sheet(b["sheet"]), self.sheet(b["exposure_sheet"] or b["sheet"]), models.FitModel(**a))
+        known = set(was.tests.select("_who", "_t").iter_rows())
+        late = sum(1 for w, t in now.tests.select("_who", "_t").iter_rows() if t <= old["until"] and (w, t) not in known)
+        return rounded(models.compare(old, new, models.tested(fitted, now, old["until"]), late))
+
+    def _check_model(self, r: models.CheckModel, tick) -> dict:
+        body, why = self.store.get(r.model, "fit_model"), []
+        for digest in filter(None, (body["request"]["sheet"], body["request"]["exposure_sheet"])):
+            name = self.store.get(digest, "sheet")["name"]
+            if (newest := self.store.latest(f"sheet/{name}")) != digest:
+                why.append(dict(reason="data", text=f"{name} has a newer revision.", sheet=digest, newest=newest))
+        if body["environment"]["code"] != environment()["code"]:
+            why.append(dict(reason="program", text="The program has changed since. Recompute it to see whether the numbers do."))
+        if (newest := self.store.latest(f"model/{body['name']}")) != r.model:
+            why.append(dict(reason="revision", text="A newer revision of this model exists.", newest=newest))
+        return dict(model=r.model, current=not why, why=why)
 
     # what the records say, without a model --------------------------------------------------------
 
@@ -821,7 +909,7 @@ class Lab:
             capability, model = {"simulation": ("_simulate", Simulate), "sensitivity": ("_sensitivity", Sensitivity),
                                  "sweep": ("_sweep", Sweep), "stress": ("_stress", Stress)}[kind]
             again = self._without_storing(capability, model(twin=stored["twin"], **stored["request"]), tick)
-        ignore = {"digest", "environment", "draws_file", "worker"}
+        ignore = {"digest", "environment", "draws_file", "worker", "earlier_looks", "changed"}
         withdrawn = withdrawn_from(stored)
         if withdrawn:   # an older record holds numbers the lab no longer computes; the rest must still match
             ignore |= {"withheld"}
@@ -872,7 +960,7 @@ class Lab:
             if digest not in kinds:
                 raise Refusal(f"No object {digest[:12]} in this workspace.")
             chain[digest] = self.store.get(digest)
-            queue += [chain[digest][k] for k in ("twin", "dataset", "sheet") if k in chain[digest]] + chain[digest].get("twins", []) + chain[digest].get("parents", [])
+            queue += [chain[digest][k] for k in ("twin", "dataset", "sheet", "model", "experiment") if k in chain[digest]] + chain[digest].get("twins", []) + chain[digest].get("parents", [])
             asked = chain[digest].get("request", {})
             queue += [asked["pool"]] if asked.get("pool") else asked.get("pools", [])
         temporary = path.with_suffix(".partial")
@@ -957,12 +1045,15 @@ def summary_text(body: dict, kind: str, digest: str) -> str:
     lines = [f"# {kind.replace('_', ' ').capitalize()} {digest[:12]}", "", f"Data origin: **{body['origin']}**", f"Status: **{body.get('status', 'n/a')}**"]
     lines += [f"- {limit['message']}" for limit in body.get("limits", [])]
     lines += [f"- **Do not use `below_count` and `chance_below` in this record.** {reason}" for reason in withdrawn_from(body)]
-    if kind == "analyse":
-        lines += ["", body["reading"], ""] + [f"- {c}" for c in body["cautions"]]
+    if kind in ("analyse", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief"):
+        if kind == "write_brief":
+            lines[0] = f"# {body['title']}"
+            lines += ["", f"**Question.** {body['question']}", "", "**Conclusion, written by a person.**"]
+        lines += ["", body["reading"], ""] + [f"**{t}** {body[k]}\n" for t, k in (("Other explanations.", "alternatives"), ("Next step.", "next_step")) if body.get(k)] + ([f"- Analysed {body['earlier_looks']} times before on other revisions of the data. Looking several times makes false alarms more likely."] if body.get("earlier_looks") else []) + [f"- The sheet {n} had changed after these results were computed." for n in body.get("changed", [])] + [f"- {c}" for c in body["cautions"]]
         for t in body["tables"]:
             lines += ["", f"## {t['title']}", "", "| " + " | ".join(t["head"]) + " |", "|" + " --- |" * len(t["head"])]
             lines += ["| " + " | ".join("" if v is None else f"{v:.4g}" if isinstance(v, float) else str(v).replace("|", "\\|") for v in row) + " |" for row in t["rows"][:200]]
-        return "\n".join([*lines, "", f"{body['left_out']} rows left out for missing values. Sheet `{body['sheet']}`.", "", f"Environment: `{json.dumps(body['environment'])}`", ""])
+        return "\n".join([*lines, "", f"{body['left_out']} rows left out for missing values. {f"Model `{body['model']}`" if kind in ("project_model", "search_plans") else f"Sheet `{body.get('sheet', 'none')}`"}.", "", f"Environment: `{json.dumps(body['environment'])}`", ""])
     if kind == "simulation":
         s = body["summary"]
         lines += ["", f"Expected {body['metric']} on day {s['day']} after {body['now']}, {body['unit']}. Contrasts are against {s['reference']}.", "",

@@ -16,7 +16,7 @@ from scipy import optimize, special, stats
 
 from . import methods
 from .response import Refusal
-from .sheets import Ref, role
+from .sheets import QUANTITY, UNITS, Ref, one_protocol, role
 from .squad import Request
 
 NOT_CAUSAL = "This is an association. It shows a cause only if the groups or conditions were assigned at random."
@@ -108,10 +108,18 @@ class Trend(Request):
     ahead: Annotated[list[Annotated[float, Field(ge=0, le=3650)]], Field(max_length=60)] = []     # time after the last test, in days or in the unit of the time column
 
 
+class Capacity(Request):
+    """Critical power or critical speed: the intensity that maximal efforts settle towards, and the fixed amount of work or distance above it. Needs at least three maximal efforts of 2 to 15 minutes per person."""
+    method: Literal["capacity"] = "capacity"
+    intensity: Ref
+    duration: Ref
+    at: Annotated[list[Annotated[float, Field(gt=0)]], Field(max_length=6)] = []       # durations to predict the best intensity for, in the unit of the duration column
+
+
 class Analyse(Request):
     """Run one statistical method on a sheet and keep the result with the sheet revision it came from."""
     sheet: str
-    run: Annotated[Describe | Count | Relate | Compare | Adjust | Place | Regress | Mixed | Reliability | Reduce | Trend, Field(discriminator="method")]
+    run: Annotated[Describe | Count | Relate | Compare | Adjust | Place | Regress | Mixed | Reliability | Reduce | Trend | Capacity, Field(discriminator="method")]
 
 
 # shared ----------------------------------------------------------------------------------------------
@@ -790,10 +798,85 @@ def trend(s: Sheet, r: Trend, tick=lambda f: None) -> dict:
                  [dict(name="No drift, probability", rows=[[float(out["no_drift"])]]), dict(name="Left over, relation from one test to the next", rows=[[float(out["residual_lag1"])]])], dict(kind="level", x=s.time, y=y, subject=who), worker=proof)
 
 
-RUN = dict(describe=describe, count=count, relate=relate, compare=compare, adjust=adjust, place=place, regress=regress, mixed=mixed, reliability=reliability, reduce=reduce, trend=trend)
+EFFORT = (120, 900)       # seconds. Shorter and longer efforts bend away from the hyperbola.
+
+
+def capacity(s: Sheet, r: Capacity, **_) -> dict:
+    who = s.person()
+    s.number(r.intensity), s.number(r.duration)
+    pu, tu = s.columns[r.intensity]["unit"], s.columns[r.duration]["unit"]
+    if QUANTITY.get(tu) != "time" or tu not in UNITS["time"]:
+        raise Refusal(f"State the unit of {r.duration} first, such as s or min.")
+    kinds = {"W": (1, "W′", "kJ", 1000, "power"), "W/kg": (1, "W′", "J/kg", 1, "power"), "m/s": (1, "D′", "m", 1, "speed"), "km/h": (1 / 3.6, "D′", "m", 1, "speed")}
+    if pu not in kinds:
+        raise Refusal(f"{r.intensity} must be a power in W or W/kg, or a speed in m/s or km/h. Set its unit in the sheet.")
+    to_si, name, wu, size, what = kinds[pu]
+    second = UNITS["time"][tu] / UNITS["time"]["s"]
+    used, lost = s.complete(who, r.intensity, r.duration)
+    if out := [v for v in r.at if not EFFORT[0] <= v * second <= EFFORT[1]]:
+        raise Refusal(f"{_fmt(out[0])} {tu} is outside 2 to 15 minutes, where this relation does not hold.")
+    inside = used.filter((pl.col(r.duration) * second).is_between(*EFFORT))
+    fits, skipped = [], []
+    for (p,), g in sorted(used.partition_by(who, as_dict=True).items(), key=lambda q: str(q[0])):
+        g = inside.filter(pl.col(who) == p)
+        t, y = g[r.duration].to_numpy().astype(float) * second, g[r.intensity].to_numpy().astype(float) * to_si
+        if len(np.unique(t.round())) < 3:
+            skipped.append([str(p), f"{len(np.unique(t.round()))} different efforts of 2 to 15 minutes; 3 are needed"])
+        elif t.max() < 2 * t.min():
+            skipped.append([str(p), "the longest effort is not twice as long as the shortest"])
+        else:
+            X = np.c_[1 / y, 1 / (t * y)]        # every effort scatters by the same percentage of its intensity
+            b = np.linalg.lstsq(X, np.ones(len(t)), rcond=None)[0]
+            line = np.polyfit(t, y * t, 1)         # the same relation as work against time
+            if b[1] <= 0 or b[0] <= 0 or line[1] <= 0:
+                skipped.append([str(p), "intensity does not fall with duration as it must in maximal efforts"])
+            else:
+                fits.append((str(p), b, np.linalg.inv(X.T @ X), 1 - X @ b, line, t))
+    if not fits:
+        raise Refusal(f"Nobody has usable efforts. {skipped[0][0]}: {skipped[0][1]}.")
+    df = sum(len(f[3]) - 2 for f in fits)
+    sd = np.sqrt(sum(f[3] @ f[3] for f in fits) / df)       # relative scatter, taken as the same for everybody: three efforts alone leave one degree of freedom
+    q, rows, apart = stats.t.ppf(.975, df), [], []
+    for p, b, V, _, line, t in fits:
+        half = q * sd * np.sqrt(np.diag(V))
+        cells = [p, len(t), *(float(v / to_si) for v in (b[0], b[0] - half[0], b[0] + half[0])), *(float(v / size) for v in (b[1], b[1] - half[1], b[1] + half[1]))]
+        for v in r.at:
+            x = np.array([1, 1 / (v * second)])
+            m, h = x @ b, q * sd * np.sqrt(x @ V @ x)
+            cells += [float(m / to_si), float((m - h) / to_si), float((m + h) / to_si)]
+        rows.append(cells)
+        apart.append([p, float(b[0] / to_si), float(line[0] / to_si), float(b[1] / size), float(line[1] / size)])
+    head = ["Person", "Efforts", f"Critical {what} ({pu})", "Low 95%", "High 95%", f"{name} ({wu})", "low 95%", "high 95%"] + [h for v in r.at for h in (f"Best {what} for {_fmt(v)} {tu}", f"low 95%, {_fmt(v)} {tu}", f"high 95%, {_fmt(v)} {tu}")]
+    tables = [table(f"Critical {what} of each person", head, rows)]
+    cp, w = np.array([c[2] for c in rows]), np.array([c[5] for c in rows])
+    if len(rows) > 1:
+        tables.append(table("Mean of the persons", ["Measure", "Mean", "Low 95%", "High 95%", "SD between persons"], [[f"Critical {what} ({pu})", float(cp.mean()), *_mean_ci(cp), float(cp.std(ddof=1))], [f"{name} ({wu})", float(w.mean()), *_mean_ci(w), float(w.std(ddof=1))]]))
+    tables.append(table("The same relation fitted in two ways", ["Person", f"Critical {what}, from intensity", "from work", f"{name}, from intensity", "from work "], apart))
+    if skipped:
+        tables.append(table("Persons left out", ["Person", "Why"], skipped))
+    cautions = ["This only means something if every effort was maximal. The sheet cannot show that.", "Use it for efforts of 2 to 15 minutes. A sprint or an hour follows another curve."]
+    if df < 5:
+        cautions.insert(0, "Very few efforts, so the ranges are wide and rest on little.")
+    if any(abs(a[2] / a[1] - 1) > .03 or abs(a[4] / a[3] - 1) > .2 for a in apart):
+        cautions.insert(0, "Two ways to fit the same relation disagree for some persons (see the table). Repeat the efforts that do not fit.")
+    if any(c[6] <= 0 for c in rows):
+        cautions.insert(0, f"For some persons the range of {name} includes zero, so it is not usable.")
+    if dropped := len(used) - len(inside):
+        cautions.append(f"{dropped} efforts shorter than 2 or longer than 15 minutes were not used.")
+    if skipped:
+        cautions.append(f"{len(skipped)} persons were left out; the reasons are in a table.")
+    c = rows[0]
+    reading = (f"{c[0]} can hold {_fmt(c[2])} {pu} as critical {what}, 95% range {_fmt(c[3])} to {_fmt(c[4])}, with {_fmt(c[5])} {wu} above it." if len(rows) == 1 else
+               f"Critical {what} is {_fmt(cp.mean())} {pu} on average, from {_fmt(cp.min())} to {_fmt(cp.max())} in {len(rows)} persons. {name} is {_fmt(w.mean())} {wu} on average.")
+    return _done(reading, tables, lost, cautions, [dict(name="Scatter of one effort around the relation, % of intensity", rows=[[float(100 * sd)]])], dict(kind="points", x=r.duration, y=r.intensity, subject=who), persons=len(rows))
+
+
+RUN = dict(capacity=capacity, describe=describe, count=count, relate=relate, compare=compare, adjust=adjust, place=place, regress=regress, mixed=mixed, reliability=reliability, reduce=reduce, trend=trend)
 
 
 def run(frame: pl.DataFrame, columns: dict[str, dict], request, tick=lambda f: None) -> dict:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
+        asked = request.model_dump()
+        one_protocol(frame, columns, {x for v in asked.values() for x in (v if isinstance(v, list) else [v]) if isinstance(x, str)})
         return RUN[request.method](Sheet(frame, columns), request, tick=tick)

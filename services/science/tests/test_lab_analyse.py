@@ -240,7 +240,8 @@ def test_groups_with_a_measure_held_equal_match_r():
     assert abs(pair["old, as measured"] - pair["Held equal"]) > .5 and any("not account" in c or "Only what was held equal" in c for c in out["cautions"])
 
 
-@pytest.mark.parametrize("who, expected, low, high", [("M01", 27.7517745303, 23.0991680368, 32.4043810237), ("M09", 27.6026967122, 22.9571610179, 32.2482324065)])
+@pytest.mark.parametrize("who, expected, low, high", [("M01", 27.7517745303, 23.0991680368, 32.4043810237), ("M09", 27.6026967122, 22.9571610179, 32.2482324065
+)])
 def test_one_person_against_others_alike_matches_r(who, expected, low, high):
     out = rows(go(teeth(), dict(Subject="subject"), method="place", outcome="old", subject=who, within="Sex", equal=["young"]))[0]
     near((out["Expected"], out["Low 95%"], out["High 95%"]), (expected, low, high))
@@ -288,3 +289,54 @@ def test_holding_equal_removes_a_false_difference_and_the_place_is_calibrated():
         outside, above = outside + (not one["Low 95%"] < one["power"] < one["High 95%"]), above + (one["Place of 100, lowest first"] > 80)
     print("raw", raw / n, "held equal", held / n, "outside", outside / n, "above 80", above / n)
     assert raw > .4 * n and .015 * n < held < .09 * n and .015 * n < outside < .09 * n and .13 * n < above < .27 * n
+
+
+R_CP = [259.111569429, 253.240495404, 264.982643455, 237.466538339, 230.470504375, 244.462572303, 312.244174272, 302.764966441, 321.723382103]
+R_W = [21290.0823112, 19547.3766063, 23032.7880162, 20308.2993716, 18136.5605914, 22480.0381518, 27376.3084775, 25240.1695505, 29512.4474044]
+RIDES = {"A": [(150, 402), (290, 331), (520, 300), (880, 284)], "B": [(180, 350), (400, 289), (700, 266)], "C": [(130, 520), (240, 431), (600, 356)]}
+
+
+def efforts(data, power="W", time="s", **request):
+    f = pl.DataFrame([(p, float(t), float(y)) for p, g in data.items() for t, y in g], schema=["who", "time", "effort"], orient="row")
+    kinds = dict(who=dict(type="category", role="subject", unit=None, label=None), time=dict(type="number", role=None, unit=time, label=None), effort=dict(type="number", role=None, unit=power, label=None))
+    return analyse.run(f, kinds, analyse.Analyse(sheet="x", run=dict(method="capacity", intensity="effort", duration="time") | request).run)
+
+
+def test_critical_power_matches_a_weighted_regression_in_r():
+    """R 4.6.2: lm(y ~ 0 + p + p:I(1/t), weights = 1/y^2), confint(m)."""
+    one = rows(efforts(RIDES))
+    near(sum([[r["Critical power (W)"], r["Low 95%"], r["High 95%"]] for r in one], []), R_CP)
+    near(sum([[1000 * r["W′ (kJ)"], 1000 * r["low 95%"], 1000 * r["high 95%"]] for r in one], []), R_W)
+
+
+def test_critical_speed_comes_back_exactly_in_any_unit():
+    speed = {p: [(t / 60, 3.6 * (cs + d / t)) for t in (150, 300, 700)] for p, cs, d in (("A", 4.2, 180.), ("B", 5.1, 240.))}
+    out = efforts(speed, "km/h", "min", at=[5])
+    near(sum([[r["Critical speed (km/h)"], r["D′ (m)"], r["Best speed for 5 min"]] for r in rows(out)], []), [3.6 * 4.2, 180, 3.6 * 4.8, 3.6 * 5.1, 240, 3.6 * 5.9])
+    near(sum([[r["from work"], r["from work "]] for r in rows(out, 2)], []), [3.6 * 4.2, 180, 3.6 * 5.1, 240])      # both forms agree without noise
+
+
+def test_critical_power_refuses_what_it_cannot_know():
+    with pytest.raises(Refusal, match="3 are needed"):
+        efforts({"A": RIDES["A"][:2]})
+    with pytest.raises(Refusal, match="does not fall"):
+        efforts({"A": [(150, 250), (300, 300), (700, 320)]})
+    with pytest.raises(Refusal, match="twice as long"):
+        efforts({"A": [(300, 330), (400, 310), (500, 300)]})
+    with pytest.raises(Refusal, match="Set its unit"):
+        efforts(RIDES, "bpm")
+    with pytest.raises(Refusal, match="State the unit"):
+        efforts(RIDES, time=None)
+    with pytest.raises(Refusal, match="outside 2 to 15"):
+        efforts(RIDES, at=[3600])
+    out = efforts(RIDES | {"D": [(20, 900), (150, 402), (290, 331)]})
+    assert out["tables"][-1]["rows"][0][0] == "D" and any("were not used" in c for c in out["cautions"])
+
+
+def test_the_ranges_of_critical_power_hold_the_truth():
+    rng, held = np.random.default_rng(11), []
+    for _ in range(300):
+        cp, w = rng.normal(250, 30, 6), rng.normal(18000, 3000, 6)
+        out = efforts({f"P{i}": [(t, (cp[i] + w[i] / t) * (1 + rng.normal(0, .015))) for t in (150, 350, 800)] for i in range(6)})
+        held += [(r["Low 95%"] <= cp[int(r["Person"][1])] <= r["High 95%"], r["low 95%"] <= w[int(r["Person"][1])] / 1000 <= r["high 95%"]) for r in rows(out)]
+    assert np.all(np.abs(np.mean(held, 0) - .95) < .025)

@@ -175,7 +175,7 @@ def run(engine: str, method: str, numbers: dict[str, float] | None = None, array
         if process.returncode or not (job / "done.txt").is_file():
             if peak > 0.9 * budget.memory_mb or "cannot allocate" in text or "OutOfMemory" in text:
                 raise Refusal(f"This job needed more than {budget.memory_mb} MB of memory, the limit for this method. Use less data or a simpler model.")
-            raise WorkerFailed(f"The {ENGINES[engine]['name']} worker failed in {method}. {text[-600:]}")
+            raise WorkerFailed(f"The {ENGINES[engine]['name']} worker failed in {method}. {next((line for line in text.splitlines() if "rror" in line), "")} {text[-600:]}")
         results = _read(job, outputs, method)
     tick(1.0)
     return results, dict(engine=engine, engine_version=runtime.version, worker=VERSION, method=method, script=hashlib.sha256(source).hexdigest(), seed=int(seed),

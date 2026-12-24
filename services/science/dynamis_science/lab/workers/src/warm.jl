@@ -7,4 +7,8 @@ mktempdir() do folder
     t = collect(1.0:3:60)
     job("state_space", arrays(time=t, outcome=sin.(t), ahead=[61.0, 70.0]))
     job("state_space", arrays(time=t, outcome=sin.(t), ahead=[61.0, 70.0], covariates=reshape(cos.(t), :, 1), covariates_ahead=zeros(2, 1)))
+    who, u = repeat(1.0:3, inner=8), repeat(collect(1.0:7:56), 3)
+    numbers = "number\tdraws\t40\nnumber\twarm\t100\nnumber\tthin\t1\nnumber\tspan\t50\nnumber\town_trend\t1\nnumber\tdrift\t1\n"
+    job("panel", numbers * arrays(outcome=sin.(u .+ who), time=u, person=who, shared=hcat(ones(24), u ./ 50), trend=u ./ 50, event_person=who, event_term=ones(24), event_time=u .- 0.5,
+        event_amount=abs.(cos.(u)), usual=ones(3, 1), begins=zeros(3, 1), fade_low=[5.0], fade_high=[40.0], scale=[1.0], own_response=[1.0], prior=[1000.0, 5.0, 5.0]))
 end

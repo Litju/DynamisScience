@@ -40,6 +40,17 @@ def main() -> int:
         return run_files(sys.argv[2], sys.argv[3])
     if len(sys.argv) == 4 and sys.argv[1] == "--database-smoke":
         return _database_smoke(sys.argv[2], sys.argv[3])
+    if len(sys.argv) > 1 and sys.argv[1] == "--studio":
+        from dynamis_science.lab.studio.__main__ import main as studio_main
+
+        if len(sys.argv) == 2:  # started from the Start menu
+            from dynamis_science.desktop.__main__ import chosen_root
+
+            root = chosen_root()
+            if root is None:
+                return 0
+            sys.argv.append(str(root / "lab"))
+        return studio_main(sys.argv[2:])
     from dynamis_science.desktop.__main__ import main as desktop_main
 
     return desktop_main(sys.argv[1:])

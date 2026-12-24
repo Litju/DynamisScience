@@ -23,7 +23,7 @@ from .squad import Request
 MAX_ROWS, MAX_COLUMNS, MAX_CELLS = 2_000_000, 500, 20_000_000
 MAX_ANSWER, SQL_SECONDS, SQL_MEMORY = 200_000, 20, "1GB"
 TYPES = Literal["number", "integer", "category", "date", "datetime", "boolean"]
-ROLES = Literal["subject", "time", "group", "condition", "trial", "outcome", "exposure", "covariate", "note"]
+ROLES = Literal["subject", "time", "group", "condition", "trial", "outcome", "exposure", "covariate", "protocol", "note"]
 POLARS = dict(number=pl.Float64, integer=pl.Int64, category=pl.String, date=pl.Date, datetime=pl.Datetime("us"), boolean=pl.Boolean)
 UNITS = {  # quantity -> unit -> size in the quantity's base unit; degrees Celsius and Fahrenheit also have an offset
     "length": {"m": 1, "cm": 0.01, "mm": 0.001, "km": 1000, "in": 0.0254, "ft": 0.3048}, "mass": {"kg": 1, "g": 0.001, "lb": 0.45359237},
@@ -323,6 +323,17 @@ def _check(name: str, spec: Column) -> None:
 
 
 # quality ---------------------------------------------------------------------------------------------
+
+def one_protocol(frame: pl.DataFrame, columns: dict, named: set) -> None:
+    """Values from different protocols or devices are not the same measurement. They may only be put side by side by a method that names the protocol."""
+    for c, spec in columns.items():
+        if spec["role"] == "protocol" and c not in named and c in frame.columns:
+            kinds = frame[c].drop_nulls().unique().sort().to_list()
+            if len(kinds) > 1:
+                raise Refusal(f"{c} holds {len(kinds)} protocols ({', '.join(map(str, kinds[:4]))}). Their values may not be comparable. Keep one of them, or compare them with {c} as the group.")
+            if kinds and frame[c].null_count():
+                raise Refusal(f"{c} is not known for {frame[c].null_count()} rows. Keep only the rows with a known protocol.")
+
 
 def role(columns: dict[str, dict], wanted: str) -> str | None:
     return next((n for n, c in columns.items() if c["role"] == wanted), None)

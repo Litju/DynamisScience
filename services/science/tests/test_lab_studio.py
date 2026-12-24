@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from dynamis_science.lab import engines
 from dynamis_science.lab import synthetic
 from dynamis_science.lab.studio.__main__ import FILES, Studio, serve
 
@@ -174,5 +175,27 @@ def test_a_table_comes_in_is_changed_analysed_kept_and_taken_out(served):
 def test_the_data_page_can_do_only_what_it_is_for(served):
     _, ask = served
     for body in (dict(do="ask", capability="export", request={}), dict(do="ask", keep=True, capability="import_data", request={}), dict(do="file", capability="import_data", file="x.csv", data=""),
-                 dict(do="ask", capability="change_sheet", request={}), dict(do="export", digest="0" * 64, kind=".exe")):
+                 dict(do="ask", capability="change_sheet", request={}), dict(do="export", digest="0" * 64, kind=".exe"), dict(do="result", digest="0" * 64, kind="twin"), dict(do="ask", capability="fit_model", request={})):
         assert "refused" in research(ask, **body), body
+
+
+@pytest.mark.skipif(not next(e for e in engines.status() if e["engine"] == "julia")["available"], reason="Julia is not on this computer")
+def test_a_model_is_fitted_kept_asked_and_checked_from_the_page(served):
+    _, ask = served
+    rng, lines = np.random.default_rng(2), ["person,week,load,jump"]
+    for p in range(6):
+        fatigue = 0.
+        for w in range(12):
+            load = float(rng.gamma(4, 25))
+            lines.append(f"J{p},{7 * w},{load:.1f},{40 + 2 * p + .02 * fatigue + rng.normal(0, .4):.2f}")
+            fatigue = fatigue * np.exp(-7 / 10) + load
+    file = dict(file="jump.csv", data=base64.b64encode("\n".join(lines).encode()).decode())
+    columns = dict(person=dict(type="category", role="subject"), week=dict(type="integer", role="time"), load=dict(type="number"), jump=dict(type="number", unit="cm"))
+    sheet = research(ask, do="file", capability="add_sheet", request=dict(name="Jumps", origin="SYNTHETIC", columns=columns), **file)["digest"]
+    model = research(ask, do="ask", keep=True, capability="fit_model", request=dict(sheet=sheet, name="Jumps and load", outcome="jump", exposures=[dict(column="load")]))
+    start = research(ask, do="start")
+    assert start["models"]["Jumps and load"][0]["digest"] == model["digest"] and research(ask, do="ask", capability="check_model", request=dict(model=model["digest"]))["current"]
+    assert research(ask, do="result", kind="fit_model", digest=model["digest"])["tables"] == model["tables"]
+    plans = [dict(name="As usual", phases=[dict(days=14)]), dict(name="Less", phases=[dict(days=14, percent=80)])]
+    out = research(ask, do="ask", keep=True, capability="project_model", request=dict(model=model["digest"], days=14, plans=plans, accept_exploratory=True))
+    assert out["tables"][2]["title"].startswith("What the uncertainty") and [c["plan"] for c in out["curves"]] == ["As usual", "Less"] and research(ask, do="start")["plans"][0]["digest"] == out["digest"]

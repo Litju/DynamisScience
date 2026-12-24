@@ -115,7 +115,7 @@ class Studio:
         if action == "save" and body.get("capability") in SAVES:
             return self.lab.call(body["capability"], dict(body.get("request") or {}), actor="studio")
         if action == "research":
-            return dict(start=research.start, file=research.from_file, ask=research.ask, export=research.export, result=lambda lab, b: research.result(lab, str(b.get("digest"))))[str(body.get("do"))](*((self.lab,) if body.get("do") == "start" else (self.lab, body)))
+            return dict(start=research.start, file=research.from_file, ask=research.ask, export=research.export, result=lambda lab, b: research.result(lab, str(b.get("digest")), str(b.get("kind") or "analyse")))[str(body.get("do"))](*((self.lab,) if body.get("do") == "start" else (self.lab, body)))
         raise Refusal("The studio has no such action.")
 
 

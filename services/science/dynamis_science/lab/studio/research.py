@@ -9,12 +9,13 @@ import numpy as np
 import polars as pl
 from pydantic import TypeAdapter
 
-from .. import analyse, engines, sheets
+from .. import analyse, brief, engines, experiment, models, search, sheets
 from ..response import Refusal
 from ..sheets import rows
 
-READS = ("view_sheet", "query_sheets", "analyse")            # shown, nothing stored
-WRITES = ("change_sheet", "restore_sheet", "save_query", "analyse")
+READS = ("view_sheet", "query_sheets", "analyse", "project_model", "search_plans", "compare_models", "check_model", "plan_question")            # shown, nothing stored
+WRITES = ("change_sheet", "restore_sheet", "save_query", "analyse", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief")
+KINDS = ("analyse", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief")            # results that can be opened again
 MOST_POINTS = 1500
 
 
@@ -24,7 +25,13 @@ def start(lab) -> dict:
     for entry in lab.store.history("sheet/"):
         out.setdefault(entry["name"][len("sheet/"):], []).append(dict(digest=entry["digest"], at=entry["created_at"]))
     results = [dict(digest=e["digest"], at=e["created_at"], name=e["name"][len("analyse/"):]) for e in lab.store.history("analyse/")[:50]]
-    return dict(sheets=out, results=results, steps=TypeAdapter(sheets.Step).json_schema(), methods=analyse.Analyse.model_json_schema(), units=sorted(sheets.QUANTITY), engines=engines.status())
+    kept = {}
+    for entry in lab.store.history("model/"):
+        kept.setdefault(entry["name"][len("model/"):], []).append(dict(digest=entry["digest"], at=entry["created_at"]))
+    plans = sorted((dict(digest=e["digest"], at=e["created_at"], kind=kind, name=e["name"][len(prefix):]) for prefix, kind in (("projection/", "project_model"), ("search/", "search_plans")) for e in lab.store.history(prefix)[:50]), key=lambda p: p["at"], reverse=True)
+    return dict(sheets=out, results=results, models=kept, plans=plans, experiments=[dict(digest=e["digest"], at=e["created_at"], name=e["name"][len("experiment/"):]) for e in lab.store.history("experiment/")], outcomes=[dict(digest=e["digest"], at=e["created_at"], name=e["name"][len("outcome/"):]) for e in lab.store.history("outcome/")[:50]],
+                briefs=[dict(digest=e["digest"], at=e["created_at"], name=e["name"][len("brief/"):]) for e in lab.store.history("brief/")], write=brief.WriteBrief.model_json_schema(),
+                register=experiment.RegisterExperiment.model_json_schema(), judge=experiment.AnalyseExperiment.model_json_schema(), fit=models.FitModel.model_json_schema(), project=models.ProjectModel.model_json_schema(), search=search.SearchPlans.model_json_schema(), steps=TypeAdapter(sheets.Step).json_schema(), methods=analyse.Analyse.model_json_schema(), units=sorted(sheets.QUANTITY), engines=engines.status())
 
 
 def from_file(lab, body: dict) -> dict:
@@ -51,8 +58,10 @@ def ask(lab, body: dict) -> dict:
     return out | dict(drawing=drawing(lab, out)) if kind == "analyse" else out
 
 
-def result(lab, digest: str) -> dict:
-    body = lab.store.get(digest, "analyse")
+def result(lab, digest: str, kind: str = "analyse") -> dict:
+    if kind not in KINDS:
+        raise Refusal("The studio has no such action.")
+    body = lab.store.get(digest, kind)
     return dict(digest=digest, **body, drawing=drawing(lab, body))
 
 

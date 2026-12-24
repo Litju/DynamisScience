@@ -150,6 +150,7 @@ The person is the unit of independence: methods that need one row per person ave
 | Reliability | Typical error, smallest detectable change, intraclass correlation |
 | Components | Principal components, one row per person |
 | Trend (Julia) | A drifting level at uneven times, with a forecast |
+| Critical power or speed | The intensity that hard efforts of 2 to 15 minutes settle towards, and W′ or D′. At least three efforts per person; checked against R |
 
 **False alarms** with no true effect, 400 studies at the 5% level: two groups 6.8%, four groups 5.8%, paired 7.0%, regression 5.8%. The simulation error of such a figure is about 1.1 points, so paired and two-group results are at the upper edge of what chance explains.
 
@@ -167,7 +168,88 @@ The person is the unit of independence: methods that need one row per person ave
 
 So the level's interval is somewhat too narrow with slow drift or heavy tails, and a mixed model that leaves out real own slopes or serial noise is far too sure. A job takes about 1 second and 110 to 225 MB.
 
-## 7. Method matrix
+## 7. Models of any repeated measurement
+
+A model links repeated tests of many persons to what they were exposed to: minutes, load, sleep, a supplement. Each person has an own level and an own response. An exposure builds up and fades with a time constant that is estimated inside a range you give. The same exposure can be used twice, once slow and once fast, to hold a lasting gain and a short tiredness. Julia draws from the posterior; a run that did not settle (R-hat above 1.05 or fewer than 100 independent draws) is refused.
+
+Every model is judged on later dates it has not seen, against simple forecasts. If a simple forecast wins, the model may not be used to plan. A model is fitted again only when somebody asks, and the two revisions can be compared.
+
+**Measured reliability**, 40 studies per case on unused seeds, 16 persons with 12 tests in 180 days unless stated ([qualification-models.json](qualification-models.json)). Share of 95% ranges that hold the truth. The rule, fixed before the run, asks for 0.90; bold fails it. The last column is how often an effect is claimed.
+
+| Truth | Plan, group | Plan, person | Fading time | Test scatter | Later tests | Claims an effect |
+|---|---|---|---|---|---|---|
+| As assumed | 1.00 | **0.89** | 1.00 | 0.90 | 0.96 | 100% |
+| No effect | 0.97 | 1.00 | – | **0.90** | 0.96 | 3% |
+| No effect, drifting | 0.97 | 0.98 | – | 0.93 | 0.94 | 2% |
+| Drifting | 0.90 | **0.90** | 0.95 | **0.88** | 0.93 | 100% |
+| 8 persons, 8 tests | 0.95 | 0.92 | 1.00 | 0.95 | 0.96 | 100% |
+| Very different persons | 1.00 | 0.95 | 0.97 | 1.00 | 0.94 | 92% |
+| Effect levels off | **0.65** | **0.82** | 0.97 | 0.95 | 0.96 | 100% |
+| Heavy-tailed tests | 0.95 | 0.94 | 0.97 | **0.30** | 0.95 | 100% |
+| Sudden shift for everybody | 0.93 | 0.91 | **0.85** | 0.90 | 0.93 | 100% |
+| Slow fading (50 days) | 0.93 | 0.93 | 0.97 | 0.93 | 0.97 | 100% |
+| Training follows form | **0.65** | 0.94 | – | 0.90 | 0.94 | 25% |
+
+What this means:
+
+- The effect of a plan on the **group** is qualified in 9 of 11 cases.
+- The range for **one person** is a little too narrow even when every assumption holds. The app says so beside each projection.
+- **An effect that levels off** is not recognised, and plans far from usual are then promised wrongly. A test for it was tried and removed: with this much data it found 1 of 8 curved effects and raised 1 false alarm in 8.
+- **When training follows form**, for example when people train more on good days, a link is claimed in 25% of studies although training does nothing. Only an experiment settles that.
+- The first verdict of this study looked only at the group effect. The rule covers every claim, so the verdicts were recomputed for each one from the recorded rates.
+
+## 8. Finding a plan
+
+You give phases, limits, what must not get worse, and how cautious to be. The search finds the best percentages exactly, because the outcome is a straight line in them for each draw; caution means the mean of the worst share of draws. Half of the draws choose the plan and the other half judge it, so the promise is not flattered by the choice. Without your acceptance a plan stays inside what the persons have already done. If the limits contradict each other, the app names them.
+
+**Measured reliability**, 30 studies per truth on unused seeds ([qualification-search.json](qualification-search.json)), rule fixed before the run:
+
+| Truth | Plans given | Promised | True | Range holds the truth | Claims a gain | Qualified |
+|---|---|---|---|---|---|---|
+| One lasting effect | 30 of 30 | +0.15 | +0.15 | 0.93 | 100% | Yes |
+| Lasting gain and short tiredness, both modelled | 29 of 30 | +0.65 | +0.69 | 0.93 | 100% | Yes |
+| Lasting gain and short tiredness, tiredness not modelled | 10 of 30 | +0.31 | -0.08 | **0.10** | 90% | **No** |
+| No effect | 30 of 30 | +0.00 | +0.00 | 0.97 | 3% | Yes |
+| Effect levels off | 30 of 30 | +0.11 | +0.14 | **0.73** | 100% | **No** |
+
+The third row is the important one. When a short tiredness exists and the model does not hold it, the plan found is **worse than changing nothing** while a gain is claimed in 9 of 10 cases. The search therefore refuses, unless the model was asked about a short tiredness or you state that the exposure leaves none. In the first two rows the best plan sits at the limits you set, so reaching it is easy; the value of the study is in the promised gain and its range.
+
+## 9. Experiments
+
+An experiment is registered before it starts: question, two conditions, persons, sessions, the smallest difference that matters and the scatter of the test. Chance draws who gets what and when, the chance of seeing the difference is worked out, and the analysis is fixed. A registration cannot be changed.
+
+| Design | Analysis |
+|---|---|
+| One person, pairs of sessions | Mean difference within pairs; exact test over all orders chance could have drawn |
+| Crossover | Difference per person, *t* interval over persons |
+| Two groups | Welch interval |
+
+The result may be worded as an effect only if the draw was followed. Missing sessions, swapped conditions, tests dated before the registration and repeated looks are counted and shown; with more than 10% departures the wording goes back to a difference. In 300 simulated experiments per design, false alarms stayed under 8.5% and the 95% range held the truth in 91.5 to 98.5% of runs. Blinding, more than two conditions and an estimate of carry-over are not built.
+
+## 10. Questions in plain words, and briefs
+
+A question becomes a request that you read, change and then run. No language model is used: words are matched to methods and to the names in your workspace, so it works offline and the same question always gives the same request. Text can only fill in a form. Who will be injured, whether someone may play, diagnoses and safe-load ratios are declined with the reason. What is missing is named, never guessed.
+
+A brief puts stored results beside one question and your conclusion. It keeps each result's own words, says what kind of evidence it is, warns when nothing comes from an experiment, and does not change afterwards.
+
+## 11. What is covered for which kind of measurement
+
+The general methods work on any column with a unit. That does not make them qualified for every measurement.
+
+| Domain | State | What works | What is missing |
+|---|---|---|---|
+| Strength and neuromuscular (jump, sprint, force, bar speed as one value per trial) | Partial | All sheet methods, models, plans, experiments; the football twins | Load–velocity and one-repetition models; force–time curves |
+| Endurance and cardiorespiratory | Partial | Critical power or speed with W′ or D′, checked against R; VO₂max or heart rate as any repeated measurement | Intermittent recovery of W′; heart-rate variability; altitude and heat models |
+| Mobility and functional tests | Partial | Description, reliability, trend and comparison of angles, distances and times | Norms; scores made of several tests |
+| Body composition | Partial | As a measurement, or held equal in a comparison; own size exponent | Models of weight change |
+| Processed tracking and biomechanics | Partial | One value per session, as outcome or exposure | Raw signals, video, physical simulation: out of scope |
+| Injury, readiness, clearance | Declined | Squad rates only | – |
+
+All of it is checked on known truth or against R, on synthetic or textbook data. **Nothing is qualified on real athletes yet.**
+
+A column can be marked as **protocol** (device, surface, test version). Values from different protocols are then not put together by any method that does not name the column.
+
+## 12. Method matrix
 
 | Method | Status | Next gate |
 |---|---|---|
@@ -182,10 +264,14 @@ So the level's interval is somewhat too narrow with slow drift or heavy tails, a
 | Test calendar design | Planned; answerable with the present model | Simulate schedules |
 | Position or role effects in general | Not possible with one squad | Several teams |
 | Loss and regain over a break | Not possible without a recorded break | Data |
-| Critical power, W′, heart-rate variability | Researched only (evidence-methods §4) | Own data and qualification |
+| Models of repeated measurements | Verified; the group effect is qualified on synthetic data when the link is straight and exposure does not follow form | Real data; the range for one person |
+| Finding a plan | Qualified on synthetic data when short tiredness is modelled | Real data; effects that level off |
+| Registered experiments | Verified on synthetic data | Real experiments; blocks, carry-over |
+| Critical power, W′ | Verified against R; coverage measured on synthetic data | Real maximal efforts |
+| Several outcomes in one model, effects that differ by group | Not built | Shared covariance and a minimum number of persons |
+| Heart-rate variability | Researched only (evidence-methods §4) | Own data and qualification |
 | Force–time curves, video, wearables | Researched only (§6) | Separate modality issues |
-| Randomised single-athlete experiments | Partly present in the earlier application | Link to the lab |
 | Neural ODEs, physics-informed networks | Rejected for now: need far more data or a trusted governing equation | — |
 | Acute:chronic workload ratio, injury risk, readiness score, automatic optimum | Rejected | — |
 
-The classic model's own optimum is maximal training followed by complete rest (Ceddia 2026), which is why the app compares plans and does not search for one.
+The classic model's own optimum is maximal training followed by complete rest (Ceddia 2026), which is why the football labs compare plans and do not search for one. The search in section 8 works only inside limits that a person sets, and says when those limits, not the data, decided the answer.

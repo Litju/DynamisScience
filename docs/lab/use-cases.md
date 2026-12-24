@@ -60,7 +60,7 @@ and says why.
 | How many false alarms should we expect? | Flags multiply with athletes, tests and days | Expected false flags | Works: Real change |
 | When and how often should we test? | More tests cut noise by their square root | Chance of seeing a change of a stated size | Works: Real change |
 | Did the programme work? | Without a comparison group, spread in change is not response [26] | Difference in change adjusted for the start, SD of individual response | Works: Twin lab, Programme |
-| Does one athlete respond to one treatment? | Suits elite sport; repeated tests are correlated [27] | Randomised N-of-1 with blocks | Planned |
+| Does one athlete respond to one treatment? | Suits elite sport; repeated tests are correlated [27] | Randomised pairs of sessions, exact test | Works: Experiments (pairs, no larger blocks) |
 
 ## 6. Groups and special settings
 
