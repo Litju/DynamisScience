@@ -7,7 +7,7 @@ import polars as pl
 import pytest
 from scipy.stats import norm
 
-from dynamis_science.lab import data, simulate, squad, synthetic
+from dynamis_science.lab import data, guide, simulate, squad, synthetic
 from dynamis_science.lab.lab import Lab
 from dynamis_science.lab.response import Refusal
 from dynamis_science.lab.squad import PlanSpec, Rule, SquadScenario, Who
@@ -217,3 +217,38 @@ def test_roster_needs_one_row_per_athlete():
         data.normalise_roster(frame, {"athlete": "Player"})
     table = data.normalise_roster(frame.with_columns(Player=pl.Series(["a", "b"])), {"athlete": "Player"})
     assert table["body_mass"].to_list() == [80.0, 81.0]
+
+
+# assistant -------------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("question, capability, who, check", [
+    ("4 matches in 2 weeks for the rotation players, with lighter training", "squad", dict(role=["Rotation"]), lambda r: r["scenarios"][1]["plan"]["volume"] == 0.7 and len(r["scenarios"][0]["plan"]["matches"]) == 4),
+    ("7 day taper of 40% for P02 and P05", "squad", ["P02", "P05"], lambda r: (r["scenarios"][1]["plan"]["taper_days"], r["scenarios"][1]["plan"]["taper_cut"]) == (7, 0.4)),
+    ("10% more volume for the wingers", "squad", dict(position=["Winger"]), lambda r: r["scenarios"][1]["plan"]["volume"] == pytest.approx(1.1)),
+    ("20% less for players over 60 kg", "squad", dict(body_mass=(60, 1000)), lambda r: r["scenarios"][1]["plan"]["volume"] == pytest.approx(0.8)),
+    ("who is best placed for the match", "rank", {}, lambda r: r["top"] == 3 and r["plan"]["plan"]["matches"] == []),
+    ("what matters most for P02", "sensitivity", None, lambda r: r["weeks"] == 2),
+])
+def test_assistant_understands_players_groups_and_matches(ready, question, capability, who, check):
+    lab, twins = ready
+    team = guide.Squad({t["athlete"]: t["digest"] for t in twins if t["metric"] == "CMJ_HEIGHT"})
+    proposal = guide.propose(lab, question, None, team=team)
+    step, before = proposal.steps[0], len(lab.store.history())
+    assert step.capability == capability and check(step.request) and len(lab.store.history()) == before
+    if who is not None:
+        assert step.request["who"] == (dict(athletes=who, where={}) if isinstance(who, list) else dict(athletes=[], where=who))
+    if capability != "sensitivity":
+        assert guide.approve(lab, proposal, accept_exploratory=True)[0]["digest"] and lab.store.events(1)[0]["actor"] == guide.ACTOR
+
+
+@pytest.mark.parametrize("question, words", [
+    ("will the wingers get injured", "outside"), ("which player is cleared to play", "outside"), ("7 day taper for goalkeepers called Bob", None),
+    ("9 matches in 1 week for the wingers", "Only"), ("tell me a story", "did not understand"), ("200% less for the wingers", "more than 100%")])
+def test_assistant_declines_what_it_cannot_support(ready, question, words):
+    lab, twins = ready
+    team = guide.Squad({t["athlete"]: t["digest"] for t in twins if t["metric"] == "CMJ_HEIGHT"})
+    if words is None:  # no known name or group: falls back to the players on screen
+        assert guide.propose(lab, question, None, team=team).steps[0].request["who"] == dict(athletes=[], where={})
+        return
+    with pytest.raises(Refusal, match=words):
+        guide.propose(lab, question, None, team=team)

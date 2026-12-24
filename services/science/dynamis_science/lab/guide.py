@@ -8,16 +8,28 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, timedelta
 
-from . import simulate
+from . import simulate, squad
 from .lab import CAPABILITIES, Lab, Scenario, design_ranges
 from .response import Refusal
+from .squad import PlanSpec, SquadScenario, Who
 
 ACTOR = "assistant"
 EXAMPLES = ("compare a 10 day taper with holding for 6 weeks", "add 20% volume for 6 weeks", "find the best taper length and depth",
             "what matters most", "what if two sessions are missed", "which athletes can be modelled", "calibrate A02 IMTP")
-OUT_OF_SCOPE = re.compile(r"\b(injur\w*|diagnos\w*|medical|readiness|optimal|prescri\w*|return to play)\b", re.I)
+SQUAD_EXAMPLES = ("4 matches in 2 weeks for the starters, with lighter training", "who is best placed for the match", "7 day taper of 40% for P20",
+                  "10% more volume for the midfielders", "how many players will be below usual after 4 matches")
+OUT_OF_SCOPE = re.compile(r"\b(injur\w*|diagnos\w*|medical|readiness|optimal|prescri\w*|return to play|cleared)\b", re.I)
+
+
+@dataclass(frozen=True)
+class Squad:
+    """What the workbench is showing when a question about players is asked."""
+    twins: dict[str, str]                # athlete -> model of the outcome on screen
+    pools: tuple[str, ...] = ()
+    who: Who = field(default_factory=Who)
+    days: int = 14
 
 
 @dataclass(frozen=True)
@@ -32,7 +44,7 @@ class Proposal:
     question: str
     understood: str                      # what the assistant took the question to mean, in plain words
     steps: tuple[Step, ...] = ()
-    scenarios: tuple[Scenario, ...] = () # ghost branches to preview before approval
+    scenarios: tuple[Scenario | SquadScenario, ...] = () # ghost branches to preview before approval
     notes: tuple[str, ...] = field(default=())
 
 
@@ -41,8 +53,8 @@ def _number(pattern: str, text: str, default):
     return float(found.group(1)) if found else default
 
 
-def propose(lab: Lab, question: str, dataset: str | None, twin_digest: str | None) -> Proposal:
-    """Read-only. Raises Refusal when the question is out of scope or not understood."""
+def propose(lab: Lab, question: str, dataset: str | None, twin_digest: str | None = None, team: Squad | None = None) -> Proposal:
+    """Read-only. With ``team``, plans fit many athletes; otherwise the question is about one model. Raises Refusal when the question is out of scope or not understood."""
     text = question.lower().strip()
     if found := OUT_OF_SCOPE.search(text):
         raise Refusal(f"“{found.group(0)}” is outside what this model can support. It can compare training plans you describe, "
@@ -51,6 +63,8 @@ def propose(lab: Lab, question: str, dataset: str | None, twin_digest: str | Non
         return Proposal(question, "List which athletes have enough data", (Step("check_data", dict(dataset=_need(dataset, "dataset")), "Read only"),))
     if re.search(r"\b(calibrate|fit|model)\b", text):
         return _calibration(lab, question, text, _need(dataset, "dataset"))
+    if team:
+        return _squad(lab, question, text, team)
     twin = lab.store.get(_need(twin_digest, "calibrated athlete model"), "twin")
     weeks = int(_number(r"(\d+)\s*-?\s*weeks?", text, 6))
     if not 1 <= weeks <= 12:
@@ -95,6 +109,78 @@ def propose(lab: Lab, question: str, dataset: str | None, twin_digest: str | Non
                     tuple(scenarios), tuple(x["message"] for x in limits))
 
 
+def _who(text: str, roster) -> Who | None:
+    """The players a question names: by code, by any roster category, or by body mass."""
+    names = [a for a in roster["athlete"] if re.search(rf"\b{re.escape(a.lower())}\b", text)]
+    if names:
+        return Who(athletes=names)
+    where = {}
+    for column in roster.columns:
+        if column != "athlete" and not roster[column].dtype.is_numeric():
+            found = [v for v in roster[column].unique().drop_nulls().sort() if re.search(rf"\b{re.escape(str(v).lower())}s?\b", text)]
+            if found:
+                where[column] = found
+    mass = re.search(r"\b(over|above|under|below)\s+(\d+(?:\.\d+)?)\s*kg", text)
+    if mass and "body_mass" in roster.columns:
+        where["body_mass"] = (float(mass[2]), 1000.0) if mass[1] in ("over", "above") else (0.0, float(mass[2]))
+    return Who(where=where) if where else Who() if re.search(r"\b(everyone|everybody|whole|all players|squad|team)\b", text) else None
+
+
+def match_days(now: date, on: date, count: int) -> list[date]:
+    """Tuesday or Wednesday and Saturday matches: the usual congested pattern, latest ``count`` before ``on``."""
+    return [d for k in range((on - now).days) if (d := now + timedelta(k)).weekday() in (2, 5)][-count:] if count else []
+
+
+def _squad(lab: Lab, question: str, text: str, team: Squad) -> Proposal:
+    first = lab.store.get(next(iter(team.twins.values())), "twin")
+    roster, now = lab.roster(first["dataset"]), date.fromisoformat(first["now"])
+    who = _who(text, roster) or team.who
+    people = squad.select(roster, list(team.twins), who)
+    if not people:
+        raise Refusal("No athlete with a model matches that.")
+    label = people[0] if len(people) == 1 else f"{len(people)} athletes"
+    weeks = _number(r"(\d+)\s*-?\s*weeks?", text, None)
+    if weeks is not None and not 1 <= weeks <= 12:
+        raise Refusal("Plans can run from 1 to 12 weeks.")
+    days = int(weeks * 7) if weeks else team.days
+    base = dict(twins=list(team.twins.values()), pools=list(team.pools), who=who.model_dump(), on=(now + timedelta(days)).isoformat())
+    if len(people) == 1 and re.search(r"\b(matters?|sensitiv\w*|drives?|uncertain\w*|best taper|map|grid|sweep|miss\w*|worst)\b", text) and "match" not in text:
+        pool = next((p for p in team.pools if team.twins[people[0]] in lab.store.get(p, "pool")["twins"]), None)
+        alone = propose(lab, f"{question} {max(1, days // 7)} weeks" if not weeks else question, None, team.twins[people[0]])
+        return replace(alone, steps=tuple(replace(s, request={**s.request, "pool": pool}) for s in alone.steps))
+    matches = int(_number(r"(\d+)\s*(?:matches|match|games|game)\b", text, 4 if re.search(r"\b(cup|congest\w*|fixture\w*)\b", text) else 0))
+    minutes, change = _number(r"(\d+)\s*min", text, 90.0), _number(r"(\d+(?:\.\d+)?)\s*%", text, None)
+    busy = dict(matches=match_days(now, now + timedelta(days), matches), minutes=minutes, match_rpe=8.0)
+    if matches and len(busy["matches"]) < matches:
+        raise Refusal(f"Only {len(busy['matches'])} midweek and weekend dates fit in {days} days; choose a later date or fewer matches.")
+    if re.search(r"\b(who|which|best placed|highest|rank|how many)\b", text):
+        plan = SquadScenario(name=f"{matches} matches, {minutes:g} min" if matches else "Usual week", plan=PlanSpec(**busy) if matches else PlanSpec())
+        if len(people) < 2:
+            raise Refusal("Comparing players needs at least two of them.")
+        return Proposal(question, f"Compare {label} with each other on {now + timedelta(days):%d %B}, each against their own usual result",
+                        (Step("rank", dict(**base, plan=plan.model_dump(mode="json"), top=min(3, len(people) - 1)), "Forecasts tests, not match performance"),), (plan,))
+    hold, lighter = SquadScenario(name="Usual week"), re.search(r"\b(light\w*|less|reduc\w*|rest\w*|manag\w*|cut|lower|fewer)\b", text)
+    if matches:
+        plans = [SquadScenario(name=f"{matches} matches, {minutes:g} min", plan=PlanSpec(**busy))]
+        plans = [plans[0], SquadScenario(name="Same, lighter training", plan=PlanSpec(**busy, volume=1 - (change or 30) / 100, rest_after=1))] if lighter else [hold, plans[0]]
+    elif "taper" in text:
+        length, cut = int(_number(r"(\d+)\s*-?\s*days?", text, 7)), (40 if change is None else change)
+        if not 0 < length <= days or not 0 < cut <= 100:
+            raise Refusal("The taper must fit inside the plan and cut between 0 and 100% of volume.")
+        plans = [hold, SquadScenario(name=f"{length}-day taper, −{cut:g}%", plan=PlanSpec(taper_days=length, taper_cut=cut / 100))]
+    elif re.search(r"\b(stop|time off|detrain\w*)\b", text):
+        plans = [hold, SquadScenario(name="Stop training", plan=PlanSpec(volume=0))]
+    elif lighter or re.search(r"\b(add|increase|more|build|raise|harder|extra|top.?up)\b", text):
+        change = 15 if change is None else change
+        if lighter and change > 100:
+            raise Refusal("Volume cannot fall by more than 100%.")
+        plans = [hold, SquadScenario(name=f"Volume {'−' if lighter else '+'}{change:g}%", plan=PlanSpec(volume=1 + (-change if lighter else change) / 100))]
+    else:
+        raise Refusal("I did not understand that. Try: " + "; ".join(SQUAD_EXAMPLES[:3]) + ".")
+    return Proposal(question, f"Compare {plans[1].name.lower()} with {plans[0].name.lower()} for {label} on {now + timedelta(days):%d %B}",
+                    (Step("squad", dict(**base, scenarios=[p.model_dump(mode="json") for p in plans], reference=plans[0].name), "Same draws for every plan"),), tuple(plans))
+
+
 def _need(value, label):
     if not value:
         raise Refusal(f"Choose a {label} first.")
@@ -127,6 +213,6 @@ def approve(lab: Lab, proposal: Proposal, accept_exploratory: bool = False, tick
 def with_scenarios(proposal: Proposal, scenarios: list[Scenario]) -> Proposal:
     """The researcher's edits to a comparison, before approval."""
     step = proposal.steps[0]
-    if step.capability != "simulate":
+    if step.capability not in ("simulate", "squad"):
         raise Refusal("Only a scenario comparison can be edited here.")
-    return replace(proposal, scenarios=tuple(scenarios), steps=(replace(step, request={**step.request, "scenarios": [s.model_dump() for s in scenarios]}),))
+    return replace(proposal, scenarios=tuple(scenarios), steps=(replace(step, request={**step.request, "scenarios": [s.model_dump(mode="json") for s in scenarios], "reference": scenarios[0].name}),))
