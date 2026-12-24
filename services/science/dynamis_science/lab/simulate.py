@@ -42,16 +42,25 @@ class Draws:
         return self.level + self.a * self.F + self.g * self.G
 
 
-def draw(posterior: Posterior, count: int, seed: int) -> Draws:
-    """Exact independent draws (grid node, then sigma, coefficients and drift given the node)."""
+def draw(posterior: Posterior, count: int, seed: int, known: tuple | None = None) -> Draws:
+    """Exact independent draws (grid node, then sigma, coefficients and drift given the node).
+
+    ``known`` (node, sigma, effects) comes from a squad model; only the level and drift are then drawn here.
+    """
     if not 100 <= count <= 50_000:
         raise Refusal("Use between 100 and 50,000 draws.")
     rng = np.random.default_rng([seed, 1])
     p, s, now = posterior, posterior.series, len(posterior.series.dose)
-    node = np.sort(rng.choice(len(p.weight), size=count, p=p.weight))
-    sigma = np.sqrt(p.rate[node] / rng.gamma(p.shape, size=count))
-    beta = p.mean[node] + sigma[:, None] * np.linalg.solve(
-        np.linalg.cholesky(p.prec[node]).transpose(0, 2, 1), rng.standard_normal((count, p.mean.shape[1], 1)))[..., 0]
+    if known:
+        node, sigma, effects = known
+        away, first = effects - p.mean[node][:, 1:], p.prec[node][:, 0]
+        level = p.mean[node, 0] - np.sum(first[:, 1:] * away, axis=1) / first[:, 0] + sigma / np.sqrt(first[:, 0]) * rng.standard_normal(count)
+        beta = np.c_[level, effects]
+    else:
+        node = np.sort(rng.choice(len(p.weight), size=count, p=p.weight))
+        sigma = np.sqrt(p.rate[node] / rng.gamma(p.shape, size=count))
+        beta = p.mean[node] + sigma[:, None] * np.linalg.solve(
+            np.linalg.cholesky(p.prec[node]).transpose(0, 2, 1), rng.standard_normal((count, p.mean.shape[1], 1)))[..., 0]
     t = (s.day - s.day[0]).astype(float)
     X = p.design(s.day)
     drift = np.empty(count)
@@ -67,7 +76,7 @@ def draw(posterior: Posterior, count: int, seed: int) -> Draws:
     trained, two, zero = p.family not in LOAD_FREE, p.family == "fitness_fatigue", np.zeros(count)
     final = p.design(np.array([now]))[:, 0]
     trend = beta[:, 1] / TREND_DAYS if p.family == "trend" else zero
-    order = rng.permutation(count)  # draws are sorted by node; shuffle so any prefix is a valid sample
+    order = np.arange(count) if known else rng.permutation(count)  # draws are sorted by node; shuffle so any prefix is a valid sample
     return Draws(now, tau1 if trained else zero + 1, p.tau2[node] if two else zero + 1, p.lam[node], sigma,
                  beta[:, 0] + drift + trend * now, beta[:, 1] if trained else zero, beta[:, 2] if two else zero,
                  final[node, 1] if trained else zero, final[node, 2] if two else zero, trend).take(order)

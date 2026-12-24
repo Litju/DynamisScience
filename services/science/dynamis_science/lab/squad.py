@@ -1,8 +1,8 @@
 """Scenarios for any set of athletes: whole squads, positions, roles, body-mass bands or hand-picked players.
 
-Each athlete keeps their own calibrated model; nothing here pools athletes into one response. A group
-result is therefore about *these* athletes, not about, say, forwards in general. An athlete whose tests
-do not respond to training still gets a forecast, but never a training effect.
+Each athlete keeps their own model, optionally informed by a squad model (``pool``). A group result is
+about *these* athletes, not about, say, forwards in general. An athlete with no training signal of their
+own and no squad model still gets a forecast from their tests, but never a training effect.
 """
 from __future__ import annotations
 
@@ -59,6 +59,7 @@ class SquadScenario(Request):
 class SquadSimulate(Request):
     """Compare plans across a squad on one date, for each athlete and for each group."""
     twins: Annotated[list[str], Field(min_length=1, max_length=200)]
+    pools: list[str] = []    # squad models to use for these athletes
     scenarios: Annotated[list[SquadScenario], Field(min_length=2, max_length=6)]
     reference: str
     on: date
@@ -72,11 +73,13 @@ class SquadSimulate(Request):
 class Rank(Request):
     """Compare athletes with each other on one date, under a plan, on one or several outcomes."""
     twins: Annotated[list[str], Field(min_length=2, max_length=600)]
+    pools: list[str] = []
     on: date
     who: Who = Who()
     plan: SquadScenario = SquadScenario(name="As the last four weeks")
     top: Annotated[int, Field(ge=1, le=50)] = 1
-    scale: Literal["units", "own", "mass"] = "units"
+    scale: Literal["own", "units", "mass"] = "own"   # "own" is percent above each athlete's own mean test
+    margin: Annotated[float, Field(ge=0, le=50)] = 5.0   # percent under their own mean that counts as below usual
     exponent: Annotated[float, Field(ge=0, le=1)] = 0.67
     weights: dict[str, Annotated[float, Field(ge=0)]] = {}   # outcome -> weight, only when several are compared
     group_by: str | None = None
@@ -91,12 +94,16 @@ class Member:
     metric: str
     digest: str
     draws: simulate.Draws
-    trained: bool          # False: a load-free forecast because training does not improve this athlete's forecasts
+    basis: str             # "own" model, informed by the "squad", or "tests" only when neither shows a training signal
     habitual: float
     week: tuple[float, ...]
     now: date
     dose: str
     usual: float           # mean of the athlete's recorded tests
+
+    @property
+    def trained(self) -> bool:
+        return self.basis != "tests"
 
 
 def select(roster: pl.DataFrame, athletes: list[str], who: Who) -> list[str]:
@@ -207,7 +214,7 @@ def contrasts(values: np.ndarray, members: list[Member], names: list[str], refer
     """Per athlete, per group and overall. Percentages are of each athlete's own usual result, so large athletes do not dominate."""
     delta = values - values[names.index(reference)]
     percent = 100 * delta / np.array([m.usual for m in members])[:, None]
-    rows = [dict(athlete=m.athlete, group=groups.get(m.athlete), scenarios=[
+    rows = [dict(athlete=m.athlete, group=groups.get(m.athlete), basis=m.basis, scenarios=[
         dict(name=n, expected=_interval(values[s, i]), difference=_interval(delta[s, i]), percent=_interval(percent[s, i]),
              chance_higher=None if n == reference else float((delta[s, i] > 0).mean())) for s, n in enumerate(names)])
         for i, m in enumerate(members)]
@@ -221,6 +228,19 @@ def contrasts(values: np.ndarray, members: list[Member], names: list[str], refer
              likely_lower=None if n == reference else int(((delta[s, at] < 0).mean(axis=1) > 0.95).sum())) for s, n in enumerate(names)])
         for label, at in sets.items()]
     return dict(athletes=rows, groups=summary)
+
+
+def below_usual(value: np.ndarray, usual: np.ndarray, margin: float) -> tuple[np.ndarray, list[float]]:
+    """Chance that each athlete is more than ``margin`` percent under their own mean, and the distribution of how many are."""
+    below = value < usual[:, None] * (1 - margin / 100)
+    return below.mean(axis=1), (np.bincount(below.sum(axis=0), minlength=len(value) + 1) / value.shape[1]).tolist()
+
+
+def weight_stability(standard: np.ndarray, top: int, seed: int, trials: int = 500) -> np.ndarray:
+    """(outcome, athlete) mean standard scores -> share of all possible weightings that put each athlete in the top places."""
+    weights = np.random.default_rng([seed, 6]).dirichlet(np.ones(len(standard)), trials)
+    order = np.argsort(-(weights @ standard), axis=1)[:, :top]
+    return np.bincount(order.ravel(), minlength=standard.shape[1]) / trials
 
 
 def ranking(score: np.ndarray, top: int) -> list[dict]:

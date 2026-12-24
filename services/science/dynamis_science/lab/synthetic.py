@@ -80,14 +80,15 @@ def _write(folder: Path, tables: dict[str, list[dict]], truth: dict) -> dict:
     return out
 
 
-# position -> (players, body mass mean, jump height mean)
-FOOTBALL = {"Goalkeeper": (2, 87, 41.0), "Centre back": (4, 85, 39.0), "Full back": (4, 74, 39.5),
-            "Midfielder": (6, 75, 37.5), "Winger": (4, 72, 41.0), "Striker": (3, 81, 40.5)}
+# position -> (players, body mass mean, jump height mean); masses, loads, match RPE and test noise follow the
+# published football values listed in docs/lab/evidence.md, jump differences between positions are assumed
+FOOTBALL = {"Goalkeeper": (2, 84, 42.0), "Centre back": (4, 83, 41.0), "Full back": (4, 75, 42.0),
+            "Midfielder": (6, 72, 40.0), "Winger": (4, 70, 43.0), "Striker": (3, 79.5, 42.0)}
 MINUTES = {"Starter": 90, "Rotation": 55, "Reserve": 15}
 SESSIONS = {0: (45, 3.0), 1: (75, 6.0), 3: (70, 5.5), 4: (45, 3.5)}  # weekday -> minutes, RPE in a one-match week
 
 
-def generate_squad(folder: str | Path, seed: int = 20261224, weeks: int = 28, positions: dict | None = None) -> dict:
+def generate_squad(folder: str | Path, seed: int = 20261224, weeks: int = 28, positions: dict | None = None, responders: float = 0.8, noise_scale: float = 1.0) -> dict:
     """A football squad with a match calendar, session-RPE load, jump and pull tests, and a roster.
 
     Congested periods have a midweek match; players respond differently and some do not respond at all.
@@ -101,7 +102,7 @@ def generate_squad(folder: str | Path, seed: int = 20261224, weeks: int = 28, po
             athlete, rng = f"P{number:02d}", np.random.default_rng([seed, number])
             status = ("Starter", "Starter", "Rotation", "Starter", "Reserve", "Rotation")[(k + number) % 6]
             body = round(rng.normal(mass, 4), 1)
-            responds = rng.random() > 0.2
+            responds = rng.random() < responders
             effect = (rng.normal(0.20, 0.05), rng.normal(-0.20, 0.05)) if responds else (0.0, 0.0)  # share of the athlete's level
             days = weeks * 7
             dose = np.zeros(days)
@@ -112,7 +113,7 @@ def generate_squad(folder: str | Path, seed: int = 20261224, weeks: int = 28, po
                 if off:
                     minutes *= 0.5
                 elif weekday == 5 or congested and weekday == 2:
-                    kind, minutes, rpe = "match", max(0, min(95, rng.normal(MINUTES[status], 12))), 7.5
+                    kind, minutes, rpe = "match", max(0, min(95, rng.normal(MINUTES[status], 12))), 7.9
                     if minutes < 30:  # unused players train instead
                         kind, minutes, rpe = "pitch", 55, 6.0
                 elif congested:
@@ -125,15 +126,16 @@ def generate_squad(folder: str | Path, seed: int = 20261224, weeks: int = 28, po
                 dose[day] = minutes * rpe
                 exposures.append(dict(athlete=athlete, date=START + timedelta(day), activity=kind, status="performed", minutes=minutes, rpe=rpe))
             F, G = component(dose / dose[:28].mean() - 1, np.array(TAU)).T
+            levels = {}
             for metric, level, noise, trial_noise, every, trials in (
-                    ("CMJ_HEIGHT", rng.normal(jump, 2.5), 0.024, 0.018, (1, 4), 3),
-                    ("IMTP_PEAK_FORCE", 165 * body**0.67 * rng.normal(1, 0.07), 0.028, 0.02, (1,), 2)):
-                unit = UNITS[metric]
+                    ("CMJ_HEIGHT", rng.normal(jump, 3.0), 0.030 * noise_scale, 0.022 * noise_scale, (1, 4), 3),
+                    ("IMTP_PEAK_FORCE", 165 * body**0.67 * rng.normal(1, 0.07), 0.035 * noise_scale, 0.02 * noise_scale, (1,), 2)):
+                unit, levels[metric] = UNITS[metric], float(level)
                 for day in range(7, days):
                     if day % 7 in every:
                         session = level * (1 + effect[0] * F[day] + effect[1] * G[day] + rng.normal(0, noise))
                         tests += [dict(athlete=athlete, date=START + timedelta(day), metric=metric, trial=t + 1,
                                        value=round(session + level * rng.normal(0, trial_noise), 2), unit=unit) for t in range(trials)]
             roster.append(dict(athlete=athlete, position=position, role=status, body_mass=body, expected_minutes=MINUTES[status]))
-            truth[athlete] = dict(position=position, responds=bool(responds), effect_share=effect)
+            truth[athlete] = dict(position=position, responds=bool(responds), effect_share=effect, level=levels)
     return _write(folder, dict(exposures=exposures, tests=tests, roster=roster), dict(label="SYNTHETIC", seed=seed, tau_days=TAU, athletes=truth))

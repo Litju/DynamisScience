@@ -19,12 +19,12 @@ ALL = ["a", "b", "c", "d"]
 def member(name="b", mean=40.0, sd=1.0, a=0.0, count=4000, dose="session_rpe", now=date(2026, 8, 3), seed=0):
     z, flat = np.random.default_rng(seed), np.zeros(count)
     draws = simulate.Draws(100, flat + 38, flat + 8, flat, flat + 1e-9, z.normal(mean, sd, count), flat + a, flat, flat, flat, flat)
-    return squad.Member(name, "CMJ_HEIGHT", name, draws, True, 100.0, (200.0, 0.0, 200.0, 0.0, 300.0, 0.0, 0.0), now, dose, mean)
+    return squad.Member(name, "CMJ_HEIGHT", name, draws, "own", 100.0, (200.0, 0.0, 200.0, 0.0, 300.0, 0.0, 0.0), now, dose, mean)
 
 
 @pytest.fixture(scope="module")
 def ready(tmp_path_factory):
-    files = synthetic.generate_squad(tmp_path_factory.mktemp("source"), positions={"Centre back": (3, 85, 39.0), "Winger": (3, 72, 41.0)})
+    files = synthetic.generate_squad(tmp_path_factory.mktemp("source"), positions={"Centre back": (3, 85, 39.0), "Winger": (3, 72, 41.0)}, noise_scale=0.6)
     lab = Lab(tmp_path_factory.mktemp("lab") / "workspace")
     dataset = lab.call("import_data", dict(name="Squad", origin="SYNTHETIC", **{k: str(files[k]) for k in ("exposures", "tests", "roster")}))["digest"]
     jobs = [dict(dataset=dataset, athlete=f"P{i:02d}", metric=m, dose="session_rpe", draws=1000) for m in ("CMJ_HEIGHT", "IMTP_PEAK_FORCE") for i in range(1, 7)]
@@ -94,6 +94,16 @@ def test_chance_of_being_best_matches_the_normal_closed_form():
     assert first["shortfall"] == pytest.approx(s * norm.pdf(d / s) - d * norm.cdf(-d / s), abs=0.01)
 
 
+def test_counts_below_usual_and_weight_stability():
+    value = np.array([[90.0, 96, 80, 100], [40, 40, 50, 30]])
+    chance, count = squad.below_usual(value, np.array([100.0, 40.0]), 5)
+    assert chance.tolist() == [0.5, 0.25] and count == [0.25, 0.75, 0.0]
+    better_everywhere = np.array([[2.0, 0, 0], [2.0, 0, 1]])
+    assert squad.weight_stability(better_everywhere, 1, 1).tolist() == [1, 0, 0]
+    split = squad.weight_stability(np.array([[1.0, 0], [0, 1.0]]), 1, 1)   # each is best on one outcome
+    assert split == pytest.approx([0.5, 0.5], abs=0.06)
+
+
 def test_ranks_match_a_plain_loop():
     score = np.random.default_rng(2).normal(size=(7, 300))
     ranks = np.array([[1 + sum(other > score[i, k] for other in score[:, k]) for k in range(300)] for i in range(7)])
@@ -149,9 +159,10 @@ def test_athletes_without_a_training_signal_never_get_a_plan_effect_but_can_be_c
     assert {t["athlete"] for t in deaf} <= {r["athlete"] for r in out["left_out"]}
     ranks = lab.call("rank", dict(twins=digests(twins), on=on(twins, 7), accept_exploratory=True))
     basis = {r["athlete"]: r["basis"] for r in ranks["outcomes"][0]["athletes"]}
-    assert all(basis[t["athlete"]] == "tests only" for t in deaf) and len(basis) == 6
+    assert all(basis[t["athlete"]] == "tests" for t in deaf) and len(basis) == 6
     assert sum(r["chance_top"] for r in ranks["combined"]) == pytest.approx(1)
-    assert ranks["meaning"] == "Forecast test results, not match performance."
+    assert ranks["meaning"].startswith("Forecast test results, not match performance.")
+    assert sum(ranks["outcomes"][0]["below_count"]) == pytest.approx(1) and len(ranks["outcomes"][0]["below_count"]) == 7
     assert lab.call("replay", dict(digest=ranks["digest"]))["matches"]
 
 
@@ -163,8 +174,8 @@ def test_several_outcomes_need_the_users_own_weights(ready):
     out = lab.call("rank", dict(**both, weights=dict(CMJ_HEIGHT=1, IMTP_PEAK_FORCE=0), group_by="position"))
     alone = {r["athlete"]: r["chance_top"] for r in out["outcomes"][0]["athletes"]}
     assert {r["athlete"]: r["chance_top"] for r in out["combined"]} == alone  # a zero weight changes nothing
-    scaled = lab.call("rank", dict(twins=digests(twins, "IMTP_PEAK_FORCE"), on=on(twins, 7), scale="mass", accept_exploratory=True))
-    assert scaled["outcomes"][0]["athletes"][0]["mean"] < 400
+    scaled = lab.call("rank", dict(twins=digests(twins, "IMTP_PEAK_FORCE"), on=on(twins, 7), scale="mass", exponent=1.0, accept_exploratory=True))
+    assert scaled["outcomes"][0]["athletes"][0]["mean"] < 80
 
 
 def test_refusals_name_the_reason(ready):

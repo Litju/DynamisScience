@@ -20,14 +20,14 @@ import numpy as np
 import polars as pl
 from pydantic import Field, ValidationError
 
-from . import data, response, simulate, squad
+from . import data, pool, response, simulate, squad
 from .response import LOAD_FREE, Priors, Refusal
 from .squad import Rank, Request, SquadSimulate
 from .store import Workspace, canonical, rounded
 
 RANGE_MARGIN = 0.15   # tolerated departure from the athlete's observed 7- and 28-day dose range
 MAX_HORIZON = 84
-SOURCES = ("data.py", "response.py", "simulate.py", "squad.py", "lab.py")
+SOURCES = ("data.py", "response.py", "simulate.py", "pool.py", "squad.py", "lab.py")
 
 
 class Cancelled(Exception):
@@ -75,6 +75,7 @@ class Scenario(Request):
 class Simulate(Request):
     """Simulate alternative training plans from a twin and compare them on one day."""
     twin: str
+    pool: str | None = None   # a squad model that this athlete belongs to
     scenarios: Annotated[list[Scenario], Field(min_length=1, max_length=8)]
     reference: str
     day: Annotated[int, Field(ge=1, le=MAX_HORIZON)] | None = None
@@ -86,6 +87,7 @@ class Simulate(Request):
 class Sensitivity(Request):
     """Apportion outcome variance between design choices and model uncertainty (Sobol indices)."""
     twin: str
+    pool: str | None = None   # a squad model that this athlete belongs to
     weeks: Annotated[int, Field(ge=1, le=12)]
     ranges: dict[Literal["volume", "adherence", "taper_days", "taper_cut"], tuple[float, float]]
     seed: int = 1
@@ -95,6 +97,7 @@ class Sensitivity(Request):
 class Sweep(Request):
     """Map a final taper's length and depth against repeating the last four weeks."""
     twin: str
+    pool: str | None = None   # a squad model that this athlete belongs to
     weeks: Annotated[int, Field(ge=1, le=12)]
     volume: Annotated[float, Field(gt=0, le=5)] = 1.0
     taper_days: list[Annotated[int, Field(ge=0, le=42)]] = [0, 4, 7, 10, 14, 18, 21]
@@ -106,6 +109,7 @@ class Sweep(Request):
 class Stress(Request):
     """Find the exact worst case for one plan under missed sessions and dose deviations."""
     twin: str
+    pool: str | None = None   # a squad model that this athlete belongs to
     scenario: Scenario
     day: Annotated[int, Field(ge=1, le=MAX_HORIZON)] | None = None
     missed: Annotated[int, Field(ge=0, le=20)] = 2
@@ -124,8 +128,15 @@ class Export(Request):
     path: str
 
 
+class Pool(Request):
+    """Fit a squad model, so athletes with few or noisy tests borrow strength from the others."""
+    twins: Annotated[list[str], Field(min_length=pool.MIN_ATHLETES, max_length=200)]
+    draws: Annotated[int, Field(ge=500, le=20_000)] = 2000
+    seed: Annotated[int, Field(ge=0, le=2**31)] = 1
+
+
 CAPABILITIES = {  # name -> (request type, writes to the workspace or disk)
-    "import_data": (ImportData, True), "check_data": (CheckData, False), "calibrate": (Calibrate, True),
+    "import_data": (ImportData, True), "check_data": (CheckData, False), "calibrate": (Calibrate, True), "pool": (Pool, True),
     "simulate": (Simulate, True), "sensitivity": (Sensitivity, True), "sweep": (Sweep, True),
     "stress": (Stress, True), "squad": (SquadSimulate, True), "rank": (Rank, True), "replay": (Replay, False), "export": (Export, True),
 }
@@ -262,6 +273,44 @@ class Lab:
         digest = self.store.put("twin", body, f"twin/{r.athlete}/{r.metric}/{r.dose}")
         return dict(digest=digest, **rounded(body))
 
+    def _pool(self, r: Pool, tick) -> dict:
+        members, twins, _ = self.members(sorted(set(r.twins)))
+        t = list(twins.values())
+        if len({x["metric"] for x in t}) != 1 or any(x["family"] != "fitness_fatigue" for x in t):
+            raise Refusal("A squad model needs two-component models of one outcome.")
+        level = np.array([m.usual for m in members])
+        gate = pool.gate([x["gate"]["gain"] for x in t], [x["gate"]["gain_se"] for x in t])
+        found, draws = pool.join([self._refit(x, x["family"]) for x in t], level, r.draws, r.seed, tick=tick)
+        if found["effective"] < pool.MIN_EFFECTIVE:
+            raise Refusal("The squad model could not be computed reliably; check athletes with extreme responses.")
+        interval = lambda x: {k: 100 * v for k, v in squad._interval(x).items()}  # noqa: E731
+        rows = []
+        for i, (m, x) in enumerate(zip(members, t)):
+            alone = self.draws(x)
+            rows.append(dict(athlete=m.athlete, twin=m.digest, alone=x["status"], gain=x["gate"]["gain"], effects={
+                name: dict(alone=interval(one / m.usual), squad=interval(found["theta"][i, :, k])) for k, (name, one) in enumerate((("slow", alone.a), ("fast", alone.g)))}))
+        buffer = io.BytesIO()
+        np.savez_compressed(buffer, **{k: np.array([getattr(d, k) for d in draws], np.float32) for k in vars(draws[0]) if k != "now"})
+        body = dict(twins=[m.digest for m in members], request=r.model_dump(mode="json"), dataset=t[0]["dataset"], origin=t[0]["origin"], metric=t[0]["metric"], unit=t[0]["unit"],
+                    dose=t[0]["dose"], status="SUPPORTED" if gate["supported"] else "NOT SUPPORTED", gate=gate, effective=found["effective"], athletes=rows,
+                    squad={name: dict(mean=interval(found["mean"][:, k]), spread=interval(found["omega"][:, k])) for k, name in enumerate(("slow", "fast"))},
+                    draws_file=self.store.put_blob(buffer.getvalue()), version=pool.VERSION, environment=environment())
+        return dict(digest=self.store.put("pool", body, f"pool/{t[0]['metric']}/{t[0]['dose']}"), **rounded(body))
+
+    def model(self, twin: str, pooled: str | None = None) -> tuple[dict, simulate.Draws]:
+        """An athlete's model and draws, informed by the squad model when one is given and supported."""
+        t = self.store.get(twin, "twin")
+        if not pooled:
+            return t, self.draws(t)
+        p = self.store.get(pooled, "pool")
+        if twin not in p["twins"]:
+            raise Refusal(f"{t['athlete']} is not part of that squad model.")
+        if p["status"] != "SUPPORTED":
+            raise Refusal("Across the squad, training does not improve forecasts of unseen tests, so the squad model cannot be used.")
+        with np.load(io.BytesIO(self.store.get_blob(p["draws_file"]))) as stored:
+            row = p["twins"].index(twin)
+            return {**t, "status": "SUPPORTED"}, simulate.Draws(len(t["series"]["dose"]), **{k: stored[k][row].astype(float) for k in stored.files})
+
     def draws(self, twin: dict) -> simulate.Draws:
         with np.load(io.BytesIO(self.store.get_blob(twin["draws_file"]))) as stored:
             return simulate.Draws(len(twin["series"]["dose"]), **{k: stored[k] for k in stored.files})
@@ -304,17 +353,16 @@ class Lab:
     # simulation -------------------------------------------------------------------------------
 
     def _simulate(self, r: Simulate, tick) -> dict:
-        twin = self.store.get(r.twin, "twin")
+        twin, draws = self.model(r.twin, r.pool)
         status, limits = self._status(twin, r.scenarios, r.accept_exploratory)
         plans = [_plan(s) for s in r.scenarios]
         horizon = len(plans[0].dose)
         day = r.day or horizon
-        paths = simulate.run(self.draws(twin), plans, twin["habitual"], r.seed)
+        paths = simulate.run(draws, plans, twin["habitual"], r.seed)
         tick(0.6)
         summary = simulate.summarise(paths, day, r.reference, r.difference)
-        series = response.Series(np.asarray(twin["series"]["dose"]) / twin["habitual"] - 1, np.asarray(twin["series"]["day"]), np.asarray(twin["series"]["value"]))
-        baseline = response.fit(series, twin["gate"]["baseline"], Priors(**{**twin["priors"], "lambdas": tuple(twin["priors"]["lambdas"])}))
-        ahead = baseline.predict(np.arange(len(series.dose), len(series.dose) + horizon + 1))
+        past = len(twin["series"]["dose"])
+        ahead = self._refit(twin, twin["gate"]["baseline"]).predict(np.arange(past, past + horizon + 1))
         body = dict(twin=r.twin, request=r.model_dump(mode="json", exclude={"twin"}), status=status, limits=limits, origin=twin["origin"],
                     metric=twin["metric"], unit=twin["unit"], now=twin["now"], summary=summary,
                     bands={p.name: simulate.bands(paths[p.name]).tolist() for p in plans},
@@ -331,27 +379,27 @@ class Lab:
         return self._status(twin, [Scenario(name=p.name, dose=list(p.dose)) for p in plans], accept)
 
     def _sensitivity(self, r: Sensitivity, tick) -> dict:
-        twin = self.store.get(r.twin, "twin")
+        twin, draws = self.model(r.twin, r.pool)
         value = lambda key, end, default: r.ranges[key][end] if key in r.ranges else default  # noqa: E731
         light = dict(volume=value("volume", 0, 1.0) * value("adherence", 0, 1.0),
                      taper_days=round(value("taper_days", 1, 0)), taper_cut=min(1.0, max(0.0, value("taper_cut", 1, 0))))
         corners = [self._design(twin, r.weeks, name="Lightest corner", **light),
                    self._design(twin, r.weeks, name="Heaviest corner", volume=value("volume", 1, 1.0))]
         status, limits = self._corner_status(twin, corners, r.accept_exploratory)
-        result = simulate.sensitivity(self.draws(twin), twin["habitual"], twin["usual_week"], r.weeks * 7,
+        result = simulate.sensitivity(draws, twin["habitual"], twin["usual_week"], r.weeks * 7,
                                       date.fromisoformat(twin["now"]).weekday(), dict(r.ranges), r.seed)
         body = dict(twin=r.twin, request=r.model_dump(mode="json", exclude={"twin"}), status=status, limits=limits, origin=twin["origin"],
                     unit=twin["unit"], result=result, environment=environment())
         return dict(digest=self.store.put("sensitivity", body, f"sensitivity/{twin['athlete']}/{twin['metric']}"), **rounded(body))
 
     def _sweep(self, r: Sweep, tick) -> dict:
-        twin = self.store.get(r.twin, "twin")
+        twin, draws = self.model(r.twin, r.pool)
         make = lambda d, c: self._design(twin, r.weeks, volume=r.volume, taper_days=int(d), taper_cut=float(c))  # noqa: E731
         hold = make(0, 0)
         cells = [self.limits(twin, [Scenario(name="cell", dose=list(make(d, c).dose))]) for c in r.taper_cuts for d in r.taper_days]
         outside = [any(f["code"] == "OUTSIDE_DOSE_RANGE" for f in cell) for cell in cells]
         status, limits = self._corner_status(twin, [hold], r.accept_exploratory)
-        result = simulate.sweep(self.draws(twin).take(slice(0, 2000)), make, r.taper_days, r.taper_cuts, twin["habitual"], r.seed, hold)
+        result = simulate.sweep(draws.take(slice(0, 2000)), make, r.taper_days, r.taper_cuts, twin["habitual"], r.seed, hold)
         result["outside"] = np.reshape(outside, (len(r.taper_cuts), len(r.taper_days))).tolist()
         if not r.accept_exploratory:  # cells the athlete's record cannot support stay empty, not coloured
             for key in ("delta", "probability"):
@@ -361,47 +409,53 @@ class Lab:
         return dict(digest=self.store.put("sweep", body, f"sweep/{twin['athlete']}/{twin['metric']}"), **rounded(body))
 
     def _stress(self, r: Stress, tick) -> dict:
-        twin = self.store.get(r.twin, "twin")
+        twin, draws = self.model(r.twin, r.pool)
         status, limits = self._status(twin, [r.scenario], r.accept_exploratory)
-        result = simulate.worst_case(self.draws(twin), _plan(r.scenario), twin["habitual"], r.day or len(r.scenario.dose), r.missed, r.deviation)
+        result = simulate.worst_case(draws, _plan(r.scenario), twin["habitual"], r.day or len(r.scenario.dose), r.missed, r.deviation)
         body = dict(twin=r.twin, request=r.model_dump(mode="json", exclude={"twin"}), status=status, limits=limits, origin=twin["origin"],
                     unit=twin["unit"], result=result, environment=environment())
         return dict(digest=self.store.put("stress", body, f"stress/{twin['athlete']}/{twin['metric']}"), **rounded(body))
 
     # squads -----------------------------------------------------------------------------------
 
-    def members(self, digests: list[str]) -> tuple[list[squad.Member], dict[str, dict], pl.DataFrame]:
+    def members(self, digests: list[str], pools: list[str] = ()) -> tuple[list[squad.Member], dict[str, dict], pl.DataFrame]:
         twins = {d: self.store.get(d, "twin") for d in dict.fromkeys(digests)}
         if len({t["dataset"] for t in twins.values()}) != 1 or len({t["dose"] for t in twins.values()}) != 1:
             raise Refusal("Compare models built from one dataset and one training measure.")
         if len({(t["athlete"], t["metric"]) for t in twins.values()}) != len(twins):
             raise Refusal("Choose one model for each athlete and outcome.")
+        informed = {d: p for p in pools for d in self.store.get(p, "pool")["twins"]}
         found = []
         for digest, t in twins.items():
-            trained = t["status"] == "SUPPORTED"
-            draws = self.draws(t) if trained else simulate.draw(self._load_free(t), t["draws"], t["seed"])
-            found.append(squad.Member(t["athlete"], t["metric"], digest, draws, trained, t["habitual"], tuple(t["usual_week"]),
+            if digest in informed:
+                (twins[digest], draws), basis = self.model(digest, informed[digest]), "squad"
+            elif t["status"] == "SUPPORTED":
+                draws, basis = self.draws(t), "own"
+            else:
+                draws, basis = simulate.draw(self._refit(t, t["gate"]["baseline"]), t["draws"], t["seed"]), "tests"
+            found.append(squad.Member(t["athlete"], t["metric"], digest, draws, basis, t["habitual"], tuple(t["usual_week"]),
                                       date.fromisoformat(t["now"]), t["dose"], float(np.mean(t["series"]["value"]))))
         return found, twins, self.roster(next(iter(twins.values()))["dataset"])
 
     @staticmethod
-    def _load_free(twin: dict) -> response.Posterior:
+    def _refit(twin: dict, family: str) -> response.Posterior:
+        """The stored series and priors under a model family; takes milliseconds and is deterministic."""
         s = twin["series"]
         series = response.Series(np.asarray(s["dose"]) / twin["habitual"] - 1, np.asarray(s["day"]), np.asarray(s["value"]))
-        return response.fit(series, twin["gate"]["baseline"], Priors(**{**twin["priors"], "lambdas": tuple(twin["priors"]["lambdas"])}))
+        return response.fit(series, family, Priors(**{**twin["priors"], "lambdas": tuple(twin["priors"]["lambdas"])}))
 
     def _suitable(self, members, twins, roster, scenarios, on, accept, need_training) -> tuple[list, list[dict], list[dict]]:
         """Members that can be used, those left out with reasons, and limits that make the rest exploratory."""
         kept, out, limits = [], [], []
         latest = max(m.now for m in members)
         for m in members:
-            reason = None
+            reason, days = None, squad.horizon(m, on)
             if (behind := (latest - m.now).days) > squad.STALE_DAYS:
                 reason = f"Records end {behind} days before the rest of the squad's."
             elif need_training and not m.trained:
                 reason = "Training does not improve forecasts of this athlete's tests, so a plan's effect cannot be estimated."
             else:
-                days, t = squad.horizon(m, on), twins[m.digest]
+                t = twins[m.digest]
                 found = []
                 if m.trained:
                     plans = [squad.build_plan(m, s, roster, days) for s in scenarios]
@@ -418,7 +472,7 @@ class Lab:
         return kept, out, limits
 
     def _squad(self, r: SquadSimulate, tick) -> dict:
-        members, twins, roster = self.members(r.twins)
+        members, twins, roster = self.members(r.twins, r.pools)
         if len({m.metric for m in members}) != 1:
             raise Refusal("Compare plans on one outcome at a time.")
         names = [s.name for s in r.scenarios]
@@ -437,7 +491,7 @@ class Lab:
         return dict(digest=self.store.put("squad", body, f"squad/{first['metric']}"), **rounded(body))
 
     def _rank(self, r: Rank, tick) -> dict:
-        members, twins, roster = self.members(r.twins)
+        members, twins, roster = self.members(r.twins, r.pools)
         metrics = sorted({m.metric for m in members})
         weights = r.weights or ({metrics[0]: 1.0} if len(metrics) == 1 else {})
         if set(weights) != set(metrics) or sum(weights.values()) <= 0:
@@ -456,40 +510,47 @@ class Lab:
             mass = {x["athlete"]: x["body_mass"] for x in roster.iter_rows(named=True) if x["body_mass"]}
             if missing := [a for a in athletes if a not in mass]:
                 raise Refusal(f"{missing[0]} has no body mass in the roster.")
-        outcomes, total = [], 0
+        outcomes, total, standard = [], 0, []
         for index, metric in enumerate(metrics):
             mine = sorted((m for m in members if m.metric == metric and m.athlete in athletes), key=lambda m: m.athlete)
             value = squad.paths(mine, [r.plan], roster, r.on, r.seed + 1000 * index)[0]
+            usual = np.array([m.usual for m in mine])
+            chance_below, count_below = squad.below_usual(value, usual, r.margin)
             if r.scale == "own":
-                value = 100 * (value / np.array([m.usual for m in mine])[:, None] - 1)
+                value = 100 * (value / usual[:, None] - 1)
             elif r.scale == "mass":
                 value = value / np.array([mass[m.athlete] ** r.exponent for m in mine])[:, None]
-            outcomes.append(dict(metric=metric, unit=twins[mine[0].digest]["unit"], athletes=[
-                dict(athlete=m.athlete, basis="training and tests" if m.trained else "tests only", **squad._interval(value[i]), **place)
+            outcomes.append(dict(metric=metric, unit="%" if r.scale == "own" else twins[mine[0].digest]["unit"], below_count=count_below, athletes=[
+                dict(athlete=m.athlete, basis=m.basis, usual=m.usual, chance_below=float(chance_below[i]), **squad._interval(value[i]), **place)
                 for i, (m, place) in enumerate(zip(mine, squad.ranking(value, r.top)))]))
             centre = value.mean(axis=1)  # standardised by the spread between these athletes, so outcomes in different units can be weighed
-            total = total + weights[metric] / sum(weights.values()) * (value - centre.mean()) / centre.std(ddof=1)
+            scaled = (value - centre.mean()) / centre.std(ddof=1)
+            standard.append(scaled.mean(axis=1))
+            total = total + weights[metric] / sum(weights.values()) * scaled
             tick((index + 1) / len(metrics))
         groups = squad.group(roster, athletes, r.group_by, r.bands)
         combined = [dict(athlete=a, group=groups.get(a), **squad._interval(total[i]), **place) for i, (a, place) in enumerate(zip(athletes, squad.ranking(total, r.top)))]
+        if len(metrics) > 1:  # shows how far the answer rests on the user's weights
+            for row, share in zip(combined, squad.weight_stability(np.array(standard), r.top, r.seed)):
+                row["top_under_any_weights"] = float(share)
         origin = next(iter(twins.values()))["origin"]
         body = dict(twins=sorted(m.digest for m in members if m.athlete in athletes), request=r.model_dump(mode="json"), origin=origin, weights=weights,
                     status="EXPLORATORY" if limits else "WITHIN VALIDATED LIMITS", limits=limits, left_out=left_out, outcomes=outcomes, combined=combined,
-                    meaning="Forecast test results, not match performance.", environment=environment())
+                    meaning="Forecast test results, not match performance. Athletes and outcomes are treated as independent.", environment=environment())
         return dict(digest=self.store.put("rank", body, "rank/" + "+".join(metrics)), **rounded(body))
 
     # evidence ---------------------------------------------------------------------------------
 
     def _replay(self, r: Replay, tick) -> dict:
         kind = next((o["kind"] for o in self.store.history() if o["digest"] == r.digest), None)
-        if kind not in ("twin", "simulation", "sensitivity", "sweep", "stress", "squad", "rank"):
+        if kind not in ("twin", "pool", "simulation", "sensitivity", "sweep", "stress", "squad", "rank"):
             raise Refusal("Only twins and computed results can be replayed.")
         stored = self.store.get(r.digest, kind)
         if kind == "twin":
             request = Calibrate(**{k: stored[k] for k in ("dataset", "athlete", "metric", "dose", "unknown", "family", "draws", "seed")})
             again = self._without_storing("_calibrate", request, tick)
-        elif kind in ("squad", "rank"):
-            again = self._without_storing(f"_{kind}", dict(squad=SquadSimulate, rank=Rank)[kind](**stored["request"]), tick)
+        elif kind in ("pool", "squad", "rank"):
+            again = self._without_storing(f"_{kind}", CAPABILITIES[kind][0](**stored["request"]), tick)
         else:
             capability, model = {"simulation": ("_simulate", Simulate), "sensitivity": ("_sensitivity", Sensitivity),
                                  "sweep": ("_sweep", Sweep), "stress": ("_stress", Stress)}[kind]
@@ -524,6 +585,8 @@ class Lab:
                 raise Refusal(f"No object {digest[:12]} in this workspace.")
             chain[digest] = self.store.get(digest)
             queue += [chain[digest][k] for k in ("twin", "dataset") if k in chain[digest]] + chain[digest].get("twins", [])
+            asked = chain[digest].get("request", {})
+            queue += [asked["pool"]] if asked.get("pool") else asked.get("pools", [])
         temporary = path.with_suffix(".partial")
         with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as bundle:
             for digest, body in chain.items():
