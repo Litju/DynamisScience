@@ -39,6 +39,7 @@ function write_result(result)
 end
 include("state_space.jl")
 include("panel.jl")
+include("joint.jl")
 function main(folder)
     JOB[] = folder
     given = read_job()

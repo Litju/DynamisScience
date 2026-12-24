@@ -116,10 +116,24 @@ class Capacity(Request):
     at: Annotated[list[Annotated[float, Field(gt=0)]], Field(max_length=6)] = []       # durations to predict the best intensity for, in the unit of the duration column
 
 
+class Respond(Request):
+    """Whether a role, a cohort or a measure of the person changes the response to an exposure, for one to three outcomes in one model. Tests and daily amounts must be in one sheet (Add rows of another sheet). A group is only reported with at least 8 persons."""
+    method: Literal["respond"] = "respond"
+    outcomes: Annotated[list[Ref], Field(min_length=1, max_length=3)]
+    exposures: Annotated[list[Ref], Field(min_length=1, max_length=2)]
+    moderators: Annotated[list[Ref], Field(max_length=2)] = []
+    shared: Annotated[list[Ref], Field(max_length=4)] = []
+    fades_from: Annotated[float, Field(gt=0, le=1000)] = 3
+    fades_to: Annotated[float, Field(gt=0, le=1000)] = 60
+    drift: bool = True
+    hold_out: Annotated[float, Field(ge=.1, le=.5)] = .3
+    seed: Annotated[int, Field(ge=0, le=2**31)] = 1
+
+
 class Analyse(Request):
     """Run one statistical method on a sheet and keep the result with the sheet revision it came from."""
     sheet: str
-    run: Annotated[Describe | Count | Relate | Compare | Adjust | Place | Regress | Mixed | Reliability | Reduce | Trend | Capacity, Field(discriminator="method")]
+    run: Annotated[Describe | Count | Relate | Compare | Adjust | Place | Regress | Mixed | Reliability | Reduce | Trend | Capacity | Respond, Field(discriminator="method")]
 
 
 # shared ----------------------------------------------------------------------------------------------
@@ -871,7 +885,12 @@ def capacity(s: Sheet, r: Capacity, **_) -> dict:
     return _done(reading, tables, lost, cautions, [dict(name="Scatter of one effort around the relation, % of intensity", rows=[[float(100 * sd)]])], dict(kind="points", x=r.duration, y=r.intensity, subject=who), persons=len(rows))
 
 
-RUN = dict(capacity=capacity, describe=describe, count=count, relate=relate, compare=compare, adjust=adjust, place=place, regress=regress, mixed=mixed, reliability=reliability, reduce=reduce, trend=trend)
+def respond(s: Sheet, r: Respond, tick=lambda f: None) -> dict:
+    from . import joint       # it builds on the Model Lab, which builds on this file
+    return joint.run(s, r, tick)
+
+
+RUN = dict(respond=respond, capacity=capacity, describe=describe, count=count, relate=relate, compare=compare, adjust=adjust, place=place, regress=regress, mixed=mixed, reliability=reliability, reduce=reduce, trend=trend)
 
 
 def run(frame: pl.DataFrame, columns: dict[str, dict], request, tick=lambda f: None) -> dict:
