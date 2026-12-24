@@ -3,20 +3,12 @@ const Bridge = typeof START === 'undefined' || !START ? null : (() => {
 const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const post = async (action, body = {}) => { const a = await (await fetch(action, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json(); if (typeof a.refused === 'string') throw Error(a.refused); return a; };
 
-// saving: the plan on screen in the engine's own words ---------------------------------------------------
-function scenario(p, k, S, {E, fits}, all) {
-  const plan = {volume: p.share, taper_days: p.td, taper_cut: p.td ? p.tc : 0, rest_after: p.games ? p.rest : 0, match_rpe: 8, minutes: p.own ? ('expected_minutes' in E.R[0] ? 'expected_minutes' : 90) : p.min, matches: E.gameDays(p, S.days).map(E.iso), days: Object.fromEntries(Object.entries(p.mult).filter(([d]) => d < S.days).map(([d, x]) => [E.iso(+d), x]))};
-  const name = all.findIndex(q => q.name === p.name) === k ? p.name : `${p.name} (${k + 1})`;
-  return p.only === 'all' ? {name, plan} : {name, rules: [{who: {athletes: E.R.filter(r => fits(r, p.only)).map(r => r.athlete)}, plan}]};
-}
+// saving: the same request that the screen shows ---------------------------------------------------
 async function save(S, kit) {
-  const {E, who, tell} = kit, ids = who(), squad = DATA.squads[S.metric], shared = {twins: ids.map(i => E.models(S.metric)[i].digest), pools: squad.status === 'SUPPORTED' ? [squad.digest] : [], on: E.iso(S.days), accept_exploratory: S.explore};
-  tell('Running the full engine…');
-  try {
-    if (S.at === 'match') { const out = await post('save', {capability: 'rank', request: {...shared, plan: scenario(S.plans[S.sel], 0, S, kit, [S.plans[S.sel]]), top: Math.min(S.top, ids.length - 1), scale: S.scale}}); return tell(`Saved as ${out.digest.slice(0, 12)}.`); }
-    const plans = S.plans.length > 1 ? S.plans : [S.plans[0], {...S.plans[0], name: 'Same again'}], scenarios = plans.map((p, k) => scenario(p, k, S, kit, plans)), out = await post('save', {capability: 'squad', request: {...shared, scenarios, reference: scenarios[0].name}});
-    tell(`Saved as ${out.digest.slice(0, 12)}, with every draw.${out.left_out.length ? ` ${out.left_out.length} left out.` : ''}`);
-  } catch (e) { tell('Not saved. ' + esc(e.message)); }
+  const {E, who, tell, fits} = kit, ids = who(), o = {metric: S.metric, ids, H: S.days, explore: S.explore, applies: fits, plans: S.plans, plan: S.plans[S.sel], top: Math.min(S.top, ids.length - 1), scale: S.scale}, kind = S.at === 'match' ? 'rank' : S.at === 'sim' ? 'forecast' : S.lens.plan === 'session' ? 'session_value' : 'squad';
+  tell('Saving…');
+  try { const out = await post('save', {capability: kind, request: E.ASK[kind](o)}); tell(`Saved as ${out.digest.slice(0, 12)}, with its data and models.${out.left_out.length ? ` ${out.left_out.length} left out.` : ''}`); }
+  catch (e) { tell('Not saved. ' + esc(e.message)); }
 }
 
 // a first squad --------------------------------------------------------------------------------------------
@@ -25,7 +17,7 @@ function start(note = '') {
   document.body.classList.add('start'); $('panel').innerHTML = $('rail').innerHTML = ''; $('ask').hidden = true; $('numbers').hidden = true; $('tags').innerHTML = ''; World.scene?.({cam: {eye: [0, 5, 12], at: [0, 1, 0]}});
   $('say').innerHTML = START.building ? `<h1 class="big">Building your squad</h1><p>Every player’s model is fitted to their own training and tests, then checked on tests it has not seen. This takes some minutes.</p><progress max="1" value="0" aria-label="Progress"></progress>`
     : `<h1 class="big">Bring in your squad</h1>${note ? `<p role="alert"><b>${esc(note)}</b></p>` : ''}${START.name && !DATA ? `<p>“${esc(START.name)}” has no models yet.</p><button class="go" data-live="build">Build its models</button>` : ''}
-    <p>Two files are enough: training and tests. Or <button class="quiet" data-live="sample">try the sample squad</button></p>
+    <p>Two files are enough: training and tests. Or <button class="quiet" data-live="sample">try the sample squad</button></p><p>Any other study? <a class="quiet" href="research.html">Open data and statistics</a></p>
     <form id="bring"><label><span>Name</span><input name="name" required maxlength="80" autocomplete="off"></label>${FILES.map(([k, t, w]) => `<label><span>${t}<output>${w}</output></span><input type="file" name="${k}" accept=".csv,.tsv,.txt"${k === 'exposures' || k === 'tests' ? ' required' : ''}></label>`).join('')}<label><span>Where the data comes from</span><select name="origin"><option value="EMPIRICAL">Measured on real players</option><option value="SYNTHETIC">Synthetic</option><option value="UNSTATED">Not stated</option></select></label><label><span>Who allows its use</span><input name="rights" maxlength="500" autocomplete="off" placeholder="Consent, club agreement, licence"></label><button class="go">Bring in and build models</button></form>${DATA ? '<button class="quiet" data-live="leave">Back to the lab</button>' : ''}`;
   if (START.building) follow();
 }

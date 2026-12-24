@@ -8,10 +8,10 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QPalette
 from PySide6.QtWidgets import QApplication
 
-LIGHT = dict(bg="#ffffff", panel="#f5f5f3", raised="#ffffff", line="#dededa", strong="#8b8f96", ink="#15171a", soft="#5b6068", c0="#15171a", c1="#257de0", c2="#f47230", c3="#00b894",
-             bar="#b9bcc1", notice="#fff3dc")
-DARK = dict(bg="#121316", panel="#1a1c20", raised="#22252a", line="#33363d", strong="#777d87", ink="#eef0f2", soft="#a4aab3", c0="#eef0f2", c1="#338ced", c2="#e76624", c3="#00a888",
-            bar="#4d525a", notice="#33280f")
+LIGHT = dict(bg="#ffffff", panel="#f4f5f8", raised="#ffffff", line="#dfe2e9", strong="#868d9c", ink="#12151c", soft="#535b6a", c0="#12151c", c1="#2c50dc", c2="#d62e86", c3="#17693f",
+             bar="#b7bdca", notice="#eceffc")
+DARK = dict(bg="#0e1015", panel="#15181f", raised="#1c2029", line="#2b303b", strong="#737b8c", ink="#eef0f5", soft="#a3abba", c0="#eef0f5", c1="#7790f6", c2="#ea4a9c", c3="#2a8354",
+            bar="#464d5b", notice="#1c2340")   # the values of studio/style.css; reasons in docs/lab/design.md
 FAMILY = "Segoe UI Variable Text"
 SIZE = 14
 

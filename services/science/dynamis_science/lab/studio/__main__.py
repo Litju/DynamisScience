@@ -23,10 +23,12 @@ from ..lab import Lab  # noqa: E402
 from ..response import Refusal  # noqa: E402
 from ..synthetic import generate_squad  # noqa: E402
 from .bundle import build, bundle  # noqa: E402
+from .look import KINDS, look  # noqa: E402
+from . import research  # noqa: E402
 
 HERE = Path(__file__).parent
-FILES = {"index.html": "text/html", "style.css": "text/css", "world.js": "text/javascript", "engine.js": "text/javascript", "live.js": "text/javascript", "studio.js": "text/javascript"}
-SAVES = ("squad", "rank")   # the only capabilities the page may run; both add a record and change nothing else
+FILES = {"index.html": "text/html", "style.css": "text/css", "world.js": "text/javascript", "kit.js": "text/javascript", "fonts/Geist.woff2": "font/woff2", "engine.js": "text/javascript", "live.js": "text/javascript", "studio.js": "text/javascript", "research.html": "text/html", "research.js": "text/javascript"}
+SAVES = KINDS   # the only capabilities the page may run; each adds a record and changes nothing else
 ROLES = ("exposures", "tests", "roster", "injuries")
 MOST = 64 * 1024**2
 
@@ -108,8 +110,12 @@ class Studio:
             return self.begin(lambda job: self._models(job, self.dataset))
         if action == "add":
             return self.add(str(body.get("name", "")), str(body.get("origin", "")), str(body.get("rights", "")), dict(body.get("files") or {}))
+        if action == "look":
+            return look(self.lab, str(body.get("kind")), dict(body.get("request") or {}))
         if action == "save" and body.get("capability") in SAVES:
             return self.lab.call(body["capability"], dict(body.get("request") or {}), actor="studio")
+        if action == "research":
+            return dict(start=research.start, file=research.from_file, ask=research.ask, export=research.export, result=lambda lab, b: research.result(lab, str(b.get("digest"))))[str(body.get("do"))](*((self.lab,) if body.get("do") == "start" else (self.lab, body)))
         raise Refusal("The studio has no such action.")
 
 
@@ -123,10 +129,10 @@ def serve(studio: Studio, port: int = 0) -> tuple[ThreadingHTTPServer, str]:
         def log_message(self, *_):
             pass
 
-        def reply(self, code: int, kind: str, text: str) -> None:
-            raw = text.encode("utf-8")
+        def reply(self, code: int, kind: str, body: str | bytes) -> None:
+            raw = body if isinstance(body, bytes) else body.encode("utf-8")
             self.send_response(code)
-            for name, value in {"Content-Type": f"{kind}; charset=utf-8", "Content-Length": str(len(raw)), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+            for name, value in {"Content-Type": kind if isinstance(body, bytes) else f"{kind}; charset=utf-8", "Content-Length": str(len(raw)), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
                                 "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}.items():
                 self.send_header(name, value)
             self.end_headers()
@@ -148,6 +154,8 @@ def serve(studio: Studio, port: int = 0) -> tuple[ThreadingHTTPServer, str]:
                     return self.reply(200, "text/javascript", f"const DATA=null,START={json.dumps(dict(name='', building=False, error=f'This workspace could not be read: {error}'))};")
             if name not in FILES:
                 return self.reply(404, "text/plain", "Not here.")
+            if name.endswith(".woff2"):
+                return self.reply(200, FILES[name], (HERE / name).read_bytes())
             text = (HERE / name).read_text("utf-8")
             self.reply(200, FILES[name], text.replace("<html lang=\"en\">", "<html lang=\"en\" data-live=\"1\">") if name == "index.html" else text)
 

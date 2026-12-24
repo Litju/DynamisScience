@@ -11,7 +11,8 @@ const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c
 const sub = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const look = (e, t) => { const z = unit(sub(e, t)), x = unit(cross([0, 1, 0], z)), y = cross(z, x); return new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1]); };
-const lens = (fov, asp, sx, sy) => { const f = 1 / Math.tan(fov / 2), n = .1, r = 220; return new Float32Array([f / asp, 0, 0, 0, 0, f, 0, 0, -sx, -sy, (r + n) / (n - r), -1, 0, 0, 2 * r * n / (n - r), 0]); };
+// near and far follow the camera, or a long lens runs out of depth steps and edges speckle
+const lens = (fov, asp, sx, sy, far) => { const f = 1 / Math.tan(fov / 2), n = far * .2, r = far * 3 + 60; return new Float32Array([f / asp, 0, 0, 0, 0, f, 0, 0, -sx, -sy, (r + n) / (n - r), -1, 0, 0, 2 * r * n / (n - r), 0]); };
 
 // shaders ---------------------------------------------------------------------------------------------
 // a photographer's studio: a large softbox above left, a low fill, and a shadow with a soft edge
@@ -21,7 +22,7 @@ float shade(vec3 p,vec3 n){vec4 q=LP*vec4(p+n*.045,1.);vec3 s=q.xyz/q.w*.5+.5;if
  if(c<.5)return 1.;float wide=clamp((s.z-b/c)*.30,.0009,.013);for(int i=0;i<20;i++){float r=sqrt((float(i)+.5)/20.)*wide,w=a+float(i)*2.39996;l+=step(s.z-.0012,texture(dark,s.xy+vec2(cos(w),sin(w))*r).r);}return l/20.;}
 vec3 room(vec3 r){float u=r.y*.5+.5;vec3 c=mix(FLOOR*.7,SKY,smoothstep(.2,.9,u));float box=smoothstep(.12,.0,abs(r.y-.62)-.17)*smoothstep(.14,.0,abs(r.x+.40)-.32);float rim=smoothstep(.07,.0,abs(r.x-.82)-.05)*smoothstep(.3,.0,abs(r.y-.2)-.5);return c*.55+vec3(1.9,1.85,1.8)*box+vec3(.9)*rim;}
 vec3 lit(vec3 p,vec3 n,vec3 base,float gloss,vec3 eye){vec3 v=normalize(eye-p),r=reflect(-v,n);float f=pow(1.-max(dot(n,v),0.),5.),k=max(dot(n,SUN),0.)*shade(p,n);
- vec3 d=base*(mix(FLOOR*.42,SKY*.62,n.y*.5+.5)+vec3(1.02,.98,.93)*k*.72);return d+room(r)*(.035+.42*f)*gloss*(.45+.55*k);}`;
+ vec3 d=base*(mix(FLOOR*.42,SKY*.62,n.y*.5+.5)+vec3(1.,.985,.96)*k*.72);return d+room(r)*(.035+.42*f)*gloss*(.45+.55*k);}`;
 const INK = `\n#define SUN normalize(vec3(-.52,.78,.46))\nuniform vec3 CLAY,FLOOR,SKY;`;
 const HEAD = `#version 300 es\nprecision highp float;uniform mat4 VP;uniform vec3 eye;uniform float t;` + INK;
 const program = (v, f) => { const p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, HEAD + v], [gl.FRAGMENT_SHADER, HEAD + f]]) { const h = gl.createShader(k); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p)); const u = {}; for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name.replace('[0]', ''); u[n] = gl.getUniformLocation(p, n); } return {p, u}; };
@@ -29,7 +30,7 @@ const program = (v, f) => { const p = gl.createProgram(); for (const [k, s] of [
 const dust = program(`layout(location=0)in vec4 a0;layout(location=1)in vec4 a1;layout(location=2)in vec4 c0;layout(location=3)in vec4 c1;layout(location=4)in float seed;
 uniform float k,px,focus,blur,rain;out vec4 col;
 void main(){float e=smoothstep(0.,1.,clamp(k*1.7-seed*.7,0.,1.)),stir=e*(1.-e)*4.;vec3 p=mix(a0.xyz,a1.xyz,e);float s=mix(a0.w,a1.w,e);vec4 c=mix(c0,c1,e);
- p+=vec3(sin(seed*91.+p.y*.7+t*.9),.6+cos(seed*57.+p.x*.5+t),sin(seed*33.+p.x*.6-t))*stir*.55;float fall=fract(t*.13+seed*7.31);p.y+=rain*(1.-fall)*(1.-fall)*3.6;c.a*=mix(1.,smoothstep(0.,.35,fall)*smoothstep(1.,.94,fall),rain);
+ p+=vec3(sin(seed*91.+p.y*.7+t*.9),.6+cos(seed*57.+p.x*.5+t),sin(seed*33.+p.x*.6-t))*stir*.55;float fall=fract(t*.13+seed*7.31);p.y+=rain*(1.-fall)*(1.-fall)*2.2;c.a*=mix(1.,smoothstep(0.,.35,fall)*smoothstep(1.,.94,fall),rain);
  gl_Position=VP*vec4(p,1.);float d=gl_Position.w,o=abs(d-focus)/max(focus,1.)*blur,size=s*px/d,big=size+o*px*.006;gl_PointSize=clamp(big,1.2,42.);
  float thin=min(1.,size/1.2);col=vec4(c.rgb,c.a*thin*thin*min(1.,(size*size+1.)/(big*big+1.)*1.6));if(c.a<.004)gl_Position=vec4(2.,2.,2.,1.);}`,
 `in vec4 col;out vec4 o;void main(){vec2 q=gl_PointCoord*2.-1.;float r=dot(q,q);if(r>1.)discard;float a=col.a*smoothstep(1.,.35,r);o=vec4(col.rgb*a,a);}`);
@@ -98,7 +99,7 @@ function resize() { const w = Math.max(2, Math.round(innerWidth * sharp)), h = M
   [[gl.RGBA16F, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]].forEach(([k, at], i) => { gl.bindRenderbuffer(gl.RENDERBUFFER, r[i]); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, k, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, r[i]); }); ms = {f, r}; }
 
 // light and night: the same studio with the lamps turned down
-const LOOK = {light: {CLAY: [.80, .775, .745], FLOOR: [.775, .765, .75], SKY: [.90, .895, .885], INKED: [.075, .072, .085]}, dark: {CLAY: [.115, .112, .12], FLOOR: [.0125, .0125, .0145], SKY: [.050, .050, .060], INKED: [.62, .60, .57]}};
+const LOOK = {light: {CLAY: [.74, .76, .81], FLOOR: [.845, .872, .93], SKY: [.90, .92, .97], INKED: [.07, .073, .092]}, dark: {CLAY: [.10, .107, .13], FLOOR: [.0068, .0078, .011], SKY: [.038, .043, .060], INKED: [.56, .59, .66]}};
 let tone = LOOK.light; const SM = 2048, dark = gl.createTexture(), darkF = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, dark); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT32F, SM, SM); for (const [a, b] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, a, b);
 gl.bindFramebuffer(gl.FRAMEBUFFER, darkF); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, dark, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
 const SUNDIR = unit([-.52, .78, .46]), R = 11, box = new Float32Array([1 / R, 0, 0, 0, 0, 1 / R, 0, 0, 0, 0, -1 / 30, 0, 0, 0, -1, 1]);
@@ -120,7 +121,7 @@ const matchUp = (s, list, rise) => { s.to = list.map(r => Float32Array.from(r));
  *  A slice is {h: heights along it, x, z, width, thick, tint: [r, g, b], show, cut: where colour starts, 0 to 1 (negative: where it ends), wash: colour before it}. */
 function scene(s) { Object.assign(goal, structuredClone({blur: 1, shift: [0, 0], glow: 1, rain: s.rain || 0}), structuredClone(s.cam || {}));
   const list = (s.slices || []).slice(0, ROWS); HG.fill(0); list.forEach((q, i) => HG.set(q.h, i * M));
-  cut.to = list.map((q, i) => Float32Array.of(q.x || 0, q.z, q.width, q.thick ?? .12, ...q.tint, q.show ?? 1, i, q.cut ?? 0, q.wash ?? 0, 0)); while (cut.to.length < cut.now.length) cut.to.push(cut.now[cut.to.length].slice()); cut.now = cut.to.map((r, i) => cut.now[i] || r.slice());
+  cut.to = list.map((q, i) => Float32Array.of(q.x || 0, q.z, q.width, q.thick ?? .12, ...q.tint, q.show ?? 1, i, q.cut ?? 0, q.wash ?? 0, 0)); while (cut.to.length < cut.now.length) cut.to.push(cut.now[cut.to.length].slice()); cut.now = cut.to.map((r, i) => cut.now[i] || r.slice()); cut.now.forEach((r, i) => { if (r[9] < 0 !== cut.to[i][9] < 0) r[9] = cut.to[i][9]; });   // the sign says which side is coloured, so it cannot glide
   matchUp(rod, s.rods || [], true); matchUp(ball, s.balls || [], false);
   if (s.points !== undefined) gather(s.points);
   if (s.threads) { nLine = s.threads.pos.length / 4; gl.bindBuffer(AB, bLine[0]); gl.bufferData(AB, s.threads.pos, DYN); gl.bindBuffer(AB, bLine[1]); gl.bufferData(AB, s.threads.tint, DYN); if (!s.keep) { cam.grow = 0; vel.grow = 0; } goal.grow = 1.1; } else { goal.grow = 0; }
@@ -135,8 +136,8 @@ function step(dt) { if (!still) clock += dt;
   rod.now.forEach((r, i) => glide(r, rod.to[i], dt, 10)); ball.now.forEach((r, i) => glide(r, ball.to[i], dt, 8)); mouse[2] += (mouse[0] - mouse[2]) * dt * 3; mouse[3] += (mouse[1] - mouse[3]) * dt * 3; spun[0] *= Math.exp(-dt * (held ? 0 : 1.6)); spun[1] *= Math.exp(-dt * (held ? 0 : 1.6));
 }
 function frame(now) { requestAnimationFrame(frame); if (document.hidden) return; step(Math.min(.05, (now - before) / 1000 || .016)); before = now; resize(); frames++;
-  const o = sub(cam.eye, cam.at), a = (still ? 0 : mouse[2] * .10) + spun[0] + (still ? 0 : Math.sin(clock * .13) * .018), ca = Math.cos(a), sa = Math.sin(a), len = Math.hypot(...o); eye = [cam.at[0] + o[0] * ca + o[2] * sa, Math.max(.25, cam.at[1] + o[1] + ((still ? 0 : mouse[3] * .05) + spun[1]) * len), cam.at[2] + o[2] * ca - o[0] * sa]; aim = cam.at;
-  VP = mul(lens(cam.fov, W / H, cam.shift[0], cam.shift[1]), look(eye, cam.at));
+  const o = sub(cam.eye, cam.at), a = (still ? 0 : mouse[2] * .10 * cam.fov / .42) + spun[0] + (still ? 0 : Math.sin(clock * .13) * .018), ca = Math.cos(a), sa = Math.sin(a), len = Math.hypot(...o); eye = [cam.at[0] + o[0] * ca + o[2] * sa, Math.max(.25, cam.at[1] + o[1] + ((still ? 0 : mouse[3] * .05) + spun[1]) * len), cam.at[2] + o[2] * ca - o[0] * sa]; aim = cam.at;
+  VP = mul(lens(cam.fov, W / H, cam.shift[0], cam.shift[1], len), look(eye, cam.at));
   const mid = [cam.at[0], 1.2, cam.at[2]], LP = mul(box, look(mid.map((v, i) => v + SUNDIR[i] * 30), mid)); let view = VP;
   const use = p => { gl.useProgram(p.p); gl.uniformMatrix4fv(p.u.VP, false, view); for (const q in tone) p.u[q] && gl.uniform3fv(p.u[q], tone[q]); if (p.u.dark) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, view === VP ? dark : blank); gl.uniform1i(p.u.dark, 2); gl.uniformMatrix4fv(p.u.LP, false, LP); } p.u.eye && gl.uniform3fv(p.u.eye, eye); p.u.t && gl.uniform1f(p.u.t, clock); return p.u; };
   rods.set(flatten(rod.now)); slices.set(cut.now); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, heights); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, M, ROWS, gl.RED, gl.FLOAT, HN); balls.set(flatten(ball.now));

@@ -798,7 +798,7 @@ class SimPage(Page):
 
 class EvidencePage(Page):
     title = "Evidence"
-    KINDS = dict(dataset="Dataset", twin="Athlete model", pool="Squad model", squad="Plan comparison", rank="Athlete comparison", sweep="Taper map", stress="Session value", sensitivity="What matters", simulation="Simulation",
+    KINDS = dict(dataset="Dataset", twin="Athlete model", pool="Squad model", squad="Plan comparison", rank="Athlete comparison", forecast="Forecast", squad_sweep="Plan map", session_value="Value of each session", sweep="Taper map", stress="Session value", sensitivity="What matters", simulation="Simulation",
                  load_check="Load", after_match="After a match", real_change="Real change", programme="Programme", availability="Availability", return_plan="Return plan")
 
     def build(self):

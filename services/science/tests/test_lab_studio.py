@@ -1,12 +1,12 @@
 """The studio's server on a small synthetic squad: who may ask, what may be asked, and that the page's data matches the engine."""
+import base64
 import http.client
 import json
-import shutil
-import subprocess
 import threading
 import time
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from dynamis_science.lab import synthetic
@@ -25,7 +25,7 @@ def served(tmp_path_factory):
         sent = {"Host": host, "Origin": f"http://{host}", "Content-Type": "application/json"} | headers
         link.request(method, f"/{key}/{path}", json.dumps(body) if body is not None else None, {k: v for k, v in sent.items() if v})
         reply = link.getresponse()
-        return reply.status, reply.read().decode("utf-8")
+        return reply.status, reply.read().decode("utf-8", "replace")   # the typeface is not text
     yield studio, ask
     server.shutdown()
 
@@ -83,6 +83,10 @@ def test_a_squad_comes_in_is_modelled_and_a_plan_is_saved(served, tmp_path_facto
     data, _ = page(ask)
     assert data["counts"]["athletes"] == 6 and set(data["records"]) == {"load", "after", "change", "availability", "comeback"}
 
+    assert set(data["daily"]) == {r["athlete"] for r in data["roster"]} and {len(v) for v in data["daily"].values()} == {28}
+    for row in data["records"]["load"]["athletes"]:     # the small bars and the week's number are the same training
+        assert abs(sum(data["daily"][row["athlete"]][-7:]) - row["week"]) <= 4      # each day is rounded to 1
+
     events = len(studio.lab.store.events())
     studio._page = (None, None)
     page(ask)
@@ -99,16 +103,76 @@ def test_a_squad_comes_in_is_modelled_and_a_plan_is_saved(served, tmp_path_facto
     assert json.loads(ask("POST", "save", dict(capability="squad", request=request | dict(reference="Nothing")))[1])["refused"]
 
 
-@pytest.mark.skipif(not shutil.which("node"), reason="Node.js runs the page's arithmetic outside a browser")
-def test_the_page_calculates_what_the_engine_calculated():
-    page, studio = Path(__file__).parents[3] / "docs/lab/concept/data.js", Path(__file__).parents[1] / "dynamis_science/lab/studio/engine.js"
-    script = page.read_text("utf-8") + studio.read_text("utf-8") + "\nconsole.log(Engine.parity(), DATA.squads[Engine.METRICS[0]].parity.length)"
-    largest, players = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, encoding="utf-8", check=True, timeout=60).stdout.split()
-    assert float(largest) < 1e-3 and int(players) == 6
+def numbers(value):
+    return {k: v for k, v in value.items() if k in ("result", "outcomes", "left_out", "limits", "status")}
 
 
-def test_the_page_holds_no_copy_of_a_withdrawn_calculation():
+def test_what_the_page_shows_is_exactly_what_saving_stores(served):
+    studio, ask = served
+    data, _ = page(ask)
+    metric = next(iter(data["models"]))
+    pools = [data["squads"][metric]["digest"]] if data["squads"][metric]["status"] == "SUPPORTED" else []
+    shared = dict(twins=[r["digest"] for r in data["models"][metric]], pools=pools, on="2026-07-25", accept_exploratory=True)
+    light = dict(name="Lighter", plan=dict(volume=0.9))
+    for kind, request in (("squad", dict(scenarios=[dict(name="Usual"), light], reference="Usual")), ("rank", dict(plan=light, top=2)), ("forecast", dict(plan=light)),
+                          ("session_value", dict(plan=light)), ("squad_sweep", dict(x=dict(name="taper_days", values=[0, 3]), y=dict(name="taper_cut", values=[0.2, 0.5])))):
+        before = len(studio.lab.store.events())
+        seen = json.loads(ask("POST", "look", dict(kind=kind, request=shared | request))[1])
+        assert len(studio.lab.store.events()) == before     # looking records nothing
+        saved = json.loads(ask("POST", "save", dict(capability=kind, request=shared | request))[1])
+        assert numbers(seen) == numbers(studio.lab.store.get(saved["digest"])) == numbers(saved), kind
+        assert studio.lab.call("replay", dict(digest=saved["digest"]))["matches"]
+        if "draws" in seen and kind == "squad":     # the drawn sample belongs to the stated numbers
+            drawn = np.array(seen["draws"]["each"][1]).mean(axis=1)
+            stated = np.array([a["scenarios"][1]["difference"]["mean"] for a in seen["result"]["athletes"]])
+            assert np.abs(drawn - stated).max() < 0.25
+    assert json.loads(ask("POST", "look", dict(kind="export", request={}))[1])["refused"]
+    far = json.loads(ask("POST", "look", dict(kind="forecast", request=shared | dict(accept_exploratory=False, plan=dict(name="Far", plan=dict(volume=4)))))[1])
+    assert far["acceptable"] and "refused" in far
+
+
+def test_the_page_calculates_no_science_of_its_own():
     here = Path(__file__).parents[1] / "dynamis_science/lab/studio"
-    assert "below(" not in (here / "engine.js").read_text("utf-8")
-    page = (here / "studio.js").read_text("utf-8")
-    assert "lens === 'below'" not in page and "E.below" not in page
+    engine, page = ((here / n).read_text("utf-8") for n in ("engine.js", "studio.js"))
+    for word in ("Math.exp", "Math.random", "sigma", "tau1", "below("):
+        assert word not in engine
+    assert "under −5%" not in page and "more than 5% under" not in page and "E.path" not in page
+
+
+def research(ask, **body):
+    code, text = ask("POST", "research", body)
+    return json.loads(text)
+
+
+def test_a_table_comes_in_is_changed_analysed_kept_and_taken_out(served):
+    studio, ask = served
+    table = "person,week,grip\n" + "\n".join(f"R{p},{w},{200 + 10 * p + 3 * w + (p * w) % 4}" for p in range(8) for w in range(5))
+    file = dict(file="../../grip.csv", data=base64.b64encode(table.encode()).decode())     # a name cannot choose the folder
+    seen = research(ask, do="file", capability="read_file", request={}, **file)
+    assert seen["rows"] == 40 and list(seen["columns"]) == ["person", "week", "grip"]
+    columns = dict(person=dict(type="category", role="subject"), week=dict(type="integer", role="time"), grip=dict(type="number", role="outcome", unit="N"))
+    sheet = research(ask, do="file", capability="add_sheet", request=dict(name="Grip", origin="SYNTHETIC", rights="Test", columns=columns), **file)["digest"]
+    assert not list(studio.lab.store.folder.rglob("grip.csv"))
+
+    kept = research(ask, do="ask", keep=True, capability="change_sheet", request=dict(sheet=sheet, steps=[dict(do="filter", keep=[dict(column="week", op="less", value=4)])]))
+    view = research(ask, do="ask", capability="view_sheet", request=dict(sheet=kept["digest"], limit=5))
+    assert view["found"] == 32 and sum(view["quality"]["columns"][2]["bins"]) == 32
+
+    events = len(studio.lab.store.events())
+    request = dict(sheet=kept["digest"], run=dict(method="describe", columns=["grip"]))
+    looked = research(ask, do="ask", capability="analyse", request=request)
+    assert len(studio.lab.store.events()) == events and not looked["digest"]      # looking records nothing
+    saved = research(ask, do="ask", keep=True, capability="analyse", request=request)
+    assert saved["tables"] == looked["tables"] == research(ask, do="result", digest=saved["digest"])["tables"]
+    assert saved["digest"] in [r["digest"] for r in research(ask, do="start")["results"]]
+
+    out = research(ask, do="export", digest=kept["digest"], kind=".csv")
+    assert Path(out["path"]).parent == studio.lab.store.folder / "exports" and Path(out["path"]).is_file()
+    assert research(ask, do="export", digest=kept["digest"], kind=".csv")["already"]
+
+
+def test_the_data_page_can_do_only_what_it_is_for(served):
+    _, ask = served
+    for body in (dict(do="ask", capability="export", request={}), dict(do="ask", keep=True, capability="import_data", request={}), dict(do="file", capability="import_data", file="x.csv", data=""),
+                 dict(do="ask", capability="change_sheet", request={}), dict(do="export", digest="0" * 64, kind=".exe")):
+        assert "refused" in research(ask, **body), body
