@@ -62,6 +62,13 @@ def test_similar_athletes_are_pulled_together_and_estimates_improve():
     assert np.sqrt(np.mean((found["theta"].mean(axis=1) - truth) ** 2)) < 0.6 * np.sqrt(np.mean((b - truth) ** 2))
 
 
+def test_shared_uncertainty_widens_a_group_average():
+    """When the squad mean is poorly known, athletes are wrong together, so averaging them does not cancel the error."""
+    found = pool.fit(evidence_from(np.full((12, 2), 0.2), np.full((12, 2), 0.3), 0.6), 4000, 1)
+    theta = found["theta"][..., 0]
+    assert theta.mean(axis=0).std() > 1.5 * np.sqrt(np.mean(theta.var(axis=1)) / 12)
+
+
 def test_squad_evidence_adds_up_but_noise_does_not_open_the_gate():
     assert pool.gate([1.5] * 8, [1.0] * 8)["supported"] and not pool.gate([1.5], [1.0])["supported"]
     assert not pool.gate([-0.5] * 20, [1.0] * 20)["supported"]

@@ -536,7 +536,7 @@ class Lab:
         origin = next(iter(twins.values()))["origin"]
         body = dict(twins=sorted(m.digest for m in members if m.athlete in athletes), request=r.model_dump(mode="json"), origin=origin, weights=weights,
                     status="EXPLORATORY" if limits else "WITHIN VALIDATED LIMITS", limits=limits, left_out=left_out, outcomes=outcomes, combined=combined,
-                    meaning="Forecast test results, not match performance. Athletes and outcomes are treated as independent.", environment=environment())
+                    meaning="Forecast test results, not match performance. Outcomes are treated as independent, and so are athletes apart from what a squad model shares.", environment=environment())
         return dict(digest=self.store.put("rank", body, "rank/" + "+".join(metrics)), **rounded(body))
 
     # evidence ---------------------------------------------------------------------------------

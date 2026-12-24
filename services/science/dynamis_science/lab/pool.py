@@ -111,6 +111,6 @@ def join(posteriors: list[Posterior], levels: np.ndarray, count: int, seed: int,
     out = []
     for i, p in enumerate(posteriors):
         k, s = picked[i][found["node"][i]], sigma[i][found["node"][i]]
-        out.append(simulate.draw(p, count, seed, known=(k, s, found["theta"][i] * levels[i])))
+        out.append(simulate.draw(p, count, seed + 7919 * (i + 1), known=(k, s, found["theta"][i] * levels[i])))
         tick(0.9 + 0.1 * i / len(posteriors))
     return found, out

@@ -190,14 +190,16 @@ def horizon(member: Member, on: date) -> int:
 def paths(members: list[Member], scenarios: list[SquadScenario], roster: pl.DataFrame, on: date, seed: int) -> np.ndarray:
     """(scenario, athlete, draw) expected performance on ``on``.
 
-    Within an athlete all scenarios share their draws. Between athletes draws are independent: stored
-    models may share a random seed, so each athlete's draws are reshuffled with their own stream.
+    Within an athlete all scenarios share their draws. Athletes informed by a squad model keep the order of
+    its draws, because they share what is unknown about the squad. Other athletes are independent: their
+    stored models may share a random seed, so their draws are reshuffled with their own stream.
     """
     out = []
     count = min(len(m.draws) for m in members)
     for index, member in enumerate(members):
         rng = np.random.default_rng([seed, 5, index])
-        draws = member.draws.take(rng.permutation(len(member.draws))[:count])
+        order = np.arange(count) if member.basis == "squad" else rng.permutation(len(member.draws))[:count]
+        draws = member.draws.take(order)
         days = horizon(member, on)
         plans = [build_plan(member, s, roster, days) for s in scenarios]
         found = simulate.run(draws, plans, member.habitual, int(rng.integers(2**31)))
