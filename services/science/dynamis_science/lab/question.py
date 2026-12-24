@@ -120,6 +120,10 @@ def plan(r: PlanQuestion, sheets: list[dict], models: list[dict]) -> dict:
         after = re.search(r"\bof (.+?) on (.+)", r.question.lower())
         out = next((x for x in number if after and mentioned(after[2], [x])), next((x for x in number if c[x]["role"] != "exposure"), None))
         load = [x for x in number if x != out]
+        if out and load and (by := [x for x in group if x in named]):       # a group that may change the response
+            missing = [w for w, v in (("a subject column", who), ("a time column", when)) if not v]
+            return dict(understood=True, declined=False, screen="stats", capability="analyse", missing=missing, sheet=s["digest"], request=dict(method="respond", outcomes=[out], exposures=load[:1], moderators=by[:2]),
+                        say=f"See whether the response of {out} to {load[0]} depends on {' and '.join(by[:2])}, from the sheet {s['name']}.")
         missing = [w for w, v in (("what is measured", out), ("what the persons were exposed to", load), ("a subject column", who), ("a time column", when)) if not v]
         return dict(understood=True, declined=False, screen="models", capability="fit_model", missing=missing, sheet=s["digest"], request=dict(name=f"{out or s['name']} and {', '.join(load) or 'time'}", outcome=out, exposures=[dict(column=x) for x in load[:3]]),
                     say=f"Fit a model of {out or 'a measurement'} in {s['name']}{f' with {chr(44).join(load)} as exposure' if load else ''}, and judge it on later tests.")

@@ -9,7 +9,7 @@ from dynamis_science.lab.question import PlanQuestion, plan
 
 C = lambda t, r=None, u=None: dict(type=t, role=r, unit=u)      # noqa: E731
 JUMPS = dict(digest="j", name="Jumps", columns={"player": C("category", "subject"), "date": C("date", "time"), "squad": C("category", "group"), "peak_power": C("number", "outcome", "W"), "body mass": C("number", None, "kg"), "trial": C("integer", "trial")})
-RIDES = dict(digest="r", name="Rides", columns={"rider": C("category", "subject"), "day": C("date", "time"), "watts": C("number", None, "W"), "seconds": C("number", None, "s"), "VO2max": C("number", "outcome", "mL/kg/min"), "Minutes": C("number", "exposure", "min")})
+RIDES = dict(digest="r", name="Rides", columns={"rider": C("category", "subject"), "day": C("date", "time"), "watts": C("number", None, "W"), "seconds": C("number", None, "s"), "VO2max": C("number", "outcome", "mL/kg/min"), "role": C("category"), "Minutes": C("number", "exposure", "min")})
 MODEL = dict(digest="m", name="VO2 and minutes", outcome="VO2max", exposures=["Minutes"])
 ask = lambda q, s=(JUMPS, RIDES), m=(MODEL,): plan(PlanQuestion(question=q), list(s), list(m))      # noqa: E731
 
@@ -25,6 +25,7 @@ CORPUS = [
     ("What if we stop for 10 days?", "project_model", dict(days=10)),
     ("Find the best plan for 4 weeks", "search_plans", dict(goal="higher", phases=[7] * 4)),
     ("How does VO2max respond to Minutes?", "fit_model", dict(outcome="VO2max", exposures=[dict(column="Minutes")])),
+    ("Does the response of VO2max to Minutes depend on role?", "analyse", dict(method="respond", outcomes=["VO2max"], exposures=["Minutes"], moderators=["role"])),
     ("How many athletes do we need?", "register_experiment", {}),
 ]
 

@@ -267,6 +267,14 @@ METHODS["joint"] = function (g)
                     q % 50 == 0 && (L[o] = cholesky(Symmetric(cov[o] + 1e-5I)).L)
                 end
             end
+            # the spread of own responses may be almost nothing; on the log scale that is a long way, so it also gets long steps of its own
+            for o in 1:O, k in 1:K
+                x = zeros(D)
+                x[D-1-K+k] = 1.5randn(rng)
+                next = moved(d, s, o, x)
+                lq, more = judge(d, next)
+                log(rand(rng)) < lq - lp && ((s, lp, parts) = (next, lq, more))
+            end
             C, m = parts
             b = m + C.U \ randn(rng, p)
             e, scatter = draw(rng, d, s, b)
