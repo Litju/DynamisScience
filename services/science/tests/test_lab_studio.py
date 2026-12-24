@@ -1,6 +1,8 @@
 """The studio's server on a small synthetic squad: who may ask, what may be asked, and that the page's data matches the engine."""
 import http.client
 import json
+import shutil
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -95,3 +97,11 @@ def test_a_squad_comes_in_is_modelled_and_a_plan_is_saved(served, tmp_path_facto
     for body in (dict(capability="export", request=dict(digest=out["digest"], path="x.zip")), dict(capability="import_data", request={}), {}):
         assert "no such action" in json.loads(ask("POST", "save", body)[1])["refused"]
     assert json.loads(ask("POST", "save", dict(capability="squad", request=request | dict(reference="Nothing")))[1])["refused"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node.js runs the page's arithmetic outside a browser")
+def test_the_page_calculates_what_the_engine_calculated():
+    page, studio = Path(__file__).parents[3] / "docs/lab/concept/data.js", Path(__file__).parents[1] / "dynamis_science/lab/studio/engine.js"
+    script = page.read_text("utf-8") + studio.read_text("utf-8") + "\nconsole.log(Engine.parity(), DATA.squads[Engine.METRICS[0]].parity.length)"
+    largest, players = subprocess.run(["node", "-"], input=script, capture_output=True, text=True, encoding="utf-8", check=True, timeout=60).stdout.split()
+    assert float(largest) < 1e-3 and int(players) == 6
