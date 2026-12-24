@@ -28,6 +28,14 @@ def button(title: str, action: Callable | None = None, kind: str = "", tip: str 
     return made
 
 
+class Card(QPushButton):
+    """A button whose words wrap: it grows until all of them fit."""
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.setMinimumHeight(max(66, self.layout().totalHeightForWidth(self.width())))
+
+
 def stack(*items, spacing: int = 10, margin: int = 0, across: bool = False) -> QWidget:
     """Widgets in a column, or in a row when ``across``. None is a stretch."""
     holder = QWidget()

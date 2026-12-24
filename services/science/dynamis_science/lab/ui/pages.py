@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QBoxLayout, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLineEdit, QProgressBar, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QBoxLayout, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QLineEdit, QProgressBar, QVBoxLayout, QWidget
 
 from .. import data, session, squad
 from ..lab import MAX_HORIZON, Rank, Sensitivity, SquadSimulate, Stress, Sweep, design_ranges, summary_text
@@ -15,7 +15,7 @@ from ..response import Limit, Refusal
 from ..session import QUESTIONS, label
 from ..squad import PlanSpec, SquadScenario, Who
 from . import look, marks
-from .parts import Dial, Tabs, button, choose, clear, frame, grid, row, scrolled, stack, text
+from .parts import Card, Dial, Tabs, button, choose, clear, frame, grid, row, scrolled, stack, text
 
 TESTS_SHOWN = 112  # days
 
@@ -41,6 +41,13 @@ class Page:
         self.head.setText(title)
         self.sub.setText(sub)
         self.sub.setVisible(bool(sub))
+
+    def blank(self, error: Exception) -> None:
+        for name in ("work", "table", "key"):
+            if isinstance(part := getattr(self, name, None), QWidget):
+                part.hide()
+        self.say("Nothing to show for this choice")
+        self.refused(error)
 
     def warn(self, *items: QWidget) -> None:
         clear(self.notice)
@@ -70,6 +77,7 @@ class DataPage(Page):
     title = "Data"
 
     def build(self):
+        self.shown = None
         self.files: dict[str, str] = {}
         self.columns: dict[str, dict] = {}
         self.sets = QComboBox()
@@ -135,7 +143,9 @@ class DataPage(Page):
         self.say(body["name"], f"{ {'SYNTHETIC': 'Synthetic data', 'EMPIRICAL': 'Measured data', 'UNSTATED': 'Origin not stated'}[body['origin']]}. {where}")
         self.facts.setText(" ".join(f"{x['file']}: {x['used']:,} of {x['rows']:,} rows used." for x in body["sources"].values())
                            + (f" {aside:,} rows set aside, first because {next(p[0]['reason'] for p in body['set_aside'].values() if p)}." if aside else ""))
-        keep = self.dose.currentData()
+        known = next((self.s.body(d)["dose"] for twins in self.s.models.values() for d in twins.values()), None)
+        keep = self.dose.currentData() if self.shown == self.s.dataset else known   # a measure chosen for another dataset means nothing here
+        self.shown = self.s.dataset
         choose(self.dose, [(v[0], k) for k, v in data.DOSES.items()], keep)
         self.window.work("check", lambda: self._check(keep), self.show_ready)
 
@@ -148,7 +158,7 @@ class DataPage(Page):
     def show_ready(self, answer):
         dose, rows = answer
         self.dose.setCurrentIndex(self.dose.findData(dose))
-        built = {(a, m) for m, twins in self.s.models.items() for a, d in twins.items() if self.s.body(d)["dose"] == dose}
+        built = {(a, m) for (m, measure), twins in self.s.built.items() if measure == dose for a in twins}
         todo = [r for r in rows if r["ready"] and (r["athlete"], r["metric"]) not in built]
         self.todo = [(r["athlete"], r["metric"]) for r in todo]
         self.build_button.setText(f"Build {len(todo)} models" if todo else "All models built" if built else "Nothing to build")
@@ -198,7 +208,7 @@ class DataPage(Page):
             self.name.setFocus()
             return self.window.tell("Give the dataset a name.")
         request = dict(name=self.name.text().strip(), origin=self.origin.currentData(), rights=self.rights.text(), exposures=self.files["exposures"], tests=self.files["tests"],
-                       roster=self.files.get("roster"), exposure_columns=self.columns["exposures"], test_columns=self.columns["tests"])
+                       roster=self.files.get("roster"), exposure_columns=self.columns["exposures"], test_columns=self.columns["tests"], roster_columns=self.columns.get("roster"))
         self.window.work("import", lambda: self.s.lab.call("import_data", request), lambda out: self.window.open_dataset(out["digest"]))
 
     def make_models(self):
@@ -227,14 +237,15 @@ class QuestionPage(Page):
             for q in (q for q in QUESTIONS if q.section == section):
                 reason = session.available(self.s, q)
                 if q.page and not reason:
-                    b = button("", lambda q=q: self.window.answer(q), "question")
+                    b = Card()
+                    b.setProperty("kind", "question")
+                    b.clicked.connect(lambda _=False, q=q: self.window.answer(q))
                     b.setAccessibleName(f"{q.title} {q.detail}")
                     inside = stack(text(q.title), text(q.detail, "small"), spacing=2)
                     inside.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
                     layout = QVBoxLayout(b)
                     layout.setContentsMargins(12, 8, 12, 8)
                     layout.addWidget(inside)
-                    b.setMinimumHeight(66)
                     cards.append(b)
                 else:
                     cards.append(frame("quiet", text(q.title), text(reason, "small"), spacing=2))
@@ -247,7 +258,7 @@ class TwinPage(Page):
     def build(self):
         self.table = marks.table("Athlete models")
         self.table.itemSelectionChanged.connect(self.detail)
-        self.table.cellDoubleClicked.connect(lambda r, c: self.plan())
+        self.table.cellActivated.connect(lambda r, c: self.plan())   # double-click or Enter
         self.side = stack(spacing=8)
         self.key = text("Each point is a test against the athlete’s own average, the latest four darker. The short-term effect is the fatigue from training twice the usual load; grey is what the athlete’s own tests say alone. Double-click an athlete to plan with them.", "small")
         body = self.split = row(stack(self.table, self.key, None), stack(self.side, None), spacing=20)
@@ -272,7 +283,7 @@ class TwinPage(Page):
         else:
             self.say(f"No squad-wide training signal for {name}" if not own else f"{own} of {len(people)} athletes show a training signal for {name}",
                      "For the others, knowing the training does not improve forecasts of unseen tests. They can be compared from their tests, but a plan’s effect on them is unknown.")
-        effects = {r["athlete"]: r["effects"]["fast"] for r in pooled["athletes"]} if pooled else {}
+        effects = {r["athlete"]: r["effects"]["fast"] for r in pooled["athletes"]} if s.use() else {}
         low, high = -45.0, 15.0
         shown = [x for e in effects.values() for x in (e["squad"]["low95"], e["squad"]["high95"])]
         if shown:
@@ -344,7 +355,7 @@ class ScenarioPage(Page):
         self.shown = Tabs([("difference", "Difference"), ("level", "Percent of usual")], self.show_as, "Chart shows")
         self.order = Tabs([("group", "By group"), ("lowest", "Lowest first")], self.order_by, "Order")
         self.ladder = marks.table("Difference for each athlete")
-        self.ladder.cellDoubleClicked.connect(self.open_athlete)
+        self.ladder.cellActivated.connect(self.open_athlete)
         self.save = button("Save result", self.keep)
         self.work = stack(row(self.shown, None, text("Drag a coloured bar to change that day.", "small", False)), self.chart, row(text("Who gains and who loses", "head", False), None, self.order, self.save), self.ladder,
                           text("Model results from observed training, not proven effects. Group rows describe these athletes, not the position in general.", "small"))
@@ -420,7 +431,7 @@ class ScenarioPage(Page):
         title = f"Difference from {s.view.plans[0].name.lower()}, {'% of usual' if unit == '%' else unit}" if apart else f"{name}, {unit}" if single else f"{name}, average percent of own usual"
         spec = s.spec()
         self.chart.show_plans(s.now, load, [(d, v * scale) for d, v in tests], lines, chosen, apart, title, "Load per day" + ("" if single else ", average"),
-                              {(m - s.now).days for m in spec.matches}, out["status"] == "EXPLORATORY")
+                              {d for m in spec.matches if 0 <= (d := (m - s.now).days) < s.view.days}, out["status"] == "EXPLORATORY")
         self.shown.setVisible(len(lines) > 1)
         self.shown.pick("difference" if self.difference else "level")
         self.shown.buttons["level"].setText("Score" if single else "Percent of usual")
@@ -466,6 +477,7 @@ class ScenarioPage(Page):
 
     def controls(self):
         s, spec = self.s, self.s.spec()
+        held = QApplication.focusWidget() in self.plans.findChildren(QWidget)
         clear(self.plans)
         for i, p in enumerate(s.view.plans):
             b = button(("Reference: " if not i else "") + p.name, lambda i=i: self.window.select(i), "plan")
@@ -473,6 +485,9 @@ class ScenarioPage(Page):
             b.setChecked(i == s.view.selected)
             b.setIcon(self.window.swatch(i))
             self.plans.layout().addWidget(b)
+            if held and i == s.view.selected:
+                b.show()   # focus is refused while hidden
+                b.setFocus()
         add, drop = button("Add plan", self.window.add_plan), button("Remove", self.window.remove_plan)
         add.setEnabled(len(s.view.plans) < session.MAX_PLANS)
         drop.setEnabled(s.view.selected > 0)
@@ -531,7 +546,7 @@ class SimPage(Page):
     title = "Simulation lab"
 
     def build(self):
-        self.tool, self.top, self.scale, self.mix = "match", 3, "own", {}
+        self.tool, self.top, self.scale, self.mix, self.missed = "match", 3, "own", {}, 2
         self.tabs = Tabs([("match", "Match day"), ("below", "Below usual"), ("taper", "Taper map"), ("miss", "Session value"), ("matters", "What matters")], self.switch, "Simulation")
         self.under = QComboBox()
         self.under.setAccessibleName("Under the plan")
@@ -541,6 +556,7 @@ class SimPage(Page):
         self.body = stack(spacing=12)
         self.table = marks.table("Results")
         self.table.cellClicked.connect(self.clicked)
+        self.table.cellActivated.connect(self.clicked)   # Enter
         self.charts = [marks.CountChart() for _ in range(session.MAX_PLANS)]
         self.captions = [text(role="head") for _ in self.charts]
         self.foot = text(role="small")
@@ -548,23 +564,28 @@ class SimPage(Page):
         self.places = Dial("Places", 1, 1, 1, lambda v: f"Top {v}", self.set_places)
         self.weights = stack(spacing=6)
         self.side = stack(text("Compare by", "head"), self.scales, self.places, self.weights, text("What this is not", "head"),
-                          text("These are forecast test results, not match performance. Skill, tactics, opponent and health are not in this data, and published links between jump tests and match output are weak.", "small"),
+                          text("These are expected levels on a test, not match performance. Skill, tactics, opponent and health are not in this data, and published links between jump tests and match output are weak.", "small"),
                           text("Below usual means more than 5% under the athlete’s own average.", "small"), None)
         main = stack(self.table, *(w for pair in zip(self.captions, self.charts) for w in pair), self.foot, None)
         self.split = row(main, self.side, spacing=24)
         return scrolled(stack(row(self.tabs, self.under_label, self.under, self.save), self.head, self.sub, self.notice, self.split, None, margin=24))
 
+    def adopt(self, asked: dict):
+        """Settings from an approved assistant request, so the page shows what was run."""
+        self.top, self.scale, self.missed = asked.get("top", self.top), asked.get("scale", "own"), asked.get("missed", 2)
+        self.mix = {m: round(100 * w) for m, w in asked.get("weights", {}).items()}
+
     def switch(self, tool):
-        self.tool = tool
-        self.load()
+        self.tool, self.s.view.exploratory = tool, False
+        self.window.refresh()
 
     def scale_by(self, scale):
         self.scale = scale
-        self.load()
+        self.window.refresh()
 
     def set_places(self, value):
         self.top = value
-        self.load()
+        self.window.refresh()
 
     def request(self):
         """(capability, typed requests, one per plan for the count of athletes below usual)."""
@@ -584,8 +605,12 @@ class SimPage(Page):
         if self.tool == "matters":
             return "sensitivity", [Sensitivity(**base, weeks=weeks, ranges=design_ranges())]
         members, _, roster = s.lab.members(list(s.twins.values()), s.use())
-        plan = squad.build_plan(next(m for m in members if m.athlete == athlete), s.view.plans[s.view.selected], roster, s.view.days)
-        return "stress", [Stress(**base, scenario=dict(name=plan.name, dose=list(plan.dose), adherence=plan.adherence), missed=2)]
+        plan = squad.build_plan(next(m for m in members if m.athlete == athlete), s.view.plans[s.view.selected], roster, s.now, s.on)
+        return "stress", [Stress(**base, scenario=dict(name=plan.name, dose=list(plan.dose), adherence=plan.adherence, begins=plan.begins), missed=self.missed)]
+
+    def ahead(self, days: int) -> date:
+        """The date that many days into this athlete's own forecast, which starts when their records end."""
+        return date.fromisoformat(self.s.body(self.s.twins[self.s.people()[0]])["now"]) + timedelta(days=days)
 
     def load(self):
         s = self.s
@@ -626,6 +651,11 @@ class SimPage(Page):
     def show(self, found):
         self.save.setEnabled(True)
         getattr(self, f"show_{self.tool}")(found)
+        if any(x["status"] == "EXPLORATORY" for x in found):
+            self.head.setText(f"Exploratory: {self.head.text()}")
+            said = list(dict.fromkeys((f"{x['athlete']}: " if "athlete" in x else "") + x["message"] for f in found for x in f["limits"]))
+            self.notice.layout().addWidget(frame("notice", text("Beyond what the data supports", "head"), text(" ".join(said[:3]) + (f" And {len(said) - 3} more." if len(said) > 3 else ""))))
+            self.notice.show()
 
     def show_match(self, found):
         out, s = found[0], self.s
@@ -647,7 +677,7 @@ class SimPage(Page):
             lines.append([dict(text=self.window.named(r["athlete"]), value=r["athlete"]), dict(text=f"{r['rank_low95']} to {r['rank_high95']}", mark=("interval", 1.0, float(len(rows)), [(r["rank_low95"], r["expected_rank"], r["rank_high95"], 0)], False)),
                           dict(text=marks.chance(r["chance_top"]), mark=("meter", r["chance_top"])), marks.chance(r["chance_top"]), level if one else marks.chance(r.get("top_under_any_weights")), marks.chance(x["chance_below"])])
         marks.fill(self.table, [("Athlete", 160, False), (f"Place, 1 to {len(rows)}, 95% interval", 0, False), (f"Chance of top {self.top}", 130, False), ("", 80, False),
-                                (("Against usual" if self.scale == "own" else "Expected") if one else "Under any weights", 140, True), ("Below usual", 110, True)], lines, 34)
+                                (("Against usual" if self.scale == "own" else "Expected") if one else "Under any weights", 140, True), ("Below usual" if one else f"Below usual, {label(out['outcomes'][0]['metric']).lower()}", 110 if one else 210, True)], lines, 34)
         self.table.show()
         self.foot.setText(("The share of all possible weightings that keep an athlete on top shows how far the answer rests on your weights. " if not one else "") + "Select an athlete to plan with them.")
 
@@ -681,7 +711,7 @@ class SimPage(Page):
         most = max(abs(c[0]) for c in cells) or 1
         d = marks.digits(out["unit"])
         self.say(f"A {days:.0f}-day taper cutting {cut:.0%} gives the largest expected gain on this grid, {session.signed(value, out['unit'])}" if value > 0 else "No taper on this grid beats the usual week",
-                 f"{self.s.people()[0]}, on {self.s.on:%A %d %B}, against the usual week. A dash is lighter than anything on record. The map shows model results, not a recommendation.")
+                 f"{self.s.people()[0]}, on {self.ahead(7 * max(1, self.s.view.days // 7)):%A %d %B}, against the usual week. A dash is lighter than anything on record. The map shows model results, not a recommendation.")
         marks.fill(self.table, [("Cut", 80, False), *((f"{x:.0f} days", 0, False) for x in r["x"])], [
             [f"{y:.0%}", *(dict(text="–", tip="Lighter than recorded training") if v is None else
                            dict(text=(t := marks.number(v, d, True)), mark=("heat", abs(v) / most if t.strip("0.") else 0, v > 0, t), value=(int(x), y)) for x, v in zip(r["x"], line))] for y, line in zip(r["y"], r["delta"])])
@@ -691,7 +721,7 @@ class SimPage(Page):
     def show_miss(self, found):
         out, r, s = found[0], found[0]["result"], self.s
         effects = r["session_effects"]
-        when = lambda d: f"{s.now + timedelta(days=d):%A %d %B}"  # noqa: E731
+        when = lambda d: f"{self.ahead(d):%A %d %B}"  # noqa: E731
         best, worst = max(effects, key=lambda e: e["effect"]), min(effects, key=lambda e: e["effect"])
         self.say(f"{when(best['day'])} is worth keeping most: {session.signed(best['effect'], out['unit'])}" if best["effect"] > 0 else "No session adds to the result on this date",
                  f"{s.people()[0]}, {s.view.plans[s.view.selected].name.lower()}, value of each session on {s.on:%A %d %B}." + (f" {when(worst['day'])} costs the most, because its fatigue has not cleared by then." if worst["effect"] < 0 else ""))
@@ -701,7 +731,7 @@ class SimPage(Page):
             ["", dict(text="Scale", mark=("axis", -reach * 1.1, reach * 1.1)), ""], *([when(e["day"]), dict(text=marks.number(e["effect"], d, True), mark=("interval", -reach * 1.1, reach * 1.1, [(min(0, e["effect"]), e["effect"], max(0, e["effect"]), s.view.selected)])),
              marks.number(e["effect"], d, True)] for e in effects)], 30)
         self.table.show()
-        self.foot.setText("A session that costs on this date may still build later. Missing two sessions could cost at most " + session.signed(-r["loss_from_missed"], out["unit"]) + ".")
+        self.foot.setText(f"A session that costs on this date may still build later. Missing {self.missed} sessions could cost at most " + session.signed(-r["loss_from_missed"], out["unit"]) + ".")
 
     def show_matters(self, found):
         out, athlete = found[0], self.s.people()[0]
@@ -709,7 +739,7 @@ class SimPage(Page):
         rows = sorted(out["result"]["inputs"], key=lambda i: -i["total"])
         unknown = rows[0]["name"] == "model uncertainty"
         self.say(f"Not knowing how {athlete} responds matters more than any plan choice" if unknown else f"{names[rows[0]['name']].split(',')[0]} matters most for {athlete}",
-                 ("More tests would help more than fine-tuning the plan. " if unknown else "") + f"{max(1, self.s.view.days // 7)} weeks ahead.")
+                 ("More tests would help more than fine-tuning the plan. " if unknown else "") + f"On {self.ahead(7 * max(1, self.s.view.days // 7)):%A %d %B}.")
         share = lambda v: f"{max(0.0, v):.0%}"  # noqa: E731
         marks.fill(self.table, [("Source", 270, False), ("Share of the spread in outcomes", 0, False), ("Alone", 90, True), ("With interactions", 140, True)],
                    [[names[i["name"]], dict(text=share(i["total"]), mark=("meter", i["total"])), share(i["first"]), share(i["total"])] for i in rows])
@@ -734,8 +764,10 @@ class SimPage(Page):
         add(button("Use one outcome", lambda: self.combine({})))
 
     def combine(self, mix):
+        if set(mix) != set(self.mix):   # another outcome brings limits nobody has seen yet
+            self.s.view.exploratory = False
         self.mix = mix
-        self.load()
+        self.window.refresh()
 
     def clicked(self, r, c):
         item = self.table.item(r, c if self.tool == "taper" else 0)
@@ -772,7 +804,7 @@ class EvidencePage(Page):
         return stack(self.head, self.sub, self.notice, row(self.replay, self.export, self.check, None), self.table, self.summary, text("Activity", "head"), self.events, margin=24)
 
     def load(self):
-        store = self.s.lab.store
+        store, keep = self.s.lab.store, (getattr(self, "rows", None) and self.picked() or {}).get("digest")
         self.rows = store.history()
         marks.fill(self.table, [("Kind", 170, False), ("Name", 0, False), ("Version", 80, True), ("Saved", 160, False), ("Identity", 130, False)], [
             [self.KINDS.get(r["kind"], r["kind"]), self.name(r), r["version"], self.when(r["created_at"]), r["digest"][:12]] for r in self.rows], 32, False)
@@ -780,7 +812,7 @@ class EvidencePage(Page):
         marks.fill(self.events, [("When", 160, False), ("Who", 120, False), ("What", 160, False), ("Result", 90, False), ("Reason", 0, False)], [
             [self.when(e["at"]), e["actor"].capitalize(), e["action"].replace("_", " ").capitalize(), states.get(e["status"], e["status"]), e["detail"].get("reason", "")] for e in store.events(100)], 30, False)
         if self.rows:
-            self.table.selectRow(0)
+            self.table.selectRow(next((i for i, r in enumerate(self.rows) if r["digest"] == keep), 0))
         self.detail()
 
     @staticmethod
@@ -819,17 +851,21 @@ class EvidencePage(Page):
             self.warn(frame("card", text(f"Every number matches when recomputed.{same}" if out["matches"] else
                                          f"It differs when recomputed: {out['where']} by {out['largest_relative_difference']:.2g}.{same}")))
             self.load()
-        self.window.work("page", lambda: self.s.lab.call("replay", dict(digest=r["digest"])), done)
+        self.window.work("file", lambda: self.s.lab.call("replay", dict(digest=r["digest"])), done)
 
     def save_as(self):
         r = self.picked()
         name, _ = QFileDialog.getSaveFileName(self.view, "Export result", f"{r['kind']}-{r['digest'][:12]}.zip", "Zip archive (*.zip)")
         if name:
-            self.window.work("page", lambda: self.s.lab.call("export", dict(digest=r["digest"], path=name)), lambda out: self.window.tell(f"Exported {out['objects']} linked records to {Path(out['path']).name}."))
+            self.window.work("file", lambda: self.s.lab.call("export", dict(digest=r["digest"], path=name)), lambda out: self.window.tell(f"Exported {out['objects']} linked records to {Path(out['path']).name}."))
 
     def verify(self):
-        self.window.work("page", self.s.lab.store.verify, lambda out: self.warn(frame("card" if not out["damaged"] else "notice", text(
-            f"{out['objects']} records and {out['files']} files are intact." if not out["damaged"] and out["sqlite"] == "ok" else f"{len(out['damaged'])} items are damaged. Restore this workspace from a backup."))))
+        def done(out):
+            bad = len(out["damaged"]) + len(out["missing"])
+            fine = not bad and out["sqlite"] == "ok"
+            self.warn(frame("card" if fine else "notice", text(f"{out['objects']} records and {out['files']} files are intact." if fine else
+                                                               f"{bad or 'Some'} items are damaged or missing. Restore this workspace from a backup.")))
+        self.window.work("file", self.s.lab.store.verify, done)
 
 
 __all__ = ["MAX_HORIZON", "DataPage", "EvidencePage", "QuestionPage", "ScenarioPage", "SimPage", "TwinPage", "date", "look", "summary_text"]

@@ -13,17 +13,13 @@ from datetime import date, timedelta
 import polars as pl
 
 from . import guide, squad
+from .data import label
 from .lab import Lab
 from .response import Refusal
 from .squad import PlanSpec, SquadScenario, Who
 
-LABELS = {"CMJ_HEIGHT": "Jump height", "IMTP_PEAK_FORCE": "Peak pull force", "MEAN_VELOCITY": "Bar velocity", "E1RM": "Estimated 1RM"}
 MAX_PLANS = 4
 USUAL = "Usual week"
-
-
-def label(metric: str) -> str:
-    return LABELS.get(metric, metric.replace("_", " ").capitalize())
 
 
 @dataclass
@@ -64,10 +60,14 @@ class Session:
         self.roster = self.lab.roster(self.dataset) if self.dataset else pl.DataFrame({"athlete": []})
         self.models: dict[str, dict[str, str]] = {}
         self.pools: dict[str, str] = {}
+        self.built: dict[tuple[str, str], dict[str, str]] = {}   # (outcome, training measure) -> athlete -> newest model
         for row in self.lab.store.history("twin/"):
             t = self.body(row["digest"])
             if t["dataset"] == self.dataset:
-                self.models.setdefault(t["metric"], {}).setdefault(t["athlete"], row["digest"])
+                self.built.setdefault((t["metric"], t["dose"]), {}).setdefault(t["athlete"], row["digest"])
+        for (metric, _), found in self.built.items():   # one measure at a time: the one with most models, else the newest
+            if len(found) > len(self.models.get(metric, {})):
+                self.models[metric] = found
         for row in self.lab.store.history("pool/"):
             p = self.body(row["digest"])
             if p["dataset"] == self.dataset and set(p["twins"]) <= set(self.models.get(p["metric"], {}).values()):
@@ -116,7 +116,7 @@ class Session:
         out = [("Everyone", Who())]
         for column in self.categories():
             out += [(f"{column.replace('_', ' ').capitalize()}: {v}", Who(where={column: [v]})) for v in self.roster[column].unique().drop_nulls().sort()]
-        if "body_mass" in self.roster.columns and self.roster["body_mass"].drop_nulls().len() > 1:
+        if "body_mass" in self.roster.columns and self.roster["body_mass"].dtype.is_numeric() and self.roster["body_mass"].drop_nulls().len() > 1:
             middle = round(self.roster["body_mass"].median())
             out += [(f"Body mass: under {middle} kg", Who(where={"body_mass": (0, middle - 0.001)})), (f"Body mass: {middle} kg and over", Who(where={"body_mass": (middle, 1000)}))]
         return out + [(a, Who(athletes=[a])) for a in self.twins]
@@ -168,6 +168,8 @@ class Session:
         if name != old.name and name in {p.name for p in self.view.plans}:
             raise Refusal("Another plan already has that name.")
         new = SquadScenario(name=name, plan=spec) if only == Who() else SquadScenario(name=name, rules=[squad.Rule(who=only, plan=spec)])
+        if new == old:   # a drag that has not moved the value yet is not a step to undo
+            return
         self.change(step=(self.view.selected, *values, *moved) if values else None, plans=tuple(new if i == self.view.selected else p for i, p in enumerate(self.view.plans)))
 
     def add(self) -> None:
@@ -207,7 +209,7 @@ class Session:
         return people[0], dict(twin=self.twins[people[0]], pool=(self.use() or [None])[0], accept_exploratory=self.view.exploratory)
 
     def team(self) -> guide.Squad:
-        return guide.Squad(self.twins, tuple(self.use()), self.view.who, self.view.days)
+        return guide.Squad(self.twins, tuple(self.use()), self.view.who, self.view.days, self.now, self.models, {m: tuple(self.use(m)) for m in self.models})
 
 
 # question library ---------------------------------------------------------------------------------
@@ -242,7 +244,7 @@ QUESTIONS = (
     Question(MATCH, "Who is best placed for the crucial match?", "Everyone, one week ahead", "sim", lambda s: _plans(_usual, days=7), tool="match"),
     Question(MATCH, "How many athletes will be below their usual level?", "Everyone, after four matches in two weeks", "sim", lambda s: _plans(_usual, _busy(s, "Cup run")), tool="below"),
     Question(MATCH, "Who could start in one position?", "One position, one week ahead", "sim",
-             lambda s: _plans(_usual, days=7, who=Who(where={"position": [s.roster["position"].drop_nulls()[-1]]})), ("position",), "match"),
+             lambda s: _plans(_usual, days=7, who=Who(where={"position": [str(s.roster["position"].drop_nulls()[-1])]})), ("position",), "match"),
     Question(HEAVY, "How do we train the few who carry the most minutes?", "Starters, four matches in two weeks", "scenario",
              lambda s: _plans(_busy(s, "Usual training"), _busy(s, "Lighter training", volume=0.7, rest_after=1), who=_role("Starter")(s)), ("role",)),
     Question(HEAVY, "Rotate, or play the same team?", "Everyone, 90 against 60 minutes", "scenario", lambda s: _plans(_busy(s, "90 minutes each"), _busy(s, "60 minutes each", minutes=60))),
@@ -292,8 +294,12 @@ def ask(s: Session, q: Question) -> None:
 
 # words --------------------------------------------------------------------------------------------
 
+def decimals(unit: str) -> int:
+    return {"N": 0, "m/s": 3}.get(unit, 1)
+
+
 def signed(x: float, unit: str) -> str:
-    places = {"N": 0, "m/s": 3}.get(unit, 1)
+    places = decimals(unit)
     text = f"{x:+.{places}f}" if abs(x) >= 0.5 * 10**-places else f"{0:.{places}f}"
     return text.replace("-", "−") + ("%" if unit == "%" else f" {unit}")
 
@@ -318,11 +324,13 @@ def scatter(s: Session, result: dict) -> float:
 
 def describe(s: Session, result: dict) -> tuple[str, str]:
     plan, first = s.view.plans[s.view.selected], s.view.plans[0]
+    prefix = "Exploratory: " if result["status"] == "EXPLORATORY" else ""
     if not s.view.selected:
-        return f"{plan.name} is the reference", "Every other plan is measured against it. Select another plan to see its effect."
+        return f"{prefix}{plan.name} is the reference", "Every other plan is measured against it. Select another plan to see its effect."
     unit, found, who = outcome(s, result)
-    title = f"{'Exploratory: ' if result['status'] == 'EXPLORATORY' else ''}{plan.name}: {signed(found['mean'], unit)} against {first.name.lower()}"
-    zero = "All of it is above zero." if found["low95"] > 0 else "All of it is below zero." if found["high95"] < 0 else "It includes zero."
+    title = f"{prefix}{plan.name}: {signed(found['mean'], unit)} against {first.name.lower()}"
+    low, high = (round(found[end], decimals(unit)) for end in ("low95", "high95"))   # the claim must match the numbers on screen
+    zero = "The two plans give the same result." if low == high == 0 else "All of it is above zero." if low > 0 else "All of it is below zero." if high < 0 else "It includes zero."
     text = f"{who}, {label(s.view.metric).lower()} on {s.on:%A %d %B}. 95% interval {signed(found['low95'], unit)} to {signed(found['high95'], unit)}. {zero}"
     if abs(found["mean"]) < (noise := scatter(s, result)):
         text += f" The change is smaller than the scatter of one test, ±{signed(noise, unit).lstrip('+')}."

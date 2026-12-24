@@ -23,13 +23,14 @@ def main(argv: list[str]) -> int:
         folder = QFileDialog.getExistingDirectory(None, "Choose an empty folder for this workspace, on a disk with room")
         if not folder:
             return 0
-        remembered.setValue("workspace", folder)
     try:
         window = Window(folder)
     except Exception as error:  # noqa: BLE001  a damaged or foreign folder must not end in silence
         QMessageBox.critical(None, "DynamisScience", f"This workspace could not be opened.\n\n{error}")
-        remembered.remove("workspace")
+        if folder == remembered.value("workspace"):   # ask again next time
+            remembered.remove("workspace")
         return 1
+    remembered.setValue("workspace", str(Path(folder).resolve()))
     app.styleHints().colorSchemeChanged.connect(lambda _: (look.apply(app), window.refresh()))
     window.resize(1440, 900)
     window.show()

@@ -34,6 +34,12 @@ def ticks(low: float, high: float, most: int = 5) -> list[float]:
     return [round(v, 6) for v in np.arange(np.ceil(low / step) * step, high + step * 1e-6, step)]
 
 
+def places(shown: list[float]) -> int:
+    """Decimals that keep neighbouring axis labels apart."""
+    step = min((b - a for a, b in zip(shown, shown[1:])), default=1.0)
+    return max(0, -int(np.floor(np.log10(step) + 1e-9)))
+
+
 class Marks(QStyledItemDelegate):
     """Draws an interval, a small run of tests, a meter or an axis from the cell's MARK data. The cell's text stays readable to a screen reader."""
 
@@ -76,8 +82,9 @@ class Marks(QStyledItemDelegate):
         painter.setPen(look.token("soft"))
         painter.setFont(look.font(size=12))
         whole = suffix == "place"
-        for v in (v for v in ticks(low, high) if not whole or v == int(v)):
-            painter.drawText(QRectF(x(v) - 40, box.top(), 80, box.height()), Qt.AlignmentFlag.AlignCenter, number(v, 0 if v == int(v) else 1, low < 0) + ("" if whole else suffix))
+        shown = [v for v in ticks(low, high) if not whole or v == int(v)]
+        for v in shown:
+            painter.drawText(QRectF(x(v) - 40, box.top(), 80, box.height()), Qt.AlignmentFlag.AlignCenter, number(v, places(shown), low < 0) + ("" if whole else suffix))
 
     def _tests(self, painter, box, points, span, recent):
         painter.fillRect(QRectF(box.left(), box.center().y(), box.width(), 1), look.token("line"))
@@ -228,7 +235,8 @@ class TimeChart(pg.GraphicsLayoutWidget):
         step = 7 if past + days < 60 else 14
         self.dates.setTicks([[(d, self.dates.tickStrings([d], 1, 1)[0]) for d in range(-(past // step) * step, days + 1, step)]])
         self._marker(self.at_day if self.hasFocus() else None)
-        self.setAccessibleDescription(f"{title}. On the last day, " + "; ".join(f"{p['name']} {number(p[key]['mean'][-1], 1, difference)}" for p in plans)
+        decimals = places(ticks(min(values), max(values) + 1e-9)) + 1
+        self.setAccessibleDescription(f"{title}. On the last day, " + "; ".join(f"{p['name']} {number(p[key]['mean'][-1], decimals, difference)}" for p in plans)
                                       + ". Left and right arrows choose a planned day, up and down change its load.")
 
     def _marker(self, day):

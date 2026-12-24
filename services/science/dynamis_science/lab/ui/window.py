@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
 import numpy as np
-from PySide6.QtCore import QObject, QSize, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QGridLayout, QLineEdit, QMainWindow, QStackedWidget, QWidget
 
@@ -16,7 +16,7 @@ from .. import data, guide, pool, session
 from ..lab import CAPABILITIES, Cancelled, Lab
 from ..response import Refusal
 from ..session import Session, label
-from ..squad import Who, group
+from ..squad import SquadScenario, Who, group
 from ..synthetic import generate_squad
 from . import look
 from .pages import DataPage, EvidencePage, QuestionPage, ScenarioPage, SimPage, TwinPage
@@ -127,10 +127,20 @@ class Window(QMainWindow):
             self.pages["sim"].tool = tool
         self.navigation[key].setChecked(True)
         self.navigation[key].setFocus()
+        self.session.view.exploratory = False   # consent was for what the other page showed
         self.book.setCurrentWidget(self.pages[key].view)
         self.refresh()
 
     def refresh(self) -> None:
+        """Redraw the bar and the page. A choice the data cannot answer is explained there, never an error."""
+        try:
+            self._bar()
+            self.pages[self.here].load()
+        except Refusal as error:
+            self.forget("page")
+            self.pages[self.here].blank(error)
+
+    def _bar(self) -> None:
         s = self.session
         shown = bool(s.twins) and self.here in ("twin", "scenario", "sim")
         self.scope.setVisible(shown)
@@ -146,7 +156,6 @@ class Window(QMainWindow):
             choose(self.day, [(f"{s.now + (s.on - s.now) * d // s.view.days:%a %d %b}, {d} days ahead", d) for d in sorted({7, 14, 21, 28, 42, s.view.days})], s.view.days)
             self.day.setVisible(self.here != "twin")
             self.day_label.setVisible(self.here != "twin" and not self.narrow)
-        self.pages[self.here].load()
 
     # changes -----------------------------------------------------------------------------------
 
@@ -169,7 +178,9 @@ class Window(QMainWindow):
 
     def select(self, index: int) -> None:
         self.session.view.selected = index
-        self.pages[self.here].load()
+        if self.here == "sim":   # each simulation is about one plan, so consent does not carry to the next
+            self.session.view.exploratory = False
+        self.refresh()
 
     def add_plan(self):
         if self.attempt(self.session.add):
@@ -215,7 +226,7 @@ class Window(QMainWindow):
 
     def named(self, athlete: str) -> str:
         found = self.session.roster.filter(self.session.roster["athlete"] == athlete)
-        return f"{athlete}, {found['position'][0].lower()}" if len(found) and "position" in found.columns and found["position"][0] else athlete
+        return f"{athlete}, {str(found['position'][0]).lower()}" if len(found) and "position" in found.columns and found["position"][0] else athlete
 
     def grouped(self, people: list[str]) -> list[tuple[str, list[str]]]:
         s = self.session
@@ -258,6 +269,8 @@ class Window(QMainWindow):
                 self.waiting[key] = ticket
                 if not live:
                     self.running[key] = None
+            else:
+                self.tell("The last one is still being worked on. Try again when it has finished.")
             return
         self.running[key] = ticket
         self.state.setText("Calculating…")
@@ -304,6 +317,7 @@ class Window(QMainWindow):
     # data and models ---------------------------------------------------------------------------
 
     def open_dataset(self, digest: str) -> None:
+        self.card.hide()   # an open proposal is about the previous dataset
         self.session.open(digest)
         self.go("data")
 
@@ -315,7 +329,7 @@ class Window(QMainWindow):
         self.work("import", job, lambda out: self.open_dataset(out["digest"]))
 
     def build_models(self, jobs: list[tuple[str, str]], dose: str) -> None:
-        lab, dataset, shares = self.session.lab, self.session.dataset, [0.0] * len(jobs)
+        lab, dataset, shares, refused = self.session.lab, self.session.dataset, [0.0] * len(jobs), []
         self.stop.clear()
 
         def ticker(i):
@@ -329,9 +343,11 @@ class Window(QMainWindow):
         def one(i):
             if self.stop.is_set():
                 raise Cancelled
-            out = lab.call("calibrate", dict(dataset=dataset, athlete=jobs[i][0], metric=jobs[i][1], dose=dose), tick=ticker(i))
+            try:
+                lab.call("calibrate", dict(dataset=dataset, athlete=jobs[i][0], metric=jobs[i][1], dose=dose), tick=ticker(i))
+            except Refusal as error:   # one athlete without enough data must not stop the others
+                refused.append(f"{jobs[i][0]}, {label(jobs[i][1]).lower()}: {error}")
             ticker(i)(1.0)
-            return out
 
         def job():
             with ThreadPoolExecutor(3) as workers:
@@ -339,10 +355,12 @@ class Window(QMainWindow):
             fresh = Session(lab)
             fresh.dataset = dataset
             fresh.reload()
-            for twins in fresh.models.values():  # every athlete with a model of this outcome, not only the new ones
-                same = [d for d in twins.values() if fresh.body(d)["dose"] == dose]
-                if len(same) >= pool.MIN_ATHLETES:
-                    lab.call("pool", dict(twins=same))
+            for (metric, measure), twins in fresh.built.items():  # every athlete with a model of this outcome, not only the new ones
+                if measure == dose and len(twins) >= pool.MIN_ATHLETES:
+                    try:
+                        lab.call("pool", dict(twins=list(twins.values())))
+                    except Refusal as error:
+                        refused.append(f"Squad model of {label(metric).lower()}: {error}")
 
         def finish(message=""):
             self.pages["data"].progress(None)
@@ -351,7 +369,7 @@ class Window(QMainWindow):
             if message:
                 self.tell(message)
         self.pages["data"].progress(0.0)
-        self.work("build", job, lambda _: finish(), lambda error: finish("Stopped. Models already built are kept." if isinstance(error, Cancelled) else str(error)))
+        self.work("build", job, lambda _: finish(f"{len(refused)} could not be built. " + " ".join(sorted(refused)[:3]) if refused else ""), lambda error: finish("Stopped. Models already built are kept." if isinstance(error, Cancelled) else str(error)))
 
     # questions and the assistant ---------------------------------------------------------------
 
@@ -368,10 +386,9 @@ class Window(QMainWindow):
             proposal = guide.propose(s.lab, words, s.dataset, team=s.team() if s.twins else None)
         except (Refusal, ValueError) as error:
             return self.tell(str(error))
-        self.proposal = proposal
         clear(self.card)
-        lines = [text(f"Assistant proposal: {proposal.understood}", "head"), *(text(f"{i}. {STEPS[x.capability]}. {x.why}.", "soft") for i, x in enumerate(proposal.steps, 1))]
-        keys = [button("Run", self.run_proposal, "go")]
+        lines = [text(f"Assistant proposal: {proposal.understood}", "head"), *(text(f"{i}. {STEPS[x.capability]}. {x.why}.", "soft") for i, x in enumerate(proposal.steps, 1)), *(text(note, "soft") for note in proposal.notes)]
+        keys = [button("Run", lambda: self.run_proposal(proposal), "go")]
         if proposal.scenarios and proposal.steps[0].capability in ("squad", "rank"):
             keys.append(button("Edit as my plan", lambda: self.adopt(proposal)))
         self.card.layout().addWidget(frame("proposal", *lines, row(*keys, button("Discard", self.card.hide), None)))
@@ -381,20 +398,24 @@ class Window(QMainWindow):
     def adopt(self, proposal: guide.Proposal) -> None:
         """Take the proposal over as the plan on screen; from here on it is the person's own."""
         self.card.hide()
-        step = proposal.steps[0]
-        page, tool = OPENS[step.capability]
+        s, asked = self.session, proposal.steps[0].request
+        page, tool = OPENS[proposal.steps[0].capability]
         values: dict = {}
-        if "who" in step.request:
-            values = dict(who=Who.model_validate(step.request["who"]), days=(date.fromisoformat(step.request["on"]) - self.session.now).days, plans=tuple(proposal.scenarios), selected=len(proposal.scenarios) - 1)
-        elif "twin" in step.request:
-            values = dict(who=Who(athletes=[self.session.body(step.request["twin"])["athlete"]]))
+        if model := asked.get("twin") or next(iter(asked.get("twins", ())), None):   # show the outcome that was asked about, not the one on screen
+            values = dict(metric=s.body(model)["metric"], exploratory=False)
+        if "who" in asked:
+            values |= dict(who=Who.model_validate(asked["who"]), plans=tuple(proposal.scenarios), selected=len(proposal.scenarios) - 1)
+        elif "twin" in asked:
+            days = 7 * asked["weeks"] if "weeks" in asked else len(asked["scenario"]["dose"])
+            values |= dict(who=Who(athletes=[s.body(model)["athlete"]]), days=days, plans=(SquadScenario(name=session.USUAL),), selected=0)
         if values:
-            self.session.change(**values)
-        self.go(page, tool)
+            s.change(**values)
+        if "on" in asked:
+            s.view.days = (date.fromisoformat(asked["on"]) - s.now).days
+        self.pages["sim"].adopt(asked)
+        self.go(page, proposal.tool or tool)
 
-    def run_proposal(self):
-        proposal = self.proposal
-
+    def run_proposal(self, proposal: guide.Proposal):
         def done(out):
             self.session.reload()
             self.adopt(proposal)
@@ -424,6 +445,7 @@ def settle(window: Window, limit: float = 60.0) -> None:
         if window.idle():
             QTimer.singleShot(0, lambda: None)
             QApplication.processEvents()
+            QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)   # only a running event loop drops replaced widgets
             if window.idle():
                 return
         time.sleep(0.005)

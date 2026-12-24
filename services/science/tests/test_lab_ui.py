@@ -10,7 +10,7 @@ import pytest  # noqa: E402
 from PySide6.QtCore import QEvent, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QMouseEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QPushButton  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton  # noqa: E402
 
 from dynamis_science.lab import session, synthetic  # noqa: E402
 from dynamis_science.lab.lab import Lab  # noqa: E402
@@ -63,6 +63,7 @@ def said(window) -> str:
 
 
 def press(window, title: str) -> None:
+    settle(window)   # a button just added is shown on the next turn of the event loop
     next(b for b in window.findChildren(QPushButton) if b.text() == title and b.isVisible()).click()
     settle(window)
 
@@ -234,7 +235,7 @@ def test_the_assistant_proposes_and_the_person_decides(window):
     events = len(window.session.lab.store.events(1000))
     window.line.setText("4 matches for the wingers, with lighter training")
     QTest.keyClick(window.line, Qt.Key.Key_Return)
-    assert "Assistant proposal" in said(window) and "3 athletes" in said(window)
+    assert "Assistant proposal" in said(window) and "P04, P05 and P06" in said(window)
     assert len(window.session.lab.store.events(1000)) == events  # nothing ran
     press(window, "Edit as my plan")
     assert window.here == "scenario" and len(window.session.people()) == 3 and len(window.session.spec().matches) == 4
@@ -321,3 +322,134 @@ def test_our_names_keep_qt_methods():
     from PySide6.QtWidgets import QMainWindow
     ours = set(vars(Window)) - {"closeEvent", "resizeEvent", "staticMetaObject"} - {n for n in vars(Window) if n.startswith("__")}
     assert not ours & set(dir(QMainWindow))
+
+
+# repairs from the independent window review --------------------------------------------------------
+
+def test_simulations_say_when_they_go_beyond_the_data_and_ask_again_for_another_plan(window):
+    window.session.change(plans=(SquadScenario(name="Usual"), SquadScenario(name="Double", plan=dict(volume=2.0))), selected=1)
+    window.go("sim", "match")
+    settle(window)
+    window.change(exploratory=True)
+    settle(window)
+    page = window.pages["sim"]
+    assert page.head.text().startswith("Exploratory: ") and "Beyond what the data supports" in shown(page.notice)
+    window.select(0)
+    settle(window)
+    assert not window.session.view.exploratory and not page.head.text().startswith("Exploratory")
+
+
+def shown(widget) -> list[str]:
+    return [x.text() for x in widget.findChildren(QLabel)]
+
+
+def test_a_shorter_date_drops_later_matches_from_the_picture(window):
+    window.answer(next(q for q in QUESTIONS if q.title.startswith("How do we train the few")) if "role" in window.session.roster.columns else QUESTIONS[4])
+    settle(window)
+    window.change(days=7)
+    settle(window)
+    chart = window.pages["scenario"].chart
+    assert len(chart.plans[0]["load"]) == 7 and window.card.isHidden()
+
+
+def test_the_page_shows_what_the_assistant_ran(window):
+    window.session.view.days = 14
+    window.ask("who is best placed in 7 days for peak pull force")
+    window.change(metric="CMJ_HEIGHT", days=21)
+    assert not window.card.isHidden(), said(window)
+    press(window, "Run")
+    settle(window)
+    page = window.pages["sim"]
+    assert window.session.view.metric == "IMTP_PEAK_FORCE" and window.session.view.days == 7 and page.tool == "match"
+    saved = window.session.lab.store.get(window.session.lab.store.history("rank/")[0]["digest"])
+    assert page.request()[1][0].model_dump(mode="json") == saved["request"]
+    window.ask("how many players will be below usual after 2 matches")
+    assert "Count who" in said(window), said(window)
+    press(window, "Run")
+    settle(window)
+    assert page.tool == "below"
+
+
+def test_a_choice_the_data_cannot_answer_is_explained(window):
+    window.session.change(who=Who(where={"club": ["x"]}))
+    window.go("scenario")
+    settle(window)
+    assert window.pages["scenario"].head.text() == "Nothing to show for this choice" and any("no column" in x for x in shown(window.pages["scenario"].notice))
+
+
+def test_an_unmoved_drag_is_not_a_step_to_undo(window):
+    window.go("scenario")
+    settle(window)
+    steps, day = len(window.session.undo), window.session.now
+    for _ in range(5):
+        window.session.edit(days={day: 0.5})
+    assert len(window.session.undo) == steps + 1
+
+
+def test_equal_plans_claim_no_effect(window):
+    s = window.session
+    s.change(plans=(SquadScenario(name="A"), SquadScenario(name="B")), selected=1)
+    title, words = session.describe(s, s.lab.preview("squad", window.request("squad", **s.compare())))
+    assert "same result" in words and "below zero" not in words
+
+
+def test_plan_button_keeps_the_keyboard_and_enter_opens_a_row(window):
+    window.activateWindow()
+    window.go("scenario")
+    settle(window)
+    plans = window.pages["scenario"].plans
+    first = next(b for b in plans.findChildren(QPushButton) if b.isCheckable())
+    first.setFocus()
+    first.click()
+    settle(window)
+    held = QApplication.focusWidget()
+    assert held in plans.findChildren(QPushButton) and held.isChecked()
+    window.go("sim", "match")
+    settle(window)
+    table = window.pages["sim"].table
+    table.setFocus()
+    table.setCurrentCell(1, 0)
+    name = table.item(1, 0).data(marks.VALUE)
+    QTest.keyClick(table, Qt.Key.Key_Return)
+    settle(window)
+    assert window.here == "scenario" and window.session.people() == [name]
+
+
+def test_small_axis_steps_get_enough_decimals():
+    assert [marks.places(marks.ticks(*x)) for x in ((0, 0.04), (0, 0.4), (-3, 5), (0, 900))] == [2, 1, 0, 0]
+
+
+def test_question_cards_show_all_their_words_in_a_small_window(window):
+    window.resize(980, 620)
+    for _ in range(5):   # words, cards and page settle in turn
+        settle(window)
+    for b in window.pages["questions"].view.findChildren(QPushButton):
+        for words in b.findChildren(QLabel):
+            assert words.height() >= words.heightForWidth(words.width()), words.text()
+    window.resize(1440, 900)
+
+
+def test_one_athlete_that_cannot_be_modelled_does_not_stop_the_squad(window, monkeypatch):
+    lab, asked = window.session.lab, []
+
+    def call(name, request, **kwargs):
+        asked.append(name)
+        if name == "calibrate" and request["athlete"] == "P01":
+            raise Refusal("Too few tests.")
+        return {}
+    monkeypatch.setattr(lab, "call", call)
+    window.build_models([("P01", "CMJ_HEIGHT"), ("P02", "CMJ_HEIGHT")], "session_rpe")
+    settle(window)
+    assert asked.count("calibrate") == 2 and "pool" in asked and "P01, jump height: Too few tests." in said(window)
+
+
+def test_roster_columns_matched_by_hand_are_used(tmp_path):
+    files = synthetic.generate_squad(tmp_path, positions={"Winger": (2, 72, 41.0)})
+    text = files["roster"].read_text("utf-8")
+    files["roster"].write_text(text.replace("athlete", "who is it", 1), "utf-8")
+    lab = Lab(tmp_path / "w")
+    base = dict(name="x", origin="SYNTHETIC", **{k: str(files[k]) for k in ("exposures", "tests", "roster")})
+    with pytest.raises(Refusal):
+        lab.call("import_data", base)
+    out = lab.call("import_data", dict(**base, roster_columns={"athlete": "who is it"}))
+    assert lab.roster(out["digest"])["athlete"].to_list() == ["P01", "P02"]
