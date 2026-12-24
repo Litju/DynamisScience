@@ -1,0 +1,147 @@
+"""Append-only, content-addressed workspace: one folder with a SQLite file and Parquet blobs.
+
+An object is identified by the SHA-256 of its kind and content, so history cannot be edited without
+changing identity, and recomputing the same result yields the same digest. Names point at a
+growing list of versions; the event log records who asked for what.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+
+FORMAT = 1
+SCHEMA = """
+CREATE TABLE objects(digest TEXT PRIMARY KEY, kind TEXT NOT NULL, created_at TEXT NOT NULL, body TEXT NOT NULL);
+CREATE TABLE versions(name TEXT NOT NULL, version INTEGER NOT NULL, digest TEXT NOT NULL REFERENCES objects(digest),
+                      created_at TEXT NOT NULL, PRIMARY KEY(name, version));
+CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
+                    status TEXT NOT NULL, detail TEXT NOT NULL);
+""" + "".join(
+    f"CREATE TRIGGER {table}_{verb.lower()} BEFORE {verb} ON {table} BEGIN SELECT RAISE(ABORT, 'append-only'); END;\n"
+    for table in ("objects", "versions", "events") for verb in ("UPDATE", "DELETE"))
+
+
+class IntegrityError(RuntimeError):
+    pass
+
+
+def canonical(value) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+
+
+def rounded(value):
+    """Ten significant digits: enough for science, coarse enough to hide last-bit BLAS differences."""
+    if isinstance(value, float):
+        return float(f"{value:.10g}")
+    if isinstance(value, dict):
+        return {k: rounded(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [rounded(v) for v in value]
+    return value
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+class Workspace:
+    def __init__(self, folder: str | Path):
+        self.folder = Path(folder).resolve()
+        database = self.folder / "lab.sqlite3"
+        if not database.exists() and self.folder.exists() and any(self.folder.iterdir()):
+            raise IntegrityError(f"{self.folder} is not empty and is not a lab workspace.")
+        (self.folder / "blobs").mkdir(parents=True, exist_ok=True)
+        self._path = database
+        with self._connect() as db:
+            found = db.execute("PRAGMA user_version").fetchone()[0]
+            if found > FORMAT:
+                raise IntegrityError("This workspace was written by a newer version of DynamisScience.")
+            if found == 0:
+                db.executescript(f"BEGIN IMMEDIATE; {SCHEMA} PRAGMA user_version={FORMAT}; COMMIT;")
+
+    @contextmanager
+    def _connect(self):
+        # One short connection per call: safe from worker threads, and never holds the file open.
+        db = sqlite3.connect(self._path, timeout=10)
+        try:
+            db.execute("PRAGMA foreign_keys=ON")
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    def put(self, kind: str, body: dict, name: str | None = None) -> str:
+        text = canonical(rounded(body))
+        digest = hashlib.sha256(f"{kind}\n{text}".encode()).hexdigest()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("INSERT OR IGNORE INTO objects VALUES(?,?,?,?)", (digest, kind, _now(), text))
+            if name:
+                last = db.execute("SELECT version, digest FROM versions WHERE name=? ORDER BY version DESC LIMIT 1", (name,)).fetchone()
+                if last is None or last[1] != digest:
+                    db.execute("INSERT INTO versions VALUES(?,?,?,?)", (name, (last[0] if last else 0) + 1, digest, _now()))
+        return digest
+
+    def get(self, digest: str, kind: str | None = None) -> dict:
+        with self._connect() as db:
+            row = db.execute("SELECT kind, body FROM objects WHERE digest=?", (digest,)).fetchone()
+        if row is None:
+            raise KeyError(f"No object {digest[:12]} in this workspace.")
+        if hashlib.sha256(f"{row[0]}\n{row[1]}".encode()).hexdigest() != digest:
+            raise IntegrityError(f"Object {digest[:12]} does not match its digest.")
+        if kind and row[0] != kind:
+            raise KeyError(f"Object {digest[:12]} is a {row[0]}, not a {kind}.")
+        return json.loads(row[1])
+
+    def put_blob(self, data: bytes) -> str:
+        digest = hashlib.sha256(data).hexdigest()
+        path = self.folder / "blobs" / digest
+        if not path.exists():
+            temporary = path.with_suffix(".partial")
+            temporary.write_bytes(data)
+            temporary.replace(path)
+        return digest
+
+    def get_blob(self, digest: str) -> bytes:
+        data = (self.folder / "blobs" / digest).read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise IntegrityError(f"Stored file {digest[:12]} does not match its digest.")
+        return data
+
+    def log(self, actor: str, action: str, status: str, detail: dict) -> None:
+        with self._connect() as db:
+            db.execute("INSERT INTO events(at, actor, action, status, detail) VALUES(?,?,?,?,?)",
+                       (_now(), actor, action, status, canonical(rounded(detail))))
+
+    def events(self, limit: int = 200) -> list[dict]:
+        with self._connect() as db:
+            rows = db.execute("SELECT id, at, actor, action, status, detail FROM events ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(zip(("id", "at", "actor", "action", "status"), r[:5]), detail=json.loads(r[5])) for r in rows]
+
+    def history(self, prefix: str = "") -> list[dict]:
+        with self._connect() as db:
+            rows = db.execute("SELECT v.name, v.version, v.digest, v.created_at, o.kind FROM versions v JOIN objects o USING(digest) "
+                              "WHERE substr(v.name, 1, ?) = ? ORDER BY v.created_at DESC, v.version DESC", (len(prefix), prefix)).fetchall()
+        return [dict(zip(("name", "version", "digest", "created_at", "kind"), r)) for r in rows]
+
+    def latest(self, name: str) -> str | None:
+        return next((r["digest"] for r in self.history(name) if r["name"] == name), None)
+
+    def verify(self) -> dict:
+        """Re-hash everything; also reports damage SQLite itself can detect."""
+        with self._connect() as db:
+            sqlite = db.execute("PRAGMA integrity_check").fetchone()[0]
+            digests = [r[0] for r in db.execute("SELECT digest FROM objects")]
+        bad = []
+        for digest in digests:
+            try:
+                self.get(digest)
+            except IntegrityError:
+                bad.append(digest)
+        blobs = [p for p in (self.folder / "blobs").iterdir() if p.suffix != ".partial"]
+        bad += [p.name for p in blobs if hashlib.sha256(p.read_bytes()).hexdigest() != p.name]
+        return dict(sqlite=sqlite, objects=len(digests), files=len(blobs), damaged=bad)

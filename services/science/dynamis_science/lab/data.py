@@ -1,0 +1,237 @@
+"""Dated tests and training exposures: import, checks, and the daily series a model consumes.
+
+Rows that fail a check are set aside and listed, never repaired silently. Missing exposure is not
+zero exposure: ``unknown`` sessions block calibration until the researcher chooses how to treat them.
+"""
+from __future__ import annotations
+
+import io
+import re
+from dataclasses import dataclass
+from datetime import date, timedelta
+from pathlib import Path
+
+import numpy as np
+import polars as pl
+
+from .response import MIN_OBSERVATIONS, Refusal, Series
+
+MAX_BYTES = 200 * 1024**2
+ORIGINS = ("SYNTHETIC", "EMPIRICAL", "UNSTATED")
+HABITUAL_DAYS = 28
+STATUSES = ("performed", "missed", "unknown")
+MIN_SESSIONS_FOR_MEAN = 3
+MAX_UNKNOWN = 0.10
+
+# canonical unit, conversions to it, and the range outside which a value is set aside for review
+METRICS = {
+    "CMJ_HEIGHT": ("Countermovement jump height", "cm", {"cm": 1, "m": 100, "in": 2.54}, (5, 120)),
+    "IMTP_PEAK_FORCE": ("Isometric mid-thigh pull peak force", "N", {"N": 1, "kN": 1000}, (300, 9000)),
+    "MEAN_VELOCITY": ("Mean concentric velocity at a fixed load", "m/s", {"m/s": 1, "cm/s": 0.01}, (0.05, 3)),
+    "E1RM": ("Estimated one-repetition maximum", "kg", {"kg": 1, "lb": 0.45359237}, (10, 500)),
+}
+DOSES = {
+    "volume_load": ("Volume load", "kg", "sets x reps x load, performed sets"),
+    "session_rpe": ("Session RPE load", "AU", "session RPE x minutes"),
+    "sets": ("Performed sets", "sets", "count of performed sets"),
+}
+TESTS = {"athlete": ("athlete", "athlete_id", "subject", "subject_id", "participant", "player"),
+         "date": ("date", "test_date", "session_date", "day"), "metric": ("metric", "test", "measure", "variable"),
+         "value": ("value", "result", "score"), "unit": ("unit", "units"), "trial": ("trial", "trial_number", "rep", "attempt")}
+EXPOSURES = {"athlete": TESTS["athlete"], "date": TESTS["date"], "status": ("status", "completion", "state"),
+             "sets": ("sets", "set_count"), "reps": ("reps", "repetitions"), "load_kg": ("load_kg", "load", "weight_kg"),
+             "minutes": ("minutes", "duration_min", "duration"), "rpe": ("rpe", "session_rpe", "srpe")}
+REQUIRED = {"tests": ("athlete", "date", "metric", "value", "unit"), "exposures": ("athlete", "date", "status")}
+
+
+def read(path: str | Path) -> tuple[pl.DataFrame, bytes]:
+    path = Path(path)
+    if not path.is_file():
+        raise Refusal(f"{path.name} is not a readable file.")
+    if path.stat().st_size > MAX_BYTES:
+        raise Refusal(f"{path.name} is larger than {MAX_BYTES // 1024**2} MiB.")
+    raw, kind = path.read_bytes(), path.suffix.lower()
+    try:
+        if kind in (".csv", ".tsv", ".txt"):
+            sample = raw[:4096].decode("utf-8-sig", "replace").splitlines()[0] if raw else ""
+            separator = max(",;\t", key=sample.count)
+            return pl.read_csv(raw, separator=separator, infer_schema_length=None), raw
+        if kind == ".parquet":
+            return pl.read_parquet(io.BytesIO(raw)), raw
+        if kind == ".xlsx":
+            return pl.read_excel(io.BytesIO(raw), engine="openpyxl"), raw
+    except Exception as error:
+        raise Refusal(f"{path.name} could not be read as {kind[1:]}: {error}") from error
+    raise Refusal(f"{kind or 'This file type'} is not supported. Use CSV, TSV, Parquet or XLSX.")
+
+
+def propose_mapping(frame: pl.DataFrame, role: str) -> dict[str, str]:
+    columns = {re.sub(r"[^a-z0-9]+", "_", c.strip().lower()).strip("_"): c for c in frame.columns}
+    fields = TESTS if role == "tests" else EXPOSURES
+    return {field: columns[name] for field, names in fields.items() if (name := next((n for n in names if n in columns), None))}
+
+
+def _day(value) -> date | None:
+    if isinstance(value, date):
+        return date(value.year, value.month, value.day)
+    match = re.fullmatch(r"\s*(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?", str(value or ""))
+    try:
+        return date(*map(int, match.groups())) if match else None
+    except ValueError:
+        return None
+
+
+def _number(value) -> float | None:
+    try:
+        number = float(value)
+        return number if np.isfinite(number) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def normalise(frame: pl.DataFrame, role: str, mapping: dict[str, str]) -> tuple[pl.DataFrame, list[dict]]:
+    """Canonical rows and the list of source rows set aside, with reasons."""
+    missing = [f for f in REQUIRED[role] if f not in mapping]
+    if missing:
+        raise Refusal(f"Map the {', '.join(missing)} column{'s' if len(missing) > 1 else ''} before importing {role}.")
+    if unknown := [c for c in mapping.values() if c not in frame.columns]:
+        raise Refusal(f"Column {unknown[0]!r} is not in this file.")
+    rows, aside, seen = [], [], set()
+    for number, source in enumerate(frame.iter_rows(named=True), start=2):
+        get = lambda field: source[mapping[field]] if field in mapping else None  # noqa: E731
+        athlete, day = str(get("athlete") or "").strip(), _day(get("date"))
+        reason = "no athlete" if not athlete else "date is not YYYY-MM-DD" if day is None else None
+        if role == "tests" and not reason:
+            metric, unit = str(get("metric") or "").strip().upper().replace(" ", "_"), str(get("unit") or "").strip()
+            value, trial = _number(get("value")), _number(get("trial"))
+            definition = METRICS.get(metric)
+            key = (athlete, day, metric, trial)
+            if value is None:
+                reason = "value is missing or not a finite number"
+            elif not metric or not unit:
+                reason = "metric or unit is missing"
+            elif definition and unit not in definition[2]:
+                reason = f"unit {unit} is not a known unit of {metric}"
+            elif trial is not None and key in seen:
+                reason = "duplicate athlete, date, metric and trial"
+            else:
+                if definition:
+                    value, unit = value * definition[2][unit], definition[1]
+                    if not definition[3][0] <= value <= definition[3][1]:
+                        reason = f"value {value:g} {unit} is outside the plausible range"
+                if not reason:
+                    seen.add(key)
+                    rows.append(dict(athlete=athlete, date=day, metric=metric, value=value, unit=unit, trial=trial, row=number))
+        elif not reason:
+            status = str(get("status") or "").strip().lower()
+            status = {"completed": "performed", "done": "performed", "partial": "performed", "skipped": "missed",
+                      "": "unknown"}.get(status, status)
+            values = {f: _number(get(f)) for f in ("sets", "reps", "load_kg", "minutes", "rpe")}
+            if status not in STATUSES:
+                reason = f"status {status!r} is not performed, missed or unknown"
+            elif any(v is not None and v < 0 for v in values.values()):
+                reason = "negative training quantity"
+            else:
+                rows.append(dict(athlete=athlete, date=day, status=status, **values, row=number))
+        if reason:
+            aside.append(dict(row=number, reason=reason))
+    if not rows:
+        raise Refusal(f"No usable {role} rows. First problem: {aside[0]['reason'] if aside else 'the file is empty'}.")
+    schema = {"athlete": pl.String, "date": pl.Date, "row": pl.Int64}
+    schema |= ({"metric": pl.String, "value": pl.Float64, "unit": pl.String, "trial": pl.Float64} if role == "tests" else
+               {"status": pl.String, **{f: pl.Float64 for f in ("sets", "reps", "load_kg", "minutes", "rpe")}})
+    table = pl.DataFrame(rows, schema_overrides=schema)
+    if role == "tests":
+        mixed = table.group_by("metric").agg(pl.col("unit").n_unique()).filter(pl.col("unit") > 1)
+        if len(mixed):
+            raise Refusal(f"{mixed['metric'][0]} is recorded in more than one unit; convert it before importing.")
+    return table.sort("athlete", "date", "row"), aside
+
+
+def daily_dose(exposures: pl.DataFrame, dose: str) -> pl.DataFrame:
+    """One row per athlete-day: summed performed dose, and whether any session that day is unresolved."""
+    if dose not in DOSES:
+        raise Refusal(f"Choose a dose from {', '.join(DOSES)}.")
+    amount = {"volume_load": pl.col("sets") * pl.col("reps") * pl.col("load_kg"),
+              "session_rpe": pl.col("rpe") * pl.col("minutes"), "sets": pl.col("sets")}[dose]
+    done = pl.col("status") == "performed"
+    return (exposures.with_columns(amount=pl.when(done).then(amount).when(pl.col("status") == "missed").then(0.0))
+            .group_by("athlete", "date").agg(dose=pl.col("amount").sum(), unresolved=pl.col("amount").is_null().any(),
+                                             missed=(pl.col("status") == "missed").all()).sort("athlete", "date"))
+
+
+@dataclass(frozen=True)
+class AthleteSeries:
+    series: Series          # relative dose, as the model sees it
+    start: date
+    dose: np.ndarray        # daily dose in its own units
+    habitual: float         # mean daily dose over the first HABITUAL_DAYS
+    trials: list[int]
+    within_session_sd: float | None
+    unit: str
+    assumptions: list[str]
+    unresolved_days: int
+
+    @property
+    def now(self) -> date:
+        return self.start + timedelta(days=len(self.dose))
+
+    def support(self) -> dict:
+        """Observed range of 7- and 28-day mean daily dose; plans outside it are extrapolation."""
+        out = {}
+        for window in (7, 28):
+            mean = np.convolve(self.dose, np.ones(window) / window, mode="valid")
+            out[str(window)] = [float(mean.min()), float(mean.max())]
+        return out
+
+
+def athlete_series(tests: pl.DataFrame, exposures: pl.DataFrame, athlete: str, metric: str, dose: str,
+                   unknown: str = "refuse") -> AthleteSeries:
+    """Align one athlete's training and tests on whole days, or refuse with the reason."""
+    if unknown not in ("refuse", "session_mean"):
+        raise Refusal("Unknown sessions can be refused or given the athlete's mean session dose.")
+    mine = daily_dose(exposures.filter(pl.col("athlete") == athlete), dose)
+    scores = tests.filter((pl.col("athlete") == athlete) & (pl.col("metric") == metric))
+    if not len(mine):
+        raise Refusal(f"{athlete} has no training records.")
+    if not len(scores):
+        raise Refusal(f"{athlete} has no {metric} tests.")
+    start, last_training, last_test = mine["date"].min(), mine["date"].max(), scores["date"].max()
+    outside = len(scores.filter(pl.col("date") < start).select("date").unique())
+    scores = scores.filter(pl.col("date") >= start)
+    session = scores.group_by("date").agg(pl.col("value").mean(), pl.len().alias("n"), sd=pl.col("value").std()).sort("date")
+    assumptions = ["Days with no training record between the first and last record are rest days.",
+                   f"Training before the record matched the mean of its first {HABITUAL_DAYS} days.",
+                   "Training on a test day cannot affect that day's test."]
+    if (gap := (last_test - last_training).days) > 7:
+        raise Refusal(f"Training records stop {gap} days before the last test. Import the missing training or remove later tests.")
+    if len(session) < MIN_OBSERVATIONS:
+        raise Refusal(f"{athlete} has {len(session)} {metric} test days with training records; at least {MIN_OBSERVATIONS} are needed.")
+    days = max((last_training - start).days, (last_test - start).days) + 1
+    if days < 2 * HABITUAL_DAYS:
+        raise Refusal(f"Training records span {days} days; at least {2 * HABITUAL_DAYS} are needed.")
+    values = np.zeros(days)
+    unresolved = [(r["date"] - start).days for r in mine.iter_rows(named=True) if r["unresolved"]]
+    for row in mine.iter_rows(named=True):
+        values[(row["date"] - start).days] = row["dose"]
+    if unresolved:
+        if unknown == "refuse":
+            raise Refusal(f"{len(unresolved)} training days have an unknown {DOSES[dose][0].lower()}. Resolve them, "
+                          "or choose to use the athlete's mean session dose.")
+        if len(unresolved) > MAX_UNKNOWN * len(mine):
+            raise Refusal(f"{len(unresolved)} of {len(mine)} training days are unknown, above the {MAX_UNKNOWN:.0%} limit for filling in.")
+        known = values[np.setdiff1d(np.flatnonzero(values > 0), unresolved)]
+        if len(known) < MIN_SESSIONS_FOR_MEAN:
+            raise Refusal("Too few known sessions to estimate a mean session dose.")
+        values[unresolved] = known.mean()
+        assumptions.append(f"{len(unresolved)} unknown training days were given the athlete's mean session dose.")
+    habitual = float(values[:HABITUAL_DAYS].mean())
+    if habitual <= 0:
+        raise Refusal(f"No {DOSES[dose][0].lower()} in the first {HABITUAL_DAYS} days, so there is no habitual dose to compare with.")
+    if outside:
+        assumptions.append(f"{outside} test days before the first training record were left out.")
+    repeated = session.filter(pl.col("n") > 1)
+    within = float(np.sqrt(np.average(repeated["sd"].to_numpy() ** 2, weights=repeated["n"].to_numpy() - 1))) if len(repeated) else None
+    day = np.array([(d - start).days for d in session["date"]])
+    return AthleteSeries(Series(values / habitual - 1, day, session["value"].to_numpy()), start, values, habitual,
+                         session["n"].to_list(), within, scores["unit"][0], assumptions, len(unresolved))
