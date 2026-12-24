@@ -18,7 +18,10 @@ from dynamis_science.lab.response import Refusal  # noqa: E402
 from dynamis_science.lab.session import QUESTIONS, Session  # noqa: E402
 from dynamis_science.lab.squad import SquadScenario, Who  # noqa: E402
 from dynamis_science.lab.ui import look, marks  # noqa: E402
-from dynamis_science.lab.ui.window import Window, settle  # noqa: E402
+from dynamis_science.lab.ui.window import HOME, Window, settle  # noqa: E402
+
+
+RECORDS = ("load", "after", "change", "programme", "back", "available")
 
 
 @pytest.fixture(scope="module")
@@ -26,7 +29,7 @@ def built(tmp_path_factory):
     """Files chosen on the Data page, a dataset added and every model built, all through the window."""
     app = QApplication.instance() or QApplication([])
     look.apply(app, dark=False)
-    files = synthetic.generate_squad(tmp_path_factory.mktemp("source"), positions={"Centre back": (3, 85, 39.0), "Winger": (3, 72, 41.0)}, noise_scale=0.6)
+    files = synthetic.generate_squad(tmp_path_factory.mktemp("source"), positions={"Centre back": (3, 85, 39.0), "Winger": (3, 72, 41.0), "Goalkeeper": (2, 88, 38.0)}, noise_scale=0.6, injured=True)
     window = Window(str(tmp_path_factory.mktemp("lab") / "workspace"))
     window.resize(1440, 900)
     window.show()
@@ -35,12 +38,12 @@ def built(tmp_path_factory):
     assert window.here == "data" and page.head.text() == "Add training and test data to begin"
     page.add.click()
     assert "Choose a training file" in said(window)
-    for role in ("exposures", "tests", "roster"):
+    for role in ("exposures", "tests", "roster", "injuries"):
         page.take(role, str(files[role]))
     page.name.setText("Test squad")
     page.add.click()
     settle(window)
-    assert page.build_button.text() == "Build 12 models"
+    assert page.build_button.text() == "Build 16 models"
     page.build_button.click()
     settle(window, 240)
     assert window.here == "questions" and len(window.session.models) == 2
@@ -53,6 +56,8 @@ def window(built):
     built.session.open(built.session.dataset)
     built.card.hide()
     built.pages["sim"].scale, built.pages["sim"].mix = "own", {}
+    for page in ("twin", "scenario"):
+        built.pages[page].tool = HOME[page]
     built.pages["scenario"].difference, built.pages["scenario"].lowest = True, False
     built.go("questions")
     return built
@@ -282,7 +287,7 @@ def test_pages_fit_a_small_window_and_text_is_readable(window, dark):
             assert contrast("ink", ground) >= 7 and contrast("soft", ground) >= 4.5, ground
         assert min(contrast(f"c{i}", "bg") for i in range(4)) >= 2.4  # each line also has a named button and table column
         window.resize(980, 620)
-        for q in QUESTIONS[:3] + QUESTIONS[6:7]:
+        for q in (*QUESTIONS[:3], *(q for q in QUESTIONS if q.tool in RECORDS)):
             window.answer(q)
             settle(window)
             area = window.pages[window.here].view
@@ -453,3 +458,114 @@ def test_roster_columns_matched_by_hand_are_used(tmp_path):
         lab.call("import_data", base)
     out = lab.call("import_data", dict(**base, roster_columns={"athlete": "who is it"}))
     assert lab.roster(out["digest"])["athlete"].to_list() == ["P01", "P02"]
+
+
+# answers from the records -------------------------------------------------------------------------------
+
+def open_records(window, tool: str, **change):
+    q = next(q for q in QUESTIONS if q.tool == tool)
+    window.answer(q)
+    if change:
+        window.change(**change)
+    settle(window)
+    settle(window)
+    page = window.pages[window.here]
+    return page, page.records
+
+
+def answer_of(window, records) -> dict:
+    from dynamis_science.lab.ui.records import CAPABILITY
+    name = CAPABILITY[records.tool]
+    return window.session.lab.preview(name, window.request(name, **records.request()))["result"]
+
+
+def test_each_record_question_shows_the_engines_numbers(window):
+    page, r = open_records(window, "load")
+    found = answer_of(window, r)["athletes"]
+    assert [t.split(",")[0] for t in cells(r.table, 0)[1:]] == [x["athlete"] for x in found]
+    assert cells(r.table, 3)[1] == f"{found[0]['week']:,.0f} of {found[0]['usual']:,.0f}" and not page.split.isVisible()
+
+    page, r = open_records(window, "after")
+    assert cells(r.table, 0)[1:] == [str(x["days"]) for x in answer_of(window, r)["rows"]]
+
+    page, r = open_records(window, "change")
+    found = answer_of(window, r)
+    beyond = sum(x["low95"] > 0 or x["high95"] < 0 for x in found["athletes"])
+    assert page.head.text().startswith(f"{beyond} of {len(found['athletes'])} athletes") and r.more.rowCount() == len(found["testing"])
+
+    page, r = open_records(window, "available")
+    found = answer_of(window, r)
+    assert f"{found['seasons'][0]['available']['mean']:.0f} of 8 available" in page.head.text() and cells(r.table, 0) == [x["name"] for x in found["seasons"]]
+    assert not window.day.isVisible() and window.who.isVisible()
+
+
+def test_a_return_plan_starts_from_what_the_athlete_already_does(window):
+    page, r = open_records(window, "back")
+    found = answer_of(window, r)
+    athlete = found["athlete"]
+    assert athlete in page.head.text() and window.session.people() == [athlete] and r.weeks.isVisible()
+    assert r.values["first"] >= min(50, 100 * found["last_week"] - 2.5)
+    before = cells(r.table, 2)
+    r.dials["ramp"].slider.setValue(0)
+    settle(window)
+    assert cells(r.table, 0)[0] == "Your plan" and cells(r.table, 2)[0] != before[0]
+    window.change(who=Who())
+    settle(window)
+    assert page.head.text() == "This needs a different choice" and not r.save.isEnabled()
+
+
+def test_a_programme_says_when_nobody_is_compared_and_asks_for_real_dates(window):
+    page, r = open_records(window, "programme", who=Who(where={"position": ["Centre back", "Goalkeeper"]}))
+    if page.head.text().endswith("cannot be answered yet"):
+        assert "At least" in " ".join(x.text() for x in page.notice.findChildren(type(window.state)))
+    r.against.setCurrentIndex(r.against.count() - 1)
+    r.against.activated.emit(r.against.currentIndex())
+    settle(window)
+    assert "Nobody is there to compare with" in page.sub.text() and "starting point" in page.sub.text()
+    r.start.setDate(r.start.date().addDays(-3))
+    settle(window)
+    assert "starting point" not in page.sub.text()
+
+
+def test_record_answers_are_saved_and_recomputed_like_any_other(window):
+    for tool in ("change", "available"):
+        page, r = open_records(window, tool)
+        press(window, "Save result")
+        assert "Saved as" in said(window)
+        window.go("evidence")
+        evidence = window.pages["evidence"]
+        assert cells(evidence.table, 0)[0] == dict(change="Real change", available="Availability")[tool]
+        press(window, "Recompute and compare")
+        assert any("Every number matches" in x.text() for x in evidence.notice.findChildren(type(window.state)))
+
+
+def test_leaving_a_record_tool_brings_the_models_back(window):
+    page, r = open_records(window, "load")
+    page.tabs.buttons["models"].click() if hasattr(page.tabs, "buttons") else page.switch("models")
+    settle(window)
+    assert page.split.isVisible() and not r.view.isVisible()
+    open_records(window, "back")
+    window.answer(QUESTIONS[0])
+    window.go("scenario", "plans")
+    settle(window)
+    assert window.pages["scenario"].work.isVisible() and not window.pages["scenario"].records.view.isVisible()
+
+
+@pytest.mark.parametrize("question, page, tool", [
+    ("how many will be available over 6 weeks", "sim", "available"), ("who needs a top up", "twin", "load"), ("has anyone really changed", "twin", "change"),
+    ("how many days to recover after a match", "twin", "after"), ("return plan for {back} over 3 weeks", "scenario", "back")])
+def test_the_assistant_runs_record_questions_and_the_page_shows_the_same(window, question, page, tool):
+    back = session._returning(window.session)
+    window.ask(question.format(back=back))
+    assert "Assistant proposal" in said(window), said(window)
+    press(window, "Run")
+    settle(window)
+    shown = window.pages[page]
+    assert window.here == page and shown.tool == tool, said(window)
+    from dynamis_science.lab.ui.records import CAPABILITY
+    saved = window.session.lab.store.history(CAPABILITY[tool])[0]
+    run, mine = window.session.lab.store.get(saved["digest"])["request"], shown.records.request()
+    if tool == "back":
+        assert run["athlete"] == mine["athlete"] == back and str(mine["match"]) == run["match"] and mine["ramps"][0] == run["ramps"][0]
+    if tool == "available":
+        assert str(mine["on"]) == run["on"] and [str(d) for d in mine["seasons"][0]["matches"]] == run["seasons"][0]["matches"]

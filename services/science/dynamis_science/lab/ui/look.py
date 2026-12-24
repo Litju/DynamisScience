@@ -24,7 +24,7 @@ QLabel { background: transparent; } QLabel[role="title"] { font-size: 24px; font
 QLabel[role="soft"] { color: $soft; } QLabel[role="small"] { color: $soft; font-size: 13px; }
 QPushButton { background: $raised; border: 1px solid $line; border-radius: 7px; padding: 0 12px; min-height: 32px; }
 QPushButton:hover { border-color: $soft; } QPushButton:disabled { color: $strong; background: $panel; }
-QPushButton:focus, QComboBox:focus, QLineEdit:focus, QTableWidget:focus, QSlider:focus, QCheckBox:focus { border: 2px solid $c1; }
+QPushButton:focus, QComboBox:focus, QDateEdit:focus, QLineEdit:focus, QTableWidget:focus, QSlider:focus, QCheckBox:focus { border: 2px solid $c1; }
 QPushButton[kind="go"] { background: $ink; color: $bg; border-color: $ink; } QPushButton[kind="go"]:disabled { background: $strong; border-color: $strong; }
 QPushButton[kind="tab"] { border-radius: 0; border-right: 0; } QPushButton[kind="tab"][last="true"] { border-right: 1px solid $line; } QPushButton[kind="tab"]:checked { background: $ink; color: $bg; border-color: $ink; }
 QPushButton[kind="nav"] { text-align: left; background: transparent; border: 1px solid transparent; min-height: 38px; }
@@ -33,8 +33,8 @@ QPushButton[kind="plan"] { text-align: left; min-height: 36px; } QPushButton[kin
 QPushButton[kind="question"] { text-align: left; padding: 10px 12px; min-height: 48px; }
 QFrame[role="card"] { background: $raised; border: 1px solid $line; border-radius: 8px; } QFrame[role="quiet"] { background: $bg; border: 1px dashed $strong; border-radius: 8px; }
 QFrame[role="notice"] { background: $notice; border-radius: 8px; } QFrame[role="proposal"] { background: $raised; border: 2px dashed $ink; border-radius: 9px; }
-QLineEdit, QComboBox { background: $raised; border: 1px solid $line; border-radius: 7px; min-height: 32px; padding: 0 8px; selection-background-color: $c1; selection-color: #ffffff; }
-QComboBox::drop-down { border: 0; width: 24px; } QComboBox::down-arrow { image: url("$chevron"); width: 12px; height: 12px; } QComboBox QAbstractItemView { background: $raised; border: 1px solid $strong; selection-background-color: $panel; selection-color: $ink; outline: 0; }
+QLineEdit, QComboBox, QDateEdit { background: $raised; border: 1px solid $line; border-radius: 7px; min-height: 32px; padding: 0 8px; selection-background-color: $c1; selection-color: #ffffff; }
+QComboBox::drop-down, QDateEdit::drop-down { border: 0; width: 24px; } QComboBox::down-arrow, QDateEdit::down-arrow { image: url("$chevron"); width: 12px; height: 12px; } QComboBox QAbstractItemView { background: $raised; border: 1px solid $strong; selection-background-color: $panel; selection-color: $ink; outline: 0; }
 QTableWidget { background: $bg; border: 0; gridline-color: transparent; selection-background-color: $panel; selection-color: $ink; outline: 0; }
 QHeaderView { background: $bg; border: 0; } QHeaderView::section { background: $bg; color: $soft; border: 0; border-bottom: 1px solid $strong; padding: 0 8px; font-size: 13px; font-weight: 400; }
 QTableWidget::item { padding: 0 8px; border-bottom: 1px solid $line; }

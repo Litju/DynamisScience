@@ -16,6 +16,7 @@ from ..session import QUESTIONS, label
 from ..squad import PlanSpec, SquadScenario, Who
 from . import look, marks
 from .parts import Card, Dial, Tabs, button, choose, clear, frame, grid, row, scrolled, stack, text
+from .records import TITLES, Records
 
 TESTS_SHOWN = 112  # days
 
@@ -32,6 +33,8 @@ class Page:
 
     def fit(self, narrow: bool) -> None:
         """In a narrow window the side panel goes under the main part."""
+        if records := getattr(self, "records", None):
+            Page.fit(records, narrow)
         if split := getattr(self, "split", None):
             split.layout().setDirection(QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight)
             self.side.setMinimumWidth(0 if narrow else 288)
@@ -46,6 +49,8 @@ class Page:
         for name in ("work", "table", "key"):
             if isinstance(part := getattr(self, name, None), QWidget):
                 part.hide()
+        if records := getattr(self, "records", None):
+            records.leave()
         self.say("Nothing to show for this choice")
         self.refused(error)
 
@@ -64,6 +69,15 @@ class Page:
         if not self.s.view.exploratory and any(x["acceptable"] for x in found):
             items.append(row(button("Include as exploratory", lambda: self.window.change(exploratory=True)), None))
         self.warn(frame("notice", *items))
+
+    def tabs_for(self, first: tuple[str, str], *tools: str) -> None:
+        """The page's own view and the answers from records that sit beside it."""
+        self.tool, self.records = first[0], Records(self)
+        self.tabs = Tabs([first, *((t, TITLES[t]) for t in tools)], self.switch, self.title)
+
+    def switch(self, tool: str) -> None:
+        self.tool, self.s.view.exploratory = tool, False
+        self.window.refresh()
 
     def refused(self, error: Exception) -> None:
         """A refusal is an answer: say what is missing, and offer what would help."""
@@ -95,7 +109,8 @@ class DataPage(Page):
         choose(self.origin, [("Measured", "EMPIRICAL"), ("Synthetic", "SYNTHETIC"), ("Not stated", "UNSTATED")], "UNSTATED")
         self.pickers = {}
         for role, title, hint in (("exposures", "Training file", "Athlete, date, status, and RPE with minutes or sets with reps and load"),
-                                  ("tests", "Tests file", "Athlete, date, metric, value, unit"), ("roster", "Roster file, optional", "Athlete, position, role, body mass: anything to group by")):
+                                  ("tests", "Tests file", "Athlete, date, metric, value, unit"), ("roster", "Roster file, optional", "Athlete, position, role, body mass: anything to group by"),
+                                  ("injuries", "Injury file, optional", "Athlete, date, return date, training or match, and kind. An empty return date means still out")):
             shown = text(hint, "small")
             match = button("Columns…", lambda role=role: self.map_columns(role))
             match.setEnabled(False)
@@ -188,7 +203,7 @@ class DataPage(Page):
         dialog = QDialog(self.view)
         dialog.setWindowTitle("Match columns")
         lines, boxes = QFormLayout(dialog), {}
-        for field in {"tests": data.TESTS, "exposures": data.EXPOSURES, "roster": data.ROSTER}[role]:
+        for field in {"tests": data.TESTS, "exposures": data.EXPOSURES, "roster": data.ROSTER, "injuries": data.INJURIES}[role]:
             boxes[field] = QComboBox()
             choose(boxes[field], [("Not in this file", None), *((c, c) for c in self.headers[role])], self.columns[role].get(field))
             lines.addRow(field.replace("_", " ").capitalize() + (" (needed)" if field in data.REQUIRED[role] else ""), boxes[field])
@@ -208,7 +223,8 @@ class DataPage(Page):
             self.name.setFocus()
             return self.window.tell("Give the dataset a name.")
         request = dict(name=self.name.text().strip(), origin=self.origin.currentData(), rights=self.rights.text(), exposures=self.files["exposures"], tests=self.files["tests"],
-                       roster=self.files.get("roster"), exposure_columns=self.columns["exposures"], test_columns=self.columns["tests"], roster_columns=self.columns.get("roster"))
+                       roster=self.files.get("roster"), exposure_columns=self.columns["exposures"], test_columns=self.columns["tests"], roster_columns=self.columns.get("roster"),
+                       injuries=self.files.get("injuries"), injury_columns=self.columns.get("injuries"))
         self.window.work("import", lambda: self.s.lab.call("import_data", request), lambda out: self.window.open_dataset(out["digest"]))
 
     def make_models(self):
@@ -256,18 +272,25 @@ class TwinPage(Page):
     title = "Twin lab"
 
     def build(self):
+        self.tabs_for(("models", "Models"), "load", "after", "change", "programme")
         self.table = marks.table("Athlete models")
         self.table.itemSelectionChanged.connect(self.detail)
         self.table.cellActivated.connect(lambda r, c: self.plan())   # double-click or Enter
         self.side = stack(spacing=8)
         self.key = text("Each point is a test against the athlete’s own average, the latest four darker. The short-term effect is the fatigue from training twice the usual load; grey is what the athlete’s own tests say alone. Double-click an athlete to plan with them.", "small")
         body = self.split = row(stack(self.table, self.key, None), stack(self.side, None), spacing=20)
-        return scrolled(stack(self.head, self.sub, self.notice, body, None, margin=24))
+        return scrolled(stack(self.tabs, self.head, self.sub, self.notice, body, self.records.view, None, margin=24))
 
     def load(self):
         s = self.s
         clear(self.side)
         self.warn()
+        self.tabs.pick(self.tool)
+        self.split.setVisible(self.tool == "models")
+        if self.tool != "models" and s.twins:
+            return self.records.load(self.tool)
+        self.records.leave()
+        self.window.forget("page")
         if not s.twins:
             self.table.hide()
             self.key.hide()
@@ -341,13 +364,14 @@ class TwinPage(Page):
         a = self.at[self.table.currentRow()] if self.table.currentRow() >= 0 else None
         if a:
             self.window.change(who=Who(athletes=[a]))
-            self.window.go("scenario")
+            self.window.go("scenario", "plans")
 
 
 class ScenarioPage(Page):
     title = "Scenario lab"
 
     def build(self):
+        self.tabs_for(("plans", "Plans"), "back")
         self.difference, self.lowest = True, False
         self.chart = marks.TimeChart()
         self.chart.day_changed.connect(self.drag)
@@ -378,10 +402,11 @@ class ScenarioPage(Page):
         self.support = stack(spacing=6)
         self.side = stack(text("Plans", "head"), self.plans, self.name, *self.dials.values(), self.own, text("Applies to", wrap=False), self.only, self.reset, text("What supports this", "head"), self.support, None)
         self.side.setFixedWidth(288)
-        body = row(stack(self.head, self.sub, self.notice, self.work, None), self.side, spacing=24)
+        body = row(stack(self.tabs, self.head, self.sub, self.notice, self.work, self.records.view, None), self.side, spacing=24)
         return scrolled(stack(body, margin=24))
 
     def fit(self, narrow):
+        Page.fit(self.records, narrow)
         self.side.setFixedWidth(236 if narrow else 288)   # the controls stay beside the chart they change
 
     @property
@@ -390,6 +415,12 @@ class ScenarioPage(Page):
 
     def load(self):
         s = self.s
+        self.tabs.pick(self.tool)
+        if self.tool == "back" and s.twins:
+            self.side.hide()
+            self.work.hide()
+            return self.records.load(self.tool)
+        self.records.leave()
         usable = bool(s.twins) and s.signal()
         if not usable:
             self.window.forget("page")
@@ -546,8 +577,9 @@ class SimPage(Page):
     title = "Simulation lab"
 
     def build(self):
+        self.records = Records(self)
         self.tool, self.top, self.scale, self.mix, self.missed = "match", 3, "own", {}, 2
-        self.tabs = Tabs([("match", "Match day"), ("below", "Below usual"), ("taper", "Taper map"), ("miss", "Session value"), ("matters", "What matters")], self.switch, "Simulation")
+        self.tabs = Tabs([("match", "Match day"), ("below", "Below usual"), ("available", "Availability"), ("taper", "Taper map"), ("miss", "Session value"), ("matters", "What matters")], self.switch, "Simulation")
         self.under = QComboBox()
         self.under.setAccessibleName("Under the plan")
         self.under.activated.connect(lambda i: self.window.select(i))
@@ -568,16 +600,12 @@ class SimPage(Page):
                           text("Below usual means more than 5% under the athlete’s own average.", "small"), None)
         main = stack(self.table, *(w for pair in zip(self.captions, self.charts) for w in pair), self.foot, None)
         self.split = row(main, self.side, spacing=24)
-        return scrolled(stack(row(self.tabs, self.under_label, self.under, self.save), self.head, self.sub, self.notice, self.split, None, margin=24))
+        return scrolled(stack(self.tabs, self.head, self.sub, row(self.under_label, self.under, self.save, None), self.notice, self.split, self.records.view, None, margin=24))
 
     def adopt(self, asked: dict):
         """Settings from an approved assistant request, so the page shows what was run."""
         self.top, self.scale, self.missed = asked.get("top", self.top), asked.get("scale", "own"), asked.get("missed", 2)
         self.mix = {m: round(100 * w) for m, w in asked.get("weights", {}).items()}
-
-    def switch(self, tool):
-        self.tool, self.s.view.exploratory = tool, False
-        self.window.refresh()
 
     def scale_by(self, scale):
         self.scale = scale
@@ -617,6 +645,14 @@ class SimPage(Page):
         self.window.forget("page")
         self.tabs.pick(self.tool)
         self.warn()
+        records = self.tool == "available" and bool(s.twins)
+        self.split.setVisible(not records)
+        self.save.setVisible(not records)
+        if records:
+            self.under.hide()
+            self.under_label.hide()
+            return self.records.load(self.tool)
+        self.records.leave()
         self.foot.setText("")
         picking = self.tool in ("match", "miss")
         self.under.setVisible(picking)
@@ -776,10 +812,10 @@ class SimPage(Page):
             days, cut = value
             name = f"{days}-day taper, −{cut:.0%}"
             self.window.change(plans=(SquadScenario(name=session.USUAL), SquadScenario(name=name, plan=PlanSpec(taper_days=days, taper_cut=cut))), selected=1)
-            self.window.go("scenario")
+            self.window.go("scenario", "plans")
         elif self.tool in ("match", "below") and value:
             self.window.change(who=Who(athletes=[value]))
-            self.window.go("scenario")
+            self.window.go("scenario", "plans")
 
     def keep(self):
         capability, requests = self.request()
@@ -788,7 +824,8 @@ class SimPage(Page):
 
 class EvidencePage(Page):
     title = "Evidence"
-    KINDS = dict(dataset="Dataset", twin="Athlete model", pool="Squad model", squad="Plan comparison", rank="Athlete comparison", sweep="Taper map", stress="Session value", sensitivity="What matters", simulation="Simulation")
+    KINDS = dict(dataset="Dataset", twin="Athlete model", pool="Squad model", squad="Plan comparison", rank="Athlete comparison", sweep="Taper map", stress="Session value", sensitivity="What matters", simulation="Simulation",
+                 load_check="Load", after_match="After a match", real_change="Real change", programme="Programme", availability="Availability", return_plan="Return plan")
 
     def build(self):
         self.say("Evidence", "Every saved result keeps its data, model, settings and code version. Nothing here can be edited or overwritten.")
@@ -817,7 +854,7 @@ class EvidencePage(Page):
 
     @staticmethod
     def name(r) -> str:
-        parts = r["name"].split("/")[1:] or [r["name"]]
+        parts = r["name"].split("/")[1:] or ["Chosen athletes"]
         return ", ".join(p if r["kind"] == "dataset" else label(p) if p in data.METRICS else data.DOSES[p][0] if p in data.DOSES else p for p in parts)
 
     @staticmethod

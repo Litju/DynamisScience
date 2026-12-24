@@ -302,6 +302,89 @@ class TimeChart(pg.GraphicsLayoutWidget):
         self._marker(None)
 
 
+class _Still(pg.PlotWidget):
+    """A chart to read, not to handle."""
+
+    def __init__(self, height: int):
+        super().__init__()
+        self.setFixedHeight(height)
+        self.setMenuEnabled(False)
+        self.hideButtons()
+        self.setMouseEnabled(False, False)
+
+    def start(self, title: str):
+        self.clear()
+        self.setBackground(look.token("bg"))
+        self.setTitle(title, color=look.token("soft").name(), size="9pt", justify="left")
+        for side in ("left", "bottom"):
+            axis = self.getAxis(side)
+            axis.setPen(look.token("line"))
+            axis.setTextPen(look.token("soft"))
+            axis.setStyle(tickFont=look.font(size=12), tickLength=0)
+        self.getAxis("left").setWidth(52)
+        self.showGrid(y=True, alpha=0.12)
+
+    def legend(self, names: list[str]):
+        """Coloured names in the title line: the lines may end too close together to be labelled there."""
+        shown = "&nbsp;&nbsp;&nbsp;".join(f'<span style="color:{look.slot(i).name()}">&#9632;</span> {name}' for i, name in enumerate(names))
+        self.setTitle(self.words + "&nbsp;&nbsp;&nbsp;" + shown, color=look.token("soft").name(), size="9pt", justify="left")
+
+
+class WeekChart(_Still):
+    """Weekly load before now in grey, and what each plan would add, against the athlete's usual week."""
+
+    def __init__(self):
+        super().__init__(250)
+
+    def show_weeks(self, before: list[float], usual: float, plans: list[tuple[str, list[float]]], title: str):
+        self.words = title
+        self.start(title)
+        past = np.array(before)[len(before) % 7:].reshape(-1, 7).sum(axis=1)
+        self.addItem(pg.BarGraphItem(x=np.arange(-len(past), 0) + 0.5, height=past, width=0.7, brush=look.token("bar"), pen=None))
+        self.addItem(pg.InfiniteLine(usual, angle=0, pen=pg.mkPen(look.token("ink"), style=Qt.PenStyle.DashLine)))
+        self.addItem(pg.InfiniteLine(0, pen=pg.mkPen(look.token("strong"))))
+        whole = max(1, len(plans[0][1]) // 7)
+        for i, (_, dose) in reversed(list(enumerate(plans))):
+            weeks = [sum(dose[7 * k:7 * k + 7]) for k in range(whole)]
+            self.plot(np.arange(whole) + 0.5, weeks, pen=pg.mkPen(look.slot(i), width=3 if not i else 2), symbol="o", symbolSize=8, symbolBrush=look.slot(i), symbolPen=pg.mkPen(look.token("bg")))
+        top = max(usual, past.max(initial=0), *(sum(d[7 * k:7 * k + 7]) for _, d in plans for k in range(whole)))
+        self.getAxis("left").setTicks([[(v, number(v, 0)) for v in ticks(0, top, 3)]])
+        self.getAxis("bottom").setTicks([[(0, "Now"), *((k, f"{abs(k)} weeks {'ago' if k < 0 else 'on'}") for k in (-12, -8, -4, 4, 8, 12) if -len(past) <= k <= whole)]])
+        self.setXRange(-len(past), whole, padding=0.02)
+        self.setYRange(0, top * 1.1, padding=0)
+        self.legend([name for name, _ in plans])
+        self.setAccessibleName(f"{title}. Usual week {usual:,.0f}. " + "; ".join(f"{name}: " + ", ".join(f"{sum(d[7 * k:7 * k + 7]):,.0f}" for k in range(whole)) for name, d in plans))
+
+
+class AheadChart(_Still):
+    """How many athletes are available on each coming day, with the likely range of the first calendar."""
+
+    def __init__(self):
+        super().__init__(270)
+
+    def show_ahead(self, now: date, seasons: list[tuple[str, dict]], squad: int):
+        self.words = f"Athletes available, of {squad}"
+        self.start(self.words)
+        x, first = np.arange(len(seasons[0][1]["mean"])), seasons[0][1]
+        colour = look.slot(0)
+        colour.setAlphaF(0.16)
+        edges = [pg.PlotCurveItem(x, np.array(first[end]), pen=pg.mkPen(0, 0, 0, 0)) for end in ("low80", "high80")]
+        for edge in edges:
+            self.addItem(edge)
+        self.addItem(pg.FillBetweenItem(*edges, brush=colour))
+        for i, (_, line) in reversed(list(enumerate(seasons))):
+            self.plot(x, line["mean"], pen=pg.mkPen(look.slot(i), width=3 if not i else 2))
+        low = min(min(first["low80"]), *(min(t["mean"]) for _, t in seasons))
+        floor = max(0, int(low) - 1)
+        self.getAxis("left").setTicks([[(v, f"{v:g}") for v in ticks(floor, squad, 5) if v == int(v)]])
+        step = 7 * max(1, len(x) // 56)
+        self.getAxis("bottom").setTicks([[(d, f"{(when := now + timedelta(days=d)).day} {when:%b}") for d in range(0, len(x), step)]])
+        self.setXRange(0, len(x) - 1, padding=0.01)
+        self.setYRange(floor, squad, padding=0.02)
+        self.legend([name for name, _ in seasons])
+        self.setAccessibleName(f"{self.words}. Average on the last day: " + "; ".join(f"{name} {t['mean'][-1]:.1f}" for name, t in seasons))
+
+
 class CountChart(pg.PlotWidget):
     """Chance of each number of athletes being below usual, one plan per chart."""
 
