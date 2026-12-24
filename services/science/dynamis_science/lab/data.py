@@ -40,8 +40,11 @@ TESTS = {"athlete": ("athlete", "athlete_id", "subject", "subject_id", "particip
          "value": ("value", "result", "score"), "unit": ("unit", "units"), "trial": ("trial", "trial_number", "rep", "attempt")}
 EXPOSURES = {"athlete": TESTS["athlete"], "date": TESTS["date"], "status": ("status", "completion", "state"),
              "sets": ("sets", "set_count"), "reps": ("reps", "repetitions"), "load_kg": ("load_kg", "load", "weight_kg"),
-             "minutes": ("minutes", "duration_min", "duration"), "rpe": ("rpe", "session_rpe", "srpe")}
-REQUIRED = {"tests": ("athlete", "date", "metric", "value", "unit"), "exposures": ("athlete", "date", "status")}
+             "minutes": ("minutes", "duration_min", "duration"), "rpe": ("rpe", "session_rpe", "srpe"),
+             "activity": ("activity", "session_type", "type")}
+ROSTER = {"athlete": TESTS["athlete"]}
+NO_LIFTING = ("match", "game", "pitch", "field", "run", "running", "conditioning", "swim", "bike")  # activities with no volume load
+REQUIRED = {"roster": ("athlete",), "tests": ("athlete", "date", "metric", "value", "unit"), "exposures": ("athlete", "date", "status")}
 
 
 def read(path: str | Path) -> tuple[pl.DataFrame, bytes]:
@@ -67,7 +70,7 @@ def read(path: str | Path) -> tuple[pl.DataFrame, bytes]:
 
 def propose_mapping(frame: pl.DataFrame, role: str) -> dict[str, str]:
     columns = {re.sub(r"[^a-z0-9]+", "_", c.strip().lower()).strip("_"): c for c in frame.columns}
-    fields = TESTS if role == "tests" else EXPOSURES
+    fields = dict(tests=TESTS, exposures=EXPOSURES, roster=ROSTER)[role]
     return {field: columns[name] for field, names in fields.items() if (name := next((n for n in names if n in columns), None))}
 
 
@@ -132,14 +135,14 @@ def normalise(frame: pl.DataFrame, role: str, mapping: dict[str, str]) -> tuple[
             elif any(v is not None and v < 0 for v in values.values()):
                 reason = "negative training quantity"
             else:
-                rows.append(dict(athlete=athlete, date=day, status=status, **values, row=number))
+                rows.append(dict(athlete=athlete, date=day, status=status, activity=str(get("activity") or "").strip().lower(), **values, row=number))
         if reason:
             aside.append(dict(row=number, reason=reason))
     if not rows:
         raise Refusal(f"No usable {role} rows. First problem: {aside[0]['reason'] if aside else 'the file is empty'}.")
     schema = {"athlete": pl.String, "date": pl.Date, "row": pl.Int64}
     schema |= ({"metric": pl.String, "value": pl.Float64, "unit": pl.String, "trial": pl.Float64} if role == "tests" else
-               {"status": pl.String, **{f: pl.Float64 for f in ("sets", "reps", "load_kg", "minutes", "rpe")}})
+               {"status": pl.String, "activity": pl.String, **{f: pl.Float64 for f in ("sets", "reps", "load_kg", "minutes", "rpe")}})
     table = pl.DataFrame(rows, schema_overrides=schema)
     if role == "tests":
         mixed = table.group_by("metric").agg(pl.col("unit").n_unique()).filter(pl.col("unit") > 1)
@@ -148,12 +151,33 @@ def normalise(frame: pl.DataFrame, role: str, mapping: dict[str, str]) -> tuple[
     return table.sort("athlete", "date", "row"), aside
 
 
+def normalise_roster(frame: pl.DataFrame, mapping: dict[str, str]) -> pl.DataFrame:
+    """One row per athlete; every other column is a possible grouping, numeric where all its values are."""
+    if "athlete" not in mapping or mapping["athlete"] not in frame.columns:
+        raise Refusal("Map the athlete column before importing the roster.")
+    names = frame[mapping["athlete"]].cast(pl.String).str.strip_chars()
+    if names.is_null().any() or (names == "").any() or names.n_unique() != len(names):
+        raise Refusal("The roster needs exactly one row for each athlete.")
+    out = {"athlete": names}
+    for column in (c for c in frame.columns if c != mapping["athlete"]):
+        text = frame[column].cast(pl.String).str.strip_chars()
+        number = text.cast(pl.Float64, strict=False)
+        key = re.sub(r"[^a-z0-9]+", "_", column.strip().lower()).strip("_")
+        if not key or key in out:
+            raise Refusal(f"Roster column {column!r} is unnamed or repeated.")
+        out[key] = number if number.is_not_null().sum() == text.is_not_null().sum() and number.is_not_null().any() else text
+    return pl.DataFrame(out).sort("athlete")
+
+
 def daily_dose(exposures: pl.DataFrame, dose: str) -> pl.DataFrame:
     """One row per athlete-day: summed performed dose, and whether any session that day is unresolved."""
     if dose not in DOSES:
         raise Refusal(f"Choose a dose from {', '.join(DOSES)}.")
     amount = {"volume_load": pl.col("sets") * pl.col("reps") * pl.col("load_kg"),
               "session_rpe": pl.col("rpe") * pl.col("minutes"), "sets": pl.col("sets")}[dose]
+    if dose != "session_rpe":  # a pitch session with no lifting is zero volume load, not a missing one
+        nothing = pl.col("activity").is_in(NO_LIFTING) & pl.all_horizontal(pl.col("sets", "reps", "load_kg").is_null())
+        amount = pl.when(nothing).then(0.0).otherwise(amount)
     done = pl.col("status") == "performed"
     return (exposures.with_columns(amount=pl.when(done).then(amount).when(pl.col("status") == "missed").then(0.0))
             .group_by("athlete", "date").agg(dose=pl.col("amount").sum(), unresolved=pl.col("amount").is_null().any(),

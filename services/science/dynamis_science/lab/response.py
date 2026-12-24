@@ -33,6 +33,7 @@ FAMILIES = {
     "trend": "Drifting level with linear trend, no training input",
 }
 LOAD_FREE = ("level", "trend")
+TREND_DAYS = 90.0  # the trend coefficient is the change over this many days
 
 
 class Refusal(ValueError):
@@ -207,7 +208,7 @@ def _design(family, dose, days, tau1, tau2) -> np.ndarray:
     if family == "level":
         return ones[..., None]
     if family == "trend":
-        return np.stack([ones, ones * (np.asarray(days, float) / 90.0)], axis=-1)
+        return np.stack([ones, ones * (np.asarray(days, float) / TREND_DAYS)], axis=-1)
     def pick(tau):
         unique, inverse = np.unique(tau, return_inverse=True)
         return component(dose, unique)[days].T[inverse]

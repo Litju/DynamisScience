@@ -27,7 +27,7 @@ def ready(files, tmp_path_factory):
 
 def plan(twin, name, share=1.0, **kwargs):
     start = date.fromisoformat(twin["now"]).weekday()
-    return dict(name=name, dose=list(simulate.block(name, twin["habitual"] * 7 * share, 6, start_weekday=start, **kwargs).dose))
+    return dict(name=name, dose=list(simulate.block(name, twin["usual_week"], 42, start, share, **kwargs).dose))
 
 
 def compare(twin, *others, **kwargs):
@@ -48,7 +48,7 @@ def test_problem_rows_are_set_aside_with_reasons_and_units_converted():
 
 
 def _exposures(days, status="performed", **changes):
-    return pl.DataFrame([dict(athlete="a", date=d, status=status, sets=5.0, reps=5.0, load_kg=100.0, minutes=60.0, rpe=7.0, row=i, **changes)
+    return pl.DataFrame([dict(athlete="a", date=d, status=status, sets=5.0, reps=5.0, load_kg=100.0, minutes=60.0, rpe=7.0, activity="gym", row=i, **changes)
                          for i, d in enumerate(days)])
 
 
@@ -102,8 +102,7 @@ def test_supported_model_simulates_and_replays_exactly(ready):
 
 def test_other_analyses_replay_too(ready):
     lab, _, twin = ready
-    weekly = twin["habitual"] * 7
-    requests = dict(sensitivity=dict(weeks=4, ranges=dict(weekly=(0.95 * weekly, 1.05 * weekly), adherence=(0.95, 1.0))),
+    requests = dict(sensitivity=dict(weeks=4, ranges=dict(volume=(0.95, 1.05), adherence=(0.95, 1.0))),
                     sweep=dict(weeks=4, taper_days=[0, 7], taper_cuts=[0.2, 0.9]), stress=dict(scenario=plan(twin, "Hold")))
     for name, request in requests.items():
         result = lab.call(name, dict(twin=twin["digest"], **request, accept_exploratory=True))

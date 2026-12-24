@@ -6,6 +6,7 @@ import pytest
 from scipy import stats
 
 from dynamis_science.lab import response, simulate
+from dynamis_science.lab.simulate import even_week
 from dynamis_science.lab.response import Priors, Refusal, Series, component, fit
 
 
@@ -98,7 +99,7 @@ def test_mixture_quantile_inverts_the_cdf(series):
 def test_simulated_tests_have_the_exact_predictive_distribution(series, draws):
     """Monte Carlo from the state draws against the closed-form predictive mixture."""
     model, H = fit(series), 42
-    plan = simulate.block("Plan", 7.0, 6, taper_days=10, taper_cut=0.5)
+    plan = simulate.block("Plan", even_week(7), 42, taper_days=10, taper_cut=0.5)
     paths = simulate.run(draws, [plan], 1.0, 9)
     exact = model.predict([len(series.dose) + 7, len(series.dose) + H], np.r_[series.dose, np.array(plan.dose) - 1])
     for row, day in enumerate((7, H)):
@@ -115,8 +116,8 @@ def exact_cdf(mixture, row, values):
 def test_recovers_response_and_ranks_scenarios_by_known_truth():
     series = athlete(3, weeks=40, every=3)
     draws = simulate.draw(fit(series), 4000, 1)
-    plans = [simulate.block("Hold", 7.0, 6), simulate.block("Taper", 7.0, 6, taper_days=14, taper_cut=0.5),
-             simulate.block("Overreach", 11.0, 6)]
+    plans = [simulate.block("Hold", even_week(7), 42), simulate.block("Taper", even_week(7), 42, taper_days=14, taper_cut=0.5),
+             simulate.block("Overreach", even_week(11), 42)]
     end = {p.name: component(np.r_[series.dose, np.array(p.dose) - 1], np.array([38.0, 8.0]))[-1] @ [9.0, -7.5] for p in plans}
     rows = {r["scenario"]: r for r in simulate.summarise(simulate.run(draws, plans, 1.0, 1), 42, "Hold")["rows"]}
     for name in ("Taper", "Overreach"):
@@ -156,16 +157,16 @@ def _change(days, session, missed, signs):
 
 def test_sensitivity_assigns_variance_where_it_arises(draws):
     certain = draws.take(np.zeros(500, int))
-    ranges = {"weekly": (5.0, 9.0), "adherence": (0.7, 1.0)}
-    only_design = {i["name"]: i for i in simulate.sensitivity(certain, 1.0, 4, (0, 2, 4), 0, ranges, 1)["inputs"]}
+    ranges = {"volume": (5 / 7, 9 / 7), "adherence": (0.7, 1.0)}
+    only_design = {i["name"]: i for i in simulate.sensitivity(certain, 1.0, even_week(7), 28, 0, ranges, 1)["inputs"]}
     assert only_design["model uncertainty"]["total"] == pytest.approx(0, abs=1e-9)
     # y is proportional to weekly x adherence: first-order indices have a closed form
     vw, va = 16 / 12, 0.09 / 12
     total = 49 * va + 0.85**2 * vw + vw * va
-    assert only_design["weekly"]["first"] == pytest.approx(0.85**2 * vw / total, abs=0.03)
+    assert only_design["volume"]["first"] == pytest.approx(0.85**2 * vw / total, abs=0.03)
     assert only_design["adherence"]["first"] == pytest.approx(49 * va / total, abs=0.03)
-    swapped = simulate.sensitivity(certain, 1.0, 4, (0, 2, 4), 0, dict(reversed(ranges.items())), 1)
-    assert swapped["inputs"][0]["name"] == "adherence" and swapped["inputs"][1] == only_design["weekly"]
+    swapped = simulate.sensitivity(certain, 1.0, even_week(7), 28, 0, dict(reversed(ranges.items())), 1)
+    assert swapped["inputs"][0]["name"] == "adherence" and swapped["inputs"][1] == only_design["volume"]
 
 
 def test_adherence_and_dose_variation_keep_their_stated_meaning(draws):
@@ -203,7 +204,7 @@ def test_validated_horizon_stops_at_the_first_unproven_bin():
 @pytest.mark.parametrize("make", [
     lambda: Series(np.array([1, np.nan]), np.array([1]), np.array([1.0])), lambda: Series(np.ones(5), np.array([3, 3]), np.ones(2)),
     lambda: Series(np.ones(5), np.array([9]), np.ones(1)), lambda: fit(Series(np.ones(9), np.arange(3), -np.ones(3))),
-    lambda: fit(athlete(), "magic"), lambda: simulate.draw(fit(athlete(), "level"), 1000, 1), lambda: simulate.block("x", -1, 4),
+    lambda: fit(athlete(), "magic"), lambda: simulate.block("x", even_week(-1), 28),
 ])
 def test_refuses_invalid_input(make):
     with pytest.raises(Refusal):

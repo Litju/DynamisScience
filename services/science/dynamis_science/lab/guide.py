@@ -55,13 +55,13 @@ def propose(lab: Lab, question: str, dataset: str | None, twin_digest: str | Non
     weeks = int(_number(r"(\d+)\s*-?\s*weeks?", text, 6))
     if not 1 <= weeks <= 12:
         raise Refusal("Plans can run from 1 to 12 weeks.")
-    habitual, start = twin["habitual"] * 7, date.fromisoformat(twin["now"]).weekday()
-    make = lambda name, **k: Scenario(name=name, dose=list(simulate.block(name, k.pop("weekly", habitual), weeks, start_weekday=start, **k).dose))  # noqa: E731
+    start = date.fromisoformat(twin["now"]).weekday()
+    make = lambda name, **k: Scenario(name=name, dose=list(simulate.block(name, twin["usual_week"], weeks * 7, start, **k).dose))  # noqa: E731
     hold = make("Hold")
     base = dict(twin=twin_digest)
     if re.search(r"\b(matters?|sensitiv\w*|drives?|uncertain\w*)\b", text):
         return Proposal(question, f"Split the variation in the {weeks}-week outcome between plan choices and model uncertainty",
-                        (Step("sensitivity", dict(**base, weeks=weeks, ranges=design_ranges(twin)), "Ranges are ±8% volume, 0–10 taper days, 0–30% cut, 90–100% of sessions done"),))
+                        (Step("sensitivity", dict(**base, weeks=weeks, ranges=design_ranges()), "Ranges are ±8% volume, 0–10 taper days, 0–30% cut, 90–100% of sessions done"),))
     if re.search(r"\b(best|explore|sweep|map|grid|range of)\b", text) and "taper" in text:
         return Proposal(question, f"Map taper length and depth at the end of {weeks} weeks",
                         (Step("sweep", dict(**base, weeks=weeks), "Compares each taper with holding"),), notes=("The map shows model output, not a recommendation.",))
@@ -78,14 +78,14 @@ def propose(lab: Lab, question: str, dataset: str | None, twin_digest: str | Non
             raise Refusal("The taper must fit inside the plan and cut between 0 and 100% of volume.")
         scenarios.append(make(f"{days}-day taper, −{cut:.0%}", taper_days=days, taper_cut=cut))
     if re.search(r"\b(add|increase|more|build|raise|overload)\b", text) and (change := _number(r"(\d+(?:\.\d+)?)\s*%", text, 15)) and "taper" not in text:
-        scenarios.append(make(f"Volume +{change:g}%", weekly=habitual * (1 + change / 100)))
+        scenarios.append(make(f"Volume +{change:g}%", volume=1 + change / 100))
     if re.search(r"\b(reduce|less|cut|lower|decrease|deload)\b", text) and "taper" not in text:
         change = _number(r"(\d+(?:\.\d+)?)\s*%", text, 15)
         if change > 100:
             raise Refusal("Volume cannot fall by more than 100%.")
-        scenarios.append(make(f"Volume −{change:g}%", weekly=habitual * (1 - change / 100)))
+        scenarios.append(make(f"Volume −{change:g}%", volume=1 - change / 100))
     if re.search(r"\b(stop|rest|detrain\w*|time off)\b", text):
-        scenarios.append(make("Stop training", weekly=0.0))
+        scenarios.append(make("Stop training", volume=0.0))
     if len(scenarios) == 1:
         raise Refusal("I did not understand that. Try: " + "; ".join(EXAMPLES[:4]) + ".")
     names = " with ".join(s.name.lower() for s in reversed(scenarios)) if len(scenarios) == 2 else ", ".join(s.name for s in scenarios)

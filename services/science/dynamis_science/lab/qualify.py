@@ -17,7 +17,7 @@ from . import response, simulate
 from .response import LOAD_FREE, Series, component, fit
 from .synthetic import WAVE
 
-SD, LEVEL, HORIZON = 1.1, 38.0, 6
+SD, LEVEL, HORIZON = 1.1, 38.0, 42
 CASES = {  # effect (fitness, fatigue) in cm per doubling of dose; tau in days; drift variance per day relative to noise variance
     "no effect": dict(effect=(0, 0)), "no effect, slow drift": dict(effect=(0, 0), drift=0.02),
     "no effect, fast drift": dict(effect=(0, 0), drift=0.1), "small effect": dict(effect=(3, -2.5)),
@@ -47,8 +47,9 @@ def one(job) -> dict:
     series = athlete(np.random.default_rng([seed, 77]), **spec)
     gate = response.support(response.validate(series, ("fitness_fatigue", *LOAD_FREE), steps=1), "fitness_fatigue")
     draws = simulate.draw(fit(series), 2000, seed)
-    plans = [simulate.block("Hold", 7, HORIZON), simulate.block("Taper", 7, HORIZON, taper_days=14, taper_cut=0.5),
-             simulate.block("Build", 7 * 1.3, HORIZON)]
+    week = simulate.even_week(7)
+    plans = [simulate.block("Hold", week, HORIZON), simulate.block("Taper", week, HORIZON, taper_days=14, taper_cut=0.5),
+             simulate.block("Build", week, HORIZON, volume=1.3)]
     paths = simulate.run(draws, plans, 1.0, seed)
     at = [component(np.r_[series.dose, np.array(p.dose) - 1], np.array(spec.get("tau", (38, 8)), float))[-1] @ spec["effect"] for p in plans]
     out = dict(case=case, seed=seed, supported=gate["supported"], coverage80=gate["coverage80"])

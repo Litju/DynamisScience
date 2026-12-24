@@ -11,9 +11,9 @@ import numpy as np
 from scipy import stats
 from scipy.linalg import solve_triangular
 
-from .response import Posterior, Refusal, _noise_cholesky, component
+from .response import LOAD_FREE, TREND_DAYS, Posterior, Refusal, _noise_cholesky, component
 
-VERSION = "simulate@1.0.0"
+VERSION = "simulate@1.1.0"
 
 
 @dataclass(frozen=True)
@@ -29,6 +29,7 @@ class Draws:
     g: np.ndarray
     F: np.ndarray
     G: np.ndarray
+    slope: np.ndarray   # per day, only for the load-free trend model
 
     def __len__(self):
         return len(self.a)
@@ -43,8 +44,6 @@ class Draws:
 
 def draw(posterior: Posterior, count: int, seed: int) -> Draws:
     """Exact independent draws (grid node, then sigma, coefficients and drift given the node)."""
-    if posterior.family not in ("fitness_fatigue", "fitness_only"):
-        raise Refusal("Dose scenarios need a model with a training input.")
     if not 100 <= count <= 50_000:
         raise Refusal("Use between 100 and 50,000 draws.")
     rng = np.random.default_rng([seed, 1])
@@ -65,13 +64,13 @@ def draw(posterior: Posterior, count: int, seed: int) -> Draws:
         variance = max(0.0, lam * t[-1] - cross @ cross) + lam * (now - s.day[-1])
         drift[at] = residual @ back + sigma[at] * np.sqrt(variance) * rng.standard_normal(len(at))
     tau1 = p.tau1[node]
-    two = p.family == "fitness_fatigue"
-    tau2 = p.tau2[node] if two else np.ones(count)
+    trained, two, zero = p.family not in LOAD_FREE, p.family == "fitness_fatigue", np.zeros(count)
     final = p.design(np.array([now]))[:, 0]
+    trend = beta[:, 1] / TREND_DAYS if p.family == "trend" else zero
     order = rng.permutation(count)  # draws are sorted by node; shuffle so any prefix is a valid sample
-    return Draws(now, tau1, tau2, p.lam[node], sigma, beta[:, 0] + drift, beta[:, 1],
-                 beta[:, 2] if two else np.zeros(count), final[node, 1],
-                 final[node, 2] if two else np.zeros(count)).take(order)
+    return Draws(now, tau1 if trained else zero + 1, p.tau2[node] if two else zero + 1, p.lam[node], sigma,
+                 beta[:, 0] + drift + trend * now, beta[:, 1] if trained else zero, beta[:, 2] if two else zero,
+                 final[node, 1] if trained else zero, final[node, 2] if two else zero, trend).take(order)
 
 
 @dataclass(frozen=True)
@@ -83,14 +82,23 @@ class Plan:
     dose_cv: float = 0.0     # session-to-session deviation from the planned dose
 
 
-def block(name: str, weekly: float, weeks: int, weekdays: tuple[int, ...] = (0, 2, 4), start_weekday: int = 0,
-          progression: float = 0.0, taper_days: int = 0, taper_cut: float = 0.0, **kwargs) -> Plan:
-    """Repeat a weekly pattern with linear weekly progression and a final step taper."""
-    if weekly < 0 or not 1 <= weeks <= 52 or not weekdays or not 0 <= taper_cut <= 1 or taper_days < 0:
-        raise Refusal("Check weekly dose, weeks, training days and taper settings.")
-    days = weeks * 7
-    dose = [weekly / len(weekdays) * max(0.0, 1 + progression * (d // 7)) * ((1 - taper_cut) if d >= days - taper_days else 1)
-            if (start_weekday + d) % 7 in weekdays else 0.0 for d in range(days)]
+def even_week(weekly: float, weekdays: tuple[int, ...] = (0, 2, 4)) -> tuple[float, ...]:
+    return tuple(weekly / len(weekdays) if d in weekdays else 0.0 for d in range(7))
+
+
+def usual_week(dose, now_weekday: int, days: int = 28) -> tuple[float, ...]:
+    """Mean dose on each weekday, Monday first, over the last ``days`` days before ``now``."""
+    recent = np.asarray(dose, float)[-days:]
+    weekday = (now_weekday - len(recent) + np.arange(len(recent))) % 7
+    return tuple(float(recent[weekday == d].mean()) for d in range(7))
+
+
+def block(name: str, week, days: int, start_weekday: int = 0, volume: float = 1.0, taper_days: int = 0,
+          taper_cut: float = 0.0, **kwargs) -> Plan:
+    """Repeat a week (seven daily doses, Monday first) at a given volume, ending in a step taper."""
+    if len(week) != 7 or min(week) < 0 or volume < 0 or not 1 <= days <= 364 or not 0 <= taper_cut <= 1 or taper_days < 0:
+        raise Refusal("Check the weekly pattern, volume, length and taper settings.")
+    dose = [week[(start_weekday + d) % 7] * volume * ((1 - taper_cut) if d >= days - taper_days else 1) for d in range(days)]
     return Plan(name, tuple(dose), **kwargs)
 
 
@@ -113,7 +121,7 @@ def run(draws: Draws, plans: list[Plan], habitual: float, seed: int) -> dict[str
             raise Refusal(f"{plan.name}: doses must be finite and non-negative, adherence and dose CV within 0 to 1.")
         spread = np.sqrt(np.log1p(plan.dose_cv**2))
         actual = dose[:, None] * (done < plan.adherence) * np.exp(spread * wobble - spread**2 / 2)
-        out[plan.name] = draws.level + drift + _response(draws, actual / habitual - 1)
+        out[plan.name] = draws.level + draws.slope * np.arange(H + 1)[:, None] + drift + _response(draws, actual / habitual - 1)
     out["noise"] = noise
     return out
 
@@ -185,29 +193,29 @@ def worst_case(draws: Draws, plan: Plan, habitual: float, day: int, missed: int 
                 session_effects=[dict(day=int(d), effect=float(effect[d])) for d in session])
 
 
-def sensitivity(draws: Draws, habitual: float, weeks: int, weekdays: tuple[int, ...], start_weekday: int,
+def sensitivity(draws: Draws, habitual: float, week, days: int, start_weekday: int,
                 ranges: dict[str, tuple[float, float]], seed: int, base: int = 512, replicates: int = 8) -> dict:
     """Sobol indices of expected performance on the last day.
 
     Inputs are the independent design ranges plus the whole posterior as *one* input: its parameters
     are strongly correlated with each other, so splitting them would break the method's assumption.
     """
-    allowed = ("weekly", "adherence", "taper_days", "taper_cut")
+    allowed = ("volume", "adherence", "taper_days", "taper_cut")
     if not ranges or set(ranges) - set(allowed):
         raise Refusal(f"Design inputs must be among {', '.join(allowed)}.")
     if any(not low < high for low, high in ranges.values()):
         raise Refusal("Every design range needs a lower bound below its upper bound.")
     ranges = dict(sorted(ranges.items()))  # Sobol points depend on column order; stored requests have sorted keys
     names = list(ranges)
-    H = weeks * 7
-    on = np.array([(start_weekday + d) % 7 in weekdays for d in range(H)])
-    fixed = dict(weekly=habitual * 7, adherence=1.0, taper_days=0.0, taper_cut=0.0)
+    H = days
+    planned = np.array(block("", week, days, start_weekday).dose)[:, None]
+    fixed = dict(volume=1.0, adherence=1.0, taper_days=0.0, taper_cut=0.0)
 
     def outcome(x):
         value = {**{k: np.full(x.shape[1], v) for k, v in fixed.items()}, **dict(zip(names, x))}
         index = np.minimum((x[-1] * len(draws)).astype(int), len(draws) - 1)
         tapering = np.arange(H)[:, None] >= H - np.round(value["taper_days"])
-        dose = on[:, None] * value["weekly"] / len(weekdays) * value["adherence"] * np.where(tapering, 1 - value["taper_cut"], 1)
+        dose = planned * value["volume"] * value["adherence"] * np.where(tapering, 1 - value["taper_cut"], 1)
         d = draws.take(index)
         return d.level + _response(d, dose / habitual - 1)[-1]
 

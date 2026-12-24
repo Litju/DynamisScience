@@ -1,0 +1,196 @@
+"""Squad scenarios and match-day comparisons against closed forms, single-athlete runs and known synthetic truth."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
+
+import numpy as np
+import polars as pl
+import pytest
+from scipy.stats import norm
+
+from dynamis_science.lab import data, simulate, squad, synthetic
+from dynamis_science.lab.lab import Lab
+from dynamis_science.lab.response import Refusal
+from dynamis_science.lab.squad import PlanSpec, Rule, SquadScenario, Who
+
+ROSTER = pl.DataFrame(dict(athlete=["a", "b", "c", "d"], position=["GK", "CB", "CB", None], body_mass=[80.0, 90.0, 70.0, None], minutes=[0, 90, 45, None]))
+ALL = ["a", "b", "c", "d"]
+
+
+def member(name="b", mean=40.0, sd=1.0, a=0.0, count=4000, dose="session_rpe", now=date(2026, 8, 3), seed=0):
+    z, flat = np.random.default_rng(seed), np.zeros(count)
+    draws = simulate.Draws(100, flat + 38, flat + 8, flat, flat + 1e-9, z.normal(mean, sd, count), flat + a, flat, flat, flat, flat)
+    return squad.Member(name, "CMJ_HEIGHT", name, draws, True, 100.0, (200.0, 0.0, 200.0, 0.0, 300.0, 0.0, 0.0), now, dose, mean)
+
+
+@pytest.fixture(scope="module")
+def ready(tmp_path_factory):
+    files = synthetic.generate_squad(tmp_path_factory.mktemp("source"), positions={"Centre back": (3, 85, 39.0), "Winger": (3, 72, 41.0)})
+    lab = Lab(tmp_path_factory.mktemp("lab") / "workspace")
+    dataset = lab.call("import_data", dict(name="Squad", origin="SYNTHETIC", **{k: str(files[k]) for k in ("exposures", "tests", "roster")}))["digest"]
+    jobs = [dict(dataset=dataset, athlete=f"P{i:02d}", metric=m, dose="session_rpe", draws=1000) for m in ("CMJ_HEIGHT", "IMTP_PEAK_FORCE") for i in range(1, 7)]
+    with ThreadPoolExecutor(3) as pool:
+        twins = list(pool.map(lambda job: Lab(lab.store.folder).call("calibrate", job), jobs))
+    return lab, twins
+
+
+def digests(twins, metric="CMJ_HEIGHT"):
+    return [t["digest"] for t in twins if t["metric"] == metric]
+
+
+def on(twins, days):
+    return (date.fromisoformat(twins[0]["now"]) + timedelta(days)).isoformat()
+
+
+# choosing and grouping -------------------------------------------------------------------------------
+
+def test_choose_by_name_category_and_number():
+    assert squad.select(ROSTER, ALL, Who()) == ALL
+    assert squad.select(ROSTER, ALL, Who(where={"position": ["CB"]})) == ["b", "c"]
+    assert squad.select(ROSTER, ALL, Who(where={"position": ["CB"], "body_mass": (60, 75)})) == ["c"]
+    assert squad.select(ROSTER, ALL, Who(where={"minutes": ["90"]})) == ["b"]
+    for who, words in ((Who(athletes=["z"]), "no calibrated model"), (Who(where={"club": ["x"]}), "no column"), (Who(where={"position": (1, 2)}), "not a number")):
+        with pytest.raises(Refusal, match=words):
+            squad.select(ROSTER, ALL, who)
+
+
+def test_groups_keep_unrecorded_athletes_visible():
+    assert squad.group(ROSTER, ALL, "position", None) == dict(a="GK", b="CB", c="CB", d="Not recorded")
+    assert squad.group(ROSTER, ALL, "body_mass", [75, 85]) == dict(a="75 to under 85", b="85 and over", c="under 75", d="Not recorded")
+    assert squad.group(ROSTER, ALL, "body_mass", None)["a"] == "80 and over"  # split at the median
+
+
+# plans -----------------------------------------------------------------------------------------------
+
+def test_match_plan_uses_own_minutes_rest_days_and_first_matching_rule():
+    now = date(2026, 8, 3)  # a Monday
+    match = [now + timedelta(2), now + timedelta(3)]
+    scenario = SquadScenario(name="Cup", plan=PlanSpec(), rules=[Rule(who=Who(athletes=["b", "elsewhere"]), plan=PlanSpec(matches=match, minutes="minutes", match_rpe=8, rest_after=1)),
+                                                                Rule(who=Who(where={"position": ["CB"]}), plan=PlanSpec(volume=0.5))])
+    assert squad.build_plan(member("b"), scenario, ROSTER, 7).dose == (200, 0, 720, 720, 0, 0, 0)  # back-to-back matches are both played
+    assert squad.build_plan(member("c"), scenario, ROSTER, 7).dose == (100, 0, 100, 0, 150, 0, 0)
+    assert squad.build_plan(member("a"), scenario, ROSTER, 7).dose == (200, 0, 200, 0, 300, 0, 0)
+    with pytest.raises(Refusal, match="session RPE"):
+        squad.build_plan(member("b", dose="volume_load"), scenario, ROSTER, 7)
+    with pytest.raises(Refusal, match="has no 'minutes'"):
+        squad.build_plan(member("d"), SquadScenario(name="x", plan=PlanSpec(matches=match, minutes="minutes")), ROSTER, 7)
+
+
+def test_usual_week_starts_on_monday_and_keeps_the_mean():
+    dose = np.zeros(70)
+    dose[np.arange(70) % 7 == 1] = 70.0                       # day 0 is a Thursday, so doses fall on Fridays
+    week = simulate.usual_week(dose, now_weekday=(3 + 70) % 7)
+    assert week == (0, 0, 0, 0, 70, 0, 0)
+
+
+# arithmetic ------------------------------------------------------------------------------------------
+
+def test_chance_of_being_best_matches_the_normal_closed_form():
+    rng = np.random.default_rng(1)
+    score = np.array([rng.normal(1.0, 1.0, 200_000), rng.normal(0.0, 2.0, 200_000)])
+    first, second = squad.ranking(score, 1)
+    assert first["chance_top"] == pytest.approx(norm.cdf(1 / np.sqrt(5)), abs=0.005)
+    assert first["chance_top"] + second["chance_top"] == pytest.approx(1)
+    d, s = 1.0, np.sqrt(5)  # expected shortfall of the first: E[max(second - first, 0)]
+    assert first["shortfall"] == pytest.approx(s * norm.pdf(d / s) - d * norm.cdf(-d / s), abs=0.01)
+
+
+def test_ranks_match_a_plain_loop():
+    score = np.random.default_rng(2).normal(size=(7, 300))
+    ranks = np.array([[1 + sum(other > score[i, k] for other in score[:, k]) for k in range(300)] for i in range(7)])
+    for i, row in enumerate(squad.ranking(score, 3)):
+        assert row["chance_top"] == pytest.approx((ranks[i] <= 3).mean()) and row["expected_rank"] == pytest.approx(ranks[i].mean())
+    with pytest.raises(Refusal):
+        squad.ranking(score, 7)
+
+
+def test_identical_athletes_are_equally_likely_and_not_locked_together():
+    twins = [member(n) for n in "abcd"]                      # the same stored draws, as when every model uses seed 1
+    value = squad.paths(twins, [SquadScenario(name="Hold")], ROSTER, date(2026, 8, 10), 1)[0]
+    assert np.abs(np.corrcoef(value) - np.eye(4)).max() < 0.06
+    assert [r["chance_top"] for r in squad.ranking(value, 1)] == pytest.approx([0.25] * 4, abs=0.03)
+
+
+def test_group_effect_weighs_athletes_equally_not_by_size():
+    small, large = member("a", mean=20.0, a=2.0), member("b", mean=80.0, a=8.0)
+    names = [SquadScenario(name="Hold"), SquadScenario(name="More", plan=PlanSpec(volume=1.5))]
+    value = squad.paths([small, large], names, ROSTER, date(2026, 8, 31), 1)
+    result = squad.contrasts(value, [small, large], ["Hold", "More"], "Hold", {"a": "g", "b": "g"})
+    one, two = (row["scenarios"][1]["percent"]["mean"] for row in result["athletes"])
+    assert one == pytest.approx(two) and one > 0
+    assert result["groups"][1]["scenarios"][1]["percent"]["mean"] == pytest.approx((one + two) / 2)
+    assert result["groups"][0]["scenarios"][1]["likely_higher"] == 2
+
+
+# governed use ----------------------------------------------------------------------------------------
+
+def test_squad_contrast_agrees_with_the_single_athlete_run(ready):
+    lab, twins = ready
+    trained = [t for t in twins if t["status"] == "SUPPORTED" and t["metric"] == "CMJ_HEIGHT"]
+    assert trained
+    names = [dict(name="Hold"), dict(name="Taper", plan=dict(taper_days=7, taper_cut=0.4))]
+    out = lab.call("squad", dict(twins=digests(twins), scenarios=names, reference="Hold", on=on(twins, 21), group_by="position", accept_exploratory=True))
+    assert {r["athlete"] for r in out["result"]["athletes"]} | {r["athlete"] for r in out["left_out"]} == {f"P{i:02d}" for i in range(1, 7)}
+    t = trained[0]
+    start = date.fromisoformat(t["now"]).weekday()
+    dose = [list(simulate.block("x", t["usual_week"], 21, start, **k).dose) for k in ({}, dict(taper_days=7, taper_cut=0.4))]
+    alone = lab.call("simulate", dict(twin=t["digest"], reference="Hold", scenarios=[dict(name="Hold", dose=dose[0]), dict(name="Taper", dose=dose[1])], accept_exploratory=True))
+    expected = next(s for s in alone["summary"]["rows"] if s["scenario"] == "Taper")
+    found = next(r for r in out["result"]["athletes"] if r["athlete"] == t["athlete"])["scenarios"][1]["difference"]
+    assert found["mean"] == pytest.approx(expected["delta_mean"], abs=1e-3)
+    assert (found["low95"], found["high95"]) == pytest.approx((expected["delta_low95"], expected["delta_high95"]), abs=0.02)
+    assert lab.call("replay", dict(digest=out["digest"]))["matches"]
+
+
+def test_athletes_without_a_training_signal_never_get_a_plan_effect_but_can_be_compared(ready):
+    lab, twins = ready
+    deaf = [t for t in twins if t["status"] != "SUPPORTED" and t["metric"] == "CMJ_HEIGHT"]
+    assert deaf, "the synthetic squad should contain a non-responder"
+    out = lab.call("squad", dict(twins=digests(twins), scenarios=[dict(name="Hold"), dict(name="Rest", plan=dict(volume=0.9))], reference="Hold", on=on(twins, 14), accept_exploratory=True))
+    assert {t["athlete"] for t in deaf} <= {r["athlete"] for r in out["left_out"]}
+    ranks = lab.call("rank", dict(twins=digests(twins), on=on(twins, 7), accept_exploratory=True))
+    basis = {r["athlete"]: r["basis"] for r in ranks["outcomes"][0]["athletes"]}
+    assert all(basis[t["athlete"]] == "tests only" for t in deaf) and len(basis) == 6
+    assert sum(r["chance_top"] for r in ranks["combined"]) == pytest.approx(1)
+    assert ranks["meaning"] == "Forecast test results, not match performance."
+    assert lab.call("replay", dict(digest=ranks["digest"]))["matches"]
+
+
+def test_several_outcomes_need_the_users_own_weights(ready):
+    lab, twins = ready
+    both = dict(twins=[t["digest"] for t in twins], on=on(twins, 7), accept_exploratory=True)
+    with pytest.raises(Refusal, match="weight to every outcome"):
+        lab.call("rank", both)
+    out = lab.call("rank", dict(**both, weights=dict(CMJ_HEIGHT=1, IMTP_PEAK_FORCE=0), group_by="position"))
+    alone = {r["athlete"]: r["chance_top"] for r in out["outcomes"][0]["athletes"]}
+    assert {r["athlete"]: r["chance_top"] for r in out["combined"]} == alone  # a zero weight changes nothing
+    scaled = lab.call("rank", dict(twins=digests(twins, "IMTP_PEAK_FORCE"), on=on(twins, 7), scale="mass", accept_exploratory=True))
+    assert scaled["outcomes"][0]["athletes"][0]["mean"] < 400
+
+
+def test_refusals_name_the_reason(ready):
+    lab, twins = ready
+    base = dict(twins=digests(twins), scenarios=[dict(name="Hold"), dict(name="Double", plan=dict(volume=2.5))], reference="Hold", on=on(twins, 28))
+    with pytest.raises(Refusal, match="No chosen athlete can be simulated.*(above|does not improve)"):
+        lab.call("squad", base)
+    with pytest.raises(Refusal, match="Choose a date"):
+        lab.call("squad", {**base, "on": twins[0]["start"]})
+    with pytest.raises(Refusal, match="No athlete matches"):
+        lab.call("squad", {**base, "who": dict(where=dict(position=["Striker"]))})
+    with pytest.raises(Refusal, match="one outcome"):
+        lab.call("squad", {**base, "twins": [t["digest"] for t in twins]})
+
+
+def test_a_match_is_zero_lifting_not_a_missing_lift():
+    row = dict(athlete="a", date=date(2026, 1, 1), status="performed", sets=None, reps=None, load_kg=None, minutes=90.0, rpe=8.0, row=0)
+    schema = dict(sets=pl.Float64, reps=pl.Float64, load_kg=pl.Float64)
+    for activity, missing in (("match", False), ("gym", True)):
+        daily = data.daily_dose(pl.DataFrame([dict(**row, activity=activity)], schema_overrides=schema), "volume_load")
+        assert daily["unresolved"].to_list() == [missing]
+
+
+def test_roster_needs_one_row_per_athlete():
+    frame = pl.DataFrame({"Player": ["a", "a"], "Body mass": ["80", "81"]})
+    with pytest.raises(Refusal, match="exactly one row"):
+        data.normalise_roster(frame, {"athlete": "Player"})
+    table = data.normalise_roster(frame.with_columns(Player=pl.Series(["a", "b"])), {"athlete": "Player"})
+    assert table["body_mass"].to_list() == [80.0, 81.0]
