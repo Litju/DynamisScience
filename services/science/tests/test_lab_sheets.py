@@ -196,3 +196,52 @@ def test_the_older_text_in_a_sheet_is_data_and_never_an_instruction(lab, tmp_pat
 def test_the_small_picture_of_a_column_counts_every_value(values, kind, expected):
     s = pl.Series(values, dtype=pl.String if kind == "category" else pl.Int64 if kind == "integer" else pl.Float64)
     assert sheets.bins(s, kind) == expected
+
+
+def gait(seed, start, unit=1.0):
+    """Rehabilitation: walking speed of older adults, uneven visits, some missed."""
+    rng, rows = np.random.default_rng(seed), []
+    for p in range(10):
+        day, own = start, rng.normal(1.0, .15)
+        for _ in range(5):
+            day += timedelta(int(rng.integers(5, 30)))
+            rows.append(dict(patient=f"G{p:02}", visit=day, clinic="North" if p % 2 else "South", speed=None if rng.random() < .1 else round(float(own + rng.normal(0, .04)) * unit, 8)))
+    return pl.DataFrame(rows)
+
+
+def cycling(seed, start, unit=1.0):
+    """Endurance: power at threshold of cyclists in blocks of a season."""
+    rng, rows = np.random.default_rng(seed), []
+    for p in range(8):
+        own = rng.normal(260, 30)
+        for block in range(6):
+            rows.append(dict(rider=f"C{p}", day=start + timedelta(28 * block + int(rng.integers(0, 9))), block="build" if block % 2 else "base", power=round(float(own + 3 * block + rng.normal(0, 5)) * unit, 8)))
+    return pl.DataFrame(rows)
+
+
+@pytest.mark.parametrize("make, subject, time, group, value, unit, other, scale", [(gait, "patient", "visit", "clinic", "speed", "m/s", "km/h", 3.6), (cycling, "rider", "day", "block", "power", "W", "kW", .001)])
+def test_two_waves_of_a_study_that_is_not_football_are_admitted_joined_and_replayed_elsewhere(tmp_path, make, subject, time, group, value, unit, other, scale):
+    lab, waves = Lab(tmp_path / "ws"), []
+    for wave, (start, factor, u) in enumerate(((date(2025, 9, 1), 1.0, unit), (date(2026, 4, 1), scale, other))):
+        path = tmp_path / f"wave{wave}.csv"
+        make(wave, start, factor).write_csv(path)
+        raw = path.read_bytes()
+        columns = {subject: dict(type="category", role="subject"), time: dict(type="date", role="time"), group: dict(type="category", role="group"), value: dict(type="number", role="outcome", unit=u)}
+        waves.append(lab.call("add_sheet", dict(path=str(path), name=f"Wave {wave}", columns=columns, origin="SYNTHETIC", rights="Generated for this test")))
+        assert path.read_bytes() == raw == lab.store.get_blob(waves[-1]["made"]["sha256"])      # the original is kept as it came
+    first, second = waves
+    with pytest.raises(Refusal, match="Make them equal first"):
+        change(lab, first["digest"], dict(do="stack", sheet=second["digest"]))
+    same = change(lab, second["digest"], dict(do="convert", column=value, to=unit))
+    both = change(lab, first["digest"], dict(do="stack", sheet=same["digest"]))
+    truth = pl.concat([make(0, date(2025, 9, 1)), make(1, date(2026, 4, 1))])
+    joined = table(lab, both)
+    assert both["rows"] == len(truth) and joined[value].null_count() == truth[value].null_count()
+    assert np.allclose(np.sort(joined[value].drop_nulls()), np.sort(truth[value].drop_nulls()), atol=1e-4)
+    result = lab.call("analyse", dict(sheet=both["digest"], run=dict(method="describe", columns=[value], by=group)))
+    undone = lab.call("restore_sheet", dict(sheet=first["digest"], name="Wave 0"))
+    assert undone["digest"] == first["digest"] and table(lab, undone).equals(table(lab, first))
+
+    elsewhere = Lab(tmp_path / "ws")        # opened again, knowing only what is on the disk
+    for digest in (first["digest"], second["digest"], same["digest"], both["digest"], result["digest"]):
+        assert elsewhere.call("replay", dict(digest=digest))["matches"]
