@@ -91,7 +91,7 @@ files ─► data ─► response (one athlete) ─► pool (squad) ─► simul
 | `guide.py`, `session.py` | Assistant; interface state and the question library |
 | `monitor.py`, `availability.py`, `comeback.py` | Answers from the records, without a model |
 | `sheets.py` | Tables of any subject and measurement: typed columns, units, steps, revisions, SQL questions |
-| `analyse.py` | Nine statistical methods on a sheet |
+| `analyse.py` | Eleven statistical methods on a sheet |
 | `methods.py`, `engines.py`, `workers/` | Typed methods that run in Julia or R, and the bounded process around them |
 | `studio/` | The studio: two pages (squad labs; data and statistics), chart engine, chart and card kit, local server |
 | `ui/` | The earlier native window |

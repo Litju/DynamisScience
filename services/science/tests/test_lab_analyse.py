@@ -223,3 +223,68 @@ def test_the_drawn_line_is_the_model():
     assert np.allclose(line[:, 1], 10 + 3 * (line[:, 0] - 7 / 3)) and line[0, 0] == 1 and line[-1, 0] == 4
     power = np.array(_line(s, used, "x", 10., 2., True))
     assert np.allclose(power[:, 1], 10 * (power[:, 0] / 2) ** 2) and _line(s, used, "g", 1., 1.) is None
+
+
+def teeth():
+    f = pl.read_csv(HERE / "orthodont.csv").pivot("age", index=["Subject", "Sex"], values="distance")
+    return f.rename({"8": "young", "14": "old"}).select("Subject", "Sex", "young", "old").with_columns(pl.col("young", "old").cast(pl.Float64))
+
+
+def test_groups_with_a_measure_held_equal_match_r():
+    out = go(teeth(), dict(Subject="subject"), method="adjust", outcome="old", by="Sex", equal=["young"])
+    pair, groups = rows(out)[0], rows(out, 1)
+    near((pair["Held equal"], (pair["high 95%"] - pair["low 95%"]) / 2), (2.530468356555, 1.192100820919 * 2.0638985616), 1e-6)
+    near([g["Held equal"] for g in groups], [24.5930557887, 27.1235241453])
+    raw = rows(go(teeth(), dict(Subject="subject"), method="compare", outcome="old", by="Sex"))[0]
+    near((pair["old, as measured"], pair["Low 95%"], pair["High 95%"]), (raw["old, difference"], raw["Low 95%"], raw["High 95%"]))
+    assert abs(pair["old, as measured"] - pair["Held equal"]) > .5 and any("not account" in c or "Only what was held equal" in c for c in out["cautions"])
+
+
+@pytest.mark.parametrize("who, expected, low, high", [("M01", 27.7517745303, 23.0991680368, 32.4043810237), ("M09", 27.6026967122, 22.9571610179, 32.2482324065)])
+def test_one_person_against_others_alike_matches_r(who, expected, low, high):
+    out = rows(go(teeth(), dict(Subject="subject"), method="place", outcome="old", subject=who, within="Sex", equal=["young"]))[0]
+    near((out["Expected"], out["Low 95%"], out["High 95%"]), (expected, low, high))
+    assert out["Persons compared with"] == 15       # never counted among the others
+
+
+@pytest.mark.parametrize("request_, words", [
+    (dict(subject="M01"), "who to compare with"),
+    (dict(subject="nobody", within="Sex"), "no complete row"),
+    (dict(subject="F10", within="Sex", equal=["young"]), "needs at least 10 other persons|a young like"),
+    (dict(subject="M01", equal=["old"]), "not the outcome"),
+    (dict(subject="M01", equal=["height"]), "no column"),
+])
+def test_a_place_that_would_mislead_is_refused(request_, words):
+    f = teeth().filter(pl.col("Subject").is_in(["F01", "F02"]).not_())
+    with pytest.raises(Refusal, match=words):
+        go(f, dict(Subject="subject"), method="place", outcome="old", **request_)
+
+
+def test_small_groups_missing_values_and_persons_out_of_reach():
+    f = teeth()
+    tiny = f.with_columns(club=pl.when(pl.int_range(0, len(f)) < 2).then(pl.lit("a")).otherwise(pl.lit("b")))
+    for method in (dict(method="adjust", by="club", equal=["young"]), dict(method="regress", terms=["club", "young"])):
+        with pytest.raises(Refusal, match="at least 3 persons"):
+            go(tiny, dict(Subject="subject"), outcome="old", **method)
+    gap = f.with_columns(young=pl.when(pl.col("Subject") == "M05").then(None).otherwise(pl.col("young")))
+    assert go(gap, dict(Subject="subject"), method="adjust", outcome="old", by="Sex", equal=["young"])["left_out"] == 1
+    far = f.with_columns(young=pl.when(pl.col("Subject") == "M05").then(60.).otherwise(pl.col("young")))
+    with pytest.raises(Refusal, match="Nobody in the comparison group has a young like M05"):
+        go(far, dict(Subject="subject"), method="place", outcome="old", subject="M05", within="Sex", equal=["young"])
+    with pytest.raises(Refusal, match="several rows"):
+        go(pl.concat([f, f]), dict(Subject="subject"), method="place", outcome="old", subject="M05", within="Sex")
+
+
+def test_holding_equal_removes_a_false_difference_and_the_place_is_calibrated():
+    """300 studies. The groups differ in mass only, and mass drives the outcome: the raw difference is wrong, the adjusted one is right at its stated rate."""
+    rng, n, raw, held, outside, above = np.random.default_rng(23), 300, 0, 0, 0, 0
+    for _ in range(n):
+        mass = np.r_[rng.normal(70, 8, 25), rng.normal(78, 8, 25)]
+        f = pl.DataFrame(dict(who=[str(i) for i in range(50)], club=["a"] * 25 + ["b"] * 25, mass=mass, power=20 * mass + rng.normal(0, 150, 50)))
+        out = rows(go(f, dict(who="subject"), method="adjust", outcome="power", by="club", equal=["mass"]))[0]
+        raw, held = raw + (not out["Low 95%"] < 0 < out["High 95%"]), held + (not out["low 95%"] < 0 < out["high 95%"])
+        middle = str(int(np.argsort(mass)[rng.integers(5, 45)]))
+        one = rows(go(f, dict(who="subject"), method="place", outcome="power", subject=middle, equal=["mass"]))[0]
+        outside, above = outside + (not one["Low 95%"] < one["power"] < one["High 95%"]), above + (one["Place of 100, lowest first"] > 80)
+    print("raw", raw / n, "held equal", held / n, "outside", outside / n, "above 80", above / n)
+    assert raw > .4 * n and .015 * n < held < .09 * n and .015 * n < outside < .09 * n and .13 * n < above < .27 * n

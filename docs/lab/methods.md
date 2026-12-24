@@ -143,6 +143,8 @@ The person is the unit of independence: methods that need one row per person ave
 | Describe, count | Centre, spread, missing values; chi-square only for independent rows |
 | Relate | Correlation; within persons when they have several rows |
 | Compare | Welch or paired difference with a small-sample effect size; several groups with Games-Howell pairs; repeated conditions with the Greenhouse-Geisser correction and Holm-adjusted pairs |
+| Compare, others held equal | Groups that also differ in size, age or other measures: the raw difference beside the difference with those held equal, and whether it changes along them. Refused when the groups do not overlap |
+| One person against others alike | Expected value and the range of 95 in 100 persons of the same group and size. The person is not counted among the others. The group is the sheet's own, not a published norm. Refused for a person nobody resembles |
 | Regress | Linear regression with robust intervals; a power relation estimates a body-size exponent, it never assumes one |
 | Mixed (R, `nlme`) | Own level and own slope per person; neighbouring tests may resemble each other |
 | Reliability | Typical error, smallest detectable change, intraclass correlation |
@@ -150,6 +152,8 @@ The person is the unit of independence: methods that need one row per person ave
 | Trend (Julia) | A drifting level at uneven times, with a forecast |
 
 **False alarms** with no true effect, 400 studies at the 5% level: two groups 6.8%, four groups 5.8%, paired 7.0%, regression 5.8%. The simulation error of such a figure is about 1.1 points, so paired and two-group results are at the upper edge of what chance explains.
+
+**Holding body mass equal**, 300 studies of two clubs that differ in mass only: the raw comparison finds a false difference in 76% of studies, the adjusted one in 3.7%. A person's 95% range misses 4.3% of the time.
 
 **Workers**, 100 repeats per case ([qualification-workers.json](qualification-workers.json)), share of 95% intervals that hold the truth:
 
@@ -173,6 +177,7 @@ So the level's interval is somewhat too narrow with slow drift or heavy tails, a
 | Below usual | **Withdrawn**: failed its check on new seeds | Repair of the drift uncertainty, then a new study on unseen seeds |
 | Taper map, session value, sensitivity | Verified | Reliability study for the chosen cell |
 | Load, after a match, real change, programme, coming back, availability | Verified on synthetic data | Real squads; other sports and women's football for the rates |
+| Group and individual comparison with measures held equal | Verified against R; error rates measured on synthetic data | Independent review; real groups |
 | Sheet statistics, mixed model (R), trend (Julia) | Verified against R; error rates measured on synthetic data | Independent review; real tables |
 | Test calendar design | Planned; answerable with the present model | Simulate schedules |
 | Position or role effects in general | Not possible with one squad | Several teams |

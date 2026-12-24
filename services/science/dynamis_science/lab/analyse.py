@@ -6,6 +6,7 @@ The person (subject) is the unit of independence. Methods that assume one row pe
 from __future__ import annotations
 
 import warnings
+from types import SimpleNamespace
 from typing import Annotated, Literal
 
 import numpy as np
@@ -50,6 +51,24 @@ class Compare(Request):
     smallest: Annotated[float, Field(gt=0)] | None = None     # smallest difference that matters, in the outcome's unit
 
 
+class Adjust(Request):
+    """Groups of persons who also differ in body size, age or something else: the difference as measured, and the difference with those held equal."""
+    method: Literal["adjust"] = "adjust"
+    outcome: Ref
+    by: Ref
+    equal: Annotated[list[Ref], Field(min_length=1, max_length=10)]
+    smallest: Annotated[float, Field(gt=0)] | None = None
+
+
+class Place(Request):
+    """One person against others like them: the same group, and the same size, age or other measure held equal. The person is not part of the comparison group."""
+    method: Literal["place"] = "place"
+    outcome: Ref
+    subject: str
+    within: Ref | None = None      # compare only with persons who have the same value here
+    equal: Annotated[list[Ref], Field(max_length=10)] = []
+
+
 class Regress(Request):
     """Linear regression with robust intervals, one row per person. ``log`` fits a power relation, so that a body-size exponent is estimated, never assumed."""
     method: Literal["regress"] = "regress"
@@ -92,7 +111,7 @@ class Trend(Request):
 class Analyse(Request):
     """Run one statistical method on a sheet and keep the result with the sheet revision it came from."""
     sheet: str
-    run: Annotated[Describe | Count | Relate | Compare | Regress | Mixed | Reliability | Reduce | Trend, Field(discriminator="method")]
+    run: Annotated[Describe | Count | Relate | Compare | Adjust | Place | Regress | Mixed | Reliability | Reduce | Trend, Field(discriminator="method")]
 
 
 # shared ----------------------------------------------------------------------------------------------
@@ -445,18 +464,33 @@ def _terms(s: Sheet, r) -> tuple[pl.DataFrame, int]:
     return s.complete(r.outcome, s.subject, *r.terms, *([s.time] if getattr(r, "serial", False) and s.time else []))
 
 
-def regress(s: Sheet, r: Regress, **_) -> dict:
-    import statsmodels.api as sm
-    from statsmodels.stats.diagnostic import het_breuschpagan
+def _fair(s: Sheet, used: pl.DataFrame, terms: list[str]) -> list[str]:
+    """Adjusting outside the range that groups share is extrapolation: refused without overlap, said when it is small."""
+    said = []
+    for t in [t for t in terms if s.columns[t]["type"] in ("category", "boolean")]:
+        if (few := used[t].value_counts().sort("count").row(0))[1] < 3:
+            raise Refusal(f"Every {t} needs at least 3 persons; {few[0]!r} has {few[1]}.")
+        for c in [c for c in terms if s.columns[c]["type"] in ("number", "integer")]:
+            spans = used.group_by(t).agg(pl.col(c).min().alias("a"), pl.col(c).max().alias("b"))
+            shared, whole = spans["b"].min() - spans["a"].max(), spans["b"].max() - spans["a"].min()
+            if shared <= 0:
+                raise Refusal(f"The groups of {t} do not overlap in {c}. An adjusted comparison would rest on persons who do not exist in the data.")
+            if shared < .5 * whole:
+                said.append(f"The groups of {t} share only {100 * shared / whole:.0f}% of the range of {c}. The adjusted difference leans on that part.")
+    return said
+
+
+def _ready(s: Sheet, r, log: bool) -> tuple:
+    """Rows, outcome and design of a model with one row per person, after every reason to refuse it."""
     used, lost = _terms(s, r)
     if used[s.subject].is_duplicated().any():
         raise Refusal("Some persons have several rows, so ordinary regression would be too certain. Use a mixed model, or summarise to one row per person.")
     y = used[r.outcome].to_numpy().astype(float)
-    if r.log:
+    if log:
         if (y <= 0).any():
             raise Refusal(f"{r.outcome} has values of zero or less, so its logarithm does not exist.")
         y = np.log(y)
-    X, names, places = design(s, used, r.terms, r.log)
+    X, names, places = design(s, used, r.terms, log)
     n, p = X.shape
     if n < 10 * (p - 1) or n < p + 8:
         raise Refusal(f"{p - 1} effects need at least {max(10 * (p - 1), p + 8)} persons; there are {n}.")
@@ -464,6 +498,107 @@ def regress(s: Sheet, r: Regress, **_) -> dict:
         raise Refusal("Some terms carry the same information, so their effects cannot be told apart.")
     if np.ptp(y) == 0:
         raise Refusal("The outcome never changes.")
+    return used, lost, y, X, names, places, _fair(s, used, r.terms)
+
+
+def adjust(s: Sheet, r: Adjust, **_) -> dict:
+    import statsmodels.api as sm
+    s.category(r.by, 12)
+    if s.columns[r.by]["type"] == "integer":      # groups with number names are still groups
+        s.columns = s.columns | {r.by: s.columns[r.by] | dict(type="category")}
+    used, lost, y, X, names, places, cautions = _ready(s, SimpleNamespace(outcome=r.outcome, terms=[r.by, *r.equal]), False)
+    fit, own = sm.OLS(y, X).fit(cov_type="HC3", use_t=True), places[r.by]
+    levels, (n, p) = used[r.by].unique().sort().to_list(), X.shape
+    groups, t = [y[(used[r.by] == v).to_numpy()] for v in levels], stats.t.ppf(.975, n - p)
+    at = np.tile(X.mean(0), (len(levels), 1))      # everybody's covariates, with each group in turn
+    at[:, own] = np.vstack([np.zeros(len(own)), np.eye(len(own))])
+    means, cov = at @ fit.params, at @ fit.cov_params() @ at.T
+    rows = []
+    for i in range(len(levels)):
+        for j in range(i + 1, len(levels)):
+            raw = stats.ttest_ind(groups[j], groups[i], equal_var=False)
+            gap, se = float(means[j] - means[i]), float(np.sqrt(cov[i, i] + cov[j, j] - 2 * cov[i, j]))
+            rows.append([f"{levels[j]} minus {levels[i]}", float(groups[j].mean() - groups[i].mean()), *map(float, raw.confidence_interval(.95)), gap, gap - t * se, gap + t * se, float(2 * stats.t.sf(abs(gap / se), n - p)), _matters(gap - t * se, gap + t * se, r.smallest)])
+    if len(rows) > 1:
+        for row, q in zip(rows, holm([row[7] for row in rows])):
+            row[7] = q
+        cautions.append("p values of the pairs are adjusted (Holm); their intervals are not.")
+    bends = []
+    for c in [c for c in r.equal if s.columns[c]["type"] in ("number", "integer")]:
+        more = np.column_stack([X, X[:, own] * X[:, places[c]]])
+        if np.linalg.matrix_rank(more) == more.shape[1] < n:
+            both = sm.OLS(y, more).fit(cov_type="HC3", use_t=True)
+            bends.append([c, float(both.f_test(np.eye(more.shape[1])[p:]).pvalue)])
+    if any(q < .05 for _, q in bends):
+        cautions.insert(0, f"The difference between groups is not the same at every {min(bends, key=lambda b: b[1])[0]}, so one adjusted difference does not fit everybody.")
+    top, unit = min(rows, key=lambda q: q[7]), s.columns[r.outcome]["unit"]
+    high, base = top[0].rsplit(" minus ", 1)
+    side = lambda v: f"{_fmt(abs(v))}{' ' + unit if unit else ''} {'higher' if v > 0 else 'lower'}"
+    reading = ("" if top[5] > 0 or top[6] < 0 else "No clear difference. ") + f"With {', '.join(r.equal)} held equal, {r.outcome} is {side(top[4])} in {high} than in {base}, 95% interval {_fmt(top[5])} to {_fmt(top[6])}" + (f"; {top[8]}." if r.smallest else ".") + f" As measured it is {side(top[1])}."
+    outcome = s.label(r.outcome)
+    return _done(reading, [table("Differences between groups", ["Pair", f"{outcome}, as measured", "Low 95%", "High 95%", "Held equal", "low 95%", "high 95%", "p, held equal", "Against the smallest that matters"], rows),
+                           table(f"Average {outcome} per group", [r.by, "Persons", "As measured", "Held equal", "Low 95%", "High 95%"], [[str(v), len(g), float(g.mean()), float(m), float(m - t * e), float(m + t * e)] for v, g, m, e in zip(levels, groups, means, np.sqrt(np.diag(cov)))])], lost,
+                 [*cautions, "Only what was held equal is accounted for. The groups may differ in other ways. " + NOT_CAUSAL], [dict(name="Difference changes along (p)", rows=bends), dict(name="Normal residuals (Shapiro-Wilk p)", rows=[[_normal_p(fit.resid)]])],
+                 dict(kind="groups", x=r.by, y=r.outcome, subject=s.subject, paired=False, equal={str(v): float(m) for v, m in zip(levels, means)}), persons=n, intervals="HC3, robust to uneven spread")
+
+
+def place(s: Sheet, r: Place, **_) -> dict:
+    s.number(r.outcome), s.person()
+    if missing := [c for c in r.equal if c not in s.columns]:
+        raise Refusal(f"There is no column {missing[0]!r}.")
+    if not (r.within or r.equal):
+        raise Refusal("Say who to compare with: persons of the same group, or persons alike in a measure such as age or body mass.")
+    if r.within:
+        s.category(r.within)
+    whole, lost = s.complete(r.outcome, s.subject, *r.equal, *([r.within] if r.within else []))
+    me = whole[s.subject].cast(pl.String) == r.subject
+    if not me.any():
+        raise Refusal(f"There is no complete row for {r.subject!r}.")
+    where = whole.filter(me)[r.within][0] if r.within else None
+    alike = Sheet(whole.filter(pl.col(r.within) == where) if r.within else whole, s.columns)
+    terms = [t for t in r.equal if t != r.within]
+    used = alike.frame
+    if used[s.subject].is_duplicated().any():
+        raise Refusal("Some persons have several rows. Summarise to one row per person first, so that everybody counts once.")
+    if len(set(terms)) < len(terms) or {r.outcome, s.subject} & set(terms):
+        raise Refusal("Use each measure once, and not the outcome or the subject.")
+    me = used[s.subject].cast(pl.String) == r.subject
+    others, mine = used.filter(~me), used.filter(me)
+    for c in terms:
+        if s.columns[c]["type"] in ("number", "integer"):
+            if len(others) and not others[c].min() <= mine[c][0] <= others[c].max():
+                raise Refusal(f"Nobody in the comparison group has a {c} like {r.subject} ({_fmt(mine[c][0])}; the others run from {_fmt(others[c].min())} to {_fmt(others[c].max())}).")
+        elif mine[c][0] not in others[c]:
+            raise Refusal(f"Nobody in the comparison group has {c} {mine[c][0]!r}.")
+    X, _, _ = design(alike, used, terms, False)
+    y, keep = used[r.outcome].to_numpy().astype(float), ~me.to_numpy()
+    n, p = int(keep.sum()), X.shape[1]
+    if n < max(10 * (p - 1), p + 8):
+        raise Refusal(f"This comparison needs at least {max(10 * (p - 1), p + 8)} other persons; there are {n}.")
+    if np.linalg.matrix_rank(X[keep]) < p:
+        raise Refusal("Some measures carry the same information, or never change among the others.")
+    b = np.linalg.lstsq(X[keep], y[keep], rcond=None)[0]
+    e, x0 = y[keep] - X[keep] @ b, X[~keep][0]
+    sd = np.sqrt(e @ e / (n - p) * (1 + x0 @ np.linalg.solve(X[keep].T @ X[keep], x0)))
+    if sd <= 1e-12 * max(1., np.abs(y).max()):
+        raise Refusal("The others do not differ at all once these measures are held equal.")
+    expected, own, t = float(x0 @ b), float(y[~keep][0]), stats.t.ppf(.975, n - p)
+    low, high, rank = expected - t * sd, expected + t * sd, float(100 * stats.t.cdf((own - expected) / sd, n - p))
+    normal, unit = _normal_p(e), f" {u}" if (u := s.columns[r.outcome]["unit"]) else ""
+    group = " and ".join([*([f"the same {r.within} ({where})"] if r.within else []), *([f"{', '.join(terms)} held equal"] if terms else [])])
+    cautions = [f"The comparison group is the {n} other persons in this sheet. It is not a published norm.", "One measurement also scatters by chance. Compare it with the typical error of the test before you act on it. It is a description, not a verdict on the person."]
+    if normal is not None and normal < .05:
+        cautions.insert(0, "The others are not spread evenly around their middle, so the range and the place are rough.")
+    reading = f"{r.subject} is {_fmt(abs(own - expected))}{unit} {'above' if own > expected else 'below'} what is expected with {group}. " + (f"That is {'outside' if not low <= own <= high else 'inside'} the range of 95 in 100 such persons, {_fmt(low)} to {_fmt(high)}{unit}.")
+    return _done(reading, [table("Against others alike", ["Person", s.label(r.outcome), "Expected", "Low 95%", "High 95%", "Difference", "Place of 100, lowest first", "Persons compared with"], [[r.subject, own, expected, float(low), float(high), own - expected, rank, n]])], lost, cautions,
+                 [dict(name="Normal spread of the others (Shapiro-Wilk p)", rows=[[normal]])], dict(kind="points" if (numeric := [c for c in terms if s.columns[c]["type"] in ("number", "integer")]) else "groups", x=(numeric or [r.within or terms[0]])[0], y=r.outcome, subject=s.subject, paired=False, person=r.subject, only=[r.within, where] if r.within else None), persons=n)
+
+
+def regress(s: Sheet, r: Regress, **_) -> dict:
+    import statsmodels.api as sm
+    from statsmodels.stats.diagnostic import het_breuschpagan
+    used, lost, y, X, names, places, fair = _ready(s, r, r.log)
+    n, p = X.shape
     fit, plain = sm.OLS(y, X).fit(cov_type="HC3", use_t=True), sm.OLS(y, X).fit()
     ci, cautions = fit.conf_int(), []
     # a category in a log model is a ratio
@@ -480,14 +615,7 @@ def regress(s: Sheet, r: Regress, **_) -> dict:
         cautions.append("One person changes the result a lot. Look at that point.")
     if any(q < .01 for _, q in curve):
         cautions.append(f"{min(curve, key=lambda c: c[1])[0]} does not follow a straight line here.")
-    for t in [t for t in r.terms if s.columns[t]["type"] == "category"]:       # adjusting outside the shared range is extrapolation
-        for c in [c for c in r.terms if s.columns[c]["type"] in ("number", "integer")]:
-            spans = used.group_by(t).agg(pl.col(c).min().alias("a"), pl.col(c).max().alias("b"))
-            shared, whole = spans["b"].min() - spans["a"].max(), spans["b"].max() - spans["a"].min()
-            if shared <= 0:
-                raise Refusal(f"The groups of {t} do not overlap in {c}. An adjusted comparison would rest on persons who do not exist in the data.")
-            if shared < .5 * whole:
-                cautions.append(f"The groups of {t} share only {100 * shared / whole:.0f}% of the range of {c}. The adjusted difference leans on that part.")
+    cautions += fair
     tests = [[t, float((w := fit.f_test(np.eye(p)[c])).fvalue), len(c), n - p, float(w.pvalue)] for t, c in places.items()]
     first = rows[1]
     if r.log:
@@ -662,7 +790,7 @@ def trend(s: Sheet, r: Trend, tick=lambda f: None) -> dict:
                  [dict(name="No drift, probability", rows=[[float(out["no_drift"])]]), dict(name="Left over, relation from one test to the next", rows=[[float(out["residual_lag1"])]])], dict(kind="level", x=s.time, y=y, subject=who), worker=proof)
 
 
-RUN = dict(describe=describe, count=count, relate=relate, compare=compare, regress=regress, mixed=mixed, reliability=reliability, reduce=reduce, trend=trend)
+RUN = dict(describe=describe, count=count, relate=relate, compare=compare, adjust=adjust, place=place, regress=regress, mixed=mixed, reliability=reliability, reduce=reduce, trend=trend)
 
 
 def run(frame: pl.DataFrame, columns: dict[str, dict], request, tick=lambda f: None) -> dict:

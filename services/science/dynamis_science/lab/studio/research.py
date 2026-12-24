@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+import polars as pl
 from pydantic import TypeAdapter
 
 from .. import analyse, engines, sheets
@@ -62,6 +63,8 @@ def drawing(lab, body: dict) -> dict | None:
         return None
     frame, columns = lab.sheet(body["sheet"])
     names = list(dict.fromkeys(n for n in (figure["x"], figure["y"], figure.get("subject")) if n))
+    if only := figure.get("only"):       # the comparison group, not the whole sheet
+        frame = frame.filter(pl.col(only[0]) == only[1])
     used = frame.select(names).drop_nulls()
     keep = used if len(used) <= MOST_POINTS else used[np.sort(np.random.default_rng(1).choice(len(used), MOST_POINTS, replace=False))]
     return dict(names=names, rows=rows(keep), all=len(used), units={n: columns[n]["unit"] for n in names}, types={n: columns[n]["type"] for n in names})
