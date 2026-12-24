@@ -223,6 +223,9 @@ def test_native_squad_home_athlete_branches_and_simulation(service, study, tmp_p
     window._show_study(identity, service.get_study_detail(identity))
     idle()
     home = window.squad
+    # A study opens on its investigation; the squad is one step away.
+    assert window.perspectives.currentWidget() is window.workbench
+    window._open_study_destination("people")
     assert window.perspectives.currentWidget() is home and home.currentWidget() is home.board
     assert "Data revision 1" in window.context_title.text()
     tiles = home.board.tiles()
@@ -231,10 +234,13 @@ def test_native_squad_home_athlete_branches_and_simulation(service, study, tmp_p
     assert {tile.athlete["subject_id"] for tile in danger} == {"P01", "P02", "P03"}
     assert all("In danger" in tile.text() for tile in danger)
 
-    # Tap P01: athlete page on the main line, then a new branch becomes the individual investigation.
+    # Tap P01: the athlete's investigation. On the athlete page a new branch becomes the individual investigation.
     p01 = next(tile for tile in tiles if tile.athlete["subject_id"] == "P01")
     p01.click()
     idle()
+    assert window.perspectives.currentWidget() is window.workbench
+    assert window.research.training_context.view["query"]["subject_id"] == "P01"
+    window._open_athlete("P01")
     page = home.athlete_page
     assert home.currentWidget() is page and "P01" in page.header.text() and page.branch_picker.currentData() is None
     monkeypatch.setattr(QInputDialog, "getText", lambda *args, **kwargs: ("Plyometric block", True))
@@ -252,7 +258,8 @@ def test_native_squad_home_athlete_branches_and_simulation(service, study, tmp_p
     monkeypatch.setattr(window.runner, "submit", lambda operation, done, failed: callbacks.append(done))
     panel.set_investigation(identity, panel.investigation_id)
     page.back_requested.emit()
-    next(tile for tile in home.board.tiles() if tile.athlete["subject_id"] == "P02").click()
+    window._branch_selected("")  # back to the main line
+    window._open_athlete("P02")
     assert panel.data_table.rowCount() == 0 and "P02" in page.header.text()
     callbacks[0](service.individual_research(window.investigations[0]["id"]))
     assert "P01" not in panel.header.text()
@@ -280,7 +287,8 @@ def test_native_squad_home_athlete_branches_and_simulation(service, study, tmp_p
     qtbot.waitUntil(lambda: not reopened.runner.active, timeout=30000)
     reopened._show_study(identity, service.get_study_detail(identity))
     qtbot.waitUntil(lambda: not reopened.runner.active, timeout=30000)
-    assert reopened.perspectives.currentWidget() is reopened.squad and reopened.squad.currentWidget() is reopened.squad.athlete_page
+    assert reopened.perspectives.currentWidget() is reopened.workbench
+    assert reopened.scope_picker.currentData() == reopened.research.individual.investigation_id
     assert "Participant P01" in reopened.research.individual.header.text()
     reopened.close()
 

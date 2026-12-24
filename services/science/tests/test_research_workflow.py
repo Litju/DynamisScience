@@ -81,6 +81,7 @@ def test_research_tasks_keep_athlete_across_data_series_append_and_restart(qtbot
     stage(window, 'Analysis')
     assert panel.method_picker.currentData()['method_id'] == 'METH-ONSET-EXACT'
     assert not panel.run_button.isEnabled()
+    idle(qtbot, window)  # closing during a task asks the person first
     window.close()
     reopened = MainWindow(DynamisAppService())
     qtbot.addWidget(reopened)
