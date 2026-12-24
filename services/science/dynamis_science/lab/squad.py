@@ -42,6 +42,7 @@ class PlanSpec(Request):
     minutes: float | str = 90.0              # per match, or the roster column that holds each athlete's minutes
     match_rpe: Annotated[float, Field(ge=0, le=10)] = 7.0
     rest_after: Annotated[int, Field(ge=0, le=3)] = 0   # days without training after each match
+    days: dict[date, Annotated[float, Field(ge=0, le=5)]] = {}   # single days scaled last, for example {"2026-08-04": 0.5}
 
 
 class Rule(Request):
@@ -152,12 +153,10 @@ def build_plan(member: Member, scenario: SquadScenario, roster: pl.DataFrame, da
     """The scenario written out as this athlete's own daily doses."""
     spec = next((r.plan for r in scenario.rules if select(roster, [member.athlete], _restrict(r.who, member.athlete))), scenario.plan)
     plan = simulate.block(scenario.name, member.week, days, member.now.weekday(), spec.volume, spec.taper_days, spec.taper_cut, adherence=spec.adherence)
-    if not spec.matches:
-        return plan
-    if member.dose != "session_rpe":
+    if spec.matches and member.dose != "session_rpe":
         raise Refusal("Match minutes can only be planned for models calibrated on session RPE load.")
     minutes = spec.minutes
-    if isinstance(minutes, str):
+    if spec.matches and isinstance(minutes, str):
         row = roster.filter(pl.col("athlete") == member.athlete)
         minutes = row[minutes][0] if minutes in roster.columns and len(row) else None
         if not isinstance(minutes, (int, float)):
@@ -170,6 +169,9 @@ def build_plan(member: Member, scenario: SquadScenario, roster: pl.DataFrame, da
     for match in spec.matches:  # after rest days, so back-to-back matches are both played
         if 0 <= (match - member.now).days < days:
             dose[(match - member.now).days] = float(minutes) * spec.match_rpe
+    for day, share in spec.days.items():
+        if 0 <= (day - member.now).days < days:
+            dose[(day - member.now).days] *= share
     return simulate.Plan(plan.name, tuple(dose), spec.adherence)
 
 
@@ -187,15 +189,16 @@ def horizon(member: Member, on: date) -> int:
     return days
 
 
-def paths(members: list[Member], scenarios: list[SquadScenario], roster: pl.DataFrame, on: date, seed: int) -> np.ndarray:
-    """(scenario, athlete, draw) expected performance on ``on``.
+def paths(members: list[Member], scenarios: list[SquadScenario], roster: pl.DataFrame, on: date, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Expected performance on ``on`` (scenario, athlete, draw); the members' average percent of their own usual
+    result (scenario, day, draw); and their average planned load (scenario, day). Days count to ``on``.
 
     Within an athlete all scenarios share their draws. Athletes informed by a squad model keep the order of
     its draws, because they share what is unknown about the squad. Other athletes are independent: their
     stored models may share a random seed, so their draws are reshuffled with their own stream.
     """
-    out = []
-    count = min(len(m.draws) for m in members)
+    out, average, load = [], 0, 0
+    count, last = min(len(m.draws) for m in members), min((on - m.now).days for m in members)
     for index, member in enumerate(members):
         rng = np.random.default_rng([seed, 5, index])
         order = np.arange(count) if member.basis == "squad" else rng.permutation(len(member.draws))[:count]
@@ -204,7 +207,10 @@ def paths(members: list[Member], scenarios: list[SquadScenario], roster: pl.Data
         plans = [build_plan(member, s, roster, days) for s in scenarios]
         found = simulate.run(draws, plans, member.habitual, int(rng.integers(2**31)))
         out.append([found[p.name][-1] for p in plans])
-    return np.swapaxes(np.array(out), 0, 1)
+        # records may end a few days apart, so the shared timeline covers the days every athlete has
+        average = average + np.array([found[p.name][-last - 1:] for p in plans]) * 100 / member.usual / len(members)
+        load = load + np.array([p.dose[-last:] for p in plans]) / len(members)
+    return np.swapaxes(np.array(out), 0, 1), average, load
 
 
 def _interval(x) -> dict:
@@ -230,6 +236,15 @@ def contrasts(values: np.ndarray, members: list[Member], names: list[str], refer
              likely_lower=None if n == reference else int(((delta[s, at] < 0).mean(axis=1) > 0.95).sum())) for s, n in enumerate(names)])
         for label, at in sets.items()]
     return dict(athletes=rows, groups=summary)
+
+
+def timeline(average: np.ndarray, load: np.ndarray, names: list[str], reference: str) -> list[dict]:
+    """Daily mean and 95% interval of the members' average, as percent of usual and as difference from the reference."""
+    def bands(x):
+        low, high = np.quantile(x, [0.025, 0.975], axis=1)
+        return dict(low95=low.tolist(), mean=x.mean(axis=1).tolist(), high95=high.tolist())
+    base = average[names.index(reference)]
+    return [dict(name=n, percent=bands(average[s]), difference=bands(average[s] - base), load=load[s].tolist()) for s, n in enumerate(names)]
 
 
 def below_usual(value: np.ndarray, usual: np.ndarray, margin: float) -> tuple[np.ndarray, list[float]]:

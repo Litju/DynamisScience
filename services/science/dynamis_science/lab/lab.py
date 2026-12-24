@@ -159,6 +159,7 @@ def environment() -> dict:
 class Lab:
     def __init__(self, folder: str | Path):
         self.store = Workspace(folder)
+        self._loaded: dict = {}   # recent athlete sets; objects never change, so this cannot go stale
 
     def call(self, capability: str, request: dict | Request, actor: str = "researcher", tick=lambda fraction: None) -> dict:
         """Validate, run and log one capability. Raises Refusal with a readable reason."""
@@ -419,6 +420,9 @@ class Lab:
     # squads -----------------------------------------------------------------------------------
 
     def members(self, digests: list[str], pools: list[str] = ()) -> tuple[list[squad.Member], dict[str, dict], pl.DataFrame]:
+        key = (tuple(digests), tuple(pools))
+        if key in self._loaded:
+            return self._loaded[key]
         twins = {d: self.store.get(d, "twin") for d in dict.fromkeys(digests)}
         if len({t["dataset"] for t in twins.values()}) != 1 or len({t["dose"] for t in twins.values()}) != 1:
             raise Refusal("Compare models built from one dataset and one training measure.")
@@ -435,7 +439,10 @@ class Lab:
                 draws, basis = simulate.draw(self._refit(t, t["gate"]["baseline"]), t["draws"], t["seed"]), "tests"
             found.append(squad.Member(t["athlete"], t["metric"], digest, draws, basis, t["habitual"], tuple(t["usual_week"]),
                                       date.fromisoformat(t["now"]), t["dose"], float(np.mean(t["series"]["value"]))))
-        return found, twins, self.roster(next(iter(twins.values()))["dataset"])
+        while len(self._loaded) >= 4:
+            self._loaded.pop(next(iter(self._loaded)))
+        self._loaded[key] = found, twins, self.roster(next(iter(twins.values()))["dataset"])
+        return self._loaded[key]
 
     @staticmethod
     def _refit(twin: dict, family: str) -> response.Posterior:
@@ -484,7 +491,8 @@ class Lab:
             raise Refusal("No chosen athlete can be simulated. " + " ".join(f"{x['athlete']}: {x['reason']}" for x in left_out[:3]))
         tick(0.2)
         groups = squad.group(roster, [m.athlete for m in members], r.group_by, r.bands)
-        result = squad.contrasts(squad.paths(members, r.scenarios, roster, r.on, r.seed), members, names, r.reference, groups)
+        values, average, load = squad.paths(members, r.scenarios, roster, r.on, r.seed)
+        result = squad.contrasts(values, members, names, r.reference, groups) | dict(timeline=squad.timeline(average, load, names, r.reference))
         first = twins[members[0].digest]
         body = dict(twins=sorted(m.digest for m in members), request=r.model_dump(mode="json"), origin=first["origin"], metric=first["metric"], unit=first["unit"],
                     status="EXPLORATORY" if limits else "WITHIN VALIDATED LIMITS", limits=limits, left_out=left_out, result=result, environment=environment())
@@ -513,7 +521,7 @@ class Lab:
         outcomes, total, standard = [], 0, []
         for index, metric in enumerate(metrics):
             mine = sorted((m for m in members if m.metric == metric and m.athlete in athletes), key=lambda m: m.athlete)
-            value = squad.paths(mine, [r.plan], roster, r.on, r.seed + 1000 * index)[0]
+            value = squad.paths(mine, [r.plan], roster, r.on, r.seed + 1000 * index)[0][0]
             usual = np.array([m.usual for m in mine])
             chance_below, count_below = squad.below_usual(value, usual, r.margin)
             if r.scale == "own":

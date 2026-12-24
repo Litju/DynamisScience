@@ -71,7 +71,7 @@ def main():
                 d = m.draws.take(slice(0, DRAWS))
                 quiet = type(d)(d.now, **{n: np.zeros(DRAWS) if n == "lam" else np.array(short(v)) for n, v in vars(d).items() if n != "now"})
                 still = squad.Member(**{**vars(m), "draws": quiet})
-                parity.append([float(v.mean()) for v in squad.paths([still], scenarios, lab.roster(dataset), on, 1)[:, 0]])
+                parity.append([float(v.mean()) for v in squad.paths([still], scenarios, lab.roster(dataset), on, 1)[0][:, 0]])
             out["squads"][metric]["parity"] = parity
     path = Path(__file__).with_name("data.js")
     path.write_text("const DATA=" + json.dumps(out, separators=(",", ":")) + ";\n", encoding="utf-8", newline="\n")

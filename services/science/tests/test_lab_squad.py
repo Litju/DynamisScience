@@ -115,7 +115,7 @@ def test_ranks_match_a_plain_loop():
 
 def test_identical_athletes_are_equally_likely_and_not_locked_together():
     twins = [member(n) for n in "abcd"]                      # the same stored draws, as when every model uses seed 1
-    value = squad.paths(twins, [SquadScenario(name="Hold")], ROSTER, date(2026, 8, 10), 1)[0]
+    value = squad.paths(twins, [SquadScenario(name="Hold")], ROSTER, date(2026, 8, 10), 1)[0][0]
     assert np.abs(np.corrcoef(value) - np.eye(4)).max() < 0.06
     assert [r["chance_top"] for r in squad.ranking(value, 1)] == pytest.approx([0.25] * 4, abs=0.03)
 
@@ -123,7 +123,7 @@ def test_identical_athletes_are_equally_likely_and_not_locked_together():
 def test_group_effect_weighs_athletes_equally_not_by_size():
     small, large = member("a", mean=20.0, a=2.0), member("b", mean=80.0, a=8.0)
     names = [SquadScenario(name="Hold"), SquadScenario(name="More", plan=PlanSpec(volume=1.5))]
-    value = squad.paths([small, large], names, ROSTER, date(2026, 8, 31), 1)
+    value = squad.paths([small, large], names, ROSTER, date(2026, 8, 31), 1)[0]
     result = squad.contrasts(value, [small, large], ["Hold", "More"], "Hold", {"a": "g", "b": "g"})
     one, two = (row["scenarios"][1]["percent"]["mean"] for row in result["athletes"])
     assert one == pytest.approx(two) and one > 0
@@ -132,6 +132,18 @@ def test_group_effect_weighs_athletes_equally_not_by_size():
 
 
 # governed use ----------------------------------------------------------------------------------------
+
+def test_timeline_ends_at_the_group_result_and_single_days_can_be_edited(ready):
+    lab, twins = ready
+    day = on(twins, 3)
+    plans = [dict(name="Hold"), dict(name="Edited", plan=dict(days={day: 0.5}))]
+    out = lab.call("squad", dict(twins=digests(twins), scenarios=plans, reference="Hold", on=on(twins, 7), accept_exploratory=True))["result"]
+    everyone = next(g for g in out["groups"] if g["group"] == "Everyone")["scenarios"][1]["percent"]
+    hold, edited = out["timeline"]
+    assert edited["difference"]["mean"][-1] == pytest.approx(everyone["mean"], rel=1e-6) and edited["difference"]["high95"][-1] == pytest.approx(everyone["high95"], rel=1e-6)
+    assert [round(e / h, 6) if h else None for h, e in zip(hold["load"], edited["load"])] == [0.5 if d == 3 else 1.0 if h else None for d, h in enumerate(hold["load"])]
+    assert np.allclose(edited["difference"]["mean"][:4], 0)   # the edited session is on day 3, so it shows from day 4
+
 
 def test_squad_contrast_agrees_with_the_single_athlete_run(ready):
     lab, twins = ready
