@@ -1,400 +1,401 @@
 {
-  "model": "response@1.0.0",
-  "simulator": "simulate@1.0.0",
-  "athletes_per_case": 40,
-  "noise_sd": 1.1,
-  "cases": {
-    "no effect": {
-      "effect": [
-        0,
-        0
-      ]
-    },
-    "no effect, slow drift": {
-      "effect": [
-        0,
-        0
-      ],
-      "drift": 0.02
-    },
-    "no effect, fast drift": {
-      "effect": [
-        0,
-        0
-      ],
-      "drift": 0.1
-    },
-    "small effect": {
-      "effect": [
-        3,
-        -2.5
-      ]
-    },
-    "moderate effect": {
-      "effect": [
-        6,
-        -5
-      ]
-    },
-    "large effect": {
-      "effect": [
-        9,
-        -7.5
-      ]
-    },
-    "large effect, drift": {
-      "effect": [
-        9,
-        -7.5
-      ],
-      "drift": 0.02
-    },
-    "large effect, weekly tests": {
-      "effect": [
-        9,
-        -7.5
-      ],
-      "every": 7
-    },
-    "large effect, 16 weeks": {
-      "effect": [
-        9,
-        -7.5
-      ],
-      "weeks": 16
-    },
-    "large effect, slower athlete": {
-      "effect": [
-        9,
-        -7.5
-      ],
-      "tau": [
-        60,
-        14
-      ]
-    },
-    "large effect, faster athlete": {
-      "effect": [
-        9,
-        -7.5
-      ],
-      "tau": [
-        25,
-        5
-      ]
-    }
+ "source_commit": "1f7b744",
+ "model": "response@1.0.0",
+ "simulator": "simulate@1.1.0",
+ "athletes_per_case": 40,
+ "noise_sd": 1.1,
+ "cases": {
+  "no effect": {
+   "effect": [
+    0,
+    0
+   ]
   },
-  "results": {
-    "no effect": {
-      "gate_opens": 0.0,
-      "forecast_coverage80": 0.859659090909091,
-      "Taper_all": {
-        "athletes": 40,
-        "truth": 0.0,
-        "bias": 0.06402527978632948,
-        "coverage95": 0.975,
-        "coverage80": 0.9
-      },
-      "Build_all": {
-        "athletes": 40,
-        "truth": 0.0,
-        "bias": -0.07874163139073474,
-        "coverage95": 0.975,
-        "coverage80": 0.925
-      }
-    },
-    "no effect, slow drift": {
-      "gate_opens": 0.0,
-      "forecast_coverage80": 0.8482954545454545,
-      "Taper_all": {
-        "athletes": 40,
-        "truth": 0.0,
-        "bias": 0.08183242865416696,
-        "coverage95": 0.975,
-        "coverage80": 0.875
-      },
-      "Build_all": {
-        "athletes": 40,
-        "truth": 0.0,
-        "bias": -0.07487126115497456,
-        "coverage95": 0.975,
-        "coverage80": 0.9
-      }
-    },
-    "no effect, fast drift": {
-      "gate_opens": 0.0,
-      "forecast_coverage80": 0.828409090909091,
-      "Taper_all": {
-        "athletes": 40,
-        "truth": 0.0,
-        "bias": 0.13364807944134824,
-        "coverage95": 0.975,
-        "coverage80": 0.85
-      },
-      "Build_all": {
-        "athletes": 40,
-        "truth": 0.0,
-        "bias": -0.13452205736612882,
-        "coverage95": 0.975,
-        "coverage80": 0.95
-      }
-    },
-    "small effect": {
-      "gate_opens": 0.05,
-      "forecast_coverage80": 0.8602272727272726,
-      "Taper_all": {
-        "athletes": 40,
-        "truth": 0.45201955937721816,
-        "bias": 0.13300190504727838,
-        "coverage95": 0.975,
-        "coverage80": 0.8
-      },
-      "Taper_gate_open": {
-        "athletes": 2,
-        "truth": 0.45201955937721827,
-        "bias": 0.5779767027753722,
-        "coverage95": 1.0,
-        "coverage80": 0.5
-      },
-      "Build_all": {
-        "athletes": 40,
-        "truth": -0.06555473914580282,
-        "bias": -0.211345067207394,
-        "coverage95": 0.975,
-        "coverage80": 0.9
-      },
-      "Build_gate_open": {
-        "athletes": 2,
-        "truth": -0.0655547391458029,
-        "bias": -0.2825607561692453,
-        "coverage95": 1.0,
-        "coverage80": 1.0
-      }
-    },
-    "moderate effect": {
-      "gate_opens": 0.675,
-      "forecast_coverage80": 0.8596590909090909,
-      "Taper_all": {
-        "athletes": 40,
-        "truth": 0.9040391187544363,
-        "bias": 0.1650966796656374,
-        "coverage95": 0.95,
-        "coverage80": 0.75
-      },
-      "Taper_gate_open": {
-        "athletes": 27,
-        "truth": 0.9040391187544364,
-        "bias": 0.20432790356883,
-        "coverage95": 0.9629629629629629,
-        "coverage80": 0.6666666666666666
-      },
-      "Build_all": {
-        "athletes": 40,
-        "truth": -0.13110947829160563,
-        "bias": -0.297578093034833,
-        "coverage95": 0.975,
-        "coverage80": 0.8
-      },
-      "Build_gate_open": {
-        "athletes": 27,
-        "truth": -0.13110947829160566,
-        "bias": -0.27246731655063,
-        "coverage95": 0.9629629629629629,
-        "coverage80": 0.8148148148148148
-      }
-    },
-    "large effect": {
-      "gate_opens": 1.0,
-      "forecast_coverage80": 0.8602272727272726,
-      "Taper_all": {
-        "athletes": 40,
-        "truth": 1.3560586781316544,
-        "bias": 0.1705594204964057,
-        "coverage95": 0.95,
-        "coverage80": 0.825
-      },
-      "Taper_gate_open": {
-        "athletes": 40,
-        "truth": 1.3560586781316544,
-        "bias": 0.1705594204964057,
-        "coverage95": 0.95,
-        "coverage80": 0.825
-      },
-      "Build_all": {
-        "athletes": 40,
-        "truth": -0.19666421743740842,
-        "bias": -0.3614429896250323,
-        "coverage95": 0.95,
-        "coverage80": 0.75
-      },
-      "Build_gate_open": {
-        "athletes": 40,
-        "truth": -0.19666421743740842,
-        "bias": -0.3614429896250323,
-        "coverage95": 0.95,
-        "coverage80": 0.75
-      }
-    },
-    "large effect, drift": {
-      "gate_opens": 1.0,
-      "forecast_coverage80": 0.8443181818181819,
-      "Taper_all": {
-        "athletes": 40,
-        "truth": 1.3560586781316544,
-        "bias": 0.2731322449572308,
-        "coverage95": 0.95,
-        "coverage80": 0.8
-      },
-      "Taper_gate_open": {
-        "athletes": 40,
-        "truth": 1.3560586781316544,
-        "bias": 0.2731322449572308,
-        "coverage95": 0.95,
-        "coverage80": 0.8
-      },
-      "Build_all": {
-        "athletes": 40,
-        "truth": -0.19666421743740842,
-        "bias": -0.48676552074651297,
-        "coverage95": 0.95,
-        "coverage80": 0.7
-      },
-      "Build_gate_open": {
-        "athletes": 40,
-        "truth": -0.19666421743740842,
-        "bias": -0.48676552074651297,
-        "coverage95": 0.95,
-        "coverage80": 0.7
-      }
-    },
-    "large effect, weekly tests": {
-      "gate_opens": 0.6,
-      "forecast_coverage80": 0.8590909090909091,
-      "Taper_all": {
-        "athletes": 40,
-        "truth": 1.3560586781316544,
-        "bias": 0.26324548401982123,
-        "coverage95": 0.975,
-        "coverage80": 0.85
-      },
-      "Taper_gate_open": {
-        "athletes": 24,
-        "truth": 1.3560586781316548,
-        "bias": 0.34091265422673,
-        "coverage95": 0.9583333333333334,
-        "coverage80": 0.75
-      },
-      "Build_all": {
-        "athletes": 40,
-        "truth": -0.19666421743740842,
-        "bias": -0.49829966439752943,
-        "coverage95": 0.925,
-        "coverage80": 0.8
-      },
-      "Build_gate_open": {
-        "athletes": 24,
-        "truth": -0.1966642174374084,
-        "bias": -0.5273380024302248,
-        "coverage95": 0.875,
-        "coverage80": 0.7083333333333334
-      }
-    },
-    "large effect, 16 weeks": {
-      "gate_opens": 0.6,
-      "forecast_coverage80": 0.8574999999999999,
-      "Taper_all": {
-        "athletes": 40,
-        "truth": 1.3560586781316546,
-        "bias": 0.44556213481109064,
-        "coverage95": 0.925,
-        "coverage80": 0.825
-      },
-      "Taper_gate_open": {
-        "athletes": 24,
-        "truth": 1.3560586781316546,
-        "bias": 0.5889805878903388,
-        "coverage95": 0.875,
-        "coverage80": 0.7083333333333334
-      },
-      "Build_all": {
-        "athletes": 40,
-        "truth": -0.19666421743740847,
-        "bias": -0.8600044600723938,
-        "coverage95": 0.925,
-        "coverage80": 0.75
-      },
-      "Build_gate_open": {
-        "athletes": 24,
-        "truth": -0.1966642174374084,
-        "bias": -0.9633940001927087,
-        "coverage95": 0.875,
-        "coverage80": 0.625
-      }
-    },
-    "large effect, slower athlete": {
-      "gate_opens": 0.6,
-      "forecast_coverage80": 0.8556818181818182,
-      "Taper_all": {
-        "athletes": 40,
-        "truth": 1.2787201815645104,
-        "bias": 0.060717994164455336,
-        "coverage95": 0.975,
-        "coverage80": 0.875
-      },
-      "Taper_gate_open": {
-        "athletes": 24,
-        "truth": 1.2787201815645104,
-        "bias": 0.17617109906284065,
-        "coverage95": 0.9583333333333334,
-        "coverage80": 0.8333333333333334
-      },
-      "Build_all": {
-        "athletes": 40,
-        "truth": -0.6473472478299551,
-        "bias": -0.30748360834160277,
-        "coverage95": 0.95,
-        "coverage80": 0.875
-      },
-      "Build_gate_open": {
-        "athletes": 24,
-        "truth": -0.6473472478299552,
-        "bias": -0.3699755941980199,
-        "coverage95": 0.9583333333333334,
-        "coverage80": 0.8333333333333334
-      }
-    },
-    "large effect, faster athlete": {
-      "gate_opens": 1.0,
-      "forecast_coverage80": 0.8607954545454545,
-      "Taper_all": {
-        "athletes": 40,
-        "truth": 0.957415166594512,
-        "bias": 0.2578291516753418,
-        "coverage95": 0.9,
-        "coverage80": 0.75
-      },
-      "Taper_gate_open": {
-        "athletes": 40,
-        "truth": 0.957415166594512,
-        "bias": 0.2578291516753418,
-        "coverage95": 0.9,
-        "coverage80": 0.75
-      },
-      "Build_all": {
-        "athletes": 40,
-        "truth": 0.3140655650104634,
-        "bias": -0.17713319944045353,
-        "coverage95": 0.975,
-        "coverage80": 0.9
-      },
-      "Build_gate_open": {
-        "athletes": 40,
-        "truth": 0.3140655650104634,
-        "bias": -0.17713319944045353,
-        "coverage95": 0.975,
-        "coverage80": 0.9
-      }
-    }
+  "no effect, slow drift": {
+   "effect": [
+    0,
+    0
+   ],
+   "drift": 0.02
   },
-  "seconds": 228
+  "no effect, fast drift": {
+   "effect": [
+    0,
+    0
+   ],
+   "drift": 0.1
+  },
+  "small effect": {
+   "effect": [
+    3,
+    -2.5
+   ]
+  },
+  "moderate effect": {
+   "effect": [
+    6,
+    -5
+   ]
+  },
+  "large effect": {
+   "effect": [
+    9,
+    -7.5
+   ]
+  },
+  "large effect, drift": {
+   "effect": [
+    9,
+    -7.5
+   ],
+   "drift": 0.02
+  },
+  "large effect, weekly tests": {
+   "effect": [
+    9,
+    -7.5
+   ],
+   "every": 7
+  },
+  "large effect, 16 weeks": {
+   "effect": [
+    9,
+    -7.5
+   ],
+   "weeks": 16
+  },
+  "large effect, slower athlete": {
+   "effect": [
+    9,
+    -7.5
+   ],
+   "tau": [
+    60,
+    14
+   ]
+  },
+  "large effect, faster athlete": {
+   "effect": [
+    9,
+    -7.5
+   ],
+   "tau": [
+    25,
+    5
+   ]
+  }
+ },
+ "results": {
+  "no effect": {
+   "gate_opens": 0.0,
+   "forecast_coverage80": 0.859659090909091,
+   "Taper_all": {
+    "athletes": 40,
+    "truth": 0.0,
+    "bias": 0.06402527978632948,
+    "coverage95": 0.975,
+    "coverage80": 0.9
+   },
+   "Build_all": {
+    "athletes": 40,
+    "truth": 0.0,
+    "bias": -0.07874163139073478,
+    "coverage95": 0.975,
+    "coverage80": 0.925
+   }
+  },
+  "no effect, slow drift": {
+   "gate_opens": 0.0,
+   "forecast_coverage80": 0.8482954545454545,
+   "Taper_all": {
+    "athletes": 40,
+    "truth": 0.0,
+    "bias": 0.08183242865416696,
+    "coverage95": 0.975,
+    "coverage80": 0.875
+   },
+   "Build_all": {
+    "athletes": 40,
+    "truth": 0.0,
+    "bias": -0.07487126115497454,
+    "coverage95": 0.975,
+    "coverage80": 0.9
+   }
+  },
+  "no effect, fast drift": {
+   "gate_opens": 0.0,
+   "forecast_coverage80": 0.828409090909091,
+   "Taper_all": {
+    "athletes": 40,
+    "truth": 0.0,
+    "bias": 0.13364807944134824,
+    "coverage95": 0.975,
+    "coverage80": 0.85
+   },
+   "Build_all": {
+    "athletes": 40,
+    "truth": 0.0,
+    "bias": -0.1345220573661289,
+    "coverage95": 0.975,
+    "coverage80": 0.95
+   }
+  },
+  "small effect": {
+   "gate_opens": 0.05,
+   "forecast_coverage80": 0.8602272727272726,
+   "Taper_all": {
+    "athletes": 40,
+    "truth": 0.45201955937721816,
+    "bias": 0.13300190504727838,
+    "coverage95": 0.975,
+    "coverage80": 0.8
+   },
+   "Taper_gate_open": {
+    "athletes": 2,
+    "truth": 0.45201955937721827,
+    "bias": 0.5779767027753722,
+    "coverage95": 1.0,
+    "coverage80": 0.5
+   },
+   "Build_all": {
+    "athletes": 40,
+    "truth": -0.06555473914580269,
+    "bias": -0.21134506720739435,
+    "coverage95": 0.975,
+    "coverage80": 0.9
+   },
+   "Build_gate_open": {
+    "athletes": 2,
+    "truth": -0.06555473914580247,
+    "bias": -0.28256075616924603,
+    "coverage95": 1.0,
+    "coverage80": 1.0
+   }
+  },
+  "moderate effect": {
+   "gate_opens": 0.675,
+   "forecast_coverage80": 0.8596590909090909,
+   "Taper_all": {
+    "athletes": 40,
+    "truth": 0.9040391187544363,
+    "bias": 0.1650966796656374,
+    "coverage95": 0.95,
+    "coverage80": 0.75
+   },
+   "Taper_gate_open": {
+    "athletes": 27,
+    "truth": 0.9040391187544364,
+    "bias": 0.20432790356883,
+    "coverage95": 0.9629629629629629,
+    "coverage80": 0.6666666666666666
+   },
+   "Build_all": {
+    "athletes": 40,
+    "truth": -0.13110947829160538,
+    "bias": -0.29757809303483373,
+    "coverage95": 0.975,
+    "coverage80": 0.8
+   },
+   "Build_gate_open": {
+    "athletes": 27,
+    "truth": -0.13110947829160544,
+    "bias": -0.2724673165506306,
+    "coverage95": 0.9629629629629629,
+    "coverage80": 0.8148148148148148
+   }
+  },
+  "large effect": {
+   "gate_opens": 1.0,
+   "forecast_coverage80": 0.8602272727272726,
+   "Taper_all": {
+    "athletes": 40,
+    "truth": 1.3560586781316544,
+    "bias": 0.1705594204964057,
+    "coverage95": 0.95,
+    "coverage80": 0.825
+   },
+   "Taper_gate_open": {
+    "athletes": 40,
+    "truth": 1.3560586781316544,
+    "bias": 0.1705594204964057,
+    "coverage95": 0.95,
+    "coverage80": 0.825
+   },
+   "Build_all": {
+    "athletes": 40,
+    "truth": -0.19666421743740806,
+    "bias": -0.3614429896250333,
+    "coverage95": 0.95,
+    "coverage80": 0.75
+   },
+   "Build_gate_open": {
+    "athletes": 40,
+    "truth": -0.19666421743740806,
+    "bias": -0.3614429896250333,
+    "coverage95": 0.95,
+    "coverage80": 0.75
+   }
+  },
+  "large effect, drift": {
+   "gate_opens": 1.0,
+   "forecast_coverage80": 0.8443181818181819,
+   "Taper_all": {
+    "athletes": 40,
+    "truth": 1.3560586781316544,
+    "bias": 0.2731322449572308,
+    "coverage95": 0.95,
+    "coverage80": 0.8
+   },
+   "Taper_gate_open": {
+    "athletes": 40,
+    "truth": 1.3560586781316544,
+    "bias": 0.2731322449572308,
+    "coverage95": 0.95,
+    "coverage80": 0.8
+   },
+   "Build_all": {
+    "athletes": 40,
+    "truth": -0.19666421743740806,
+    "bias": -0.48676552074651414,
+    "coverage95": 0.95,
+    "coverage80": 0.7
+   },
+   "Build_gate_open": {
+    "athletes": 40,
+    "truth": -0.19666421743740806,
+    "bias": -0.48676552074651414,
+    "coverage95": 0.95,
+    "coverage80": 0.7
+   }
+  },
+  "large effect, weekly tests": {
+   "gate_opens": 0.6,
+   "forecast_coverage80": 0.8590909090909091,
+   "Taper_all": {
+    "athletes": 40,
+    "truth": 1.3560586781316544,
+    "bias": 0.26324548401982123,
+    "coverage95": 0.975,
+    "coverage80": 0.85
+   },
+   "Taper_gate_open": {
+    "athletes": 24,
+    "truth": 1.3560586781316548,
+    "bias": 0.34091265422673,
+    "coverage95": 0.9583333333333334,
+    "coverage80": 0.75
+   },
+   "Build_all": {
+    "athletes": 40,
+    "truth": -0.19666421743740806,
+    "bias": -0.49829966439753043,
+    "coverage95": 0.925,
+    "coverage80": 0.8
+   },
+   "Build_gate_open": {
+    "athletes": 24,
+    "truth": -0.19666421743740817,
+    "bias": -0.5273380024302258,
+    "coverage95": 0.875,
+    "coverage80": 0.7083333333333334
+   }
+  },
+  "large effect, 16 weeks": {
+   "gate_opens": 0.6,
+   "forecast_coverage80": 0.8574999999999999,
+   "Taper_all": {
+    "athletes": 40,
+    "truth": 1.3560586781316546,
+    "bias": 0.44556213481109064,
+    "coverage95": 0.925,
+    "coverage80": 0.825
+   },
+   "Taper_gate_open": {
+    "athletes": 24,
+    "truth": 1.3560586781316546,
+    "bias": 0.5889805878903388,
+    "coverage95": 0.875,
+    "coverage80": 0.7083333333333334
+   },
+   "Build_all": {
+    "athletes": 40,
+    "truth": -0.19666421743740803,
+    "bias": -0.8600044600723953,
+    "coverage95": 0.925,
+    "coverage80": 0.75
+   },
+   "Build_gate_open": {
+    "athletes": 24,
+    "truth": -0.19666421743740795,
+    "bias": -0.9633940001927103,
+    "coverage95": 0.875,
+    "coverage80": 0.625
+   }
+  },
+  "large effect, slower athlete": {
+   "gate_opens": 0.6,
+   "forecast_coverage80": 0.8556818181818182,
+   "Taper_all": {
+    "athletes": 40,
+    "truth": 1.2787201815645104,
+    "bias": 0.060717994164455336,
+    "coverage95": 0.975,
+    "coverage80": 0.875
+   },
+   "Taper_gate_open": {
+    "athletes": 24,
+    "truth": 1.2787201815645104,
+    "bias": 0.17617109906284065,
+    "coverage95": 0.9583333333333334,
+    "coverage80": 0.8333333333333334
+   },
+   "Build_all": {
+    "athletes": 40,
+    "truth": -0.6473472478299559,
+    "bias": -0.30748360834160265,
+    "coverage95": 0.95,
+    "coverage80": 0.875
+   },
+   "Build_gate_open": {
+    "athletes": 24,
+    "truth": -0.6473472478299559,
+    "bias": -0.3699755941980199,
+    "coverage95": 0.9583333333333334,
+    "coverage80": 0.8333333333333334
+   }
+  },
+  "large effect, faster athlete": {
+   "gate_opens": 1.0,
+   "forecast_coverage80": 0.8607954545454545,
+   "Taper_all": {
+    "athletes": 40,
+    "truth": 0.957415166594512,
+    "bias": 0.2578291516753418,
+    "coverage95": 0.9,
+    "coverage80": 0.75
+   },
+   "Taper_gate_open": {
+    "athletes": 40,
+    "truth": 0.957415166594512,
+    "bias": 0.2578291516753418,
+    "coverage95": 0.9,
+    "coverage80": 0.75
+   },
+   "Build_all": {
+    "athletes": 40,
+    "truth": 0.3140655650104637,
+    "bias": -0.17713319944045391,
+    "coverage95": 0.975,
+    "coverage80": 0.9
+   },
+   "Build_gate_open": {
+    "athletes": 40,
+    "truth": 0.3140655650104637,
+    "bias": -0.17713319944045391,
+    "coverage95": 0.975,
+    "coverage80": 0.9
+   }
+  }
+ },
+ "seconds": 219
 }
