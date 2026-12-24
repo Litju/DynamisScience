@@ -100,7 +100,7 @@ def generate_squad(folder: str | Path, seed: int = 20261224, weeks: int = 28, po
         for k in range(players):
             number += 1
             athlete, rng = f"P{number:02d}", np.random.default_rng([seed, number])
-            status = ("Starter", "Starter", "Rotation", "Starter", "Reserve", "Rotation")[(k + number) % 6]
+            status = "Starter" if k < players // 2 else "Reserve" if k == players - 1 else "Rotation"  # 11, 6 and 6 of 23
             body = round(rng.normal(mass, 4), 1)
             responds = rng.random() < responders
             effect = (rng.normal(0.20, 0.05), rng.normal(-0.20, 0.05)) if responds else (0.0, 0.0)  # share of the athlete's level
