@@ -214,6 +214,34 @@ What this means:
 
 The log density, shared effects and own effects agree with a dense multivariate normal calculation in Python to 10⁻⁶. Limits: at most 3,000 tests; about a minute for 24 persons and two outcomes, more than ten for 40 persons and three.
 
+**Measured reliability**, 40 studies per case on unused seeds, two outcomes, 10 tests per person in 150 days ([qualification-joint.json](qualification-joint.json), run with 1.0.0). The rule, fixed before the run: 95% ranges hold the truth in at least 0.90 of studies, and a difference that is not there is claimed in at most 0.10. Bold fails it. How often a real difference is found is reported, not judged. Later tests were judged in the first 5 studies of each case.
+
+| Truth | Response of a group | Difference | False difference | Real one found | Link of levels | Link of scatter | Later tests in 95% |
+|---|---|---|---|---|---|---|---|
+| Two groups of 12, alike | 0.97 | 0.96 | 0.07 | – | **0.88** | 0.95 | 0.95 |
+| Two groups of 12, one responds 67% more | 0.93 | 0.91 | – | 0.88 | 0.95 | 0.97 | 0.95 |
+| Two groups of 8, one responds 67% more | 0.95 | 0.95 | – | 0.75 | 0.97 | 0.93 | 0.96 |
+| Two groups of 8, alike | 0.96 | 0.99 | 0.03 | – | 0.97 | 0.93 | 0.97 |
+| Four groups of 10, one responds 67% more | 0.96 | 0.94 | **0.13** | 0.80 | 0.92 | 0.95 | 0.96 |
+| Outcomes not linked, groups alike | 0.96 | 0.99 | 0.03 | – | 0.95 | 1.00 | 0.96 |
+| A third of one outcome missing by chance | 0.95 | 0.93 | – | 0.90 | 0.95 | 0.95 | 0.98 |
+| Slow sprints not written down | **0.78** | 0.96 | – | 0.81 | 0.93 | 1.00 | 0.94 |
+| Some tests far off | 0.96 | 0.93 | – | 0.86 | 0.93 | **0.72** | 0.96 |
+| Slow drift, groups alike | 0.95 | 0.97 | 0.05 | – | 0.97 | 0.95 | 0.96 |
+| One group trains 60% more, response levels off | 0.91 | 0.96 | 0.07 | – | 0.95 | 0.93 | 0.96 |
+| Body weight changes the response | – | 0.90 | – | 0.96 | 0.90 | 0.97 | 0.94 |
+
+- **Two groups of 8 or more, or a number with 24 persons: the difference in response is qualified** for truths like these. With 40 studies a share of 0.90 is uncertain by about 0.09 either way, and single rows inside a case go lower (0.83 for body weight and sprint).
+- **More than two groups: not qualified.** At least one false difference appeared in 5 of 39 studies. The page then says "may differ" and asks to treat a single one as a lead.
+- **Low values left out on purpose: the response of that outcome is not qualified.** For the sprint its range held the truth in about 0.61 of cases. The difference between groups held. A caution appears when an outcome is missing on more than 5% of the test days.
+- **Some tests far off: the link of scatter is not qualified**; its range is too narrow. A caution stands beside it.
+- **Link of levels** missed the rule in the first case (35 of 40). Over all cases it held the truth in 0.94.
+- **The link between own responses is practically never found.** A true correlation of −0.6 was seen in 0 to 15% of studies, because the ranges are very wide. Not finding one says nothing.
+- **Groups rarely improve the forecast.** The model beat the same model without groups in 5 of 60 judged studies, and beat the own usual level in 55. A difference between groups is a description, not a better forecast.
+- One of 480 studies was refused because the calculation did not settle.
+
+Version 1.0.1 changed words and cautions after this study, not the calculation: two studies made again gave the same numbers. All of this is simulated by the authors of the model. No real squad and no independent reviewer has confirmed it.
+
 ## 8. Finding a plan
 
 You give phases, limits, what must not get worse, and how cautious to be. The search finds the best percentages exactly, because the outcome is a straight line in them for each draw; caution means the mean of the worst share of draws. Half of the draws choose the plan and the other half judge it, so the promise is not flattered by the choice. Without your acceptance a plan stays inside what the persons have already done. If the limits contradict each other, the app names them.
@@ -284,7 +312,7 @@ A column can be marked as **protocol** (device, surface, test version). Values f
 | Finding a plan | Qualified on synthetic data when short tiredness is modelled | Real data; effects that level off |
 | Registered experiments | Verified on synthetic data | Real experiments; blocks, carry-over |
 | Critical power, W′ | Verified against R; coverage measured on synthetic data | Real maximal efforts |
-| Several outcomes in one model, effects that differ by group | Not built | Shared covariance and a minimum number of persons |
+| Several outcomes in one model, effects that differ by group | Partial | Built for up to three outcomes and two groupings. Not qualified for more than two groups; no real data, no independent review |
 | Heart-rate variability | Researched only (evidence-methods §4) | Own data and qualification |
 | Force–time curves, video, wearables | Researched only (§6) | Separate modality issues |
 | Neural ODEs, physics-informed networks | Rejected for now: need far more data or a trusted governing equation | — |

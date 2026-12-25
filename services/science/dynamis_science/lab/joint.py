@@ -17,7 +17,7 @@ from .analyse import NOT_CAUSAL, Respond, Sheet, _done, _fmt, table
 from .models import Exposure, FitModel, Fitted, Panel, _interval, crps, later
 from .response import Refusal
 
-VERSION = "joint@1.0.0"
+VERSION = "joint@1.0.1"       # 1.0.1 changes words and cautions only; the study of 1.0.0 holds for its numbers
 MIN_PERSONS, MIN_GROUP, MIN_NUMBER = 12, 8, 20       # persons in all, in a group that is reported, and for a number that may change the response
 DRAWS, WARM, THIN = 1000, 1500, (12, 36)
 
@@ -219,6 +219,7 @@ def run(s: Sheet, r: Respond, tick=lambda f: None) -> dict:
         links += [[pair, f"Own responses to {e}", n, *link(G, a * (1 + K) + 1 + k, b * (1 + K) + 1 + k)] for k, e in enumerate(r.exposures)]
         if same >= 30:
             links.append([pair, "Scatter of tests on the same day", n, *link(S, a, b)])
+            cautions.append(f"If a few tests of {pair} are far off, the range for their link on the same day is too narrow.")
     # what else differs between the groups
     about, usual = [], np.array([[float(e.filter(pl.col("_who") == p)["x"].sum()) / (panels[0].end - float(e.filter(pl.col("_who") == p)["_t"].min()) + 1) for e in panels[0].events] for p in persons])
     for m, sizes in who.groups.items():
@@ -233,7 +234,10 @@ def run(s: Sheet, r: Respond, tick=lambda f: None) -> dict:
         cautions.append(f"Nothing is said about groups of fewer than {MIN_GROUP} persons: {', '.join(small)}. They still count for everybody together.")
     if who.unknown:
         cautions.append(f"{len(who.unknown)} persons were left out because {' or '.join(who.names)} is not known.")
+    tested = pl.concat([c["tests"].select("_who", "_t") for c in cuts]).unique()
     for p, c, o in zip(panels, cuts, r.outcomes):
+        if len(c["tests"]) < .95 * len(tested):
+            cautions.append(f"{o} is missing on {len(tested) - len(c['tests'])} of {len(tested)} test days. If low or high values were the ones left out, its response is wrong and its range too narrow: in a study with known answers such ranges held the truth in about 6 of 10 cases.")
         if len(c["persons"]) < len(persons):
             cautions.append(f"{o} is known for {len(c['persons'])} of {len(persons)} persons. The others are assumed to be missing for reasons that do not depend on their value.")
         if p.gaps and sum(p.gaps) and o == r.outcomes[0]:
@@ -241,8 +245,8 @@ def run(s: Sheet, r: Respond, tick=lambda f: None) -> dict:
     if who.names:
         cautions.append(f"These groups were not assigned at random. Whatever else differs between them, such as age, training history or the coach, may explain a difference. The result holds for persons like these {len(persons)} and is not carried over to others.")
     clear = [d for d in differences if d[4] > 0 or d[5] < 0]
-    if len(differences) > 3 and clear:
-        cautions.append(f"{len(differences)} differences were looked at together. Groups are pulled towards each other, which guards against chance finds, but treat a single one as a lead.")
+    if len(differences) > 2 and clear:
+        cautions.append(f"{len(differences)} differences were looked at together. With four groups, about 1 study in 8 with known answers showed a difference that was not there. Treat a single one as a lead.")
     if not checked["done"]:
         said = f"It could not be judged on later dates: {checked['why']}"
     else:
@@ -253,7 +257,7 @@ def run(s: Sheet, r: Respond, tick=lambda f: None) -> dict:
             cautions.insert(0, "A simpler model forecasts later tests better. Use the simpler one.")
     if clear:
         d = max(clear, key=lambda d: abs(d[3]) / (d[5] - d[4]))
-        lead = f"The response of {d[0]} to {d[1]} differs by {d[2].split(':')[0]}. {d[2]}: {'+' if d[3] > 0 else ''}{_fmt(d[3])} for 10% more, 95% range {_fmt(d[4])} to {_fmt(d[5])}."
+        lead = f"The response of {d[0]} to {d[1]} {'may differ' if len(differences) > 2 else 'differs'} by {d[2].split(':')[0]}. {d[2]}: {'+' if d[3] > 0 else ''}{_fmt(d[3])} for 10% more, 95% range {_fmt(d[4])} to {_fmt(d[5])}."
     elif differences:
         lead = f"No clear difference in response by {' or '.join(who.names)}. That is not proof that all respond alike."
     else:

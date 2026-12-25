@@ -81,6 +81,7 @@ def test_known_truth_comes_back_with_a_third_of_one_outcome_missing(kept):
             assert low < kept["truth"]["response"][j][g] < high
     assert not any("R1" in r[2] for r in T["Response to 10% more for a long time"] + T["Differences in response"])        # four persons: counted, never reported
     assert any("fewer than 8 persons: role: R1 (4)" in c for c in out["cautions"]) and any("not assigned at random" in c for c in out["cautions"])
+    assert any("sprint is missing on" in c and "6 of 10" in c for c in out["cautions"]) and not any("jump is missing on" in c for c in out["cautions"])
     low, high = next(r[4:] for r in T["What moves together"] if r[1].startswith("Scatter"))
     assert low < kept["truth"]["linked"] < high < 0
     assert out["evaluation"]["against"]["Own usual level"]["verdict"] == "better" and set(out["evaluation"]["against"]) == {"Same model, no groups", "Each outcome by itself", "Own usual level"}

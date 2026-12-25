@@ -114,7 +114,7 @@ files ─► data ─► response (one athlete) ─► pool (squad) ─► simul
 |---|---|---|
 | 1 | Files become a dataset; every rejected row has a reason | `test_lab_workspace.py`, `test_lab_ui.py` |
 | 2 | Model maths agrees with independent calculations | `test_lab_model.py` |
-| 3 | With no true effect, the app does not claim one | `qualification.json`, `qualification-squad.json` |
+| 3 | With no true effect, the app does not claim one | `qualification.json`, `qualification-squad.json`, `qualification-joint.json` (fails with four groups) |
 | 4 | Intervals contain the truth about as often as they say | same |
 | 5 | Any athlete, position, role, body-mass band or hand-picked set can be planned for and compared | `test_lab_squad.py`, `test_lab_ui.py` |
 | 6 | The window shows the engine's numbers | `test_the_page_shows_the_numbers_of_the_engine` |
