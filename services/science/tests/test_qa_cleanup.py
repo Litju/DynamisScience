@@ -248,4 +248,3 @@ def test_disposable_source_copy_preserves_content_without_readonly_attributes(tm
         # This is an artificial read-only test fixture under pytest basetemp.
         # Restore its initial mode so the bounded scratch purger can remove it normally.
         source_file.chmod(original_mode)
-

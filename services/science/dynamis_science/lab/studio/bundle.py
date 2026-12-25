@@ -92,4 +92,3 @@ def bundle(lab: Lab, dataset: str) -> dict | None:
     out["records"] = _records(lab, s, first["dose"])
     out["counts"] = dict(athletes=len(members), days=days, tests=sum(len(r["day"]) for rows in out["models"].values() for r in rows), injuries=len(lab.injuries(dataset)))
     return out
-
