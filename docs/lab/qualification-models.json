@@ -1,0 +1,353 @@
+{
+ "rule": "95% intervals hold the truth in at least 90% of studies; an absent effect is claimed in at most 10%. Fixed before the first run.",
+ "question": "Group and personal effect of 42 days at 120% of usual exposure",
+ "version": "models@1.0.0",
+ "base": {
+  "persons": 16,
+  "tests": 12,
+  "days": 180,
+  "effect": 0.12,
+  "spread": 0.04,
+  "fade": 25.0,
+  "noise": 0.9,
+  "drift": 0.0,
+  "bend": false,
+  "tails": false,
+  "jump": false,
+  "serial": false,
+  "chosen": false
+ },
+ "engines": [
+  {
+   "engine": "r",
+   "name": "R",
+   "available": true,
+   "version": "4.6.2",
+   "path": "C:\\Users\\Usuario\\AppData\\Local\\Programs\\R\\R-4.6.2\\bin\\Rscript.exe"
+  },
+  {
+   "engine": "julia",
+   "name": "Julia",
+   "available": true,
+   "version": "1.13.5",
+   "path": "D:\\SWE_HOME\\tools\\dynamis-science\\julia-1.13.5\\bin\\julia.exe"
+  }
+ ],
+ "median_seconds": 4.875,
+ "cases": [
+  {
+   "case": "as assumed",
+   "settings": {},
+   "studies": 40,
+   "refused": 0,
+   "plan_group": 1.0,
+   "plan_person": 0.889,
+   "bias": 0.005,
+   "width": 0.172,
+   "effect_claimed": 1.0,
+   "fading_time": 1.0,
+   "test_scatter": 0.9,
+   "later_tests_in_95": 0.958,
+   "verdicts": {
+    "better": 9,
+    "no clear difference": 1,
+    "worse": 0
+   },
+   "qualified": {
+    "plan_group": true,
+    "plan_person": false,
+    "fading_time": true,
+    "test_scatter": true,
+    "later_tests_in_95": true
+   }
+  },
+  {
+   "case": "no effect",
+   "settings": {
+    "effect": 0.0,
+    "spread": 0.0
+   },
+   "studies": 40,
+   "refused": 1,
+   "plan_group": 0.974,
+   "plan_person": 1.0,
+   "bias": 0.005,
+   "width": 0.167,
+   "effect_claimed": 0.026,
+   "fading_time": null,
+   "test_scatter": 0.897,
+   "later_tests_in_95": 0.958,
+   "verdicts": {
+    "better": 0,
+    "no clear difference": 10,
+    "worse": 0
+   },
+   "qualified": {
+    "plan_group": true,
+    "plan_person": true,
+    "test_scatter": false,
+    "later_tests_in_95": true,
+    "absent_effect": true
+   }
+  },
+  {
+   "case": "no effect, drifting",
+   "settings": {
+    "effect": 0.0,
+    "spread": 0.0,
+    "drift": 0.8
+   },
+   "studies": 40,
+   "refused": 0,
+   "plan_group": 0.975,
+   "plan_person": 0.984,
+   "bias": 0.001,
+   "width": 0.252,
+   "effect_claimed": 0.025,
+   "fading_time": null,
+   "test_scatter": 0.925,
+   "later_tests_in_95": 0.939,
+   "verdicts": {
+    "better": 0,
+    "no clear difference": 9,
+    "worse": 1
+   },
+   "qualified": {
+    "plan_group": true,
+    "plan_person": true,
+    "test_scatter": true,
+    "later_tests_in_95": true,
+    "absent_effect": true
+   }
+  },
+  {
+   "case": "drifting",
+   "settings": {
+    "drift": 0.8
+   },
+   "studies": 40,
+   "refused": 0,
+   "plan_group": 0.9,
+   "plan_person": 0.898,
+   "bias": -0.011,
+   "width": 0.25,
+   "effect_claimed": 1.0,
+   "fading_time": 0.95,
+   "test_scatter": 0.875,
+   "later_tests_in_95": 0.932,
+   "verdicts": {
+    "better": 4,
+    "no clear difference": 6,
+    "worse": 0
+   },
+   "qualified": {
+    "plan_group": true,
+    "plan_person": false,
+    "fading_time": true,
+    "test_scatter": false,
+    "later_tests_in_95": true
+   }
+  },
+  {
+   "case": "8 persons, 8 tests",
+   "settings": {
+    "persons": 8,
+    "tests": 8
+   },
+   "studies": 40,
+   "refused": 0,
+   "plan_group": 0.95,
+   "plan_person": 0.916,
+   "bias": 0.021,
+   "width": 0.326,
+   "effect_claimed": 1.0,
+   "fading_time": 1.0,
+   "test_scatter": 0.95,
+   "later_tests_in_95": 0.963,
+   "verdicts": {
+    "better": 2,
+    "no clear difference": 8,
+    "worse": 0
+   },
+   "qualified": {
+    "plan_group": true,
+    "plan_person": true,
+    "fading_time": true,
+    "test_scatter": true,
+    "later_tests_in_95": true
+   }
+  },
+  {
+   "case": "very different persons",
+   "settings": {
+    "spread": 0.12
+   },
+   "studies": 40,
+   "refused": 0,
+   "plan_group": 1.0,
+   "plan_person": 0.955,
+   "bias": 0.0,
+   "width": 0.177,
+   "effect_claimed": 0.925,
+   "fading_time": 0.975,
+   "test_scatter": 1.0,
+   "later_tests_in_95": 0.945,
+   "verdicts": {
+    "better": 5,
+    "no clear difference": 5,
+    "worse": 0
+   },
+   "qualified": {
+    "plan_group": true,
+    "plan_person": true,
+    "fading_time": true,
+    "test_scatter": true,
+    "later_tests_in_95": true
+   }
+  },
+  {
+   "case": "effect levels off",
+   "settings": {
+    "bend": true
+   },
+   "studies": 40,
+   "refused": 0,
+   "plan_group": 0.65,
+   "plan_person": 0.817,
+   "bias": -0.072,
+   "width": 0.173,
+   "effect_claimed": 1.0,
+   "fading_time": 0.975,
+   "test_scatter": 0.95,
+   "later_tests_in_95": 0.957,
+   "verdicts": {
+    "better": 5,
+    "no clear difference": 5,
+    "worse": 0
+   },
+   "qualified": {
+    "plan_group": false,
+    "plan_person": false,
+    "fading_time": true,
+    "test_scatter": true,
+    "later_tests_in_95": true
+   }
+  },
+  {
+   "case": "heavy-tailed tests",
+   "settings": {
+    "tails": true
+   },
+   "studies": 40,
+   "refused": 0,
+   "plan_group": 0.95,
+   "plan_person": 0.936,
+   "bias": -0.003,
+   "width": 0.166,
+   "effect_claimed": 1.0,
+   "fading_time": 0.975,
+   "test_scatter": 0.3,
+   "later_tests_in_95": 0.946,
+   "verdicts": {
+    "better": 9,
+    "no clear difference": 1,
+    "worse": 0
+   },
+   "qualified": {
+    "plan_group": true,
+    "plan_person": true,
+    "fading_time": true,
+    "test_scatter": false,
+    "later_tests_in_95": true
+   }
+  },
+  {
+   "case": "sudden shift for everybody",
+   "settings": {
+    "jump": true
+   },
+   "studies": 40,
+   "refused": 0,
+   "plan_group": 0.925,
+   "plan_person": 0.911,
+   "bias": 0.02,
+   "width": 0.277,
+   "effect_claimed": 1.0,
+   "fading_time": 0.85,
+   "test_scatter": 0.9,
+   "later_tests_in_95": 0.934,
+   "verdicts": {
+    "better": 0,
+    "no clear difference": 10,
+    "worse": 0
+   },
+   "qualified": {
+    "plan_group": true,
+    "plan_person": true,
+    "fading_time": false,
+    "test_scatter": true,
+    "later_tests_in_95": true
+   }
+  },
+  {
+   "case": "slow fading (50 days)",
+   "settings": {
+    "fade": 50.0
+   },
+   "studies": 40,
+   "refused": 0,
+   "plan_group": 0.925,
+   "plan_person": 0.925,
+   "bias": -0.007,
+   "width": 0.189,
+   "effect_claimed": 1.0,
+   "fading_time": 0.975,
+   "test_scatter": 0.925,
+   "later_tests_in_95": 0.967,
+   "verdicts": {
+    "better": 2,
+    "no clear difference": 8,
+    "worse": 0
+   },
+   "qualified": {
+    "plan_group": true,
+    "plan_person": true,
+    "fading_time": true,
+    "test_scatter": true,
+    "later_tests_in_95": true
+   }
+  },
+  {
+   "case": "training follows form",
+   "settings": {
+    "effect": 0.0,
+    "spread": 0.0,
+    "drift": 1.2,
+    "chosen": true
+   },
+   "studies": 40,
+   "refused": 0,
+   "plan_group": 0.65,
+   "plan_person": 0.942,
+   "bias": 0.081,
+   "width": 0.219,
+   "effect_claimed": 0.25,
+   "fading_time": null,
+   "test_scatter": 0.9,
+   "later_tests_in_95": 0.938,
+   "verdicts": {
+    "better": 1,
+    "no clear difference": 8,
+    "worse": 1
+   },
+   "qualified": {
+    "plan_group": false,
+    "plan_person": true,
+    "test_scatter": true,
+    "later_tests_in_95": true,
+    "absent_effect": false
+   }
+  }
+ ],
+ "judged": "Verdicts were recomputed per claim after the run, from the recorded rates. The first verdict looked only at the effect on the group."
+}

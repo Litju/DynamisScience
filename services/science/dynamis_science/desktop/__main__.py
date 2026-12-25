@@ -92,6 +92,35 @@ def _configure_logging(root: Path) -> logging.Logger:
     return logger
 
 
+def _root_or_ask() -> str:
+    return _configured_root() or QFileDialog.getExistingDirectory(
+        None, "Choose the private DynamisScience data root", str(Path.home())
+    )
+
+
+def _remember_root(root: Path) -> None:
+    path = _settings_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"data_root": str(root)}, indent=2), encoding="utf-8")
+
+
+def chosen_root() -> Path | None:
+    """The same data folder for a program that has no main window of its own, such as the lab."""
+    app = QApplication.instance() or QApplication(sys.argv[:1])
+    app.setApplicationName("DynamisScience")
+    app.setOrganizationName("DynamisScience")
+    root = _root_or_ask()
+    if not root:
+        return None
+    try:
+        validated = data_root(root)
+    except DataRootConfigurationError as error:
+        QMessageBox.critical(None, "Invalid private data root", str(error))
+        return None
+    _remember_root(validated)
+    return validated
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="dynamis-science")
     parser.add_argument("--data-root", help="private research data directory")
@@ -108,15 +137,9 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationName("DynamisScience")
     app.setOrganizationName("DynamisScience")
 
-    root = args.data_root or _configured_root()
+    root = args.data_root or _root_or_ask()
     if not root:
-        root = QFileDialog.getExistingDirectory(
-            None,
-            "Choose the private DynamisScience data root",
-            str(Path.home()),
-        )
-        if not root:
-            return 0
+        return 0
     try:
         validated = data_root(root)
     except DataRootConfigurationError as error:
@@ -140,11 +163,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     sys.excepthook = log_uncaught
-    settings_path = _settings_path()
-    settings_path.parent.mkdir(parents=True, exist_ok=True)
-    settings_path.write_text(
-        json.dumps({"data_root": str(validated)}, indent=2), encoding="utf-8"
-    )
+    _remember_root(validated)
     window = MainWindow(DynamisAppService())
     if args.benchmark_exit_after_ready and not args.benchmark_ready_file:
         parser.error("--benchmark-exit-after-ready requires --benchmark-ready-file")

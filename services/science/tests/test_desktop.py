@@ -144,7 +144,7 @@ def test_native_entry_point_smokes_and_reopens_its_private_store(tmp_path):
         assert database.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
 
 
-def test_native_window_loads_five_workspaces_and_catalogue(qtbot, tmp_path, monkeypatch):
+def test_native_window_loads_research_tabs_and_catalogue(qtbot, tmp_path, monkeypatch):
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
     monkeypatch.setenv("DYNAMISSCIENCE_DATA_ROOT", str(tmp_path / "private"))
     window = MainWindow(DynamisAppService())
@@ -156,7 +156,12 @@ def test_native_window_loads_five_workspaces_and_catalogue(qtbot, tmp_path, monk
     assert window.frameGeometry().width() <= available.width()
     assert window.frameGeometry().height() <= available.height()
 
-    assert window.research.tabs.count() == 5
+    tabs = window.research.tabs
+    labels = [tabs.tabText(index) for index in range(tabs.count())]
+    assert {
+        "Overview & Protocol", "Dataset & Cohort", "Exploration & Signals",
+        "Analysis Plan & Runs", "Evidence & Report", "Series of experiments", "Frozen history",
+    } <= set(labels)
     study_parent = window.navigator.topLevelItem(1)
     synthetic = next(
         study_parent.child(index)
@@ -167,7 +172,7 @@ def test_native_window_loads_five_workspaces_and_catalogue(qtbot, tmp_path, monk
     qtbot.waitUntil(lambda: window.current_study_id == "STUDY-001")
     qtbot.waitUntil(lambda: window.research.table_model.rowCount() == 500)
     qtbot.waitUntil(lambda: not window.runner.active)
-    window.research.tabs.setCurrentIndex(3)
+    tabs.setCurrentIndex(labels.index("Analysis Plan & Runs"))
     assert window.research.parameters.width() >= 100
     assert window.frameGeometry().width() <= available.width()
     assert window.frameGeometry().height() <= available.height()
@@ -450,7 +455,7 @@ def test_real_mendeley_movesmart_runs_evidence_waveforms_and_exports(tmp_path, m
     authored_evidence = service.promote_run_to_evidence(authored_run["id"])
     assert authored_evidence["evidence_artifact"]["analysis_run_id"] == authored_run["id"]
     service.cite_report_artifact(study_id, authored_evidence["evidence_artifact"]["id"])
-    assert authored_run["method_version"] == "1.1.0"
+    assert authored_run["method_version"] == "1.2.0"
     assert authored_run["method_status"]["state"] == "CURRENT"
     authored_figure = run_figure(authored_run)
     assert authored_figure.axes[0].get_title() == "Observed means by occasion"
@@ -462,7 +467,7 @@ def test_real_mendeley_movesmart_runs_evidence_waveforms_and_exports(tmp_path, m
     assert legacy
     legacy_html = service.render_report_html(study_id)
     assert "Superseded evidence." in legacy_html and legacy[0]["id"] in legacy_html
-    with pytest.raises(researchstore.ResearchValidation, match="superseded by 1.1.0"):
+    with pytest.raises(researchstore.ResearchValidation, match=r"superseded by 1\.2\.0"):
         service.freeze_report(study_id)
     with pytest.raises(researchstore.ResearchValidation, match="cannot be used to add a new report citation"):
         service.cite_report_artifact(study_id, legacy[0]["id"])
@@ -647,7 +652,10 @@ def test_native_research_journey_executes_promotes_freezes_and_exports(
         window.research.analysis_metric_picker.findData(plan["outcome_metric_id"])
     )
     window.research.parameters.setPlainText(json.dumps(plan.get("parameters", {})))
-    window.research._execute()
+    qtbot.waitUntil(lambda: bool(errors) or window.research.execute_button.isEnabled())
+    assert not errors, errors
+    assert window.research.method_picker.currentData() == plan["method_id"]
+    window.research.execute_button.click()
     assert window.progress.isVisible()
     qtbot.waitUntil(
         lambda: window.research.latest_run is not None or bool(errors), timeout=30000
@@ -696,7 +704,7 @@ def test_native_research_journey_executes_promotes_freezes_and_exports(
     qtbot.waitUntil(lambda: not window.runner.active)
     window.research._freeze_report()
     qtbot.waitUntil(lambda: bool(errors) and not window.runner.active)
-    assert "superseded by 1.1.0" in errors.pop()
+    assert "superseded by 1.2.0" in errors.pop()
     assert window.status_text.text() == "Operation failed"
     for legacy in [item for item in service.get_report(study_id)["evidence"] if item["method_status"]["state"] == "SUPERSEDED"]:
         service.uncite_report_artifact(study_id, legacy["id"])
@@ -1248,6 +1256,32 @@ def test_native_performance_os_workspaces_load_without_errors(qtbot, tmp_path, m
     window._show_daily_context()
     assert window.inspector_dock.windowTitle() == "DAILY CONTEXT"
     assert not errors, errors
+    window.close()
+
+
+def test_athlete_inspector_full_profile_preserves_selection_on_first_load(qtbot, tmp_path, monkeypatch):
+    monkeypatch.setenv("DYNAMISSCIENCE_DATA_ROOT", str(tmp_path / "private"))
+    window = MainWindow(DynamisAppService())
+    qtbot.addWidget(window)
+    window.show()
+    qtbot.waitUntil(lambda: window.navigator.topLevelItemCount() == 4)
+    window.show_performance_page("today")
+    qtbot.waitUntil(lambda: "today" in window.performance.loaded_pages and not window.runner.active)
+    selected = window.performance.today_model.rows[0]["athlete_id"]
+    assert selected != window.performance.athlete_picker.itemText(0)
+
+    window.performance._open_selected_athlete()
+    qtbot.waitUntil(lambda: window.performance.context_panel.current_athlete is not None and not window.runner.active)
+    assert window.performance.context_panel.current_athlete["subject"]["display_id"] == selected
+    window.performance.context_panel._open_full_profile()
+    qtbot.waitUntil(lambda: "athlete" in window.performance.loaded_pages and not window.runner.active)
+    assert window.performance.athlete_picker.currentText() == selected
+    assert json.loads(window.performance.athlete_detail.toPlainText())["subject"]["display_id"] == selected
+
+    # A delayed response for a previous selection must not replace the current profile.
+    stale = window.service.performance_athlete(window.performance.athlete_picker.itemText(0))
+    window.performance._athlete_loaded(stale)
+    assert json.loads(window.performance.athlete_detail.toPlainText())["subject"]["display_id"] == selected
     window.close()
 
 

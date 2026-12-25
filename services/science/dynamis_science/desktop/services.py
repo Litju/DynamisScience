@@ -22,6 +22,16 @@ from ..generate import ARTIFACT_DIR, PARQUET_DIR, SNAPSHOT_ID
 
 
 class DynamisAppService:
+    def experiment_series(self, workspace_id: str) -> dict:
+        from .. import experiment_series
+        self.ensure_initialized()
+        return {'roster': experiment_series.roster(workspace_id), 'history': experiment_series.history(workspace_id)}
+
+    def capture_experiment_series(self, workspace_id: str, bindings: dict, revision: str) -> dict:
+        from .. import experiment_series
+        self.ensure_initialized()
+        return experiment_series.capture(workspace_id, bindings, revision)
+
     def create_workspace(self, title: str) -> dict[str, Any]:
         self.ensure_initialized()
         return researchstore.create_workspace(title)
@@ -71,6 +81,8 @@ class DynamisAppService:
         if investigation["study_id"] != workspace_id:
             raise researchstore.ResearchValidation("The investigation belongs to another workspace")
         subject_id = investigation["scope"]["subject_id"]
+        if scope.get('investigation_version') not in (None, investigation['version']):
+            raise researchstore.ResearchConflict('The investigation changed; refresh before running analysis')
         if scope.get("subject_id") not in (None, subject_id):
             raise researchstore.ResearchConflict("The selected participant changed; select the investigation again")
         return {"kind": "INDIVIDUAL", "subject_id": subject_id, "investigation_id": investigation["id"],
@@ -100,18 +112,62 @@ class DynamisAppService:
         entity, snapshot_id, metric = longitudinal._context(investigation["study_id"])
         axis, points = longitudinal.individual_points(snapshot_id, metric, investigation["scope"]["subject_id"])
         revision = researchstore.get_data_revision(entity.get("active_data_revision_id") or "") or {}
-        return {"investigation": investigation, "data_revision_id": entity.get("active_data_revision_id"),
+        from .. import experiments
+        from .. import measurement_trust as trust
+        from ..method_catalogue import eligibility, method_spec
+        history = []
+        scope = {'kind':'INDIVIDUAL', 'subject_id':investigation['scope']['subject_id'],
+                 'investigation_id':investigation_id, 'investigation_version':investigation['version']}
+        for p in investigation.get('experiment_protocols', []):
+            params = {'protocol_version':p['version']}
+            context = experiments.analysis_context(entity, scope, params)
+            item = experiments.timeline(investigation_id, p['version'], investigation=investigation)
+            item['eligibility'] = eligibility(method_spec('METH-EXPERIMENT-DESC'), metric, [],
+                [scope['subject_id']], scope, p['design'], params, experiment=context)
+            item['onset_eligibility'] = eligibility(method_spec('METH-ONSET-EXACT'), metric, [],
+                [scope['subject_id']], scope, p['design'], params, experiment=context)
+            history.append(item)
+        revisions = researchstore.data_revisions(investigation["study_id"])
+        methods = longitudinal.individual_eligibility(investigation_id)
+        height = next((item for item in researchstore.dataset_metrics(snapshot_id) if item["id"] == trust.METRIC), None)
+        trust_options = trust.options(revisions) if height and revision.get("snapshot", {}).get("admitted_source") else []
+        if height and metric["id"] != trust.METRIC:
+            trust_method = eligibility(method_spec(trust.METHOD), height, [], [scope["subject_id"]], scope,
+                                       entity["design"], admitted_workspace=bool(trust_options))
+            methods = [trust_method if item["method_id"] == trust.METHOD else item for item in methods]
+        return {"experiment": experiments.timeline(investigation_id),
+                "experiment_history": history,
+                "data_revisions": revisions, "measurement_trust_sessions": trust_options,
+                "investigation": investigation, "data_revision_id": entity.get("active_data_revision_id"),
                 "data_revision_number": revision.get("number"),
                 "snapshot_id": snapshot_id, "metric": metric, "axis": axis, "points": points,
                 "runs": longitudinal.investigation_runs(investigation_id),
                 "periods": longitudinal.protocol_observations(investigation_id),
                 "scenarios": longitudinal.current_scenarios(investigation),
-                "eligibility": longitudinal.individual_eligibility(investigation_id),
+                "eligibility": methods,
                 "versions": researchstore.investigation_versions(investigation_id)}
+
+    def locate_measurement_trace(self, run_id: str, revision_id: str, session_id: str, trial_id: str) -> str | None:
+        from ..measurement_trust import locate_trace
+
+        run = researchstore.get_run(run_id)
+        if not run:
+            raise researchstore.ResearchNotFound("The saved assessment is unavailable.")
+        return locate_trace(run, revision_id, session_id, trial_id)
 
     def save_protocol(self, investigation_id: str, protocol: dict[str, Any], base_version: int | None) -> dict[str, Any]:
         self.ensure_initialized()
+        from .. import experiments
+        if protocol.get('prospective') or protocol.get('design') == 'RANDOMIZED_ONSET':
+            return experiments.save_protocol(investigation_id, protocol, base_version)
+        if longitudinal.get_individual_investigation(investigation_id).get('experiment_protocols'):
+            raise researchstore.ResearchValidation('Use a prospective protocol amendment for this experiment')
         return longitudinal.save_protocol(investigation_id, protocol, base_version)
+
+    def record_experimental_visit(self, investigation_id: str, visit: dict, base_version: int) -> dict:
+        self.ensure_initialized()
+        from .. import experiments
+        return experiments.record_visit(investigation_id, visit, base_version)
 
     def save_scenario(self, investigation_id: str, scenario: dict[str, Any], base_version: int | None) -> dict[str, Any]:
         self.ensure_initialized()
@@ -654,7 +710,45 @@ class DynamisAppService:
             raise researchstore.ResearchNotFound(f"Study {study_id} has no cohort")
         return researchanalysis.explore(entity, cohort, metric_id, excluded_subject_ids, reference)
 
+    def analysis_methods(self, study_id: str, metric_id: str, parameters: dict | None = None,
+                         scope: dict | None = None, revision_id: str | None = None,
+                         excluded_subject_ids: list[str] | None = None) -> list[dict[str, Any]]:
+        """Read-only planning for exactly the outcome, population and revision that will run."""
+        from ..method_catalogue import catalogue, eligibility
+        if study_id in realstore.real_study_ids():
+            detail = realanalysis.get_study(study_id)
+            metric = realanalysis.metric(metric_id)
+            subjects = realanalysis._cohort(study_id, excluded_subject_ids)["cohort"]["subject_ids"]
+            rows = realanalysis.read_table(detail["snapshot"]["id"], metric["table"]).to_dicts()
+            return [eligibility(m, metric, rows, subjects, {"kind": "COHORT"}, "", parameters) for m in catalogue()]
+        entity = researchstore.get_entity(study_id)
+        if entity is None or not entity.get("dataset_snapshot_id"):
+            return []
+        if revision_id and revision_id != entity.get("active_data_revision_id"):
+            raise researchstore.ResearchConflict("The data revision changed while planning; refresh the selector")
+        metric = next((m for m in researchstore.dataset_metrics(entity["dataset_snapshot_id"]) if m["id"] == metric_id), None)
+        if metric is None:
+            raise researchstore.ResearchValidation("Choose a measured outcome available in this revision")
+        definition = researchstore._default_cohort_definition(metric, entity["dataset_snapshot_id"])
+        selected_scope = self._analysis_scope(study_id, scope) if entity.get("workspace") else {"kind": "COHORT"}
+        if selected_scope["kind"] == "INDIVIDUAL":
+            definition["include_subject_ids"] = [selected_scope["subject_id"]]
+        if (parameters or {}).get("activity"):
+            definition["activity"] = parameters["activity"]
+        cohort = ({**definition, "id": "PREVIEW", "status": "DRAFT", "scope": selected_scope} if entity.get("workspace")
+                  else researchstore.get_cohort(entity.get("cohort_id") or ""))
+        if cohort is None:
+            raise researchstore.ResearchValidation("This study has no saved analysis population")
+        resolved = researchstore.resolve_cohort(cohort, entity["dataset_snapshot_id"], excluded_subject_ids=excluded_subject_ids)
+        return researchstore.method_eligibility({**entity, "outcomes": {"primary": [metric]}}, cohort, resolved,
+                                               {"parameters": parameters or {}})
+
     def execute_analysis_run(self, study_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        from ..method_catalogue import method_spec
+        if payload.get("method_version"):
+            current = method_spec(payload["method_id"])["version"]
+            if payload["method_version"] != current:
+                raise researchstore.ResearchConflict("The method version changed; refresh the analysis selector")
         self.ensure_initialized()
         if study_id in realstore.real_study_ids():
             return realanalysis.execute(
@@ -686,6 +780,15 @@ class DynamisAppService:
                 if metric["table"] == "signal_trials" and payload.get("parameters", {}).get("activity"):
                     definition["activity"] = payload["parameters"]["activity"]
                 scope = self._analysis_scope(study_id, payload.get("scope"))
+                if payload["method_id"] == "METH-U-MEASUREMENT-TRUST":
+                    from ..measurement_trust import ComparisonRequest
+
+                    params = ComparisonRequest.model_validate(payload.get("parameters", {}))
+                    reference = researchstore.get_data_revision(params.reference_revision_id)
+                    if not reference or reference["workspace_id"] != study_id:
+                        raise researchstore.ResearchValidation("Select a reference revision from this workspace.")
+                    payload = {**payload, "parameters": params.model_dump(mode="json", exclude_none=True)}
+                    definition["min_metric_observations"] = 0
                 if scope["kind"] == "INDIVIDUAL":
                     definition.update({"include_subject_ids": [scope["subject_id"]], "scope": scope})
                     # Frozen at creation so an individual selection never replaces the workspace cohort binding.
@@ -693,7 +796,7 @@ class DynamisAppService:
                 else:
                     cohort = researchstore.create_cohort(study_id, "Analysis selection", definition)
                 selection = {**entity, "outcomes": {"primary": [metric]}}
-                resolved = researchstore.resolve_cohort(cohort, entity["dataset_snapshot_id"])
+                resolved = researchstore.resolve_cohort(cohort, entity["dataset_snapshot_id"], excluded_subject_ids=payload.get("excluded_subject_ids"))
                 eligibility = researchstore.method_eligibility(selection, cohort, resolved, {"parameters": payload.get("parameters", {})})
                 available = next((item for item in eligibility if item["method_id"] == payload["method_id"]), None)
                 if not available or available["status"] != "ELIGIBLE":

@@ -7,6 +7,10 @@
 ![Scientific stack](https://img.shields.io/badge/NumPy%20%C2%B7%20SciPy%20%C2%B7%20statsmodels-science-4B8BBE)
 ![Licence](https://img.shields.io/badge/licence-All%20rights%20reserved-B22222)
 
+## Next direction: the lab
+
+A new workbench is being built beside the application described below. It models how each athlete and squad responds to training, runs scenarios for one athlete, a group, a position, a role or a body-mass band, and looks ahead to a match. So far it is checked on synthetic data only. See [docs/lab](docs/lab/README.md).
+
 ## What it does
 
 DynamisScience brings two local workflows into one desktop application:
@@ -14,7 +18,7 @@ DynamisScience brings two local workflows into one desktop application:
 - **Research:** project and study authoring, dataset admission and quality control, cohort resolution, frozen analysis plans, qualified runs, diagnostics, evidence, lineage and versioned reports.
 - **Performance OS:** Squad Command, Athlete 360, planning, monitoring, performance tests, match/pose inspection, research links and practitioner reports.
 
-The five research workspaces are **Overview & Protocol**, **Dataset & Cohort**, **Exploration & Signals**, **Analysis Plan & Runs**, and **Evidence & Report**. The Performance OS follows **Today → Plan → Monitor → Test → Research → Report**.
+The research workspaces are **Overview & Protocol**, **Dataset & Cohort**, **Exploration & Signals**, **Analysis Plan & Runs**, **Evidence & Report**, and **Series of experiments**. The series workflow compares version-bound individual experiments descriptively, with explicit design checks and participant/report drill-down. The Performance OS follows **Today → Plan → Monitor → Test → Research → Report**.
 
 The interface uses PySide6/Qt Widgets, pyqtgraph for interactive signals, and Matplotlib for scientific figures and PNG/PDF/SVG exports. Scientific methods and persistent application logic run directly in Python. The desktop application does not require Node.js, a browser runtime, or a local HTTP server.
 

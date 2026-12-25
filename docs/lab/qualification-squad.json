@@ -1,0 +1,253 @@
+{
+ "source_commit": "eda2a54",
+ "model": "response@1.0.0",
+ "squad_model": "pool@1.0.0",
+ "simulator": "simulate@1.2.0",
+ "squads": 20,
+ "players": 12,
+ "gate_opens": {
+  "responding_squads": 1.0,
+  "silent_squads": 0.0
+ },
+ "own_gate_opens": {
+  "responding_squads": 0.21666666666666665,
+  "silent_squads": 0.0
+ },
+ "contrasts": {
+  "squad, Taper, responders": {
+   "count": 191,
+   "truth": 1.2710183435288849,
+   "bias": -0.08200589401684297,
+   "rmse": 0.3238955723342884,
+   "coverage95": 0.9790575916230366,
+   "width95": 1.4231273683112198
+  },
+  "squad, Taper, non-responders": {
+   "count": 49,
+   "truth": 0.0,
+   "bias": 0.1375060950656735,
+   "rmse": 0.32719230602535915,
+   "coverage95": 0.9795918367346939,
+   "width95": 1.495818847554286
+  },
+  "squad, More, responders": {
+   "count": 191,
+   "truth": -0.6854916781297252,
+   "bias": 0.03380978584370443,
+   "rmse": 0.1889054533899332,
+   "coverage95": 0.9895287958115183,
+   "width95": 0.8841053031835865
+  },
+  "squad, More, non-responders": {
+   "count": 49,
+   "truth": 0.0,
+   "bias": -0.049218909063897955,
+   "rmse": 0.19020616448552288,
+   "coverage95": 1.0,
+   "width95": 0.9392735818263063
+  },
+  "alone, Taper, responders": {
+   "count": 52,
+   "truth": 1.708368467942281,
+   "bias": 0.32554884666348827,
+   "rmse": 0.46068152168337767,
+   "coverage95": 0.9807692307692307,
+   "width95": 1.7098286672403846
+  },
+  "alone, More, responders": {
+   "count": 52,
+   "truth": -0.9427906610656183,
+   "bias": -0.22751641453053556,
+   "rmse": 0.30368844131828465,
+   "coverage95": 0.9807692307692307,
+   "width95": 1.1164131779301925
+  }
+ },
+ "squad_average_percent": {
+  "Taper": {
+   "count": 20,
+   "truth": 2.4370849949312654,
+   "bias": -0.08399936633126528,
+   "rmse": 0.26748164832890864,
+   "coverage95": 1.0,
+   "width95": 1.171056932825
+  },
+  "More": {
+   "count": 20,
+   "truth": -1.3138946944821261,
+   "bias": 0.03761656367712636,
+   "rmse": 0.1644039629457529,
+   "coverage95": 1.0,
+   "width95": 0.7583721622149999
+  }
+ },
+ "more_than_1_percent_under_usual": {
+  "reliability": [
+   {
+    "stated": 0.029750000000000002,
+    "happened": 0.0,
+    "count": 2
+   },
+   {
+    "stated": 0.14014062500000002,
+    "happened": 0.078125,
+    "count": 64
+   },
+   {
+    "stated": 0.336609375,
+    "happened": 0.296875,
+    "count": 128
+   },
+   {
+    "stated": 0.612525,
+    "happened": 0.55,
+    "count": 40
+   },
+   {
+    "stated": 0.86125,
+    "happened": 0.8333333333333334,
+    "count": 6
+   }
+  ],
+  "stated": 0.3407625,
+  "happened": 0.2916666666666667,
+  "brier": 0.17523532291666666,
+  "brier_same_for_all": 0.20659722222222227,
+  "count_interval95": 1.0
+ },
+ "more_than_2_percent_under_usual": {
+  "reliability": [
+   {
+    "stated": 0.03197115384615385,
+    "happened": 0.0,
+    "count": 52
+   },
+   {
+    "stated": 0.11231021897810219,
+    "happened": 0.014598540145985401,
+    "count": 137
+   },
+   {
+    "stated": 0.28465909090909086,
+    "happened": 0.022727272727272728,
+    "count": 44
+   },
+   {
+    "stated": 0.5589285714285714,
+    "happened": 0.14285714285714285,
+    "count": 7
+   }
+  ],
+  "stated": 0.13952708333333336,
+  "happened": 0.016666666666666666,
+  "brier": 0.039838780208333334,
+  "brier_same_for_all": 0.01638888888888889,
+  "count_interval95": 1.0
+ },
+ "more_than_5_percent_under_usual": {
+  "reliability": [
+   {
+    "stated": 0.007195278969957083,
+    "happened": 0.0,
+    "count": 233
+   },
+   {
+    "stated": 0.07664285714285714,
+    "happened": 0.0,
+    "count": 7
+   }
+  ],
+  "stated": 0.009220833333333334,
+  "happened": 0.0,
+  "brier": 0.00030363125000000004,
+  "brier_same_for_all": 0.0,
+  "count_interval95": 1.0
+ },
+ "highest_units": {
+  "reliability": [
+   {
+    "stated": 0.0014267676767676768,
+    "happened": 0.0,
+    "count": 198
+   },
+   {
+    "stated": 0.09761538461538463,
+    "happened": 0.0,
+    "count": 13
+   },
+   {
+    "stated": 0.18612499999999998,
+    "happened": 0.0,
+    "count": 4
+   },
+   {
+    "stated": 0.39208333333333334,
+    "happened": 0.3333333333333333,
+    "count": 6
+   },
+   {
+    "stated": 0.8079736842105262,
+    "happened": 0.9473684210526315,
+    "count": 19
+   }
+  ],
+  "brier": 0.010643858333333334,
+  "brier_equal_chances": 0.0763888888888889,
+  "picks_the_best": {
+   "model": 0.95,
+   "last test": 0.5,
+   "last four tests": 0.75,
+   "all tests": 0.85
+  },
+  "loss_when_picking": {
+   "model": 0.06714173768009779,
+   "last test": 0.6270180100040023,
+   "last four tests": 0.3046321246195152,
+   "all tests": 0.11801883460294924
+  }
+ },
+ "highest_own": {
+  "reliability": [
+   {
+    "stated": 0.019093023255813954,
+    "happened": 0.0,
+    "count": 129
+   },
+   {
+    "stated": 0.08801492537313434,
+    "happened": 0.05970149253731343,
+    "count": 67
+   },
+   {
+    "stated": 0.21650000000000003,
+    "happened": 0.3333333333333333,
+    "count": 33
+   },
+   {
+    "stated": 0.3814444444444445,
+    "happened": 0.3333333333333333,
+    "count": 9
+   },
+   {
+    "stated": 0.53125,
+    "happened": 1.0,
+    "count": 2
+   }
+  ],
+  "brier": 0.058127237500000005,
+  "brier_equal_chances": 0.07638888888888887,
+  "picks_the_best": {
+   "model": 0.45,
+   "last test": 0.15,
+   "last four tests": 0.15,
+   "all tests": 0.1
+  },
+  "loss_when_picking": {
+   "model": 0.006064564767713288,
+   "last test": 0.016327057539138885,
+   "last four tests": 0.017139027324997863,
+   "all tests": 0.01620567539522596
+  }
+ },
+ "seconds": 783
+}

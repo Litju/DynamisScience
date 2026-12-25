@@ -22,6 +22,11 @@ if lgpl_notice.is_file():
 r_reference = service_root / "scripts" / "real_mixedlm.R"
 if r_reference.is_file():
     datas.append((str(r_reference), "scripts"))
+# The lab: its page, its Julia and R workers, and its own source, which every result is stamped with.
+lab_root = service_root / "dynamis_science" / "lab"
+for found in lab_root.rglob("*"):
+    if found.is_file() and "__pycache__" not in found.parts:
+        datas.append((str(found), str(found.parent.relative_to(service_root))))
 
 a = Analysis(
     [str(service_root / "scripts" / "desktop_entry.py")],
@@ -30,6 +35,7 @@ a = Analysis(
     datas=datas,
     hiddenimports=[
         "dynamis_science.desktop.worker",
+        "dynamis_science.lab.studio.__main__",
         "scripts.res647_walkthrough",
         "dynamis_science.qualification_real",
         "dynamis_science.performance",

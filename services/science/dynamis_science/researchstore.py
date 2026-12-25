@@ -39,7 +39,7 @@ from . import realstore
 from .data_root import paths
 
 SCHEMA_VERSION = "dynamis-science.research@1.0.0"
-DB_SCHEMA_VERSION = 2
+DB_SCHEMA_VERSION = 5
 _transaction_connection: ContextVar[Any] = ContextVar("research_transaction", default=None)
 
 STUDY_STATES = ("DRAFT", "READY", "ACTIVE", "ANALYSIS", "COMPLETED", "ARCHIVED")
@@ -79,7 +79,7 @@ METHODS: dict[str, dict[str, Any]] = {
     "METH-REAL-TREND": {
         "id": "METH-REAL-TREND",
         "name": "Linear mixed-effects change model",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "qualification": {
             "status": "QUALIFIED",
             "record": "QUAL-REAL-MIXEDLM",
@@ -88,7 +88,7 @@ METHODS: dict[str, dict[str, Any]] = {
         },
         "supported_designs": ["OBSERVATIONAL_LONGITUDINAL", "REPEATED_MEASURES"],
         "required_tables": ["cmj_occasions"],
-        "required_shape": "One row per subject and testing occasion; a numeric outcome; at least three subjects and eight complete observations.",
+        "required_shape": "One row per athlete and testing occasion, eight complete observations, and at least three athletes each observed at two or more distinct occasions.",
         "constraints": ["Single-arm within-subject change only.", "Occasions are not assumed to be equally spaced calendar time.", "No group or intervention contrast is inferred."],
         "missingness": "Complete-case at the outcome; missing rows are never imputed.",
         "parameter_schema": {
@@ -97,7 +97,7 @@ METHODS: dict[str, dict[str, Any]] = {
             "alpha": {"type": "number", "default": 0.05},
         },
         "assumptions": ["Linear change on the model scale.", "Random intercept and random occasion slope for subject.", "Approximately normal residuals."],
-        "diagnostics": ["optimizer selection and all attempts", "convergence", "residual summary", "marginal residuals by occasion", "conditional Pearson residual normal Q-Q (exploratory)", "sample and missingness context"],
+        "diagnostics": ["optimizer selection and all attempts", "convergence", "residual summary", "marginal residuals by occasion", "conditional Pearson residual normal Q-Q (exploratory)", "sample, repeated-athlete count and missingness context"],
         "output_schema": ["occasion slope with SE and 95% CI", "model-implied change between the selected occasions", "random-effect variances", "effect size against baseline SD"],
     },
     "METH-REAL-DESC": {
@@ -160,6 +160,32 @@ METHODS: dict[str, dict[str, Any]] = {
         "diagnostics": ["sampling rate", "saturation", "plate coverage", "NaN trials", "device clock offset", "body-weight comparison"],
         "output_schema": ["activity-level summaries", "IMU sampling and gravity checks", "body-weight bias and limits of agreement"],
     },
+    "METH-ONSET-EXACT": {
+        "id": "METH-ONSET-EXACT", "name": "Exact randomized intervention-onset test", "version": "1.0.0",
+        "qualification": {"status": "QUALIFIED", "record": "RES-716-ONSET",
+                          "reference": "tests/test_randomized_onset.py", "basis": "Finite-support independent rational reference, complete-null size enumeration and adversarial prospective/persistent-history tests. Qualification limited to the saved uniform onset design."},
+        "supported_designs": ["RANDOMIZED_ONSET"], "required_tables": ["cmj_trials", "cmj_occasions"],
+        "required_shape": "One athlete; app-generated prospective allocation; complete fixed schedule; >=3 sessions per phase at every permissible start.",
+        "constraints": ["Sharp-null test only; descriptive magnitude has no causal confidence interval.", "No pooling, imported historical allocation, lag selection or missing-data inference."],
+        "missingness": "Complete prespecified schedule and QC required; otherwise NOT_ESTIMABLE, no imputation.",
+        "parameter_schema": {"protocol_version": {"type": "integer", "minimum": 1}},
+        "assumptions": ["Uniform saved assignment was followed; no anticipation or interference.", "Stable measurement; no assignment-dependent co-interventions or observation process.", "Persistent intervention; immediate-level statistic fixed before allocation."],
+        "diagnostics": ["entire assignment distribution", "tail count and p-value resolution", "timing, exposure, adherence, QC and completeness"],
+        "output_schema": ["sharp null", "exact two-sided p and resolution", "descriptive post-minus-pre mean", "allocation receipt and visit ledger"],
+    },
+    "METH-EXPERIMENT-DESC": {
+        "id": "METH-EXPERIMENT-DESC", "name": "Individual experimental phase descriptions", "version": "1.0.0",
+        "qualification": {"status": "QUALIFIED_DESCRIPTIVE", "record": "RES-717-DESC",
+                          "reference": "tests/test_experiment_analysis.py", "basis": "Independent arithmetic checks of session-weighted phase summaries and elapsed-day slopes; no causal estimator or inferential interval."},
+        "supported_designs": ["N_OF_1_EXPERIMENT", "RANDOMIZED_ONSET"], "required_tables": ["cmj_trials", "cmj_occasions"],
+        "required_shape": "One athlete, a saved prospective protocol and at least one QC-eligible recorded visit in a compatible revision.",
+        "constraints": ["Descriptive only; experimental causal inference is NOT_QUALIFIED.", "One session mean per recorded visit; repeated trials do not increase the number of sessions."],
+        "missingness": "Explicit missing visits and unrecorded schedule entries are counted separately; no imputation.",
+        "parameter_schema": {"protocol_version": {"type": "integer", "minimum": 1}},
+        "assumptions": ["Actual visit dates, exposure records and phase boundaries were documented correctly."],
+        "diagnostics": ["per-phase session and trial counts", "QC exclusions", "missing and unrecorded visits", "date coverage and deviations"],
+        "output_schema": ["phase mean, median, sample SD and range", "observed first-to-last and baseline-mean changes", "descriptive slope per elapsed day", "dated visit ledger and limitations"],
+    },
     "METH-U-INDIVIDUAL": {
         "id": "METH-U-INDIVIDUAL",
         "name": "Individual observed trajectory with repeated-trial error context",
@@ -174,6 +200,26 @@ METHODS: dict[str, dict[str, Any]] = {
         "assumptions": ["Repeated trials within a session are exchangeable measurements of the same state."],
         "diagnostics": ["observed and missing occasions", "trials per occasion", "pooled within-session SD and degrees of freedom", "quality flags"],
         "output_schema": ["session means", "within-session SD", "first-to-last change", "trial-noise standard error of the change"],
+    },
+    "METH-U-MEASUREMENT-TRUST": {
+        "id": "METH-U-MEASUREMENT-TRUST",
+        "name": "Measurement trust and individual change",
+        "version": "1.2.0",
+        "qualification": {"status": "QUALIFIED_DESCRIPTIVE", "basis": "Synthetic pairs verify arithmetic only. Empirical interpretation requires empirical matched retest pairs and a recorded review of the design and its applicability."},
+        "supported_designs": ["OBSERVATIONAL_LONGITUDINAL", "REPEATED_MEASURES", "DESCRIPTIVE"],
+        "required_tables": ["cmj_trials"],
+        "required_shape": "Recorded sessions in admitted CMJ summary revisions, with one participant and source-reported jump height in cm. Empirical comparisons require documented and matching calculation provenance.",
+        "constraints": ["No inference about meaningful change, fatigue, adaptation, readiness, injury risk or causation."],
+        "missingness": "Incomplete session scores remain unestimated. Reference pair exclusions are reported.",
+        "parameter_schema": {
+            "reference_revision_id": {"type": "string"},
+            "reference_session": {"type": "string"},
+            "comparison_session": {"type": "string"},
+        },
+        "assumptions": ["Comparable sessions and aggregation. For interpretation, matched independent reference pairs with stable conditions and approximately normal differences across the applicable population.",
+                        "Typical error assumes equal, independent session errors. ICC(3,1) measures consistency; retest bias is reported separately."],
+        "diagnostics": ["source QC and identity lineage", "trials and missing values", "retest design, pairs and prediction limits"],
+        "output_schema": ["observed session means and change", "interpretability and reasons", "retest variation and provenance"],
     },
     "METH-U-DESC": {
         "id": "METH-U-DESC",
@@ -202,6 +248,10 @@ SUPERSEDED_METHOD_VERSIONS: dict[tuple[str, str], dict[str, str]] = {
     ("METH-REAL-TREND", "1.0.0"): {
         "affects": "DIAGNOSTICS_AND_FIGURE_INTERVALS",
         "reason": "Fixed effects and their Wald intervals are unchanged; the residual Q-Q used marginal residuals over the conditional SD and figure mean bands used z = 1.96.",
+    },
+    ("METH-REAL-TREND", "1.1.0"): {
+        "affects": "DESIGN_ELIGIBILITY",
+        "reason": "This version could report a longitudinal slope without repeated observations from any athlete. Re-run to verify within-athlete support for the selected cohort.",
     },
     ("METH-U-CHANGE", "1.0.0"): {
         "affects": "INTERPRETATION",
@@ -348,6 +398,31 @@ _SCHEMA = (
         updated_at TEXT NOT NULL,
         archived_at TEXT
     )""",
+    """CREATE TABLE IF NOT EXISTS reconciliation_events (
+        workspace_id TEXT NOT NULL REFERENCES entities(id),
+        batch_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        document TEXT NOT NULL,
+        PRIMARY KEY (workspace_id, batch_id, version)
+    )""",
+    """CREATE TABLE IF NOT EXISTS context_sources (
+        workspace_id TEXT NOT NULL REFERENCES entities(id),
+        anchor_id TEXT NOT NULL REFERENCES workspace_revisions(id),
+        source_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        id TEXT NOT NULL UNIQUE,
+        document TEXT NOT NULL,
+        PRIMARY KEY (workspace_id, anchor_id, source_id, version)
+    )""",
+    """CREATE TABLE IF NOT EXISTS context_views (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL REFERENCES entities(id),
+        revision_id TEXT NOT NULL REFERENCES workspace_revisions(id),
+        created_at TEXT NOT NULL,
+        content_hash TEXT NOT NULL,
+        document TEXT NOT NULL
+    )""",
+    """CREATE INDEX IF NOT EXISTS context_views_workspace ON context_views(workspace_id, created_at)""",
     """CREATE TABLE IF NOT EXISTS entity_versions (
         entity_id TEXT NOT NULL,
         version INTEGER NOT NULL,
@@ -706,7 +781,7 @@ def dataset_metrics(snapshot_id: str) -> list[dict[str, Any]]:
     tables = set(_table_names(snapshot))
     candidates = [
         ("MET-CMJ-IMPULSE", "Concentric impulse", "N·s·kg⁻¹", "concentric_impulse_n_s_kg", "cmj_trials", "PRIMARY"),
-        ("MET-CMJ-HEIGHT", "Jump height (flight time)", "cm", "jump_height_cm", "cmj_trials", "SECONDARY"),
+        ("MET-CMJ-HEIGHT", "Jump height", "cm", "jump_height_cm", "cmj_trials", "SECONDARY"),
         ("MET-CMJ-BRAKING-DURATION", "Eccentric braking duration", "s", "eccentric_braking_duration_s", "cmj_trials", "SECONDARY"),
         ("MET-CMJ-POWER", "Peak power", "W·kg⁻¹", "peak_power_w_kg", "cmj_trials", "SECONDARY"),
         ("MET-CMJ-DEPTH", "Countermovement depth", "cm", "countermovement_depth_cm", "cmj_trials", "SECONDARY"),
@@ -1109,6 +1184,10 @@ def _metric_ids_for_method(method_id: str, snapshot_id: str) -> set[str]:
 
 
 def _estimand_for_method(method_id: str, metric: dict[str, Any]) -> str:
+    if method_id == 'METH-ONSET-EXACT':
+        return 'Sharp null of no scheduled outcome response to any permissible randomized onset; descriptive mean difference separate.'
+    if method_id == 'METH-EXPERIMENT-DESC':
+        return f"Session-weighted phase descriptions of {metric['label'].lower()}: variation, observed change and elapsed-day slope; no causal estimand."
     if method_id == "METH-REAL-TREND":
         return f"Within-subject change in {metric['label'].lower()} per testing occasion."
     if method_id == "METH-REAL-RELIABILITY":
@@ -1203,7 +1282,8 @@ def select_workspace_run(entity_id: str, run_id: str) -> dict[str, Any]:
 
 
 def attach_workspace_data(entity_id: str, snapshot_id: str, *, append: bool = False, link: bool = False,
-                          confirm_participant_ids: bool = False, base_revision: str | None = None) -> dict[str, Any]:
+                          confirm_participant_ids: bool = False, base_revision: str | None = None,
+                          _reconciliation: dict[str, Any] | None = None, _revision_id: str | None = None) -> dict[str, Any]:
     """Append a revision; separate attachments never imply analytical pooling.
 
     ``link`` keeps the current measurements and adds a different kind of measurement (e.g. monitoring next to CMJ)
@@ -1216,9 +1296,23 @@ def attach_workspace_data(entity_id: str, snapshot_id: str, *, append: bool = Fa
         raise ResearchConflict("Restore this workspace before adding data")
     if entity.get("active_data_revision_id") != base_revision:
         raise ResearchConflict("The selected data revision changed; select data again")
+    if _reconciliation and not append:
+        raise ResearchValidation("Reconciliation requires a compatible append")
     snapshot = get_snapshot(snapshot_id)
     if not snapshot or snapshot.get("workspace_snapshot"):
         raise ResearchValidation("Select an admitted input dataset")
+    if snapshot.get("admission_metadata", {}).get("import", {}).get("reconciliation"):
+        from .reconciliation import history
+
+        approved = any(
+            event["state"] == "APPROVED" and event["id"] == _reconciliation["id"]
+            and event["version"] == _reconciliation["version"] and event["base_revision"] == base_revision
+            and event["decision"]["snapshot_id"] == snapshot_id
+            and event["decision"]["revision_id"] == _revision_id
+            for event in history(entity_id)
+        ) if _reconciliation else False
+        if not approved:
+            raise ResearchValidation("Reconciled input is workspace-bound. Review the original export here.")
     previous = get_data_revision(base_revision) if base_revision else None
     inputs = [snapshot]
     if append and link:
@@ -1239,13 +1333,14 @@ def attach_workspace_data(entity_id: str, snapshot_id: str, *, append: bool = Fa
         if len({item["id"] for item in inputs}) != len(inputs):
             raise ResearchValidation("This batch is already in the selected data revision")
         _validate_workspace_append([item for item in inputs if item.get("measurement_family") == snapshot.get("measurement_family")])
-    revision_id = _new_id("DATA-U")
+    revision_id = _revision_id or _new_id("DATA-U")
     directory = paths()["research"] / "data" / revision_id
     try:
         analytical = snapshot
         if link or append:
             # Derived Parquet is written once, before the transactional reference becomes visible.
-            analytical = _materialize_revision(revision_id, previous, snapshot, append)
+            analytical = _materialize_revision(revision_id, previous, snapshot, append,
+                                               (_reconciliation or {}).get("corrections", []))
         metrics = dataset_metrics(snapshot_id)
         metric = next((item for item in metrics if item.get("role") == "PRIMARY"), metrics[0] if metrics else None)
         if link:  # the outcome being studied stays the same; the linked measures are additional
@@ -1253,7 +1348,9 @@ def attach_workspace_data(entity_id: str, snapshot_id: str, *, append: bool = Fa
         number = len(data_revisions(entity_id)) + 1
         revision = {
             "id": revision_id, "workspace_id": entity_id, "number": number, "created_at": _now(),
-            "parent_revision_id": base_revision, "mode": "APPEND" if append else "LINK" if link else "SEPARATE",
+            "parent_revision_id": base_revision,
+            "mode": "CORRECTION" if (_reconciliation or {}).get("corrections") else
+            "APPEND" if append else "LINK" if link else "SEPARATE",
             "input_snapshot_ids": [item["id"] for item in inputs], "inputs": inputs,
             "snapshot_id": analytical["id"], "snapshot": analytical,
             "compatibility": {"pooled": append, "linked": link, "participant_ids_confirmed": confirm_participant_ids,
@@ -1261,6 +1358,8 @@ def attach_workspace_data(entity_id: str, snapshot_id: str, *, append: bool = Fa
                               else "Different measurement kinds linked by confirmed participant identifiers; tables are not pooled" if link
                               else "Separate analytical selection; no pooling"},
         }
+        if _reconciliation:
+            revision["reconciliation"] = _reconciliation
         with _tx() as connection:
             current = _row_document(connection.execute("SELECT * FROM entities WHERE id = ?", (entity_id,)).fetchone())
             if current["version"] != entity["version"]:
@@ -1284,7 +1383,8 @@ def attach_workspace_data(entity_id: str, snapshot_id: str, *, append: bool = Fa
     return study_detail(entity_id)
 
 
-def _materialize_revision(revision_id: str, previous: dict[str, Any], snapshot: dict[str, Any], append: bool) -> dict[str, Any]:
+def _materialize_revision(revision_id: str, previous: dict[str, Any], snapshot: dict[str, Any], append: bool,
+                          corrections: list[str]) -> dict[str, Any]:
     """Carry every table of the previous revision forward and add the new batch: appended rows of the same table,
     or a linked table of a different measurement kind. One participant roster is rebuilt from the observations."""
     directory = paths()["research"] / "data" / revision_id
@@ -1295,7 +1395,17 @@ def _materialize_revision(revision_id: str, previous: dict[str, Any], snapshot: 
             continue
         frame = read_snapshot_table(snapshot["id"], table)
         if append:
-            frame = pl.concat([frames[table], frame], how="vertical")
+            existing = frames[table]
+            if corrections:
+                identity = ["trial_id", "subject_id", "session_id", "week"]
+                if table != "cmj_trials" or not set(identity) <= set(existing.columns):
+                    raise ResearchValidation("Corrections require the CMJ trial, athlete, session and week")
+                targets = existing.filter(pl.col("trial_id").is_in(corrections)).select(identity)
+                replacements = frame.filter(pl.col("trial_id").is_in(corrections)).select(identity)
+                if targets.height != len(corrections) or not targets.sort("trial_id").equals(replacements.sort("trial_id")):
+                    raise ResearchValidation("A correction must retain the original trial, athlete, session and week")
+                existing = existing.filter(~pl.col("trial_id").is_in(corrections))
+            frame = pl.concat([existing, frame], how="vertical")
             key = ["trial_id"] if "trial_id" in frame.columns else ["subject_id", next(a for a in ("date", "day", "week") if a in frame.columns)]
             if frame.select(pl.struct(key).is_duplicated().any()).item():
                 raise ResearchValidation(f"Overlapping {' and '.join(key)} records; attach the batch separately")
@@ -1377,6 +1487,8 @@ def create_study(project_id: str, payload: dict[str, Any]) -> dict[str, Any]:
     snapshot = get_snapshot(snapshot_id)
     if snapshot is None:
         raise ResearchValidation(f"Snapshot {snapshot_id} is not admitted")
+    if snapshot.get("admission_metadata", {}).get("import", {}).get("reconciliation"):
+        raise ResearchValidation("Reconciled input is workspace-bound. Select the original admitted source.")
     metrics = dataset_metrics(snapshot_id)
     metric = next((item for item in metrics if item["id"] == metric_id), None)
     if metric is None:
@@ -1470,6 +1582,8 @@ def create_monitoring_program(project_id: str, payload: dict[str, Any]) -> dict[
     snapshot = get_snapshot(snapshot_id)
     if snapshot is None:
         raise ResearchValidation(f"Snapshot {snapshot_id} is not admitted")
+    if snapshot.get("admission_metadata", {}).get("import", {}).get("reconciliation"):
+        raise ResearchValidation("Reconciled input is workspace-bound. Select the original admitted source.")
     metrics = dataset_metrics(snapshot_id)
     metric = next((item for item in metrics if item["id"] == metric_id), None)
     if metric is None:
@@ -2749,83 +2863,24 @@ def study_detail(entity_id: str) -> dict[str, Any]:
 
 
 def method_eligibility(entity: dict[str, Any], cohort: dict[str, Any], resolved: dict[str, Any], plan: dict[str, Any] | None) -> list[dict[str, Any]]:
-    snapshot = get_snapshot(entity["dataset_snapshot_id"])
-    metrics = dataset_metrics(entity["dataset_snapshot_id"])
-    table_by_metric = {item["id"]: item["table"] for item in metrics}
+    from .method_catalogue import catalogue, eligibility
+
+    snapshot_id = entity["dataset_snapshot_id"]
+    metrics = dataset_metrics(snapshot_id)
     outcome = (entity.get("outcomes", {}).get("primary") or [{}])[0].get("id") or (plan or {}).get("outcome_metric_id")
-    table = table_by_metric.get(outcome)
-    scope = cohort.get("scope") or {"kind": "COHORT"}
-    results = []
-    for method in methods_for_snapshot(entity["dataset_snapshot_id"]):
-        issues: list[str] = []
-        individual_method = method["id"] == "METH-U-INDIVIDUAL"
-        if scope["kind"] == "INDIVIDUAL" and not individual_method:
-            issues.append("Cohort-level method; an individual investigation has one participant and is analysed with the individual trajectory method.")
-        if scope["kind"] != "INDIVIDUAL" and individual_method:
-            issues.append("Individual-scope method; select a participant investigation to use it.")
-        if individual_method and scope["kind"] == "INDIVIDUAL" and table in method["required_tables"]:
-            frame = read_snapshot_table(entity["dataset_snapshot_id"], table)
-            axis = "occasion" if table == "cmj_occasions" else "week"
-            column = next((item["column"] for item in metrics if item["id"] == outcome), None)
-            if axis in frame.columns and column in frame.columns:
-                own = frame.filter((pl.col("subject_id") == scope["subject_id"]) & pl.col(column).is_not_null() & pl.col(axis).is_not_null())
-                observed = own[axis].n_unique()
-                if observed < 2:
-                    issues.append(f"Only {observed} measured {axis}(s) for this participant; at least two are required for a within-person trajectory.")
-        if table not in method["required_tables"]:
-            issues.append(f"Requires {', '.join(method['required_tables'])}; selected outcome is in {table}.")
-        if table in method["required_tables"] and method["id"] in {"METH-U-DESC", "METH-U-CHANGE", "METH-U-INDIVIDUAL", "METH-REAL-DESC", "METH-REAL-TREND"}:
-            frame = read_snapshot_table(entity["dataset_snapshot_id"], table)
-            axis = "occasion" if table == "cmj_occasions" else "week" if table == "cmj_trials" else "activity"
-            if axis not in frame.columns or frame[axis].drop_nulls().is_empty():
-                issues.append(f"Missing {axis} metadata; map the measured time axis during import.")
-        if resolved["n"] < 3 and method["id"] in {"METH-REAL-TREND", "METH-REAL-RELIABILITY"}:
-            issues.append("At least three included participants are required.")
-        if method["id"] == "METH-REAL-TREND":
-            metric = next((item for item in metrics if item["id"] == outcome), None)
-            if metric:
-                frame = read_snapshot_table(entity["dataset_snapshot_id"], metric["table"])
-                complete = 0
-                for row in frame.iter_rows(named=True):
-                    if row.get("subject_id") in set(resolved["cohort"]["subject_ids"]) and row.get(metric["column"]) is not None:
-                        complete += 1
-                if complete < 8:
-                    issues.append(f"Only {complete} complete observations; at least 8 are required.")
-        if method["id"] == "METH-REAL-RELIABILITY":
-            activity = str((plan or {}).get("parameters", {}).get("activity") or "Walking")
-            frame = read_snapshot_table(entity["dataset_snapshot_id"], "signal_trials")
-            subset = frame.filter(pl.col("activity") == activity) if "activity" in frame.columns else frame
-            counts: dict[str, int] = {}
-            for row in subset.iter_rows(named=True):
-                if row.get("subject_id") in set(resolved["cohort"]["subject_ids"]) and row.get("fz_peak_n") is not None:
-                    counts[str(row["subject_id"])] = counts.get(str(row["subject_id"]), 0) + 1
-            eligible = [subject for subject, count in counts.items() if count >= 2]
-            if len(eligible) < 3:
-                issues.append(f"Only {len(eligible)} participants have at least two {activity.lower()} trials.")
-        results.append(
-            {
-                "method_id": method["id"],
-                "name": method["name"],
-                "status": "ELIGIBLE" if not issues else "INELIGIBLE",
-                "issues": issues,
-                "qualification": method["qualification"],
-                "constraints": method["constraints"],
-                "missingness": method["missingness"],
-            }
-        )
-    for method in REJECTED_METHODS.values():
-        results.append(
-            {
-                "method_id": method["id"],
-                "name": method["name"],
-                "status": "REJECTED",
-                "issues": [method["reason"]],
-                "qualification": method["qualification"],
-                "constraints": [],
-                "missingness": "",
-            }
-        )
-    return results
+    metric = next((item for item in metrics if item["id"] == outcome), None)
+    if metric is None:
+        return []
+    rows = read_snapshot_table(snapshot_id, metric["table"]).to_dicts()
+    from .experiments import analysis_context
+    context = analysis_context(entity, cohort.get('scope') or {}, (plan or {}).get('parameters', {}))
+    snapshot = get_snapshot(snapshot_id)
+    admitted_workspace = bool(entity.get("workspace") and entity.get("active_data_revision_id")
+                              and snapshot and snapshot.get("admitted_source"))
+    return [eligibility(method, metric, rows, resolved["cohort"]["subject_ids"],
+                        cohort.get("scope") or {"kind": "COHORT"}, entity.get("design", ""),
+                        (plan or {}).get("parameters", {}), experiment=context,
+                        admitted_workspace=admitted_workspace) for method in catalogue()]
 
 
 # --------------------------------------------------------------------------- #
@@ -2957,6 +3012,11 @@ def research_sections(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         label = report_section_label(run)
         section = sections.setdefault(label, {"label": label, "scope": scope, "run_ids": []})
         section["run_ids"].append(run["id"])
+        if run['method_id'] in {'METH-EXPERIMENT-DESC', 'METH-ONSET-EXACT'}:
+            section.setdefault('experimental_results', []).append({
+                'run_id': run['id'], 'method_id': run['method_id'], 'method_version': run['method_version'],
+                'result': run['result'], 'result_digest': run['result_digest'],
+                'reproducibility_key': run['reproducibility_key']})
         if scope["kind"] == "INDIVIDUAL" and "investigation" not in section:
             versions = investigation_versions(scope["investigation_id"])
             captured_version = scope.get("investigation_version")
@@ -3287,6 +3347,16 @@ def _research_sections_html(sections: list[dict[str, Any]]) -> str:
     parts = ["<h2>Research scopes</h2>"]
     for section in sections:
         parts.append(f"<h3>{html.escape(section['label'])}</h3><p class=\"meta\">Runs {html.escape(', '.join(section['run_ids']))}</p>")
+        for experimental in section.get('experimental_results', []):
+            from .experiments import result_html
+            parts.append(f"<p>{html.escape(experimental['run_id'])} · {html.escape(experimental['method_id'])} "
+                         f"v{html.escape(experimental['method_version'])} · digest {html.escape(experimental['result_digest'])} · "
+                         f"reproducibility {html.escape(experimental['reproducibility_key'])}</p>")
+            if experimental['method_id'] == 'METH-ONSET-EXACT':
+                from .randomized_onset import result_html
+            parts.append(result_html(experimental['result'], chart=True))
+        if len(section.get('experimental_results', [])) == len(section['run_ids']):
+            continue
         investigation = section.get("investigation")
         if not investigation:
             continue

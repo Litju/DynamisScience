@@ -159,7 +159,8 @@ def test_native_events_screen_opens_athletes_and_starts_follow_ups(service, tmp_
                for card in feed.cards()[1:])
     next(b for b in feed.cards()[0].findChildren(QPushButton) if b.text() == "Open athlete").click()
     idle()
-    assert window.perspectives.currentWidget() is window.squad and "P03" in window.squad.athlete_page.header.text()
+    assert window.perspectives.currentWidget() is window.workbench
+    assert window.research.training_context.view["query"]["subject_id"] == "P03"
     window._show_events_mode()
     idle()
     monkeypatch.setattr(QInputDialog, "getText", lambda *args, **kwargs: ("Load spike follow-up", True))

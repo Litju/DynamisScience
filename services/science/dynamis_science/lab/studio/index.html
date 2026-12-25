@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DynamisScience Studio</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="tags"></div>
+<header>
+  <button id="brand" data-go="home" aria-label="DynamisScience, all questions"><i></i>Dynamis<span>Science</span></button>
+  <p id="source"></p>
+  <div class="tools"><button id="back" hidden>Undo</button><button id="numbers" aria-pressed="false">Numbers</button><button id="lamp" aria-pressed="false">Lights down</button></div>
+</header>
+<main id="say" tabindex="-1"></main>
+<section id="board" aria-label="Cards" hidden></section>
+<aside id="panel" aria-label="Controls"></aside>
+<section id="sheet" aria-label="Numbers" hidden></section>
+<footer>
+  <nav id="rail" aria-label="Labs"></nav>
+  <form id="ask"><input id="q" autocomplete="off" aria-label="Ask in your own words" placeholder="Ask: 4 matches for the starters, lighter training"><button aria-label="Ask">↵</button></form>
+</footer>
+<div id="tip" role="status" hidden></div>
+<script src="data.js"></script>
+<script src="world.js"></script>
+<script src="kit.js"></script>
+<script src="engine.js"></script>
+<script src="live.js"></script>
+<script src="studio.js"></script>
+</body>
+</html>

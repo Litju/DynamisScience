@@ -822,6 +822,7 @@ def admit_artifact(artifact_id: str, family: str, metadata: dict[str, Any]) -> d
             "qc_operations": qc_operations,
             "exclusion_criteria": assessment.get("rejected_record_ids", []) + assessment.get("quarantined_record_ids", []),
             "instrument_metadata": [get_instrument(iid) for iid in _safe_column_values(artifact, "instrument_id") if get_instrument(iid)],
+            "protocol_metadata": [get_protocol(pid) for pid in _safe_column_values(artifact, "protocol_id") if get_protocol(pid)],
             "metric_definitions": [],
             "algorithm_versions": {"admission": PARSER_VERSION},
             "schema_version": SCHEMA_VERSION,
@@ -881,6 +882,7 @@ def get_admission_record(record_id: str) -> dict[str, Any] | None:
 
 def list_admitted_snapshots() -> list[dict[str, Any]]:
     snapshots = []
+    approved = None
     admitted_dir = _admitted_dir()
     if admitted_dir.exists():
         for path in admitted_dir.iterdir():
@@ -888,8 +890,16 @@ def list_admitted_snapshots() -> list[dict[str, Any]]:
                 snapshot_file = path / "snapshot.json"
                 if snapshot_file.exists():
                     snapshot = json.loads(snapshot_file.read_text(encoding="utf-8"))
-                    if snapshot.get("id") == path.name:
-                        snapshots.append(snapshot)
+                    if snapshot.get("id") != path.name:
+                        continue
+                    if snapshot.get("admission_metadata", {}).get("import", {}).get("reconciliation"):
+                        from .reconciliation import approved_snapshots
+
+                        if approved is None:
+                            approved = approved_snapshots()
+                        if snapshot["id"] not in approved:
+                            continue
+                    snapshots.append(snapshot)
     return snapshots
 
 

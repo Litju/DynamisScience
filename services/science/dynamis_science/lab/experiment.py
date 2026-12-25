@@ -1,0 +1,226 @@
+"""Experiments that are written down before the data exist: who gets what and when is drawn at random, the analysis is fixed, and the chance of seeing an effect is known.
+
+Because chance decides who gets which condition, the result may be read as an effect of the condition on these persons. That holds only while the
+sheet follows the registration, so every departure is counted and, when there are too many, the causal wording is withdrawn.
+"""
+from __future__ import annotations
+
+import itertools
+from datetime import datetime
+from typing import Annotated, Literal
+
+import numpy as np
+import polars as pl
+from pydantic import Field, model_validator
+from scipy import stats
+
+from .analyse import _done, _fmt, _mean_ci, _normal_p, _serial, table
+from .response import Refusal
+from .sheets import Name, Ref, one_protocol, role
+from .squad import Request
+
+VERSION = "experiment@1.0.0"
+EXACT = 14       # up to this many pairs every possible draw is counted; above it 20,000 are drawn
+
+
+class RegisterExperiment(Request):
+    """Write an experiment down before it starts: two conditions, who gets which and when (drawn at random), what is measured, and how it will be judged."""
+    name: Name
+    question: Annotated[str, Field(min_length=5, max_length=500)]
+    design: Literal["one person", "crossover", "groups"]
+    conditions: Annotated[list[Name], Field(min_length=2, max_length=2)]        # the first is the comparison
+    persons: Annotated[list[Name], Field(min_length=1, max_length=500)]
+    pairs: Annotated[int, Field(ge=1, le=60)] = 1        # how often each person gets both conditions; groups use 1
+    outcome: Name
+    unit: Annotated[str, Field(max_length=30)] | None = None
+    smallest: Annotated[float, Field(gt=0)]        # the smallest difference that matters
+    noise: Annotated[float, Field(gt=0)]        # SD of one test of the same person on another day (typical error)
+    between: Annotated[float, Field(gt=0)] | None = None        # SD between persons, for groups; or SD of persons' own responses, for a crossover
+    rest: Annotated[str, Field(max_length=300)] = ""        # what separates the sessions, so that one condition does not run into the next
+    seed: Annotated[int, Field(ge=0, le=2**31)] = 1
+
+    @model_validator(mode="after")
+    def _fits(self):
+        if len(set(self.persons)) < len(self.persons) or self.conditions[0] == self.conditions[1]:
+            raise ValueError("name every person and condition once")
+        if self.design == "one person" and (len(self.persons) > 1 or self.pairs < 6):
+            raise ValueError("one person needs at least 6 pairs of sessions: with fewer, even a perfect result can be chance")
+        if self.design == "crossover" and len(self.persons) < 6:
+            raise ValueError("a crossover needs at least 6 persons")
+        if self.design == "groups" and (len(self.persons) < 8 or self.pairs != 1 or self.between is None):
+            raise ValueError("groups need at least 8 persons, one session each, and the SD between persons")
+        return self
+
+
+class AnalyseExperiment(Request):
+    """Analyse a registered experiment exactly as it was registered, and count every departure from it."""
+    experiment: str
+    sheet: str
+    outcome: Ref
+    session: Ref | None = None        # the column with the session number of the registration; not needed for groups
+    received: Ref | None = None        # the condition that was really given, if it was recorded
+
+
+def spread(r: RegisterExperiment) -> tuple[float, float, int]:
+    """(SD of one independent difference, factor that turns it into the error of the mean, degrees of freedom)."""
+    n = len(r.persons)
+    if r.design == "one person":
+        return np.sqrt(2) * r.noise, 1 / np.sqrt(r.pairs), r.pairs - 1
+    if r.design == "crossover":
+        return float(np.hypot(r.noise * np.sqrt(2 / r.pairs), r.between or 0)), 1 / np.sqrt(n), n - 1
+    return float(np.hypot(r.noise, r.between)), np.sqrt(1 / (n // 2) + 1 / (n - n // 2)), n - 2
+
+
+def power(effect: float, error: float, df: float) -> float:
+    crit = stats.t.ppf(.975, df)
+    return float(stats.nct.sf(crit, df, effect / error) + stats.nct.cdf(-crit, df, effect / error))
+
+
+def register(r: RegisterExperiment) -> dict:
+    rng, a, rows = np.random.default_rng(r.seed), r.conditions, []
+    if r.design == "groups":
+        n = len(r.persons)
+        mixed = [r.persons[i] for i in rng.permutation(n)]
+        given = {p: a[j % 2] for j, p in enumerate(mixed)}
+        rows = [[p, 1, given[p]] for p in r.persons]
+    else:
+        # in each pair chance decides the order; in a crossover both orders are equally common in every pair, as far as the number allows
+        for k in range(r.pairs):
+            first = rng.permutation([j % 2 for j in range(len(r.persons))]) if r.design == "crossover" else rng.integers(0, 2, 1)
+            for i, p in enumerate(r.persons):
+                rows += [[p, 2 * k + 1, a[first[i]]], [p, 2 * k + 2, a[1 - first[i]]]]
+        rows.sort(key=lambda q: (r.persons.index(q[0]), q[1]))
+    sd, factor, df = spread(r)
+    chance, half, unit = power(r.smallest, sd * factor, df), float(stats.t.ppf(.975, df) * sd * factor), f" {r.unit}" if r.unit else ""
+    sizes = [("one person", "pairs", range(6, 61)), ("crossover", "persons", range(6, 501)), ("groups", "persons", range(8, 501, 2))]
+    word, options = next((w, o) for d, w, o in sizes if d == r.design)
+    need = next((m for m in options if power(r.smallest, *(lambda s, f, v: (s * f, v))(*_with(r, m))) >= .8), None)
+    curve = [[float(e), 100 * power(e, sd * factor, df)] for e in r.smallest * np.linspace(.25, 3, 12)]
+    reading = f"If the true difference is {_fmt(r.smallest)}{unit}, this experiment will see it in {100 * chance:.0f} of 100 tries."
+    cautions = []
+    if chance < .8:
+        reading += f" That is too few. {need} {word} would give 80." if need else f" That is too few, and even {options[-1]} {word} would not give 80."
+    cautions.append("Keep the list of who gets what away from those who take part and those who measure, if you can.")
+    if r.design != "groups":
+        cautions.append(f"One condition must not run into the next. {r.rest or 'Nothing is written about rest between sessions.'}")
+    if r.design == "one person":
+        cautions.append("The answer will be about this person only.")
+    return dict(reading=reading, tables=[table("Who gets what", ["Person", "Session", "Condition"], rows), table("Chance of seeing a true difference", [f"True difference{f' ({r.unit})' if r.unit else ''}", "Chance, %"], curve)],
+                analysis=ANALYSIS[r.design], power=100 * chance, needed=need, half_width=half, cautions=cautions, checks=[], left_out=0, figure=None)
+
+
+ANALYSIS = {"one person": "Mean of the differences within pairs, with a t interval over pairs, and the exact test of all orders that chance could have drawn. Two-sided, 5%.",
+            "crossover": "Mean over persons of each person's difference between the conditions, with a t interval over persons. Two-sided, 5%.", "groups": "Difference between the two groups as they were drawn, with a Welch interval. Two-sided, 5%."}
+
+
+def _with(r: RegisterExperiment, m: int) -> tuple[float, float, int]:
+    c = r.model_copy(update=dict(pairs=m) if r.design == "one person" else dict(persons=[str(i) for i in range(m)]))
+    return spread(c)
+
+
+def flip_p(d: np.ndarray, rng) -> float:
+    """Share of all equally likely orders that give a mean difference at least as far from zero."""
+    n, seen = len(d), abs(d.mean())
+    signs = np.array(list(itertools.product((1, -1), repeat=n))) if n <= EXACT else rng.choice((1, -1), (20000, n))
+    far = np.abs(signs @ d / n) >= seen - 1e-12 * max(1., np.abs(d).max())
+    return float(far.mean()) if n <= EXACT else float((far.sum() + 1) / (len(far) + 1))
+
+
+def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment, registered: str) -> dict:
+    q = RegisterExperiment(**plan["request"])
+    who, when = role(columns, "subject"), role(columns, "time")
+    if not who:
+        raise Refusal("Say which column holds the subject first.")
+    if columns.get(r.outcome, {}).get("type") not in ("number", "integer"):
+        raise Refusal(f"{r.outcome} is not a number column.")
+    if q.unit and columns[r.outcome]["unit"] != q.unit:
+        raise Refusal(f"The registration is in {q.unit}; {r.outcome} is in {columns[r.outcome]['unit'] or 'no stated unit'}. Set or convert the unit.")
+    if q.design != "groups" and not r.session:
+        raise Refusal("Say which column holds the session number.")
+    if r.session and columns.get(r.session, {}).get("type") != "integer":
+        raise Refusal(f"{r.session} must hold the session numbers as whole numbers.")
+    if r.received and r.received not in columns:
+        raise Refusal(f"There is no column {r.received!r}.")
+    one_protocol(frame, columns, {r.received})
+    ask = {"_who": pl.col(who).cast(pl.String), "_n": pl.col(r.session).cast(pl.Int64) if r.session else pl.lit(1, pl.Int64), "_y": pl.col(r.outcome).cast(pl.Float64)}
+    if r.received:
+        ask["_got"] = pl.col(r.received).cast(pl.String)
+    if when and columns[when]["type"] in ("date", "datetime"):
+        ask["_day"] = pl.col(when).cast(pl.Date)
+    data = frame.select(**ask).filter(pl.col("_who").is_not_null() & pl.col("_n").is_not_null())
+    if data.select("_who", "_n").is_duplicated().any():
+        raise Refusal("Some sessions have several rows. An experiment has one value for each person and session.")
+    drawn = pl.DataFrame(plan["tables"][0]["rows"], schema={"_who": pl.String, "_n": pl.Int64, "_given": pl.String}, orient="row")
+    both = drawn.join(data, on=["_who", "_n"], how="left")
+    extra = len(data.join(drawn, on=["_who", "_n"], how="anti"))
+    lost = int(both["_y"].is_null().sum())
+    swapped = int(both.filter(pl.col("_y").is_not_null() & pl.col("_got").is_not_null() & (pl.col("_got") != pl.col("_given"))).height) if r.received else 0
+    early = int((both["_day"].drop_nulls() < datetime.fromisoformat(registered).date()).sum()) if "_day" in both.columns else 0
+    a, b = q.conditions
+    checks, rng = [], np.random.default_rng(q.seed)
+    if q.design == "groups":
+        x, y = (both.filter(pl.col("_given") == c)["_y"].drop_nulls().to_numpy() for c in (a, b))
+        if min(len(x), len(y)) < 3:
+            raise Refusal("At least 3 persons in each group need a value.")
+        va, vb = x.var(ddof=1) / len(x), y.var(ddof=1) / len(y)
+        if va + vb <= 0:
+            raise Refusal("The values do not differ at all, so there is no error to judge against.")
+        mean, df = float(y.mean() - x.mean()), (va + vb) ** 2 / (va ** 2 / (len(x) - 1) + vb ** 2 / (len(y) - 1))
+        half, p, units = float(stats.t.ppf(.975, df) * np.sqrt(va + vb)), float(2 * stats.t.sf(abs(mean) / np.sqrt(va + vb), df)), len(x) + len(y)
+        rows = [[a, float(x.mean()), *_mean_ci(x), len(x)], [b, float(y.mean()), *_mean_ci(y), len(y)]]
+        detail = table("Each group", ["Condition", f"Mean {q.outcome}", "Low 95%", "High 95%", "Persons"], rows)
+        checks.append(dict(name="Normal spread in each group (Shapiro-Wilk p)", rows=[[_normal_p(x), _normal_p(y)]]))
+
+    else:
+        pair = both.with_columns(k=(pl.col("_n") - 1) // 2, s=pl.when(pl.col("_given") == b).then(1.).otherwise(-1.)).drop_nulls("_y")
+        d = pair.group_by("_who", "k").agg(d=(pl.col("_y") * pl.col("s")).sum(), n=pl.len(), first=(pl.col("s").sort_by("_n").first())).filter(pl.col("n") == 2).sort("_who", "k")
+        if q.design == "one person":
+            v = d["d"].to_numpy()
+            if len(v) < 6:
+                raise Refusal(f"Only {len(v)} pairs are complete; 6 are needed.")
+            detail = table("Each pair", ["Pair", f"{b} minus {a}"], [[int(k) + 1, float(x)] for k, x in zip(d["k"], v)])
+            serial = _serial(v - v.mean(), np.zeros(len(v), int)) if len(v) > 7 else None
+            checks.append(dict(name="Left-over link between neighbouring pairs", rows=[[serial]]))
+        else:
+            each = d.group_by("_who").agg(pl.col("d").mean(), pl.len().alias("n")).sort("_who")
+            v = each["d"].to_numpy()
+            if len(v) < 6:
+                raise Refusal(f"Only {len(v)} persons have a complete pair; 6 are needed.")
+            detail = table("Each person", ["Person", f"{b} minus {a}", "Pairs"], each.rows())
+        if v.std() <= 1e-12 * max(1., np.abs(v).max()):
+            raise Refusal("The differences are all the same, so there is no error to judge against.")
+        late, soon = d.filter(pl.col("first") < 0)["d"].to_numpy(), d.filter(pl.col("first") > 0)["d"].to_numpy()       # order drawn at random, so it should not matter
+        checks.append(dict(name=f"Does the order matter? Difference when {a} came first and when {b} came first", rows=[[float(late.mean()) if len(late) else None, float(soon.mean()) if len(soon) else None]]))
+        checks.append(dict(name="Normal spread of the differences (Shapiro-Wilk p)", rows=[[_normal_p(v)]]))
+        mean, se = float(v.mean()), v.std(ddof=1) / np.sqrt(len(v))
+        half, units = float(stats.t.ppf(.975, len(v) - 1) * se), len(v)
+        p = flip_p(v, rng) if q.design == "one person" else float(2 * stats.t.sf(abs(mean) / se, len(v) - 1))
+    low, high, unit, planned = mean - half, mean + half, f" {q.unit}" if q.unit else "", len(drawn)
+    bad = (lost + swapped) / planned
+    broken = early > 0 or bad > .1
+    sure = p < .05 and (low > 0 or high < 0)
+    size = f"{_fmt(abs(mean))}{unit} {'more' if mean > 0 else 'less'}"
+    span = f"95% range {_fmt(low)} to {_fmt(high)}"
+    place = f" in {q.persons[0]}" if q.design == "one person" else " in these persons"
+    if not sure:
+        reading = f"No clear difference: {b} against {a} is {_fmt(mean)}{unit}, {span}. " + ("Differences that matter are ruled out." if -q.smallest < low and high < q.smallest else "A difference that matters is still possible.")
+    elif broken:
+        reading = f"With {b}, {q.outcome} was {size} than with {a}{place}, {span}. It may not be read as an effect, because the experiment was not carried out as registered."
+    else:
+        reading = f"{b} gives {size} {q.outcome} than {a}{place}, {span}. " + ("All of that range is larger than what matters." if min(abs(low), abs(high)) >= q.smallest else "All of that range is smaller than what matters." if max(abs(low), abs(high)) < q.smallest else "Part of that range is smaller than what matters.")
+    cautions = []
+    if early:
+        cautions.append(f"{early} tests are dated before the registration. This is an exploration, not a registered experiment.")
+    if lost:
+        cautions.append(f"{lost} of {planned} planned sessions have no value. If they are missing for a reason linked to the condition, the result is off.")
+    if swapped:
+        cautions.append(f"In {swapped} sessions another condition was given than drawn. The analysis keeps to what was drawn.")
+    if extra:
+        cautions.append(f"{extra} rows of the sheet are not in the registration and were not used.")
+    if not r.received:
+        cautions.append("Which condition was really given is not recorded in the sheet, so nobody can check that the draw was followed.")
+    cautions.append("The answer is about this person only." if q.design == "one person" else "It is about persons like these, under these conditions.")
+    found = [[f"{b} minus {a}", mean, low, high, p, q.smallest, units]]
+    out = _done(reading, [table(f"{q.outcome}{f' ({q.unit})' if q.unit else ''}", ["Comparison", "Difference", "Low 95%", "High 95%", "p", "Smallest that matters", "Pairs" if q.design == "one person" else "Persons"], found), detail,
+                          table("Kept to the registration?", ["Planned sessions", "Without a value", "Another condition given", "Dated before registration", "Not registered"], [[planned, lost, swapped, early, extra]])], lost, cautions, checks)
+    return out | dict(kept=not broken, analysis=plan["analysis"], registered=registered, question=q.question, persons=units)

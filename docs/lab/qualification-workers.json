@@ -1,0 +1,142 @@
+{
+ "repeats": 100,
+ "engines": [
+  {
+   "engine": "r",
+   "name": "R",
+   "available": true,
+   "version": "4.6.2"
+  },
+  {
+   "engine": "julia",
+   "name": "Julia",
+   "available": true,
+   "version": "1.13.5"
+  }
+ ],
+ "cases": [
+  {
+   "method": "state_space",
+   "case": "no drift",
+   "refused": 0,
+   "seconds_median": 0.683,
+   "peak_mb": 225,
+   "latent95": 0.99,
+   "test95": 0.96,
+   "width": 3.9399680496366627
+  },
+  {
+   "method": "state_space",
+   "case": "slow drift",
+   "refused": 0,
+   "seconds_median": 0.782,
+   "peak_mb": 225,
+   "latent95": 0.875,
+   "test95": 0.95,
+   "width": 5.211179448980811
+  },
+  {
+   "method": "state_space",
+   "case": "fast drift",
+   "refused": 0,
+   "seconds_median": 0.771,
+   "peak_mb": 225,
+   "latent95": 0.93,
+   "test95": 0.945,
+   "width": 7.442455009016303
+  },
+  {
+   "method": "state_space",
+   "case": "heavy-tailed tests",
+   "refused": 0,
+   "seconds_median": 0.8654999999999999,
+   "peak_mb": 225,
+   "latent95": 0.89,
+   "test95": 0.965,
+   "width": 5.103960760970009
+  },
+  {
+   "method": "state_space",
+   "case": "a step halfway",
+   "refused": 0,
+   "seconds_median": 0.878,
+   "peak_mb": 225,
+   "latent95": 1.0,
+   "test95": 0.985,
+   "width": 7.240777450309333
+  },
+  {
+   "method": "state_space",
+   "case": "steady trend",
+   "refused": 0,
+   "seconds_median": 0.832,
+   "peak_mb": 225,
+   "latent95": 1.0,
+   "test95": 0.95,
+   "width": 5.778748000916465
+  },
+  {
+   "method": "mixed_model",
+   "case": "no effect, 8 athletes",
+   "refused": 0,
+   "seconds_median": 0.8725,
+   "peak_mb": 112,
+   "slope95": 0.95,
+   "bias": 0.0047474410445006885
+  },
+  {
+   "method": "mixed_model",
+   "case": "effect, 8 athletes",
+   "refused": 0,
+   "seconds_median": 0.9035,
+   "peak_mb": 112,
+   "slope95": 0.98,
+   "bias": -0.012419387568204814
+  },
+  {
+   "method": "mixed_model",
+   "case": "effect, 20 athletes, 30% missing",
+   "refused": 0,
+   "seconds_median": 1.2645,
+   "peak_mb": 112,
+   "slope95": 0.94,
+   "bias": -0.0018370428479225409
+  },
+  {
+   "method": "mixed_model",
+   "case": "individual slopes, fitted",
+   "refused": 0,
+   "seconds_median": 0.962,
+   "peak_mb": 112,
+   "slope95": 0.98,
+   "bias": 0.010290042035455702
+  },
+  {
+   "method": "mixed_model",
+   "case": "individual slopes, ignored",
+   "refused": 0,
+   "seconds_median": 1.486,
+   "peak_mb": 112,
+   "slope95": 0.74,
+   "bias": -0.003328853548255255
+  },
+  {
+   "method": "mixed_model",
+   "case": "serially related tests, ignored",
+   "refused": 0,
+   "seconds_median": 1.0915,
+   "peak_mb": 112,
+   "slope95": 0.76,
+   "bias": 0.0020210109195573814
+  },
+  {
+   "method": "mixed_model",
+   "case": "serially related tests, fitted",
+   "refused": 0,
+   "seconds_median": 0.991,
+   "peak_mb": 123,
+   "slope95": 0.96,
+   "bias": 0.0041838893757614164
+  }
+ ]
+}

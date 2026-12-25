@@ -1,0 +1,107 @@
+{
+ "rule": "Each study: 16 persons, 12 tests in 180 days, one exposure. The search may use 60 to 130% of usual, 100% on average,\nover four weeks. It is qualified for a truth when (a) the 95% range of its gain holds the true gain in at least 90% of studies, (b) the promised\ngain is on average no more than 10% of the best possible gain above the true one, and (c) it reaches at least 80% of the best possible gain on average.\nA truth without an effect needs (a) and a clear gain claimed in at most 10%. Seeds start at 8,000,000 and were not used while building.",
+ "version": "search@1.0.0",
+ "model": "models@1.0.0",
+ "engines": [
+  {
+   "engine": "r",
+   "name": "R",
+   "available": true,
+   "version": "4.6.2",
+   "path": "C:\\Users\\Usuario\\AppData\\Local\\Programs\\R\\R-4.6.2\\bin\\Rscript.exe"
+  },
+  {
+   "engine": "julia",
+   "name": "Julia",
+   "available": true,
+   "version": "1.13.5",
+   "path": "D:\\SWE_HOME\\tools\\dynamis-science\\julia-1.13.5\\bin\\julia.exe"
+  }
+ ],
+ "cases": [
+  {
+   "case": "one lasting effect",
+   "settings": {
+    "slow": 0.12
+   },
+   "studies": 30,
+   "refused": 0,
+   "true": 0.15,
+   "best": 0.15,
+   "promised": 0.151,
+   "inside": 0.933,
+   "claimed": 1.0,
+   "last_highest": 1.0,
+   "reached": 1.0,
+   "qualified": true
+  },
+  {
+   "case": "lasting gain and short tiredness, both modelled",
+   "settings": {
+    "slow": 0.16,
+    "fast": -0.1,
+    "two": true
+   },
+   "studies": 30,
+   "refused": 1,
+   "true": 0.687,
+   "best": 0.687,
+   "promised": 0.648,
+   "inside": 0.931,
+   "claimed": 1.0,
+   "last_highest": 0.0,
+   "reached": 1.0,
+   "qualified": true
+  },
+  {
+   "case": "lasting gain and short tiredness, tiredness not modelled",
+   "settings": {
+    "slow": 0.16,
+    "fast": -0.1
+   },
+   "studies": 30,
+   "refused": 20,
+   "true": -0.08,
+   "best": 0.667,
+   "promised": 0.313,
+   "inside": 0.1,
+   "claimed": 0.9,
+   "last_highest": 0.2,
+   "reached": -0.119,
+   "qualified": false
+  },
+  {
+   "case": "no effect",
+   "settings": {
+    "slow": 0.0
+   },
+   "studies": 30,
+   "refused": 0,
+   "true": 0.0,
+   "best": 0.0,
+   "promised": 0.001,
+   "inside": 0.967,
+   "claimed": 0.033,
+   "last_highest": 0.067,
+   "reached": null,
+   "qualified": true
+  },
+  {
+   "case": "effect levels off",
+   "settings": {
+    "slow": 0.12,
+    "bend": true
+   },
+   "studies": 30,
+   "refused": 0,
+   "true": 0.141,
+   "best": 0.141,
+   "promised": 0.113,
+   "inside": 0.733,
+   "claimed": 1.0,
+   "last_highest": 1.0,
+   "reached": 1.0,
+   "qualified": false
+  }
+ ]
+}
