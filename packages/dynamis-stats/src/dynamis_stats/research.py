@@ -42,12 +42,18 @@ def normal_score(y, mean, variance):
 
 
 RESEARCH = Registry((*REGISTRY.methods.values(),
+    Method("research.paired_curve", 52, "Paired mean difference at registered physical times", "time-and-outcome",
+           "Independent people, common grid, marginally Gaussian paired differences",
+           "research.paired_curve", "bonferroni-t/v1", runtime="inference"),
     Method("research.fpca", 50, "Leading mode of variation on a common physical time grid", "time-and-outcome",
            "One complete prespecified trace per independent person, trapezoidal inner product",
            "research.fpca", "trapezoid/v1", runtime="inference"),
     Method("research.standardize", 49, "Standardized mean difference at fixed stratum weights", "same",
            "One complete observation per independent person and common support in each baseline stratum",
            "research.standardize", "fixed-strata/v1", runtime="inference"),
+    Method("research.aipw", 51, "Population mean contrast under baseline adjustment", "same",
+           "Independent complete people, two held-out folds and overlapping baseline strata",
+           "research.aipw", "two-fold-strata/v1"),
     Method("research.crossover", 47, "B minus A paired effect", "same",
            "Balanced randomized AB/BA, known contrast SE, no period or carryover effect",
            "research.crossover", "normal-hierarchy/v1"),
@@ -127,6 +133,44 @@ def paired_agreement(rows):
                 limits=[bias-radius, bias+radius], within=within, between=between)
 
 
+def aipw(rows, *, bias_bound, seed):
+    """Two-fold ATE score, Chernozhukov et al. (2018) (arXiv:1608.00060)."""
+    from random import Random
+    from statistics import fmean, stdev
+    if type(seed) is not int or not 1 <= seed <= 1000000:
+        raise ValueError("Require a prespecified allocation seed.")
+    # Reuse the complete person, binary coding, variance and overlap checks.
+    standardize(rows, bias_bound=bias_bound)
+    ordered = sorted(rows)
+    Random(seed).shuffle(ordered)
+    scores, weights, overlap = [], [[], []], []
+    groups = sorted({g.strip() for _,g,_,_ in rows})
+    for fold in range(2):
+        cells = {g: [[], []] for g in groups}
+        for _, group, arm, value in ordered[1-fold::2]:
+            cells[group.strip()][arm].append(value)
+        nuisance = {}
+        for group, (control, treated) in cells.items():
+            n0, n1 = len(control), len(treated)
+            p = n1/(n0+n1) if n0+n1 else 0.
+            if min(n0, n1) < 10 or not .1 <= p <= .9:
+                raise ValueError("Insufficient training overlap in a fold. Require ten per arm and 10–90% treated.")
+            nuisance[group] = p, fmean(control), fmean(treated)
+            overlap.append([fold, group, n0, n1, p])
+        for _, group, arm, value in ordered[fold::2]:
+            p, m0, m1 = nuisance[group.strip()]
+            weight = 1/(p if arm else 1-p)
+            weights[arm].append(weight)
+            scores.append(m1-m0 + (weight*(value-m1) if arm else -weight*(value-m0)))
+    estimate, se = fmean(scores), stdev(scores)/len(scores)**.5
+    if se < 1e-12:
+        raise ValueError("Degenerate score variance.")
+    radius = NormalDist().inv_cdf(.975)*se
+    return dict(estimate=estimate, se=se, interval=[estimate-radius,estimate+radius],
+                sensitivity=[estimate-radius-bias_bound,estimate+radius+bias_bound],
+                ess=[fsum(w)**2/fsum(x*x for x in w) for w in weights], overlap=overlap)
+
+
 def standardize(rows, *, bias_bound):
     """Conditional on the empirical stratum counts. Welch approximation across independent cells."""
     from statistics import variance
@@ -166,6 +210,37 @@ def standardize(rows, *, bias_bound):
     radius = float(t.ppf(.975,df))*total**.5
     return dict(estimate=estimate, se=total**.5, df=df, interval=[estimate-radius,estimate+radius],
                 sensitivity=[estimate-radius-bias_bound,estimate+radius+bias_bound], strata=diagnostics)
+
+
+def paired_curve(rows, *, maximum_gap):
+    """Simultaneous paired Student intervals over a fixed finite grid (NIST 7.4.7.3)."""
+    from scipy.stats import t
+    from statistics import fmean, stdev
+    if not finite(maximum_gap) or maximum_gap <= 0 or not 20 <= len(rows) <= 100000:
+        raise ValueError("Check sample budget and time gap.")
+    curves = {}
+    for person, time, before, after in rows:
+        if not isinstance(person, str) or not person.strip() or not all(map(finite, (time,before,after))):
+            raise ValueError("Require complete paired readings and person IDs.")
+        trace = curves.setdefault(person.strip(), {})
+        if time in trace:
+            raise ValueError("Duplicate time within person.")
+        trace[time] = after-before
+    n = len(curves)
+    grid = sorted(next(iter(curves.values())))
+    if n < 10 or not 2 <= len(grid) <= 2000 or any(sorted(c) != grid for c in curves.values()):
+        raise ValueError("Require ten independent people and the same 2–2000 registered times.")
+    if any(b-a > maximum_gap for a,b in zip(grid,grid[1:])):
+        raise ValueError("Gap exceeds registered limit.")
+    critical = float(t.isf(.025/len(grid), n-1))
+    band = []
+    for time in grid:
+        differences = [curve[time] for curve in curves.values()]
+        mean, se = fmean(differences), stdev(differences)/n**.5
+        if se < 1e-12:
+            raise ValueError("Degenerate paired differences on the registered grid.")
+        band.append([time,mean,se,mean-critical*se,mean+critical*se])
+    return dict(people=n, band=band, critical=critical)
 
 
 def fpca(rows, *, maximum_gap):
