@@ -269,7 +269,7 @@ def crps(draws: np.ndarray, y: np.ndarray) -> np.ndarray:
     return np.abs(draws - y).mean(0) - (s * (2 * np.arange(1, m + 1) - m - 1)[:, None]).sum(0) / (m * m)
 
 
-def later(f: Fitted, panel: Panel, rng) -> dict:
+def later(f: Fitted, panel: Panel, rng, *, frozen_history=False) -> dict:
     """Forecast every later test of the same persons from what was known at the cut, given the exposure that then happened."""
     draws, y, who, ahead = [], [], [], []
     for i, w in enumerate(f.cut["persons"]):
@@ -280,7 +280,17 @@ def later(f: Fitted, panel: Panel, rng) -> dict:
         if not len(rows):
             continue
         times = rows["_t"].to_numpy()
-        events = [(e["_t"].to_numpy(), e["x"].to_numpy()) for e in (ev.filter(pl.col("_who") == w) for ev in panel.events[:f.K])]
+        events = []
+        for k, ev in enumerate(panel.events[:f.K]):
+            if frozen_history:
+                # A kept fit retains its original history. Only subsequent events
+                # may come from the newer sheet when scoring that fit.
+                old = f.cut["events"][k].filter((pl.col("_who") == w) & (pl.col("_t") <= f.cut["until"]))
+                new = ev.filter((pl.col("_who") == w) & (pl.col("_t") > f.cut["until"]))
+                events.append((np.concatenate([old["_t"].to_numpy(), new["_t"].to_numpy()]), np.concatenate([old["x"].to_numpy(), new["x"].to_numpy()])))
+            else:
+                e = ev.filter(pl.col("_who") == w)
+                events.append((e["_t"].to_numpy(), e["x"].to_numpy()))
         level, _ = f.level(i, times, _shared(f.cut["coding"], rows), events, rng)
         draws.append(level + rng.standard_normal(level.shape) * f.scatter()[:, None])
         y.append(rows[panel.r.outcome].to_numpy()), who.extend([w] * len(rows)), ahead.append(times - f.last[i])
@@ -524,6 +534,8 @@ def compare(old: dict, new: dict, tested: dict | None, late: int = 0) -> dict:
     tables = [table("Estimates, older and newer", ["Quantity", "Older", "Low 95%", "High 95%", "Newer", "low 95%", "high 95%", "Change", "More than the uncertainty"], rows)]
     if tested:
         reading += f" The older one forecast {tested['tests']} tests that came later: {tested['inside']:.0f}% fell inside its 95% range."
+        if tested.get("exposure_changes"):
+            reading += f" {tested['exposure_changes']} historical exposure entries differ; scoring kept the older history and used newer records only after its cutoff."
         tables.append(table("The older model on tests that came later", ["Tests", "Persons", "Error score (CRPS)", "Typical miss", "Inside the 95% range, %"], [[tested[k] for k in ("tests", "persons", "score", "miss", "inside")]]))
     return dict(reading=reading, tables=tables, cautions=["Neither revision replaces the other. Both stay in the workspace."], checks=[], left_out=0)
 
@@ -531,12 +543,18 @@ def compare(old: dict, new: dict, tested: dict | None, late: int = 0) -> dict:
 def tested(f: Fitted, panel: Panel, until: float) -> dict | None:
     """How a kept model did on tests that were made after its data ended. Nothing is fitted again."""
     try:
-        found = later(Fitted(f.cut | dict(until=until), f.exposures, f.trend, f.drift, dict(theta=f.theta, beta=f.beta, sigma=f.sigma, own=f.own)), panel, np.random.default_rng(5))
+        found = later(Fitted(f.cut | dict(until=until), f.exposures, f.trend, f.drift, dict(theta=f.theta, beta=f.beta, sigma=f.sigma, own=f.own)), panel, np.random.default_rng(5), frozen_history=True)
     except Refusal:
         return None
     d, y = found["draws"], found["y"]
     low, high = np.quantile(d, [.025, .975], axis=0)
-    return dict(tests=len(y), persons=len(set(found["who"])), score=float(crps(d, y).mean()), miss=float(np.abs(np.median(d, 0) - y).mean()), inside=float(100 * ((y >= low) & (y <= high)).mean()))
+    changes = 0
+    for old, new in zip(f.cut["events"], panel.events):
+        def history(e):
+            return {(w, t): x for w, t, x in e.filter(pl.col("_who").is_in(f.cut["persons"]) & (pl.col("_t") <= until)).select("_who", "_t", "x").iter_rows()}
+        a, b = history(old), history(new)
+        changes += sum(a.get(k) != b.get(k) for k in a.keys() | b.keys())
+    return dict(tests=len(y), persons=len(set(found["who"])), score=float(crps(d, y).mean()), miss=float(np.abs(np.median(d, 0) - y).mean()), inside=float(100 * ((y >= low) & (y <= high)).mean()), exposure_changes=changes)
 
 
 def pack(arrays: dict) -> bytes:
