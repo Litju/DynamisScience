@@ -1140,6 +1140,8 @@ class Lab:
                 raise Refusal("Choose a supported research analysis for each workflow step.")
             tick(index/len(r.steps))
             out = self.preview("analyse", step, lambda f: tick((index+f)/len(r.steps)))
+            if "worker" in out:
+                out["worker"] = {k:v for k,v in out["worker"].items() if k!="measured"}
             outputs.append({k:v for k,v in out.items() if k not in ("digest","environment","tables","cautions")})
             tables.extend(t | dict(title=f"{index+1}. {t['title']}") for t in out["tables"])
             cautions.extend(f"{index+1}. {note}" for note in out["cautions"])
