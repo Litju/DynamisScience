@@ -261,9 +261,28 @@ class Functional(Request):
     maximum_gap_seconds: float = Field(gt=0)
 
 
+class PairedCurve(Functional):
+    """Compare paired registered traces on the same physical grid for each independent person."""
+    method: Literal["paired_curve"] = "paired_curve"
+    baseline: Ref
+    registration_record: str = Field(min_length=8, max_length=400)
+
+
 def functional(s, r, **_):
     if not s.time or s.columns[s.time]["unit"] not in ("s","ms"):
         raise Refusal("Use a numeric time column in seconds or milliseconds.")
+    if isinstance(r, PairedCurve):
+        data, unit = inputs(s, [s.person(),s.number(s.time)], [r.baseline,r.outcome], 100000)
+        if unit not in ("N","m/s","m","mm"):
+            raise Refusal("Require comparable force, velocity or displacement units.")
+        scale = 1000 if s.columns[s.time]["unit"] == "ms" else 1
+        pairs = [(str(p),time/scale,x,y) for p,time,x,y in data.iter_rows()]
+        fit = s.statistic("research.paired_curve", ["s",unit], pairs, policy="bonferroni-t/v1",
+                          maximum_gap=r.maximum_gap_seconds)
+        return report(f"Outcome minus baseline across {fit['people']} people. Simultaneous 95% intervals.",
+                      [(f"Paired difference ({unit})", ["Time (s)","Mean","SE","Lower","Upper"],fit["band"])],
+                      ["Bonferroni adjustment covers the prespecified grid only, without interpolation.",
+                       "Requires independent people, paired protocols and Gaussian differences at each time."])
     data, unit = inputs(s, [s.person(),s.number(s.time)], [r.outcome], 100000)
     if unit not in ("N","m/s","m","mm"):
         raise Refusal("Use force, velocity or displacement with supported physical units.")
@@ -280,4 +299,4 @@ def functional(s, r, **_):
                    "Descriptive modes only. No pointwise significance or causal interpretation."])
 
 
-METHODS = dict(aipw=standardize, growth=growth, alignment=alignment, functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
+METHODS = dict(paired_curve=functional, aipw=standardize, growth=growth, alignment=alignment, functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)

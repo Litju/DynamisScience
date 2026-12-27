@@ -42,6 +42,9 @@ def normal_score(y, mean, variance):
 
 
 RESEARCH = Registry((*REGISTRY.methods.values(),
+    Method("research.paired_curve", 52, "Paired mean difference at registered physical times", "time-and-outcome",
+           "Independent people, common grid, marginally Gaussian paired differences",
+           "research.paired_curve", "bonferroni-t/v1", runtime="inference"),
     Method("research.fpca", 50, "Leading mode of variation on a common physical time grid", "time-and-outcome",
            "One complete prespecified trace per independent person, trapezoidal inner product",
            "research.fpca", "trapezoid/v1", runtime="inference"),
@@ -207,6 +210,37 @@ def standardize(rows, *, bias_bound):
     radius = float(t.ppf(.975,df))*total**.5
     return dict(estimate=estimate, se=total**.5, df=df, interval=[estimate-radius,estimate+radius],
                 sensitivity=[estimate-radius-bias_bound,estimate+radius+bias_bound], strata=diagnostics)
+
+
+def paired_curve(rows, *, maximum_gap):
+    """Simultaneous paired Student intervals over a fixed finite grid (NIST 7.4.7.3)."""
+    from scipy.stats import t
+    from statistics import fmean, stdev
+    if not finite(maximum_gap) or maximum_gap <= 0 or not 20 <= len(rows) <= 100000:
+        raise ValueError("Check sample budget and time gap.")
+    curves = {}
+    for person, time, before, after in rows:
+        if not isinstance(person, str) or not person.strip() or not all(map(finite, (time,before,after))):
+            raise ValueError("Require complete paired readings and person IDs.")
+        trace = curves.setdefault(person.strip(), {})
+        if time in trace:
+            raise ValueError("Duplicate time within person.")
+        trace[time] = after-before
+    n = len(curves)
+    grid = sorted(next(iter(curves.values())))
+    if n < 10 or not 2 <= len(grid) <= 2000 or any(sorted(c) != grid for c in curves.values()):
+        raise ValueError("Require ten independent people and the same 2–2000 registered times.")
+    if any(b-a > maximum_gap for a,b in zip(grid,grid[1:])):
+        raise ValueError("Gap exceeds registered limit.")
+    critical = float(t.isf(.025/len(grid), n-1))
+    band = []
+    for time in grid:
+        differences = [curve[time] for curve in curves.values()]
+        mean, se = fmean(differences), stdev(differences)/n**.5
+        if se < 1e-12:
+            raise ValueError("Degenerate paired differences on the registered grid.")
+        band.append([time,mean,se,mean-critical*se,mean+critical*se])
+    return dict(people=n, band=band, critical=critical)
 
 
 def fpca(rows, *, maximum_gap):
