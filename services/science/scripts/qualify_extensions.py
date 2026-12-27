@@ -13,7 +13,7 @@ from dynamis_science.lab.dynamic import exposure_filter
 N = 256
 
 
-def trajectory(seed, stress):
+def trajectory(seed, stress, *, screen=False):
     rng = np.random.Generator(np.random.PCG64(seed))
     beta, x = rng.normal(size=2)
     a = exp(-1/3)
@@ -38,6 +38,11 @@ def trajectory(seed, stress):
         results[variant] = dict(bias=float(b["mean"]-beta), coefficient=bool(b["low"] <= beta <= b["high"]),
                                 forecast=abs(error)<=radius, width=2*radius, squared_error=error**2,
                                 nll=score(future,state["mean"],var))
+        if screen:
+            from dynamis_science.lab.dynamic import innovation_check
+            check = innovation_check(fit["history"])
+            results[variant].update(compatible=check["compatible"], nis=check["nis"],
+                                    lag_one=check["lag_one"], pit_mean=fmean(check["pit"]))
     return results
 
 
