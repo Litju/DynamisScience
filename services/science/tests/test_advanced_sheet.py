@@ -113,3 +113,17 @@ def test_exposure_against_independent_batch_regression():
     assert exposure_filter(rows+[(2,13,"force",999,.5)],12,3,1) == result
     with pytest.raises(ValueError,match="Missing daily"):
         exposure_filter(rows[1:],12,3,1)
+
+
+def test_robust_count_matches_independent_quantile_bound():
+    from scipy.stats import norm
+    from math import pi
+    from dynamis_science.lab.mechanics import compare
+    twin = dict(model="synthetic-ou/1",forecast=dict(force=dict(unit="N",mean=600,variance=400)))
+    cap = 2.5*norm.ppf(.95,loc=600,scale=20)*.4/pi
+    result = compare(twin,5,77,impulse_cap=cap)["robust"]
+    assert result["count"] == 2
+    assert [o["feasible"] for o in result["options"]] == [True,True,False,False,False]
+    assert result["confirmation_seed"] != 78
+    with pytest.raises(ValueError,match="No count"):
+        compare(twin,5,77,impulse_cap=1.)
