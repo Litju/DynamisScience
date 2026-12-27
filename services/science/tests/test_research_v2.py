@@ -109,21 +109,22 @@ def test_shared_study_replay_and_export(tmp_path):
         lab.call("research", {"cutoff": 50})
 
 
-def test_native_study_revision(qtbot, tmp_path):
+def test_existing_lab_navigation_with_saved_research(qtbot, tmp_path):
+    from dynamis_science.lab.lab import Lab
     from dynamis_science.lab.ui.window import Window
-    window = Window(str(tmp_path/"ui"))
+
+    folder = tmp_path / "ui"
+    lab = Lab(folder)
+    saved = lab.call("research", {})
+    window = Window(str(folder))
     qtbot.addWidget(window)
     window.resize(1024, 720)
     window.show()
-    window.go("research")
-    page = window.pages["research"]
-    for index in range(7):
-        page.track.setCurrentIndex(index)
-    page.freeze()
-    saved = page.run["digest"]
-    page.day.setValue(16)
-    assert not page.save.isEnabled()
-    page.preview()
-    page.reopen()
-    assert page.day.value() == 14
-    assert page.run["digest"] == saved
+    assert window.here == "data"
+    assert list(window.navigation) == ["data", "questions", "twin", "scenario", "sim", "evidence"]
+    assert [button.text() for button in window.navigation.values()] == [
+        "Data", "Questions", "Twin lab", "Scenario lab", "Simulation lab", "Evidence"
+    ]
+    window.go("evidence")
+    assert window.book.currentWidget() is window.pages["evidence"].view
+    assert lab.store.get(saved["digest"])["result"] == saved["result"]

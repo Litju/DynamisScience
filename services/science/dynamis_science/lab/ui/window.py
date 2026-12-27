@@ -19,11 +19,10 @@ from ..session import Session, label
 from ..squad import SquadScenario, Who, group
 from ..synthetic import generate_squad
 from . import look
-from .research import ResearchPage
 from .pages import DataPage, EvidencePage, QuestionPage, ScenarioPage, SimPage, TwinPage
 from .parts import button, choose, clear, frame, row, stack, text
 
-PAGES = dict(data=DataPage, questions=QuestionPage, twin=TwinPage, scenario=ScenarioPage, sim=SimPage, evidence=EvidencePage, research=ResearchPage)
+PAGES = dict(data=DataPage, questions=QuestionPage, twin=TwinPage, scenario=ScenarioPage, sim=SimPage, evidence=EvidencePage)
 OPENS = dict(squad=("scenario", "plans"), rank=("sim", "match"), sweep=("sim", "taper"), stress=("sim", "miss"), sensitivity=("sim", "matters"), check_data=("data", ""), calibrate=("twin", "models"),
              load_check=("twin", "load"), after_match=("twin", "after"), real_change=("twin", "change"), availability=("sim", "available"), return_plan=("scenario", "back"))
 HOME = dict(twin="models", scenario="plans")   # what a page shows when no tool is asked for
