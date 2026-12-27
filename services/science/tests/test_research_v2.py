@@ -139,8 +139,23 @@ def test_existing_lab_navigation_with_saved_research(qtbot, tmp_path):
     assert window.book.currentWidget() is window.pages["evidence"].view
     assert lab.store.get(saved["digest"])["result"] == saved["result"]
 
+
 def test_prespecified_reference_study():
     from scripts.qualify_research import evaluate
     report = evaluate()
     assert report == evaluate()
     assert all(report["checks"].values()), report
+
+
+def test_tail_sensitivity_fixed_design_and_independent_quadrature():
+    from scipy.integrate import quad
+    from scipy.stats import norm
+    from dynamis_science.lab.mechanics import tail_sensitivity
+
+    values = tail_sensitivity(600., 12., 4, .25)
+    assert [v["correlation"] for v in values] == [0., .25, 1.]
+    for row, variance in zip(values, [4, 7, 16], strict=True):
+        integral = quad(lambda z: (2400 + 12*math.sqrt(variance)*z)*norm.pdf(z),
+                        -math.inf, norm.ppf(.1))[0]
+        assert row["lower_tail_ns"] == pytest.approx(4*integral/math.pi, rel=1e-10)
+    assert len(tail_sensitivity(600., 12., 1, 1.)) == 2
