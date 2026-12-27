@@ -133,4 +133,70 @@ def functional(s, r, **_):
                    "Descriptive modes only. No pointwise significance or causal interpretation."])
 
 
-METHODS = dict(functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
+class ExposureTwin(Request):
+    """Filter one participant through a cutoff day. Use one reading per row, days since origin, normalized daily doses and externally calibrated channel scales."""
+    method: Literal["exposure_twin"] = "exposure_twin"
+    participant: str = Field(min_length=1, max_length=100)
+    known_day: Ref
+    daily_dose: Ref
+    force_n: Ref
+    velocity_m_s: Ref
+    cutoff_day: int = Field(ge=8,le=3650)
+    decay_days: float = Field(ge=.5,le=90)
+    coefficient_prior_sd: float = Field(ge=.01,le=10)
+    force_reference: float
+    force_per_latent_unit: float = Field(gt=0)
+    force_noise_sd: float = Field(gt=0)
+    velocity_reference: float
+    velocity_per_latent_unit: float = Field(gt=0)
+    velocity_noise_sd: float = Field(gt=0)
+    calibration_record: str = Field(min_length=8,max_length=400)
+
+
+def exposure_twin(s, r, tick):
+    import polars as pl
+    from .dynamic import exposure_filter
+    who = s.person()
+    names = [s.time, r.known_day, r.daily_dose, r.force_n, r.velocity_m_s]
+    if len(set([who,*names])) != 6 or not s.time or len(s.frame) > 100000:
+        raise Refusal("Select a subject, time and distinct channels within the 100000-row limit.")
+    for name, unit in zip(names, ["day","day","ratio","N","m/s"]):
+        if s.columns[s.number(name)]["unit"] != unit:
+            raise Refusal(f"Require {unit} for {name}.")
+    selected = s.frame.filter(pl.col(who).cast(pl.String)==r.participant).select(names)
+    if selected[r.known_day].null_count() or not selected[r.known_day].is_finite().all():
+        raise Refusal("Missing knowledge time.")
+    records = []
+    for event,known,dose,force,velocity in selected.iter_rows():
+        if known > r.cutoff_day:
+            continue
+        if sum(x is not None for x in (dose,force,velocity)) != 1:
+            raise Refusal("Enter exactly one recorded dose or measurement per row.")
+        if dose is not None:
+            records.append((event,known,"dose",dose,None))
+        elif force is not None:
+            records.append((event,known,"force",(force-r.force_reference)/r.force_per_latent_unit,
+                            r.force_noise_sd/r.force_per_latent_unit))
+        else:
+            records.append((event,known,"velocity",(velocity-r.velocity_reference)/r.velocity_per_latent_unit,
+                            r.velocity_noise_sd/r.velocity_per_latent_unit))
+    try:
+        fit = exposure_filter(records,r.cutoff_day,r.decay_days,r.coefficient_prior_sd,tick)
+    except ValueError as error:
+        raise Refusal(str(error)) from error
+    def interval(key):
+        return [fit[key][name] for name in ("mean","low","high")]
+    return report(f"Day {r.cutoff_day}. Estimated latent deviation {fit['latent']['mean']:.3g} for {r.participant}.",
+                  [("Conditional estimates", ["Quantity","Mean","Low 95%","High 95%"],
+                    [["State",*interval("latent")],["Coefficient per dose",*interval("coefficient")]]),
+                   ("Information", ["Slope variance reduction","State and slope covariance"],
+                    [[fit["contraction"],fit["covariance"]]]),
+                   ("As of cutoff", ["Event","Known","Channel","Standardized value","Innovation z","Filtered state","SD"],
+                    fit["history"])],
+                  ["Days start at zero. Dose follows same-time readings. History is reconstructed using knowledge at cutoff.",
+                   "Assumes fixed calibration, decay and independent Gaussian errors. Variance reduction is a screening diagnostic.",
+                   "Model-conditional association only. No empirical calibration, treatment effect or prescription."],
+                  model_version="dose-ou/1")
+
+
+METHODS = dict(exposure_twin=exposure_twin, functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)

@@ -93,3 +93,23 @@ def test_irregular_grid_known_mode_and_refusals():
             fit(invalid,maximum_gap=.2)
     with pytest.raises(ValueError, match="gap"):
         fit(rows,maximum_gap=.1)
+
+
+def test_exposure_against_independent_batch_regression():
+    import numpy as np
+    from dynamis_science.lab.dynamic import exposure_filter
+    days = np.arange(12)
+    dose = (days % 3).astype(float)
+    y = np.cos(days)
+    rows = [(int(d),int(d),"dose",float(u),None) for d,u in zip(days,dose)]
+    rows += [(int(d),int(d),"force",float(v),.5) for d,v in zip(days,y)]
+    result = exposure_filter(rows,12,3,1)
+    design = np.array([sum(dose[:d]*np.exp(-(d-days[:d])/3)) for d in days])
+    noise = np.exp(-abs(days[:,None]-days)/3)+.25*np.eye(12)
+    weights = np.linalg.solve(noise,design)
+    variance = 1/(1+weights@design)
+    assert result["coefficient"]["mean"] == pytest.approx(variance*(weights@y))
+    assert result["coefficient"]["variance"] == pytest.approx(variance)
+    assert exposure_filter(rows+[(2,13,"force",999,.5)],12,3,1) == result
+    with pytest.raises(ValueError,match="Missing daily"):
+        exposure_filter(rows[1:],12,3,1)
