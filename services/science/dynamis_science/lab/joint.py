@@ -121,6 +121,22 @@ def _fit(panels: list[Panel], cuts: list[dict], who: Moderators, r: Respond, see
     return fits, out, proof, persons
 
 
+def _score_difference(candidate: np.ndarray, baseline: np.ndarray, who: np.ndarray) -> dict:
+    persons = np.unique(who)
+    groups = [who == person for person in persons]
+    gap = np.array([(candidate[at] - baseline[at]).mean() for at in groups])
+    centre = float(gap.mean())
+    reference = float(np.mean([baseline[at].mean() for at in groups]))
+    result = dict(difference=[centre, None, None], gain_percent=-100 * centre / reference if reference > 0 else None,
+                  verdict="no clear difference")
+    if len(persons) < 3:
+        return result | dict(reason="At least three held-out people are needed for a comparison interval.")
+    if np.ptp(gap) == 0:
+        return result | dict(reason="Held-out score differences have no variation across people.")
+    low, high = map(float, stats.t.interval(.95, len(gap) - 1, centre, gap.std(ddof=1) / np.sqrt(len(gap))))
+    return result | dict(difference=[centre, low, high], verdict="better" if high < 0 else "worse" if low > 0 else "no clear difference")
+
+
 def _judge(panels: list[Panel], who: Moderators, r: Respond, tick) -> dict:
     """Fit on the earlier dates only, then forecast the later tests: this model, the same without groups, and every outcome by itself."""
     when = np.concatenate([p.tests["_t"].to_numpy() for p in panels])
@@ -138,22 +154,24 @@ def _judge(panels: list[Panel], who: Moderators, r: Respond, tick) -> dict:
             found[k] = [later(f, p, np.random.default_rng([r.seed, 71, j])) for f, p in zip(go(lambda s, j=j: tick((j + s) / len(runs))), panels)]
     except Refusal as why:
         return dict(done=False, why=str(why))
-    keep = [set(zip(g["who"], g["ahead"])) for g in found["This model"]]
+    wanted = [list(zip(g["who"], g["ahead"])) for g in found["This model"]]
+    keep = [set(keys) for keys in wanted]
     rows, score = [], {}
     for k, each in found.items():
         c, w, in80, in95 = [], [], [], []
         for j, g in enumerate(each):
-            on = np.array([q in keep[j] for q in zip(g["who"], g["ahead"])])
+            keys = list(zip(g["who"], g["ahead"]))
+            on = np.array([q in keep[j] for q in keys], dtype=bool)
+            if [q for q in keys if q in keep[j]] != wanted[j]:
+                return dict(done=False, why=f"{k} did not forecast the same held-out tests.")
             d, y = g["draws"][:, on], g["y"][on]
             l95, l80, h80, h95 = np.quantile(d, [.025, .1, .9, .975], axis=0)
             c.append(crps(d, y) / cuts[j]["within"]), w.append(g["who"][on]), in80.append((y >= l80) & (y <= h80)), in95.append((y >= l95) & (y <= h95))
         score[k] = np.concatenate(c), np.concatenate(w)
         rows.append([k, len(score[k][0]), float(score[k][0].mean()), 100 * float(np.concatenate(in80).mean()), 100 * float(np.concatenate(in95).mean())])
-    persons, against = sorted(set(score["This model"][1])), {}
-    for k in list(score)[1:]:      # persons, not tests, are independent
-        gap = np.array([(score["This model"][0] - score[k][0])[score[k][1] == p].mean() for p in persons])
-        low, high = map(float, stats.t.interval(.95, len(gap) - 1, gap.mean(), gap.std(ddof=1) / np.sqrt(len(gap))))
-        against[k] = dict(difference=[float(gap.mean()), low, high], gain_percent=-100 * float(gap.mean()) / float(np.mean([score[k][0][score[k][1] == p].mean() for p in persons])), verdict="better" if high < 0 else "worse" if low > 0 else "no clear difference")
+    scores, held_out = score["This model"]
+    persons = np.unique(held_out)
+    against = {k: _score_difference(scores, score[k][0], held_out) for k in list(score)[1:]}
     return dict(done=True, until=until, persons=len(persons), tests=rows[0][1], against=against,
                 table=table("Forecasts of later tests that the fit had not seen", ["Forecast", "Tests", "Error score (CRPS, in own SD)", "Inside the 80% range, %", "Inside the 95% range, %"], rows))
 
@@ -252,7 +270,11 @@ def run(s: Sheet, r: Respond, tick=lambda f: None) -> dict:
     else:
         a = checked["against"]
         words = {"better": "better than", "worse": "worse than", "no clear difference": "not clearly different from"}
-        said = f"On {checked['tests']} later tests its forecasts are " + ", ".join(f"{words[v['verdict']]} {q}" for k, q in {"Same model, no groups": "the same model without groups", "Each outcome by itself": "each outcome by itself", "Own usual level": "the own usual level"}.items() if (v := a.get(k))) + "."
+        compared = {"Same model, no groups": "the same model without groups", "Each outcome by itself": "each outcome by itself", "Own usual level": "the own usual level"}
+        verdicts = [f"{words[a[k]['verdict']]} {q}" for k, q in compared.items() if k in a and "reason" not in a[k]]
+        said = (f"On {checked['tests']} later tests its forecasts are " + ", ".join(verdicts) + "."
+                if verdicts else f"There are descriptive scores for {checked['tests']} later tests, with no supported comparison interval.")
+        cautions.extend(dict.fromkeys(v["reason"] for v in a.values() if "reason" in v))
         if any(v["verdict"] == "worse" for v in a.values()):
             cautions.insert(0, "A simpler model forecasts later tests better. Use the simpler one.")
     if clear:

@@ -3,7 +3,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from dynamis_science.lab import analyse, engines
+from dynamis_science.lab import analyse, engines, joint
 from dynamis_science.lab.engines import Budget
 from dynamis_science.lab.lab import Lab
 from dynamis_science.lab.qualify_joint import BASE, study
@@ -17,6 +17,28 @@ ASK = dict(method="respond", outcomes=["jump", "sprint"], exposures=["x"], moder
 
 def go(frame, **more):
     return analyse.run(frame, {k: v for k, v in KINDS.items() if k in frame.columns}, analyse.Analyse(sheet="x", run=ASK | more).run)
+
+
+@pytest.mark.parametrize("candidate,baseline,people,reason", [
+    ([1, 2, 3], [2, 3, 4], ["A", "A", "A"], "three held-out people"),
+    ([1, 2, 3], [2, 3, 4], ["A", "B", "C"], "no variation"),
+    ([0, 0, 0], [0, 0, 0], ["A", "B", "C"], "no variation"),
+])
+def test_held_out_inference_refuses_unsupported_intervals(candidate, baseline, people, reason):
+    reported = joint._score_difference(np.array(candidate), np.array(baseline), np.array(people))
+    assert reported["difference"][1:] == [None, None]
+    assert reported["verdict"] == "no clear difference" and reason in reported["reason"]
+    assert reported["gain_percent"] is None or np.isfinite(reported["gain_percent"])
+
+
+def test_held_out_inference_uses_people_as_the_independent_units():
+    from scipy.stats import t
+
+    reported = joint._score_difference(np.array([1, 2, 3, 4]), np.array([2, 6, 5, 7]), np.array(["A", "A", "B", "C"]))
+    gaps = np.array([-2.5, -2.0, -3.0])
+    expected = t.interval(.95, 2, loc=gaps.mean(), scale=gaps.std(ddof=1) / np.sqrt(3))
+    assert reported["difference"] == pytest.approx([gaps.mean(), *expected])
+    assert reported["verdict"] == "better"
 
 
 def test_the_worker_agrees_with_one_dense_normal():
