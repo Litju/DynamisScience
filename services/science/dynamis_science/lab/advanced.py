@@ -216,6 +216,14 @@ class Standardize(Request):
     baseline_precedes_treatment: bool = False
 
 
+class Augmented(Standardize):
+    """Two-fold population contrast under a fixed baseline adjustment set."""
+    method: Literal["aipw"] = "aipw"
+    assignment_mechanism: str = Field(min_length=8, max_length=500)
+    bias_rationale: str = Field(min_length=8, max_length=500)
+    split_seed: int = Field(ge=1, le=1000000, strict=True)
+
+
 def standardize(s, r, **_):
     if not r.baseline_precedes_treatment:
         raise Refusal("Confirm the adjustment stratum was measured before treatment.")
@@ -223,6 +231,18 @@ def standardize(s, r, **_):
         raise Refusal("Code treatment as an integer, 0 or 1.")
     data, unit = inputs(s, [s.person(), r.baseline_stratum, r.treatment], [r.outcome], 50000)
     rows = [(str(p), str(g), a, y) for p,g,a,y in data.iter_rows()]
+    if isinstance(r, Augmented):
+        fit = s.statistic("research.aipw", [unit], rows, policy="two-fold-strata/v1",
+                          bias_bound=r.bias_bound, seed=r.split_seed)
+        return report(f"Adjusted association, 1 minus 0: {fit['estimate']:.4g} {unit}.",
+                      [(f"Population contrast ({unit})", ["Difference","SE","Low 95%","High 95%"],
+                        [[fit["estimate"],fit["se"],*fit["interval"]]]),
+                       ("Training overlap", ["Held-out fold","Stratum","Controls","Treated","Propensity"],fit["overlap"]),
+                       ("Weighted effective sample sizes", ["Control","Treated"],[fit["ess"]]),
+                       ("Absolute additive bias sensitivity", ["Bound","Lower","Upper"],[[r.bias_bound,*fit["sensitivity"]]])],
+                      ["Two-fold AIPW with stratum means and frequencies. Approximate large-sample interval.",
+                       "A causal reading requires consistency, no interference, positivity and exchangeability.",
+                       "Hidden confounding remains possible. The supplied bound is an assumption."])
     fit = s.statistic("research.standardize", [unit], rows, policy="fixed-strata/v1", bias_bound=r.bias_bound)
     return report(f"Standardized difference for 1 versus 0 is {fit['estimate']:.4g} {unit}.",
                   [(f"Fixed stratum weights ({unit})", ["Difference","SE","Welch df","Low 95%","High 95%"],
@@ -241,9 +261,28 @@ class Functional(Request):
     maximum_gap_seconds: float = Field(gt=0)
 
 
+class PairedCurve(Functional):
+    """Compare paired registered traces on the same physical grid for each independent person."""
+    method: Literal["paired_curve"] = "paired_curve"
+    baseline: Ref
+    registration_record: str = Field(min_length=8, max_length=400)
+
+
 def functional(s, r, **_):
     if not s.time or s.columns[s.time]["unit"] not in ("s","ms"):
         raise Refusal("Use a numeric time column in seconds or milliseconds.")
+    if isinstance(r, PairedCurve):
+        data, unit = inputs(s, [s.person(),s.number(s.time)], [r.baseline,r.outcome], 100000)
+        if unit not in ("N","m/s","m","mm"):
+            raise Refusal("Require comparable force, velocity or displacement units.")
+        scale = 1000 if s.columns[s.time]["unit"] == "ms" else 1
+        pairs = [(str(p),time/scale,x,y) for p,time,x,y in data.iter_rows()]
+        fit = s.statistic("research.paired_curve", ["s",unit], pairs, policy="bonferroni-t/v1",
+                          maximum_gap=r.maximum_gap_seconds)
+        return report(f"Outcome minus baseline across {fit['people']} people. Simultaneous 95% intervals.",
+                      [(f"Paired difference ({unit})", ["Time (s)","Mean","SE","Lower","Upper"],fit["band"])],
+                      ["Bonferroni adjustment covers the prespecified grid only, without interpolation.",
+                       "Requires independent people, paired protocols and Gaussian differences at each time."])
     data, unit = inputs(s, [s.person(),s.number(s.time)], [r.outcome], 100000)
     if unit not in ("N","m/s","m","mm"):
         raise Refusal("Use force, velocity or displacement with supported physical units.")
@@ -280,6 +319,11 @@ class ExposureTwin(Request):
     calibration_record: str = Field(min_length=8,max_length=400)
 
 
+class CheckedExposure(ExposureTwin):
+    """Screen normalized innovations under the supplied Gaussian calibration before interpretation."""
+    method: Literal["checked_exposure"] = "checked_exposure"
+
+
 def exposure_twin(s, r, tick):
     import polars as pl
     from .dynamic import exposure_filter
@@ -311,6 +355,23 @@ def exposure_twin(s, r, tick):
         fit = exposure_filter(records,r.cutoff_day,r.decay_days,r.coefficient_prior_sd,tick)
     except ValueError as error:
         raise Refusal(str(error)) from error
+    if isinstance(r, CheckedExposure):
+        from .dynamic import innovation_check
+        diagnostics = innovation_check(fit["history"])
+        ok = diagnostics["compatible"]
+        tables = [("Prior predictive check", ["Readings","Sum of squared innovations","Low 99%","High 99%","Lag one"],
+                   [[diagnostics[k] for k in ("n","nis","low","high","lag_one")]]),
+                  ("One-step predictions", ["Event","Known","Channel","Innovation z","PIT"],
+                   [[*row[:3],row[4],pit] for row,pit in zip(fit["history"],diagnostics["pit"])])]
+        if ok:
+            tables.append(("Conditional estimates", ["Quantity","Mean","Low 95%","High 95%"],
+                           [[key,*[fit[key][k] for k in ("mean","low","high")]] for key in ("latent","coefficient")]))
+        return report("Within the prior predictive screen. Conditional estimates only." if ok else
+                      "Calibration mismatch. State and exposure estimates withheld.", tables,
+                      ["Fixed observation schedule, Gaussian prior, known decay and independent channel errors.",
+                       "A 99% chi-square screen cannot validate calibration or identify the source of a mismatch.",
+                       "Event order uses data known at cutoff. No causal interpretation or training advice."],
+                      model_version="dose-ou/1+innovation/1", estimates_withheld=not ok)
     def interval(key):
         return [fit[key][name] for name in ("mean","low","high")]
     return report(f"Day {r.cutoff_day}. Estimated latent deviation {fit['latent']['mean']:.3g} for {r.participant}.",
@@ -326,4 +387,4 @@ def exposure_twin(s, r, tick):
                   model_version="dose-ou/1")
 
 
-METHODS = dict(growth=growth, alignment=alignment, exposure_twin=exposure_twin, functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
+METHODS = dict(checked_exposure=exposure_twin, aipw=standardize, paired_curve=functional, growth=growth, alignment=alignment, exposure_twin=exposure_twin, functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
