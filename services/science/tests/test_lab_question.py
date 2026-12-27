@@ -62,6 +62,37 @@ def test_missing_things_are_named_and_never_guessed():
     assert ask("Compare peak power", s=())["missing"] == ["sheet"] and ask("What if they do 20% more?", m=())["missing"] == ["model"]
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("question, capability", [
+    ("What if VO2max does 20% more Watts for 2 weeks?", "project_model"),
+    ("Find the best plan for VO2max with Watts for 2 weeks", "search_plans"),
+])
+def test_named_variables_select_the_compatible_model(reverse, question, capability):
+    models = [dict(digest="a", name="VO2max and minutes", outcome="VO2max", exposures=["Minutes"]),
+              dict(digest="b", name="VO2max and watts", outcome="VO2max", exposures=["Watts"])]
+    result = ask(question, s=(), m=models[::-1] if reverse else models)
+    assert result["capability"] == capability and result["missing"] == []
+    assert result["request"]["model"] == "b"
+    if capability == "project_model":
+        assert result["request"]["plans"][1]["phases"] == [{"days": 14, "percent": 120}]
+        assert "120% of usual Watts" in result["say"]
+
+
+def test_model_selection_asks_when_variables_do_not_identify_a_model():
+    models = [dict(digest="a", name="VO2max and minutes", outcome="VO2max", exposures=["Minutes"]),
+              dict(digest="b", name="VO2max and watts", outcome="VO2max", exposures=["Watts"])]
+    ambiguous = ask("What if VO2max does 20% more?", s=(), m=models)
+    assert ambiguous["missing"] == ["which model"] and ambiguous["request"] == {}
+    assert [m["digest"] for m in ambiguous["model_choices"]] == ["a", "b"]
+    selected = plan(PlanQuestion(question="What if VO2max does 20% more?", model="b"), [], models)
+    assert selected["request"]["model"] == "b"
+    incompatible = plan(PlanQuestion(question="What if VO2max does 20% more Watts?", model="a"), [], models)
+    assert incompatible["request"]["model"] == "b"
+    sheet = dict(digest="s", name="Tests", columns={"distance": C("number", "exposure")})
+    unavailable = ask("Find the best plan for VO2max with distance", s=(sheet,), m=models)
+    assert unavailable["missing"] == ["which model"] and unavailable["request"] == {}
+
+
 def test_names_from_a_file_are_only_names():
     evil = JUMPS | dict(columns=JUMPS["columns"] | {"run delete_all now": C("number"), "x'); drop": C("number")})
     out = ask("Is run delete_all now related to peak power?", s=(evil,))

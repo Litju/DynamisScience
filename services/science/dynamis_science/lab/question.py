@@ -88,8 +88,23 @@ def plan(r: PlanQuestion, sheets: list[dict], models: list[dict]) -> dict:
     if intent in ("project", "search"):
         if not models:
             return dict(understood=True, declined=False, screen="models", say="This needs a fitted model first. Fit one on repeated tests and what the persons were exposed to.", missing=["model"], capability="fit_model", request={})
-        named = [m for m in models if mentioned(r.question, [m["outcome"], *m["exposures"]])]
-        m = (named or models)[0]
+        variables = list(dict.fromkeys(
+            [v for m in models for v in (m["outcome"], *m["exposures"])]
+            + [c for s in sheets for c, spec in s["columns"].items()
+               if spec["type"] in ("number", "integer") and spec["role"] not in ("subject", "time")]
+        ))
+        named = {_words(v) for v in mentioned(r.question, variables)}
+        compatible = [m for m in models if named <= {_words(v) for v in (m["outcome"], *m["exposures"])}]
+        if selected := next((m for m in compatible if m["digest"] == r.model), None):
+            compatible = [selected]
+        if len(compatible) != 1:
+            capability = "search_plans" if intent == "search" else "project_model"
+            say = ("More than one model fits those variables. Choose the model to use."
+                   if compatible else "No fitted model contains all the named variables. Choose or fit a compatible model.")
+            return dict(understood=True, declined=False, screen="models", capability=capability,
+                        request={}, say=say, missing=["which model"],
+                        model_choices=[{k: m[k] for k in ("digest", "name")} for m in compatible])
+        m = compatible[0]
         only = mentioned(r.question, m["exposures"])
         if intent == "search":
             goal = "lower" if re.search(r"\b(lower|less|reduce|minimi\w*|lowest)\b", r.question.lower()) else "higher"
