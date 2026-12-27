@@ -51,7 +51,7 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
     if (!active() || !field) return;
     if (field === 'run') { if (t.value) update('open', t.value); return; }
     if (!t.checkValidity()) { t.reportValidity(); return; }
-    update('preview', {[field]:field === 'person' ? t.value : t.type === 'checkbox' ? t.checked : +t.value});
+    update('preview', {[field]:field === 'person' ? t.value : field === 'impulse_cap' && !t.value ? null : t.type === 'checkbox' ? t.checked : +t.value});
   });
   function controls() {
     const q = run.request;
@@ -65,6 +65,7 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
       <label><input type="checkbox" data-pulse-field="sensitivity" ${q.sensitivity?'checked':''}> Check correlation sensitivity</label>${range('cutoff','As of day',2,28)}
       <label><input type="checkbox" data-pulse-field="velocity" ${q.velocity?'checked':''}> Include velocity</label>
       ${range('budget','Pulse limit',1,6)}
+      <label><span>Optional 95th percentile cap (N·s)</span><input type="number" step="any" min="0.001" max="100000" data-pulse-field="impulse_cap" value="${q.impulse_cap ?? ''}"></label>
       <details><summary>Simulation seed</summary><input aria-label="Simulation seed" type="number" min="1" max="1000000" required value="${q.seed}" data-pulse-field="seed"></details></div>`;
   }
   function actions() {
@@ -118,6 +119,12 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
       note = `Mean of the lowest 10% on ${c.confirmation.draws} fresh draws. Assumed correlation ${show(c.correlation)}. No training recommendation.`;
       if (c.fixed_design_sensitivity) extra = '<p>Exact lowest-decile mean at the selected count</p>' +
         c.fixed_design_sensitivity.map(d => `<p>ρ ${show(d.correlation)} · ${show(d.lower_tail_ns)} N·s</p>`).join('');
+      if (c.robust) {
+        title = 'Robust lower tail · ' + c.robust.count + ' pulses';
+        value = c.robust.confirmation.lower_tail_ns;
+        note = 'Independent confirmation at correlation 1. The cap applies to the modelled 95th percentile across correlations 0 to 1.';
+        extra += c.robust.options.map(o => `<p>${o.count} × · 95th percentile ${show(o.upper95_ns)} N·s · ${o.feasible?'feasible':'over cap'}</p>`).join('');
+      }
       head = ['Pulses','Mean (N·s)','Lowest 10% mean (N·s)','MCSE (N·s)','Pareto','Draws'];
       rows = c.designs.map(d=>[d.repetitions,d.mean_ns,d.lower_tail_ns,d.mcse_ns,d.pareto,d.draws]);
       chart = () => series(rows.map(r=>r.slice(0,3)),'Simulated impulse · N·s','Pulses','Lowest 10% mean',true);

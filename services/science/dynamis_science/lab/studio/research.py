@@ -16,9 +16,9 @@ from ..store import canonical
 from ..response import Refusal
 from ..sheets import rows
 
-READS = ("view_sheet", "query_sheets", "analyse", "project_model", "search_plans", "compare_models", "check_model", "plan_question")            # shown, nothing stored
-WRITES = ("change_sheet", "restore_sheet", "save_query", "analyse", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief")
-KINDS = ("analyse", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief")            # results that can be opened again
+READS = ("workflow", "view_sheet", "query_sheets", "analyse", "project_model", "search_plans", "compare_models", "check_model", "plan_question")            # shown, nothing stored
+WRITES = ("workflow", "change_sheet", "restore_sheet", "save_query", "analyse", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief")
+KINDS = ("workflow", "analyse", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief")            # results that can be opened again
 MOST_POINTS = 1500
 
 
@@ -51,7 +51,9 @@ def records(lab, body: dict, tick=lambda _: None) -> dict:
     if body.get("action") == "replay":
         return lab.call("replay", dict(digest=digest), actor="studio", tick=tick)
     record = presentation(lab.store.get(digest, entry["kind"]))
-    keys = ("status", "origin", "request", "limits", "withdrawn", "providers", "environment")
+    keys = ("status", "origin", "request", "limits", "withdrawn", "providers", "environment", "nodes", "handoff")
+    if entry["kind"] == "workflow":
+        keys += ("tables", "cautions", "reading")
     return {"entry": entry, "details": {k: record[k] for k in keys if k in record},
             "programme": record.get("result") if entry["kind"] == "programme" else None}
 

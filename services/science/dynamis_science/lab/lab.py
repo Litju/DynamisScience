@@ -156,10 +156,18 @@ class Pool(Request):
     seed: Annotated[int, Field(ge=0, le=2**31)] = 1
 
 
+class Workflow(Request):
+    """Run an ordered set of reviewed analyses on frozen sheet revisions and preserve the handoff."""
+    question: str = Field(min_length=5, max_length=500)
+    steps: list[analyse.Analyse] = Field(min_length=1, max_length=6)
+    handoff: str = Field(default="", max_length=1500)
+
+
 class Research(Request):
     """Compare synthetic pulse designs and inspect an independent randomized calibration experiment."""
     person: str = Field(default="P00", pattern=r"^P(0[0-9]|1[0-5])$")
     sensitivity: bool = False
+    impulse_cap: float | None = Field(default=None, gt=0, le=100000)
     cutoff: int = Field(default=14, ge=2, le=28, strict=True)
     budget: int = Field(default=3, ge=1, le=6, strict=True)
     velocity: bool = True
@@ -167,6 +175,7 @@ class Research(Request):
 
 
 CAPABILITIES = {
+    "workflow": (Workflow, True),
     "research": (Research, True),  # name -> (request type, writes to the workspace or disk)
     "import_data": (ImportData, True), "check_data": (CheckData, False), "calibrate": (Calibrate, True), "pool": (Pool, True),
     "simulate": (Simulate, True), "sensitivity": (Sensitivity, True), "sweep": (Sweep, True),
@@ -181,7 +190,7 @@ CAPABILITIES = {
 }
 
 
-FROM_REQUEST = ("research", "pool", "squad", "rank", "forecast", "squad_sweep", "session_value", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief")   # results that hold their whole request
+FROM_REQUEST = ("workflow", "research", "pool", "squad", "rank", "forecast", "squad_sweep", "session_value", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief")   # results that hold their whole request
 DESCRIBED = ("load_check", "after_match", "real_change", "programme", "availability", "return_plan")   # stored under their own name
 
 
@@ -249,10 +258,15 @@ class Lab:
 
     def publish_preview(self, capability, request, identity, tick):
         """Recalculate the reviewed result and roll back every write on drift."""
-        if capability not in ("analyse", "project_model", "search_plans", "squad", "rank",
+        if capability not in ("workflow", "analyse", "project_model", "search_plans", "squad", "rank",
                               "forecast", "squad_sweep", "session_value") or not identity:
             raise Refusal("Inspect a preview before saving.")
         with self.store.publication():
+            if capability == "workflow":
+                for step in self._checked(capability, request).steps:
+                    name = self.store.get(step.sheet, "sheet")["name"]
+                    if self.store.latest(f"sheet/{name}") != step.sheet:
+                        raise Refusal("A workflow sheet changed. Fork the plan with its current revision.")
             result = self.call(capability, request, actor="studio", tick=tick)
             if self.preview_id(capability, result) != identity:
                 raise Refusal("The calculation changed. Review a fresh preview.")
@@ -1061,6 +1075,29 @@ class Lab:
 
     # evidence ---------------------------------------------------------------------------------
 
+    def _workflow(self, r: Workflow, tick):
+        # Preserve exact inputs and outputs together. A refused node publishes nothing.
+        outputs, tables, cautions = [], [], []
+        if len({canonical(step.model_dump(mode="json")) for step in r.steps}) != len(r.steps):
+            raise Refusal("Remove duplicate analyses from the workflow.")
+        for index, step in enumerate(r.steps):
+            if step.run.method not in analyse.advanced.METHODS:
+                raise Refusal("Choose a supported research analysis for each workflow step.")
+            tick(index/len(r.steps))
+            out = self.preview("analyse", step, lambda f: tick((index+f)/len(r.steps)))
+            outputs.append({k:v for k,v in out.items() if k not in ("digest","environment","tables","cautions")})
+            tables.extend(t | dict(title=f"{index+1}. {t['title']}") for t in out["tables"])
+            cautions.extend(f"{index+1}. {note}" for note in out["cautions"])
+        tick(1.)
+        origins = {out["origin"] for out in outputs}
+        body = dict(question=r.question, request=r.model_dump(mode="json"), status="EXPLORATORY",
+                    origin=origins.pop() if len(origins)==1 else "MIXED", environment=environment(),
+                    parents=list(dict.fromkeys(step.sheet for step in r.steps)), nodes=outputs,
+                    tables=tables, cautions=cautions, left_out=0, checks=[], figure=None,
+                    reading=r.question + " " + " ".join(node["reading"] for node in outputs),
+                    handoff=r.handoff)
+        return dict(digest=self.store.put("workflow",body,"workflow/"+r.question), **rounded(body))
+
     def _research(self, r: Research, tick):
         from . import dynamic, mechanics, observations, trial
 
@@ -1073,7 +1110,7 @@ class Lab:
             stream = r.seed + int(r.person[1:]) * 1_000_010
             twin = dynamic.filter_twin(observations.fixture(stream, r.person), r.person, r.cutoff, channels=channels)
             tick(.35)
-            scenarios = mechanics.compare(twin, r.budget, r.seed+1, sensitivity=r.sensitivity)
+            scenarios = mechanics.compare(twin, r.budget, r.seed+1, sensitivity=r.sensitivity, impulse_cap=r.impulse_cap)
             tick(.75)
             experiment = trial.conduct(protocol, r.seed+4)
         except (ValueError, ImportError) as error:
@@ -1104,7 +1141,7 @@ class Lab:
         ignore = {"digest", "environment", "draws_file", "worker", "earlier_looks", "changed"}
         if kind == "research":
             # The initial synthetic fixture had one participant and no sensitivity option.
-            for key, original in (("person", "P00"), ("sensitivity", False)):
+            for key, original in (("person", "P00"), ("sensitivity", False), ("impulse_cap", None)):
                 if key not in stored["request"] and again["request"].get(key) == original:
                     del again["request"][key]
         if kind == "analyse" and "providers" not in stored:
@@ -1324,7 +1361,10 @@ def summary_text(body: dict, kind: str, digest: str) -> str:
                   f"(SD {fit['posterior_sd']:.2f} N).", "", "Pulses | Mean impulse (N s) | Lower decile mean (N s)", "---|---|---"]
         lines += [f"{d['repetitions']} | {d['mean_ns']:.2f} | {d['lower_tail_ns']:.2f}" for d in study["scenarios"]["designs"]]
         return "\n".join(lines)
-    if kind in ("analyse", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief"):
+    if kind in ("workflow", "analyse", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief"):
+        if kind == "workflow":
+            lines += [f"Sheet revision {d}" for d in body["parents"]]
+            lines += ["", "Handoff", body["handoff"]]
         if kind == "write_brief":
             lines[0] = f"# {body['title']}"
             lines += ["", f"**Question.** {body['question']}", "", "**Conclusion, written by a person.**"]

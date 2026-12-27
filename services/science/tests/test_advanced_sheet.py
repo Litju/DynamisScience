@@ -127,3 +127,49 @@ def test_robust_count_matches_independent_quantile_bound():
     assert result["confirmation_seed"] != 78
     with pytest.raises(ValueError,match="No count"):
         compare(twin,5,77,impulse_cap=1.)
+
+
+def test_workflow_preview_freeze_replay_and_export(tmp_path):
+    from dynamis_science.lab.studio.__main__ import Studio
+    import zipfile
+    lab,digest = sheet(tmp_path,[("A",0,1),("B",10,2)],["study"],["mean","se"])
+    studio = Studio(lab.store.folder)
+    run = dict(method="synthesis",study="study",estimate="mean",standard_error="se",independent_studies=True)
+    request = dict(question="Does pooling depend on tau?",handoff="Compare fixed tau variants",
+                   steps=[dict(sheet=digest,run=run | dict(heterogeneity=i)) for i in (0,2)])
+    def ask(**kwargs):
+        return studio.post("research", dict(do="ask",capability="workflow",request=request,**kwargs))
+    preview = ask()
+    assert not lab.store.history("workflow/")
+    with pytest.raises(Refusal):
+        ask(keep=True,preview="changed")
+    assert not lab.store.history("workflow/")
+    saved = ask(keep=True, preview=preview["preview"])
+    assert lab.call("workflow",request)["digest"] == saved["digest"]
+    assert lab.call("replay",dict(digest=saved["digest"]))["matches"]
+    assert len(saved["nodes"]) == 2
+    target=tmp_path/"workflow.zip"
+    lab.call("export",dict(digest=saved["digest"],path=str(target)))
+    with zipfile.ZipFile(target) as archive:
+        assert b"Compare fixed tau" in archive.read("summary.md")
+        assert f"objects/sheet-{digest}.json" in archive.namelist()
+
+
+def test_twin_sheet_and_cutoff_replay(tmp_path):
+    lab = Lab(tmp_path/"lab")
+    source = tmp_path/"channels.csv"
+    lines = ["person,day,known,dose,force,velocity"]
+    for i in range(12):
+        lines += [f"A,{i},{i},{i%3},,", f"A,{i},{i},,{600+i},", f"A,{i+.2},{i+.5},,,1.01"]
+    source.write_text("\n".join(lines))
+    columns = dict(person=dict(type="category",role="subject"),day=dict(type="number",unit="day",role="time"),
+        known=dict(type="number",unit="day"),dose=dict(type="number",unit="ratio"),
+        force=dict(type="number",unit="N"),velocity=dict(type="number",unit="m/s"))
+    digest = lab.call("add_sheet",dict(path=str(source),name="Channels",columns=columns,origin="SYNTHETIC"))["digest"]
+    run = dict(method="exposure_twin",participant="A",known_day="known",daily_dose="dose",force_n="force",
+        velocity_m_s="velocity",cutoff_day=12,decay_days=3,coefficient_prior_sd=1,force_reference=600,
+        force_per_latent_unit=20,force_noise_sd=10,velocity_reference=1,velocity_per_latent_unit=.1,
+        velocity_noise_sd=.08,calibration_record="Synthetic fixture")
+    result = lab.call("analyse",dict(sheet=digest,run=run))
+    assert len(result["tables"][-1]["rows"]) == 24
+    assert lab.call("replay",dict(digest=result["digest"]))["matches"]
