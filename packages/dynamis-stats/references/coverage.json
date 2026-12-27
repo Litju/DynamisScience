@@ -60,6 +60,20 @@
       "standard_error": 0.0035,
       "within_target": true
     },
+    "reliability.icc.agreement, 20x2, occasion SD equal to error SD": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9125,
+      "standard_error": 0.0045,
+      "within_target": false
+    },
+    "reliability.icc.agreement, 20x2, occasion SD twice error SD": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.808,
+      "standard_error": 0.0062,
+      "within_target": false
+    },
     "reliability.repeatability error SD, 20x2": {
       "replicates": 4000,
       "withheld": 0,
@@ -88,6 +102,48 @@
       "standard_error": 0.0034,
       "within_target": true
     },
+    "contrast.paired g_difference, n=5, d=2": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.908,
+      "standard_error": 0.0046,
+      "within_target": false
+    },
+    "contrast.paired g_rms, n=5, rho=0.5, d=0.5": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9087,
+      "standard_error": 0.0046,
+      "within_target": false
+    },
+    "contrast.paired g_rms, n=5, rho=0.9, d=1": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.867,
+      "standard_error": 0.0054,
+      "within_target": false
+    },
+    "contrast.paired g_rms, n=15, rho=0.9, d=1": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9397,
+      "standard_error": 0.0038,
+      "within_target": true
+    },
+    "contrast.repeated pairs, n=12": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9503,
+      "standard_error": 0.0034,
+      "within_target": true
+    },
+    "contrast.independent g_pooled, 8 v 12": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9595,
+      "standard_error": 0.0031,
+      "within_target": true
+    },
     "contrast.independent Welch, 8 v 12": {
       "replicates": 4000,
       "withheld": 0,
@@ -100,6 +156,13 @@
       "withheld": 0,
       "coverage": 0.938,
       "standard_error": 0.0076,
+      "within_target": true
+    },
+    "simulation.paired_designs, n=10": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9465,
+      "standard_error": 0.0036,
       "within_target": true
     },
     "simulation.ensemble, n=10": {

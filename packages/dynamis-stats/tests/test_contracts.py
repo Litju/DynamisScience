@@ -1,5 +1,6 @@
 """Consumer fixtures, compatibility with 0.1.0 pins, refusals and numeric boundaries."""
 import importlib.util
+from functools import partial
 from itertools import product
 import json
 from math import isfinite
@@ -206,3 +207,63 @@ def test_wrong_scalars_are_refusals_but_wrong_signatures_stay_programming_errors
     assert code(descriptive.describe, 5) == "INVALID_INPUT"
     with pytest.raises(TypeError):
         descriptive.describe([1], unknown=True)
+
+
+def test_flags_must_be_real_booleans():
+    for bad in ("false", "no", 0, 1, None):
+        assert code(descriptive.describe, [1, 2], additive=bad) == "INVALID_INPUT"
+        assert code(descriptive.describe, [1, 2], omit_missing=bad) == "INVALID_INPUT"
+        assert code(descriptive.standing, 5, [1, 2, 3], higher_is_better=bad) == "INVALID_INPUT"
+        assert code(descriptive.coefficient_of_variation, [1, 2, 3], ratio_scale=bad) == "INVALID_INPUT"
+        assert code(reliability.repeatability, generate.ICC["values"], interval=bad) == "INVALID_INPUT"
+
+
+def test_text_and_mappings_are_not_lists_of_identities_or_values():
+    base = pairs([1, 2, 3], [1, 2, 4])
+    assert code(agreement.ordered_errors, **base | dict(pair_ids=[1, 2, False], candidate_ids=[True, 2, 0])) == "INVALID_INPUT"
+    assert code(agreement.repeated_limits, **base, subjects="abc") == "INVALID_INPUT"
+    assert code(descriptive.describe, {1: 2, 3: 4}) == "INVALID_INPUT"
+    if HAS_SCIPY:
+        from dynamis_stats import contrasts
+        assert code(contrasts.holm, {}, family={}) == "INVALID_INPUT"
+        assert code(contrasts.paired_change, [1, 2, 4], [2, 4, 9], subjects="abc") == "INVALID_INPUT"
+        assert code(contrasts.compare_groups, [1, 2, 4, 2, 4, 9], "aaabbb", subjects=list("uvwxyz")) == "INVALID_INPUT"
+        with pytest.raises(TypeError):
+            contrasts.paired_change([1, 2, 4], [2, 4, 9])
+
+
+def test_shrinkage_survives_a_variance_sum_beyond_binary64():
+    result = reliability.shrink_change(10, prior_mean=0, prior_variance=1.5e308, measurement_variance=1.5e308, scope="s")
+    assert (result["weight"], result["shrunk"]) == (.5, 5)
+
+
+def test_comparisons_judge_rounding_against_the_original_values():
+    ids, noise = list(range(4)), [.3, .1 + .2, .3, .1 + .2]
+    for method in (partial(agreement.deming, variance_ratio=1), agreement.passing_bablok):
+        assert code(method, noise, [1, 2, 3, 4], pair_ids=ids, candidate_ids=ids, reference_unit="u", candidate_unit="u") == "DEGENERATE_DATA"
+    def runs(name, values):
+        return [ensemble.RunSummary(name, "m", str(i), i, v, "iid") for i, v in enumerate(values)]
+    left = [100.1, 372.3, 644.7, 916.9, 1188.1, 1460.3, 1732.7, 1999.9]
+    assert ensemble.compare_designs(runs("l", left), runs("r", [v + .2 for v in left])).summary.mean_interval is None
+    if HAS_SCIPY:
+        from dynamis_stats import contrasts
+        def p(first):
+            return contrasts.paired_change([.3, 1, 2, 3, 4], [first, 2, 4, 7, 9], subjects=list("abcde"))["signed_rank_p"]
+        assert p(.1 + .2) == p(.3)
+
+
+def test_exactly_singular_covariances_are_accepted_with_nonnegative_variance():
+    rng = random.Random(8)
+    for _ in range(3000):
+        width = rng.randint(1, 3)
+        root = [[rng.randint(-9, 9) for _ in range(width)] for _ in range(4)]
+        gram = [[sum(a * b for a, b in zip(x, y)) for y in root] for x in root]
+        result = ensemble.linear_covariance([[rng.uniform(-9, 9) for _ in root] for _ in range(2)], gram)
+        assert all(result[i][i] >= 0 for i in range(2))
+    assert ensemble.linear_covariance([[8.33, -5.37]], [[5.37 ** 2, 5.37 * 8.33], [5.37 * 8.33, 8.33 ** 2]])[0][0] >= 0
+
+
+def test_provenance_names_the_runtime_only_when_it_was_used():
+    point = run("reliability.icc.agreement", generate.ICC | {"interval": False})
+    assert point["status"] == "ok" and point["provenance"]["inference"] is None
+    assert run("reliability.icc.agreement", generate.ICC | {"interval": 0})["status"] == "refused"

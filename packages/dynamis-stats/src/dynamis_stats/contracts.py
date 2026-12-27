@@ -49,7 +49,7 @@ _K = {
 "reliability.between_person_share": (TRAINING, "person", "4 people with 3 observations each", "One-way random effects. Within-person variance mixes training change and error and is not a reliability coefficient.",
     "none", "negative_component, k0", "version people n k0 ms_between ms_within between_variance_raw between_share negative_component", "Unbalanced one-way ANOVA estimator; Searle, Casella and McCulloch (1992)"),
 "reliability.repeatability": (MEASUREMENT, "person", "3 people by 2 complete occasions", "Balanced, stable people under one protocol, with normal effects for intervals.",
-    "F interval for ICC (Satterthwaite df for agreement, not truncated at the parameter bound); chi-square interval for the error SD", "mean squares, df", _ICC, "Shrout and Fleiss (1979); McGraw and Wong (1996)"),
+    "F interval for ICC, not truncated at the parameter bound; chi-square interval for the error SD. The agreement interval uses Satterthwaite df and covers well below 95% when there are few occasions with large shifts", "mean squares, df. sem is the residual SEM; under agreement it leaves out occasion variance", _ICC, "Shrout and Fleiss (1979); McGraw and Wong (1996)"),
 "reliability.rater_reliability": (MEASUREMENT, "person", "3 people by 2 identified columns", "Fully crossed inter-rater columns at one occasion, or one rater at distinct occasions.",
     "as reliability.repeatability", "mean squares, df", _ICC + " design rater_ids occasion_ids", "Shrout and Fleiss (1979); McGraw and Wong (1996)"),
 "reliability.log_error": (MEASUREMENT, "person", "3 people with 2 positive measurements", "Error is multiplicative and approximately normal on the log scale.",
@@ -68,22 +68,22 @@ _K = {
 "agreement.ordered_errors": (MEASUREMENT, _PAIR, "3 pairs", "Difference is candidate minus reference in one unit.", "none", "errors", _ERRORS, "Mean, mean absolute and root mean square error"),
 "agreement.prescription_errors": (TRAINING, "one linked session", "5 linked sessions", "Performed minus prescribed. Compliance is not measurement error.", "descriptive mean ± 1.96 SD for this window", "n, errors", _ERRORS + " n descriptive_limits", "Mean and SD of linked differences"),
 "agreement.limits_of_agreement": (MEASUREMENT, _PAIR + " per independent unit", "3 pairs", "Differences are approximately normal with constant bias and spread. Limits do not establish interchangeability.",
-    "two named approximate standard errors for each limit", "bias_se, limit_se_core, limit_se_normal", _ERRORS + " n difference_sd confidence limits bias_se limit_se_core limit_se_normal", "Bland and Altman (1986, 1999)"),
+    "two named approximate standard errors for each limit; limit_se_core is defined for 95% limits only", "bias_se, limit_se_core, limit_se_normal", _ERRORS + " n difference_sd confidence limits bias_se limit_se_core limit_se_normal", "Bland and Altman (1986, 1999)"),
 "agreement.heteroscedasticity": (DESCRIPTION, _PAIR, "4 pairs with varying means", "Slope and rank association are descriptive and share the same pairs.", "none", "null association when residual size does not vary",
     "n slope intercept rank_association unit", "Bland and Altman (1999), section 3.2"),
 "agreement.repeated_limits": (MEASUREMENT, "person", "3 people with repeated pairs; at most 1000 pairs", "Random person effect in the differences, with the true value allowed to vary.", "none for the limits; unavailable here",
     "between_variance_raw, negative_component", "version n subjects weighting bias within_variance between_variance_raw negative_component difference_sd confidence limits unit", "Bland and Altman (2007)"),
 "agreement.deming": (MEASUREMENT, _PAIR, "3 pairs with resolved covariance", "Linear relation with a known constant error variance ratio, candidate over reference.", "none; unavailable here", "none",
     "version slope intercept variance_ratio reference_unit candidate_unit", "Deming (1943); Linnet (1993)"),
-"agreement.passing_bablok": (MEASUREMENT, _PAIR, "3 pairs, positive association; at most 1000", "Linear relation with positive slope and similar error distributions.", "normal-approximation rank interval; null with ties or out-of-range ranks",
+"agreement.passing_bablok": (MEASUREMENT, _PAIR, "3 pairs, positive association; at most 1000", "Linear relation with positive slope and similar error distributions. Pairs with equal reference values are left out, not counted as infinite slopes.", "normal-approximation rank interval; null with ties or out-of-range ranks",
     "slope_count, shift, ties", "version slope intercept slope_interval confidence slope_count shift ties reference_unit candidate_unit", "Passing and Bablok (1983)"),
 "agreement.window_statistics": (DESCRIPTION, "sample in one trace", "2 increasing times within the declared gap", "The signal is linear between samples.", "none", "n, duration",
     "n duration minimum maximum sample_mean sample_rms time_mean time_rms time_integral", "Exact integral of a piecewise-linear signal"),
 "contrasts.paired_change": (EXPERIMENT, "person", "3 complete people; 5 for the average-variance effect", "People are independent and differences approximately normal. Incomplete people are excluded and listed.",
-    "95% t interval; approximate normal intervals for effects", "excluded, df", "n df difference ci p signed_rank_p difference_sd rms_sd correction g_difference g_difference_ci g_rms g_rms_ci subjects excluded direction effect_intervals",
+    "95% t interval; approximate normal intervals for effects. With about five pairs the effect intervals cover below 95%, most of all g_rms with strongly correlated pairs", "excluded, df", "n df difference ci p signed_rank_p difference_sd rms_sd correction g_difference g_difference_ci g_rms g_rms_ci subjects excluded direction effect_intervals",
     "Student t; Wilcoxon (1945); Hedges (1981); Cumming (2012) for the average-variance effect"),
 "contrasts.compare_groups": (EXPERIMENT, "person", "3 people in each of 2 to 12 groups", "People are independent and appear in one group. Rank tests concern distributions, not means.",
-    "95% Welch interval; Games-Howell simultaneous interval for 3 or more groups", "excluded, omnibus, df", "groups pairs omnibus excluded rank_family rank_holm direction intervals", "Welch (1947, 1951); Games and Howell (1976); Mann and Whitney (1947)"),
+    "95% Welch interval; approximate normal interval for g_pooled; Games-Howell simultaneous interval for 3 or more groups", "excluded, omnibus, df", "groups pairs omnibus excluded rank_family rank_holm direction intervals", "Welch (1947, 1951); Games and Howell (1976); Mann and Whitney (1947); Kruskal and Wallis (1952)"),
 "contrasts.repeated_measures": (EXPERIMENT, "person", "3 people complete in 2 to 12 conditions", "People are independent. Complete-case analysis assumes missingness is unrelated to outcome.",
     "pointwise 95% t intervals with Holm-adjusted p values", "epsilon, excluded", "n subjects excluded conditions pairs omnibus family p_holm rank_holm intervals", "Greenhouse and Geisser (1959); Friedman (1937); Holm (1979)"),
 "contrasts.holm": (EXPERIMENT, "test in one declared family", "0 to 10000 tests", "The family is complete and declared before looking at results. Any dependence is allowed.", "familywise error control", "none", None, "Holm (1979)"),
@@ -97,6 +97,63 @@ _K = {
 "ensemble.linear_covariance": (SIMULATION, "model input", "1 to 32 inputs", "The local linearization is adequate over the input uncertainty.", "first-order covariance", "none", None, "JCGM 102:2011, linear propagation"),
 "ensemble.propagate_normal": (SIMULATION, "seeded draw", "2 to 100000 draws", "Inputs are jointly normal and the mapping is deterministic and trusted.", "sample covariance and quantiles; model error is excluded", "seed, draws", "seed draws mean covariance quantiles", "JCGM 101:2008, Monte Carlo propagation"),
 "ensemble.refinement_order": (SIMULATION, "refinement level", "3 levels with one refinement ratio", "The response is in the asymptotic, monotone range.", "none", "ratio, differences", "order ratio differences event model_revision", "Roache (1994)"),
+}
+
+
+# Outputs compared with references/r.tsv: another implementation | the published formula rewritten.
+# Outputs that are not listed are covered only by package tests.
+_CHECKED = {
+"agreement.deming": "intercept slope | ",
+"agreement.errors": "bias mae rmse | ",
+"agreement.heteroscedasticity": "intercept rank_association slope | ",
+"agreement.limits.repeated": "between_variance_raw within_variance | limits",
+"agreement.limits.single": "bias mae rmse | limit_se_core limit_se_normal limits",
+"agreement.passing_bablok": " | intercept slope slope_interval",
+"agreement.prescription": "bias descriptive_limits mae rmse | ",
+"association.pearson_interval": "value | ",
+"association.pearson_spearman": "intercept pearson r_squared slope spearman | ",
+"association.spearman_interval": " | value",
+"change.detectable": " | value",
+"change.meaningful": " | swc",
+"change.personal_variation": " | effective_df half_mean_squared_difference",
+"change.scoped": " | change_interval mdc",
+"change.shrink": " | shrunk weight",
+"change.shrink_empirical": " | estimates.shrunk prior_variance",
+"contrast.independent": "omnibus.kruskal.p omnibus.kruskal.statistic omnibus.welch.p omnibus.welch.statistic pairs.ci pairs.df pairs.g_pooled pairs.games_howell_ci pairs.games_howell_p pairs.p pairs.rank_p rank_holm | pairs.g_pooled_ci",
+"contrast.paired": "ci difference g_difference g_rms p signed_rank_p | g_difference_ci g_rms_ci",
+"contrast.repeated": "omnibus.friedman.p omnibus.friedman.statistic omnibus.gg.epsilon omnibus.gg.p omnibus.gg.statistic p_holm pairs.ci pairs.difference | ",
+"descriptive.cv.absolute_mean": "value | ",
+"descriptive.cv.positive_mean": "value | ",
+"descriptive.cv.positive_values": "value | ",
+"descriptive.mean_interval": "interval se | ",
+"descriptive.quantile.type7": "value | ",
+"descriptive.sample": "iqr mad mean median quartiles sd total variance | ",
+"multiplicity.holm": "value | ",
+"reliability.error_cv": " | value",
+"reliability.icc.agreement": "icc ms_error ms_occasion ms_subject sem | error_interval interval",
+"reliability.icc.agreement.point": "icc ms_error ms_occasion ms_subject sem | ",
+"reliability.icc.consistency": "icc ms_error ms_occasion ms_subject sem | error_interval interval",
+"reliability.icc.consistency.point": "icc ms_error ms_occasion ms_subject sem | ",
+"reliability.icc.one_way": "icc ms_error ms_occasion ms_subject sem | error_interval interval",
+"reliability.icc.one_way.point": "icc ms_error ms_occasion ms_subject sem | ",
+"reliability.log_error": "log_bias log_sd magnitude_error_correlation ratio_limits | error_cv",
+"reliability.rater": "icc | interval",
+"reliability.rater.point": "icc | ",
+"reliability.repeatability": "icc typical_error | error_interval",
+"reliability.repeatability.point": "icc typical_error | ",
+"reliability.training_share": "between_share between_variance_raw ms_within | ",
+"simulation.additive_sobol": "first variance | ",
+"simulation.ensemble": "mcse mean_interval | ",
+"simulation.paired_designs": "summary.mean summary.mean_interval | ",
+"simulation.precision": "replicates | ",
+"simulation.refinement": " | order",
+"simulation.window": "sample_rms time_integral time_mean time_rms | ",
+"standing.sportsagentslab": "percentile rank z | robust_z",
+"standing.workoutpal": "percentile rank z | robust_z",
+"trend.ols": "intercept interval residual_sd se slope | ",
+"trend.sen_kendall": "kendall_tau_b sen_slope | ",
+"uncertainty.linear": "value | ",
+"uncertainty.normal_mc": "covariance | ",
 }
 
 
@@ -129,7 +186,7 @@ def contract(method) -> dict:
         else "null cells are excluded only with omit_missing" if method.kernel == "descriptive.describe" else "refused",
         states=dict(
             runtime="core" if core else "core point estimate, optional interval" if method.runtime is None or method.kernel in CORE_POINT else "inference",
-            numerical="verified against independent references within the recorded tolerance",
+            numerical=dict(zip(("separate", "formula"), (part.split() for part in _CHECKED[method.id].split("|")))),
             scientific="candidate; independent scientific approval pending",
             empirical="not established"))
 
@@ -200,7 +257,9 @@ def evaluate(request: dict) -> dict:
             raise Refusal("UNIT_MISMATCH", "Input units must match the units of the method reference.")
         value = _plain(kernel(**inputs))
         summary = value.get("summary", value) if isinstance(value, dict) else {}
-        if (method.runtime and inputs.get("interval") is not False) or summary.get("mean_interval"):
+        # Point estimates and withheld intervals never touch the optional runtime.
+        point_only = method.kernel in CORE_POINT and value["interval"] is None
+        if (method.runtime and not point_only) or summary.get("mean_interval"):
             envelope["provenance"]["inference"] = dict(INFERENCE)
         envelope |= dict(status="ok", value=value, result_sha256=digest(value))
     except Refusal as error:

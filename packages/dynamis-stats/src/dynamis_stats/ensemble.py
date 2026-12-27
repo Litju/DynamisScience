@@ -14,7 +14,7 @@ import random
 import sys
 from statistics import mean, stdev
 
-from ._checks import Refusal, kernel, probability, real, resolution, squarable
+from ._checks import Refusal, kernel, ordered, probability, real, resolution, squarable
 from .descriptive import _quantile
 
 MAX_REPLICATES = 100_000
@@ -29,7 +29,7 @@ def _name(value, label):
 
 def _vector(values, label):
     try:
-        result = tuple(real(v, label) for v in islice(values, MAX_DIMENSIONS + 1))
+        result = tuple(real(v, label) for v in islice(ordered(values, label), MAX_DIMENSIONS + 1))
     except TypeError as error:
         raise Refusal("INVALID_INPUT", f'{label} must be a sequence') from error
     if not 1 <= len(result) <= MAX_DIMENSIONS:
@@ -39,12 +39,35 @@ def _vector(values, label):
 
 def _matrix(values, label):
     try:
-        result = tuple(_vector(row, label) for row in islice(values, MAX_DIMENSIONS + 1))
+        result = tuple(_vector(row, label) for row in islice(ordered(values, label), MAX_DIMENSIONS + 1))
     except TypeError as error:
         raise Refusal("INVALID_INPUT", f'{label} must be a matrix') from error
     if not 1 <= len(result) <= MAX_DIMENSIONS or any(len(row) != len(result[0]) for row in result):
         raise Refusal("INVALID_INPUT", f'{label} must have 1–{MAX_DIMENSIONS} equally sized rows')
     return result
+
+
+def _pivoted_factor(a, sd):
+    """Factor a singular semidefinite matrix, largest remaining pivot first, or refuse it."""
+    n = len(a)
+    scale = [s or 1.0 for s in sd]
+    rest = [[a[i][j] / scale[i] / scale[j] for j in range(n)] for i in range(n)]
+    lower = [[0.0] * n for _ in range(n)]
+    for k in range(n):
+        p = max(range(n), key=lambda i: rest[i][i])
+        if rest[p][p] <= 1e-12:
+            break
+        root = math.sqrt(rest[p][p])
+        column = [rest[i][p] / root for i in range(n)]
+        for i in range(n):
+            lower[i][k] = column[i] * scale[i]
+            for j in range(n):
+                rest[i][j] -= column[i] * column[j]
+        for i in range(n):
+            rest[i][p] = rest[p][i] = 0.0
+    if any(abs(v) > 1e-11 for row in rest for v in row):
+        raise Refusal("DEGENERATE_DATA", 'covariance must be positive semidefinite')
+    return lower
 
 
 def _covariance(values):
@@ -67,12 +90,12 @@ def _covariance(values):
             residual = a[i][j] - math.fsum(lower[i][k] * lower[j][k] for k in range(j))
             if i == j:
                 if residual < -tol[i][i]:
-                    raise Refusal("DEGENERATE_DATA", 'covariance must be positive semidefinite')
+                    return a, _pivoted_factor(a, sd)
                 lower[i][j] = math.sqrt(max(0.0, residual))
             elif lower[j][j]:
                 lower[i][j] = residual / lower[j][j]
-            elif abs(residual) > tol[i][j]:
-                raise Refusal("DEGENERATE_DATA", 'covariance must be positive semidefinite')
+            elif abs(residual) > tol[i][j]:  # A near-zero pivot magnifies rounding in the given order.
+                return a, _pivoted_factor(a, sd)
     return a, lower
 
 
@@ -96,7 +119,10 @@ def linear_covariance(jacobian, covariance):
         j, cov = [[list(map(Fraction, row)) for row in matrix] for matrix in (j, cov)]
         total, result = sum, _representable
     projected = [tuple(total(x * y for x, y in zip(row, column)) for column in zip(*cov)) for row in j]
-    return tuple(tuple(result(total(x * y for x, y in zip(row, right))) for right in j) for row in projected)
+    products = [[result(total(x * y for x, y in zip(row, right))) for right in j] for row in projected]
+    for i, row in enumerate(products):  # Cancellation can leave a zero variance a few ulps below zero.
+        row[i] = max(0.0, row[i])
+    return tuple(map(tuple, products))
 
 
 def _probabilities(values):
@@ -173,7 +199,10 @@ def summarize_ensemble(runs, *, quantiles=(0.025, 0.5, 0.975), confidence=0.95):
     The interval estimates the replicate mean under IID assumptions, not a
     prediction interval. Quantiles describe successful values only.
     """
-    rows = _runs(runs)
+    return _summarize(_runs(runs), quantiles, confidence)
+
+
+def _summarize(rows, quantiles, confidence, noise=0.0):
     probs = _probabilities(quantiles)
     confidence = probability(confidence)
     values = sorted(float(r.value) for r in rows if r.status == 'ok')
@@ -183,7 +212,7 @@ def summarize_ensemble(runs, *, quantiles=(0.025, 0.5, 0.975), confidence=0.95):
     mcse = sd / math.sqrt(len(values)) if rows[0].sampling == 'iid' and sd is not None and not failed else None
     interval = None
     reason = 'A complete set of at least two independent replicates is required.'
-    if mcse is not None and max(values) - min(values) <= resolution(values):
+    if mcse is not None and max(values) - min(values) <= max(noise, resolution(values)):
         reason = 'Replicates do not vary beyond rounding.'
     elif mcse is not None:
         try:
@@ -259,7 +288,8 @@ def compare_designs(left, right, *, quantiles=(0.025, 0.5, 0.975), confidence=0.
         differences.append(RunSummary(f'{b.design_id} - {a.design_id}', a.model_revision, r.replicate_id,
                                       r.seed, delta, a.sampling, 'ok' if delta is not None else 'failed'))
     return PairedContrast(a.design_id, b.design_id, tuple(pairs),
-                          summarize_ensemble(differences, quantiles=quantiles, confidence=confidence))
+                          _summarize(_runs(differences), quantiles, confidence,
+                                     resolution([r.value for r in (*left, *right) if r.status == 'ok'] or [0.0])))
 
 
 @kernel

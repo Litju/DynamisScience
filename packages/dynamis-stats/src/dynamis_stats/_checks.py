@@ -55,11 +55,22 @@ def probability(value, label="Confidence") -> float:
     return value
 
 
+def flag(value, label) -> bool:
+    if type(value) is not bool:
+        raise Refusal("INVALID_INPUT", f"{label} must be true or false.")
+    return value
+
+
+def ordered(values, label="Measurements"):
+    """Refuse containers that iterate over characters, keys or an arbitrary order."""
+    if isinstance(values, (str, bytes, dict, set, frozenset)):
+        raise Refusal("INVALID_INPUT", f"{label} must be an ordered list.")
+    return values
+
+
 def numbers(values, *, limit=MAX_VALUES) -> tuple[float, ...]:
-    if isinstance(values, (str, bytes)):
-        raise Refusal("INVALID_INPUT", "Measurements must be real numbers.")
     result = []
-    for value in values:
+    for value in ordered(values):
         if len(result) >= limit:
             raise Refusal("LIMIT_EXCEEDED", f"This calculation accepts at most {limit:,} values.")
         result.append(real(value))

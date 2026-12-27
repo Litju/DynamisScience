@@ -18,10 +18,10 @@ REPLICATES, TARGET = 4000, (0.93, 0.97)
 IDS = [str(i) for i in range(60)]
 
 
-def icc(rng, model, n=20, k=3):
-    occasion = [rng.gauss(0, .5) if model != "one_way" else 0 for _ in range(k)]
+def icc(rng, model, n=20, k=3, shift=.5):
+    occasion = [rng.gauss(0, shift) if model != "one_way" else 0 for _ in range(k)]
     rows = [[p + o + rng.gauss(0, 1) for o in occasion] for p in (rng.gauss(0, 2) for _ in range(n))]
-    truth = {"one_way": 4 / 5, "consistency": 4 / 5, "agreement": 4 / 5.25}[model]
+    truth = {"one_way": 4 / 5, "consistency": 4 / 5, "agreement": 4 / (5 + shift**2)}[model]
     return reliability.repeatability(rows, model=model)["interval"], truth
 
 
@@ -53,6 +53,27 @@ def paired(rng, key, truth):
     return contrasts.paired_change(before, [v + .5 + rng.gauss(0, 1) for v in before], subjects=IDS[:15])[key], truth
 
 
+def effect(rng, key, n, rho, d):
+    before, after = pairs(rng, n, rho)
+    truth = d if key == "g_rms_ci" else d / sqrt(2 - 2 * rho)
+    return contrasts.paired_change(before, [v + d for v in after], subjects=IDS[:n])[key], truth
+
+
+def pooled(rng):
+    a, b = [rng.gauss(0, 1) for _ in range(8)], [rng.gauss(.8, 1) for _ in range(12)]
+    return contrasts.compare_groups(a + b, ["a"] * 8 + ["b"] * 12, subjects=IDS[:20])["pairs"][0]["g_pooled_ci"], .8
+
+
+def repeated(rng):
+    rows = [[p + m + rng.gauss(0, 1) for m in (0, 1, 1)] for p in (rng.gauss(0, 2) for _ in range(12))]
+    return contrasts.repeated_measures(rows, subjects=IDS[:12], conditions=["a", "b", "c"])["pairs"][0]["ci"], 1
+
+
+def designs(rng):
+    runs = [[ensemble.RunSummary(name, "m", str(i), i, v, "iid") for i, v in enumerate(values)] for name, values in zip("lr", pairs(rng, 10, .8))]
+    return ensemble.compare_designs(*runs).summary.mean_interval, 0
+
+
 def groups(rng, simultaneous):
     design = [("a", 8, 0, 1), ("b", 12, 1, 2)] + ([("c", 10, 1, 1.5)] if simultaneous else [])
     rows = [(rng.gauss(m, s), g, f"{g}{i}") for g, n, m, s in design for i in range(n)]
@@ -71,12 +92,21 @@ CASES = {
     "reliability.icc.one_way, 20x3": lambda r: icc(r, "one_way"),
     "reliability.icc.consistency, 20x3": lambda r: icc(r, "consistency"),
     "reliability.icc.agreement, 20x3": lambda r: icc(r, "agreement"),
+    "reliability.icc.agreement, 20x2, occasion SD equal to error SD": lambda r: icc(r, "agreement", k=2, shift=1),
+    "reliability.icc.agreement, 20x2, occasion SD twice error SD": lambda r: icc(r, "agreement", k=2, shift=2),
     "reliability.repeatability error SD, 20x2": error_sd,
     "agreement.passing_bablok, n=40": bablok,
     "contrast.paired mean, n=15": lambda r: paired(r, "ci", .5),
     "contrast.paired g_difference, n=15": lambda r: paired(r, "g_difference_ci", .5),
+    "contrast.paired g_difference, n=5, d=2": lambda r: effect(r, "g_difference_ci", 5, .5, 2),
+    "contrast.paired g_rms, n=5, rho=0.5, d=0.5": lambda r: effect(r, "g_rms_ci", 5, .5, .5),
+    "contrast.paired g_rms, n=5, rho=0.9, d=1": lambda r: effect(r, "g_rms_ci", 5, .9, 1),
+    "contrast.paired g_rms, n=15, rho=0.9, d=1": lambda r: effect(r, "g_rms_ci", 15, .9, 1),
+    "contrast.repeated pairs, n=12": repeated,
+    "contrast.independent g_pooled, 8 v 12": pooled,
     "contrast.independent Welch, 8 v 12": lambda r: groups(r, False),
     "contrast.independent Games-Howell family, 8/12/10": lambda r: groups(r, True),
+    "simulation.paired_designs, n=10": designs,
     "simulation.ensemble, n=10": lambda r: (ensemble.summarize_ensemble([ensemble.RunSummary("d", "m", str(i), i, r.gauss(1, 1), "iid") for i in range(10)]).mean_interval, 1),
 }
 

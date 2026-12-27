@@ -39,7 +39,7 @@ Four states are reported separately:
 | State | Meaning today |
 | --- | --- |
 | Runtime | Whether the default call runs in the core or needs the inference runtime |
-| Numerical | Checked against independent R and 256-bit Julia values within recorded tolerances |
+| Numerical | Lists the outputs checked in R within recorded tolerances. `separate` used another implementation. `formula` rewrote the published formula, which catches coding slips but not a wrong formula. Unlisted outputs have package tests only |
 | Scientific | Candidate. Independent human approval is pending |
 | Empirical | Not established for any method |
 
@@ -49,16 +49,22 @@ Four states are reported separately:
 
 - Repeated-measures limits of agreement and Deming regression return no confidence interval.
 - The two-way agreement ICC interval uses an approximate denominator df. It is refused when it would exclude its own estimate, and its bounds are not truncated.
-- Nominal 95% intervals are approximate in small samples. [`references/coverage.json`](references/coverage.json) records simulated coverage for each one.
-- Values whose spread cannot be told apart from binary64 rounding are treated as constant.
+- Nominal 95% intervals are approximate in small samples. [`references/coverage.json`](references/coverage.json) records simulated coverage in named designs, including designs that miss the 93% to 97% target.
+- The agreement ICC interval can cover far below 95% with two occasions and a large shift between them. With five pairs, the `g_rms` and `g_difference` intervals covered 87% to 91%. Do not treat them as 95% intervals there.
+- `sem` from the agreement ICC is the residual SEM. It leaves out the shift between occasions, so a detectable change based on it does not cover that shift.
+- `limit_se_core` is defined for 95% limits only.
+- Passing-Bablok leaves out pairs with equal reference values.
+- Values whose spread is within 8 units in the last place of the largest value are treated as constant. This also refuses exact integers near 1e15 that differ by a few units, so subtract an offset first.
+- `contrast.independent` slows down with many groups. Twelve groups of four took about 10 seconds.
 
 ## Verify
 
 ```
 python -m pytest packages/dynamis-stats/tests
-Rscript packages/dynamis-stats/references/reference.R data.txt r.tsv
+Rscript --vanilla packages/dynamis-stats/references/reference.R data.txt r.tsv
 julia packages/dynamis-stats/references/reference.jl julia.tsv
 python packages/dynamis-stats/references/coverage.py coverage.json
+python packages/dynamis-stats/references/parity.py <0.1.0 src directory>
 ```
 
 Tolerances are fixed in `references/tolerances.json`. Tests that need the inference runtime skip when it is absent, so run the suite once with and once without it.
@@ -70,3 +76,15 @@ Tolerances are fixed in `references/tolerances.json`. Tests that need the infere
 `python packages/dynamis-stats/verify_install.py <that directory> --previous <old wheel>` installs into a new environment without network access, runs the consumer vectors, rolls back, upgrades again and records time and memory. Add `--wheelhouse` to include the inference runtime.
 
 `inference.lock.txt` pins exact NumPy and SciPy wheels for CPython 3.12 on x86-64 Windows and glibc Linux. Third-party wheels are not redistributed here. A tested wheel does not authorize publication. See [`COMPATIBILITY.md`](COMPATIBILITY.md) before upgrading.
+
+## Licences
+
+| Component | Needed for | Licence |
+| --- | --- | --- |
+| dynamis-stats | always | Proprietary, in the bundled `LICENSE` |
+| NumPy 2.5.3 | inference | BSD-3-Clause, with 0BSD, MIT, Zlib and CC0-1.0 parts |
+| SciPy 1.18.1 | inference | BSD-3-Clause |
+| OpenBLAS, LAPACK and the GCC runtime inside those wheels | inference | BSD-3-Clause, BSD-3-Clause-Open-MPI, and GPL-3.0-or-later with the GCC runtime exception |
+| setuptools 84.2.1 | build only | MIT |
+
+The full texts are in each third-party wheel. Keep them when you redistribute a wheelhouse.

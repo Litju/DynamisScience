@@ -9,16 +9,14 @@ from __future__ import annotations
 from math import isfinite, log, sqrt
 from statistics import mean, stdev
 
-from ._checks import MAX_VALUES, Refusal, exponent, kernel, numbers, probability, real, resolution, restore, scaled, squarable
+from ._checks import MAX_VALUES, Refusal, exponent, flag, kernel, numbers, ordered, probability, real, resolution, restore, scaled, squarable
 
 VERSION = "1.0.0"
 
 
 def _rows(values):
-    if isinstance(values, (str, bytes)):
-        raise Refusal("INVALID_INPUT", "Expected rows of real numbers.")
     rows, count = [], 0
-    for row in values:
+    for row in ordered(values):
         if len(rows) >= MAX_VALUES:
             raise Refusal("LIMIT_EXCEEDED", "Measurement limit exceeded.")
         rows.append(numbers(row, limit=MAX_VALUES - count))
@@ -91,7 +89,7 @@ def repeatability(values, *, model="consistency", confidence=0.95, interval=True
     icc = (msr - error) / denominator
     bounds, df, error_bounds = None, None, None
     te = stdev([row[1] - row[0] for row in rows]) / sqrt(2) if k == 2 else None
-    if interval:
+    if flag(interval, "interval"):
         if error <= noise or msr <= noise:
             raise Refusal("INTERVAL_UNDEFINED", "The F interval requires resolved subject and error mean squares; use interval=False for a point estimate.")
         try:
@@ -144,7 +142,7 @@ def repeatability(values, *, model="consistency", confidence=0.95, interval=True
 def rater_reliability(values, *, rater_ids, occasion_ids, design, model="agreement", **options):
     """Require explicit crossed inter-rater or repeated intra-rater identities."""
     rows = _matrix(values)
-    raters, occasions = tuple(rater_ids), tuple(occasion_ids)
+    raters, occasions = tuple(ordered(rater_ids, "Rater identities")), tuple(ordered(occasion_ids, "Occasion identities"))
     k = len(rows[0])
     if len(raters) != k or len(occasions) != k or len(set(zip(raters, occasions))) != k:
         raise Refusal("INVALID_INPUT", "Each column needs a unique rater/occasion identity.")
@@ -161,7 +159,7 @@ def rater_reliability(values, *, rater_ids, occasion_ids, design, model="agreeme
 def error_cv(sem, grand_mean, *, ratio_scale):
     """Error CV in percent, requiring a positive ratio-scale mean."""
     sem, grand_mean = real(sem, "SEM"), real(grand_mean, "Grand mean")
-    if not ratio_scale or sem < 0 or grand_mean <= 0:
+    if not flag(ratio_scale, "ratio_scale") or sem < 0 or grand_mean <= 0:
         raise Refusal("INVALID_INPUT", "Error CV requires nonnegative SEM and a positive ratio-scale mean.")
     return 100 * sem / grand_mean
 
@@ -239,7 +237,9 @@ def shrink_change(change, *, measurement_variance, prior_mean, prior_variance, s
         real(v, "Shrinkage input") for v in (change, measurement_variance, prior_mean, prior_variance))
     if not scope or min(measurement_variance, prior_variance) < 0 or measurement_variance + prior_variance <= 0:
         raise Refusal("INVALID_INPUT", "Declare scope and finite, nonnegative variances with positive sum.")
-    weight = prior_variance / (prior_variance + measurement_variance)
+    total = prior_variance + measurement_variance
+    # Halving both keeps the ratio when only their sum exceeds binary64.
+    weight = prior_variance / total if isfinite(total) else prior_variance / 2 / (prior_variance / 2 + measurement_variance / 2)
     return dict(scope=scope, unshrunk=change, shrunk=weight*change+(1-weight)*prior_mean,
                 weight=weight, measurement_variance=measurement_variance,
                 prior_mean=prior_mean, prior_variance=prior_variance)

@@ -16,7 +16,7 @@ A consumer pinned to the 0.1.0 digest keeps working: `registry.historical("0.1.0
 ## What a 0.1.0 consumer can rely on
 
 - Every 0.1.0 method reference still resolves, with the same method version, policy, units rule, estimand and result fields.
-- Results for ordinary inputs are the same to the last bit. This was checked on random inputs for each kernel family.
+- Results for ordinary inputs are the same to the last bit. `references/parity.py` checks this against the published source for 19 kernels, and CI runs it.
 - Refusals are still `ValueError` (now the subclass `Refusal`, with a `.code`). A missing runtime is still `ImportError`.
 
 ## What changed
@@ -29,7 +29,9 @@ A consumer pinned to the 0.1.0 digest keeps working: `registry.historical("0.1.0
 6. **Identical independent replicates** give no mean interval, with a reason, instead of an interval of zero width.
 7. **Covariance checks** are relative to each pair of inputs. An impossible correlation between small inputs is now refused even when another input is large.
 8. **Pearson** is limited to [-1, 1]. Rounding could previously return 1.0000000000000002.
-9. **Booleans and numeric strings** are refused in every scalar argument.
+9. **Booleans and numeric strings** are refused in every numeric argument. Flags such as `interval` and `ratio_scale` accept only `true` or `false`. Text and mappings are refused where a list is expected.
+10. **The signed-rank test** treats a difference that is only rounding as zero, so its p value can change for such data.
+11. **Shrinkage** gives the right weight when the sum of the two variances exceeds binary64, where 0.1.0 returned a weight of zero.
 
 ## Migrate
 

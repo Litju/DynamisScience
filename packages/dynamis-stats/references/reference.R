@@ -1,10 +1,15 @@
 # Independent reference values from base R 4.6 and lme4. Run: Rscript reference.R data.txt r.tsv
-# Columns: method id, result path, tolerance class, value.
+# Columns: method id, result path, tolerance class, value, and how independent the row is.
+# "separate": another implementation or algorithm (R, lme4, eigenvectors, exact design matrices).
+# "formula": the published formula written out again. It catches coding slips, not a wrong formula.
+transcribed <- c("reliability.icc.*interval", "reliability.rater interval", "reliability.repeatability error_interval", "agreement.passing_bablok",
+  "association.spearman_interval", "g_.*_ci", "limit_se", "error_cv", "simulation.refinement", "change.", "standing.*robust_z", "agreement.limits.*limits")
 lines <- grep("^#", readLines(commandArgs(TRUE)[1]), invert = TRUE, value = TRUE)
 for (l in strsplit(lines, " ")) assign(l[1], as.numeric(l[-1]))
 con <- file(commandArgs(TRUE)[2], "wb")
 out <- function(id, path, v, tol = "closed_form") for (i in seq_along(v))
-  writeLines(paste(id, if (length(v) > 1) paste0(path, ".", i - 1) else path, tol, sprintf("%.17g", v[i]), sep = "\t"), con)
+  writeLines(paste(id, if (length(v) > 1) paste0(path, ".", i - 1) else path, tol, sprintf("%.17g", v[i]),
+    if (any(sapply(transcribed, grepl, paste(id, path)))) "formula" else "separate", sep = "\t"), con)
 D <- "distribution"
 
 # Description
@@ -48,12 +53,12 @@ icc <- function(M, model) {
     e <- (B - s) / (B + (k - 1) * s); q <- B / s / c(qf(.975, n - 1, d2), 1 / qf(.975, d2, n - 1)); ci <- (q - 1) / (q + k - 1)
   }
   dfe <- if (model == "one_way") n * (k - 1) else (n - 1) * (k - 1)
-  list(e = e, ci = ci, sem = sqrt(s), error = sqrt(s * dfe / qchisq(c(.975, .025), dfe)))
+  list(e = e, ci = ci, ms = two, sem = sqrt(s), error = sqrt(s * dfe / qchisq(c(.975, .025), dfe)))
 }
 ids <- c(one_way = "reliability.icc.one_way", consistency = "reliability.icc.consistency", agreement = "reliability.icc.agreement")
 for (model in names(ids)) {
   z <- icc(M, model)
-  for (id in c(ids[[model]], paste0(ids[[model]], ".point"))) { out(id, "icc", z$e); out(id, "sem", z$sem) }
+  for (id in c(ids[[model]], paste0(ids[[model]], ".point"))) { out(id, "icc", z$e); out(id, "ms_subject", z$ms[1]); out(id, "ms_occasion", z$ms[2]); out(id, "ms_error", z$ms[3]); out(id, "sem", z$sem) }
   out(ids[[model]], "interval", z$ci, D); out(ids[[model]], "error_interval", z$error, D)
 }
 for (id in c("reliability.repeatability", "reliability.repeatability.point")) { z <- icc(M[, 1:2], "consistency"); out(id, "icc", z$e); out(id, "typical_error", sd(M[, 2] - M[, 1]) / sqrt(2)) }
@@ -92,12 +97,14 @@ C <- qnorm(.975) * sqrt(n * (n - 1) * (2 * n + 5) / 18); M1 <- round((NN - C) / 
 # Contrasts on independent people
 hedges <- function(df) 1 - 3 / (4 * df - 1)
 q <- t.test(b, a, paired = TRUE); id <- "contrast.paired"; dz <- hedges(n - 1) * mean(e) / sd(e); out(id, "difference", unname(q$estimate)); out(id, "ci", q$conf.int, D); out(id, "p", q$p.value, D)
-out(id, "signed_rank_p", wilcox.test(b, a, paired = TRUE, exact = TRUE)$p.value, D); out(id, "g_difference", dz); out(id, "g_difference_ci", dz + c(-1.96, 1.96) * sqrt(1 / n + dz^2 / (2 * n))); out(id, "g_rms", hedges(n - 1) * mean(e) / sqrt((var(a) + var(b)) / 2))
+out(id, "signed_rank_p", wilcox.test(b, a, paired = TRUE, exact = TRUE)$p.value, D); out(id, "g_difference", dz); out(id, "g_difference_ci", dz + c(-1.96, 1.96) * sqrt(1 / n + dz^2 / (2 * n))); v <- (var(a) + var(b)) / 2; gav <- mean(e) / sqrt(v); jj <- hedges(n - 1)
+out(id, "g_rms_ci", jj * (gav + c(-1.96, 1.96) * sqrt(var(e) / (n * v) + mean(e)^2 * (var(a)^2 + var(b)^2 + 2 * cov(a, b)^2) / (8 * (n - 1) * v^3)))); out(id, "g_rms", hedges(n - 1) * mean(e) / sqrt((var(a) + var(b)) / 2))
 G <- list(g1, g2, g3); v <- unlist(G); f <- factor(rep(1:3, lengths(G))); id <- "contrast.independent"; pairs <- list(c(1, 2), c(1, 3), c(2, 3)); ranks <- c()
 for (i in 1:3) {
   p1 <- G[[pairs[[i]][1]]]; p2 <- G[[pairs[[i]][2]]]; q <- t.test(p2, p1); P <- paste0("pairs.", i - 1, "."); se <- q$stderr
   out(id, paste0(P, "ci"), q$conf.int, D); out(id, paste0(P, "p"), q$p.value, D); out(id, paste0(P, "df"), unname(q$parameter))
   pooled <- summary(lm(c(p1, p2) ~ rep(0:1, c(length(p1), length(p2)))))$sigma; out(id, paste0(P, "g_pooled"), hedges(length(p1) + length(p2) - 2) * (mean(p2) - mean(p1)) / pooled)
+  gp <- hedges(length(p1) + length(p2) - 2) * (mean(p2) - mean(p1)) / pooled; NN <- length(p1) + length(p2); out(id, paste0(P, "g_pooled_ci"), gp + c(-1.96, 1.96) * sqrt(NN / (length(p1) * length(p2)) + gp^2 / (2 * NN)))
   out(id, paste0(P, "games_howell_p"), ptukey(abs(mean(p2) - mean(p1)) / se * sqrt(2), 3, q$parameter, lower.tail = FALSE), "studentized_range")
   out(id, paste0(P, "games_howell_ci"), mean(p2) - mean(p1) + c(-1, 1) * unname(qtukey(.95, 3, q$parameter)) * se / sqrt(2), "studentized_range")
   ranks[i] <- wilcox.test(p2, p1, exact = TRUE)$p.value; out(id, paste0(P, "rank_p"), ranks[i], D)
@@ -107,6 +114,7 @@ id <- "contrast.repeated"; fit <- lm(M ~ 1); q <- anova(fit, X = ~1, test = "Sph
 out(id, "omnibus.gg.statistic", anova(lm(v ~ s + o, long))[["F value"]][2]); out(id, "omnibus.gg.p", q[1, "G-G Pr"], D)
 SS <- cov(M %*% contr.helmert(3) %*% diag(1 / sqrt(colSums(contr.helmert(3)^2)))); out(id, "omnibus.gg.epsilon", sum(diag(SS))^2 / (2 * sum(SS^2)))
 q <- friedman.test(M); out(id, "omnibus.friedman.statistic", unname(q$statistic)); out(id, "omnibus.friedman.p", q$p.value, D)
+prs <- list(c(1, 2), c(1, 3), c(2, 3)); for (i in 1:3) { q <- t.test(M[, prs[[i]][2]], M[, prs[[i]][1]], paired = TRUE); out(id, paste0("pairs.", i - 1, ".difference"), unname(q$estimate)); out(id, paste0("pairs.", i - 1, ".ci"), q$conf.int, D) }
 ps <- sapply(list(c(1, 2), c(1, 3), c(2, 3)), function(i) t.test(M[, i[2]], M[, i[1]], paired = TRUE)$p.value); out(id, "p_holm", p.adjust(ps, "holm"), D)
 out("multiplicity.holm", "", p.adjust(p, "holm"))
 

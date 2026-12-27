@@ -1,208 +1,243 @@
-descriptive.sample	mean	closed_form	12.916666666666666
-descriptive.sample	variance	closed_form	3.7451515151515147
-descriptive.sample	sd	closed_form	1.9352393947911237
-descriptive.sample	median	closed_form	13.199999999999999
-descriptive.sample	quartiles.0	closed_form	11.574999999999999
-descriptive.sample	quartiles.1	closed_form	14.300000000000001
-descriptive.sample	iqr	closed_form	2.7250000000000014
-descriptive.sample	mad	closed_form	1.3000000000000007
-descriptive.sample	total	closed_form	155
-descriptive.quantile.type7		closed_form	15.02
-descriptive.mean_interval	interval.0	distribution	11.687074217488293
-descriptive.mean_interval	interval.1	distribution	14.146259115845041
-descriptive.mean_interval	se	closed_form	0.55865549276451187
-standing.workoutpal	z	closed_form	1.0765248676421215
-standing.workoutpal	robust_z	closed_form	0.93391028235220863
-standing.workoutpal	percentile	closed_form	83.333333333333343
-standing.workoutpal	rank	closed_form	3
-standing.sportsagentslab	z	closed_form	1.0765248676421215
-standing.sportsagentslab	robust_z	closed_form	0.93390888488688339
-standing.sportsagentslab	percentile	closed_form	83.333333333333343
-standing.sportsagentslab	rank	closed_form	3
-descriptive.cv.positive_mean		closed_form	14.982498540318378
-descriptive.cv.positive_values		closed_form	14.982498540318378
-descriptive.cv.absolute_mean		closed_form	14.982498540318378
-association.pearson_spearman	pearson	closed_form	0.95995900928868572
-association.pearson_spearman	spearman	closed_form	0.95790063344771792
-association.pearson_spearman	r_squared	closed_form	0.92152129951451489
-association.pearson_spearman	intercept	closed_form	2.0103568249858386
-association.pearson_spearman	slope	closed_form	1.9282304393559351
-association.pearson_interval	.0	distribution	0.8596667306930057
-association.pearson_interval	.1	distribution	0.98899918816633825
-association.spearman_interval	.0	distribution	0.81126368173865904
-association.spearman_interval	.1	distribution	0.99116506633275614
-trend.sen_kendall	sen_slope	closed_form	0.11634615384615393
-trend.sen_kendall	kendall_tau_b	closed_form	0.15151515151515152
-trend.ols	slope	closed_form	0.044027617951668291
-trend.ols	intercept	closed_form	26.461714614499432
-trend.ols	se	closed_form	0.15086078422942242
-trend.ols	residual_sd	closed_form	4.0597157467936213
-trend.ols	interval.0	distribution	-0.29211115663102594
-trend.ols	interval.1	distribution	0.38016639253436257
-reliability.training_share	between_variance_raw	closed_form	7.0904052573932095
-reliability.training_share	ms_within	closed_form	1.4440606060606047
-reliability.training_share	between_share	closed_form	0.83079660412676282
-reliability.icc.one_way	icc	closed_form	0.9799607782597558
-reliability.icc.one_way	sem	closed_form	1.1858541225631447
-reliability.icc.one_way.point	icc	closed_form	0.9799607782597558
-reliability.icc.one_way.point	sem	closed_form	1.1858541225631447
-reliability.icc.one_way	interval.0	distribution	0.93734291282060078
-reliability.icc.one_way	interval.1	distribution	0.9955423696593787
-reliability.icc.one_way	error_interval.0	distribution	0.88318838140216482
-reliability.icc.one_way	error_interval.1	distribution	1.804785718267929
-reliability.icc.consistency	icc	closed_form	0.98839165372869497
-reliability.icc.consistency	sem	closed_form	0.89999999999999991
-reliability.icc.consistency.point	icc	closed_form	0.98839165372869497
-reliability.icc.consistency.point	sem	closed_form	0.89999999999999991
-reliability.icc.consistency	interval.0	distribution	0.96147414024908062
-reliability.icc.consistency	interval.1	distribution	0.99745891553396115
-reliability.icc.consistency	error_interval.0	distribution	0.65891392624697798
-reliability.icc.consistency	error_interval.1	distribution	1.4193891110973713
-reliability.icc.agreement	icc	closed_form	0.98001737325516769
-reliability.icc.agreement	sem	closed_form	0.89999999999999991
-reliability.icc.agreement.point	icc	closed_form	0.98001737325516769
-reliability.icc.agreement.point	sem	closed_form	0.89999999999999991
-reliability.icc.agreement	interval.0	distribution	0.90743136661505641
-reliability.icc.agreement	interval.1	distribution	0.99593623624961825
-reliability.icc.agreement	error_interval.0	distribution	0.65891392624697798
-reliability.icc.agreement	error_interval.1	distribution	1.4193891110973713
-reliability.repeatability	icc	closed_form	0.98933745985649013
-reliability.repeatability	typical_error	closed_form	0.84768592566553091
-reliability.repeatability.point	icc	closed_form	0.98933745985649013
-reliability.repeatability.point	typical_error	closed_form	0.84768592566553091
-reliability.repeatability	error_interval.0	distribution	0.56046802037821464
-reliability.repeatability	error_interval.1	distribution	1.7252715062542074
-reliability.rater	icc	closed_form	0.98001737325516769
-reliability.rater.point	icc	closed_form	0.98001737325516769
-reliability.rater	interval.0	distribution	0.90743136661505641
-reliability.rater	interval.1	distribution	0.99593623624961825
-reliability.icc.one_way	icc	reml	0.97996077844083507
-reliability.icc.consistency	icc	reml	0.98839165378849614
-reliability.icc.agreement	icc	reml	0.98001738606141786
-reliability.log_error	log_bias	closed_form	0.022048816920774372
-reliability.log_error	log_sd	closed_form	0.025035267493980641
-reliability.log_error	error_cv	closed_form	1.786022728898562
-reliability.log_error	ratio_limits.0	distribution	0.97334235294089844
-reliability.log_error	ratio_limits.1	distribution	1.0737068846877762
-reliability.log_error	magnitude_error_correlation	closed_form	-0.26056306550116287
-reliability.error_cv		closed_form	3.2504780114722753
-change.detectable		distribution	5.2955310773393727
-change.meaningful	swc	closed_form	1.5
-change.scoped	mdc	distribution	3.9544963225006895
-change.scoped	change_interval.0	distribution	1.0455036774993105
-change.scoped	change_interval.1	distribution	8.9544963225006899
-change.personal_variation	half_mean_squared_difference	closed_form	4.9099999999999993
-change.personal_variation	effective_df	closed_form	7.5625
-change.shrink	shrunk	closed_form	1.8333333333333333
-change.shrink	weight	closed_form	0.75757575757575757
-change.shrink_empirical	prior_variance	closed_form	4.1713333333333322
-change.shrink_empirical	estimates.0.shrunk	closed_form	2.1000000000000001
-agreement.errors	bias	closed_form	2.9999999999999987
-agreement.errors	mae	closed_form	3.3166666666666642
-agreement.errors	rmse	closed_form	3.8238287967254303
-agreement.prescription	bias	closed_form	2.9999999999999987
-agreement.prescription	mae	closed_form	3.3166666666666642
-agreement.prescription	rmse	closed_form	3.8238287967254303
-agreement.limits.single	bias	closed_form	2.9999999999999987
-agreement.limits.single	mae	closed_form	3.3166666666666642
-agreement.limits.single	rmse	closed_form	3.8238287967254303
-agreement.prescription	descriptive_limits.0	closed_form	-1.85381139836614
-agreement.prescription	descriptive_limits.1	closed_form	7.8538113983661368
-agreement.limits.single	limits.0	distribution	-1.8537222084426683
-agreement.limits.single	limits.1	distribution	7.8537222084426652
-agreement.limits.single	limit_se_core	closed_form	1.2382171934607498
-agreement.limits.single	limit_se_normal	distribution	1.257738819000606
-agreement.heteroscedasticity	slope	closed_form	0.047574348499009073
-agreement.heteroscedasticity	intercept	closed_form	-2.2359535052201069
-agreement.heteroscedasticity	rank_association	closed_form	-0.083916083916083919
-agreement.limits.repeated	within_variance	closed_form	7.2915624999999862
-agreement.limits.repeated	between_variance_raw	closed_form	-1.4430778301886722
-agreement.limits.repeated	limits.0	distribution	-2.2924698470815543
-agreement.limits.repeated	limits.1	distribution	8.2924698470815521
-agreement.deming	slope	closed_form	1.0463691335925693
-agreement.deming	intercept	closed_form	-2.0337558609200102
-agreement.passing_bablok	slope	closed_form	1.0268980940393782
-agreement.passing_bablok	intercept	closed_form	0.37127461116601523
-agreement.passing_bablok	slope_interval.0	closed_form	0.89823008849557473
-agreement.passing_bablok	slope_interval.1	closed_form	1.1727574750830565
-contrast.paired	difference	closed_form	2.9999999999999987
-contrast.paired	ci.0	distribution	1.4265486578868412
-contrast.paired	ci.1	distribution	4.573451342113156
-contrast.paired	p	distribution	0.0014944279508903558
-contrast.paired	signed_rank_p	distribution	0.0034179687500000026
-contrast.paired	g_difference	closed_form	1.1269015198451393
-contrast.paired	g_difference_ci.0	closed_form	0.40343547401365221
-contrast.paired	g_difference_ci.1	closed_form	1.8503675656766263
-contrast.paired	g_rms	closed_form	0.18617634751579212
-contrast.independent	pairs.0.ci.0	distribution	2.8625260990844335
-contrast.independent	pairs.0.ci.1	distribution	9.0174739009155687
-contrast.independent	pairs.0.p	distribution	0.0018927141359823191
-contrast.independent	pairs.0.df	closed_form	8.7089634912504348
-contrast.independent	pairs.0.g_pooled	closed_form	2.4246616175971858
-contrast.independent	pairs.0.games_howell_p	studentized_range	0.0048098169689118064
-contrast.independent	pairs.0.games_howell_ci.0	studentized_range	2.1376774141049704
-contrast.independent	pairs.0.games_howell_ci.1	studentized_range	9.7423225858950318
-contrast.independent	pairs.0.rank_p	distribution	0.004329004329004329
-contrast.independent	pairs.1.ci.0	distribution	-0.032843375681653957
-contrast.independent	pairs.1.ci.1	distribution	5.6614148042530879
-contrast.independent	pairs.1.p	distribution	0.052259946417603224
-contrast.independent	pairs.1.df	closed_form	10.863649746941622
-contrast.independent	pairs.1.g_pooled	closed_form	1.1223522209438643
-contrast.independent	pairs.1.games_howell_p	studentized_range	0.11966985254756712
-contrast.independent	pairs.1.games_howell_ci.0	studentized_range	-0.68060261315388093
-contrast.independent	pairs.1.games_howell_ci.1	studentized_range	6.3091740417253144
-contrast.independent	pairs.1.rank_p	distribution	0.073426573426573424
-contrast.independent	pairs.2.ci.0	distribution	-6.1491034171301466
-contrast.independent	pairs.2.ci.1	distribution	-0.10232515429842298
-contrast.independent	pairs.2.p	distribution	0.044087284352866268
-contrast.independent	pairs.2.df	closed_form	9.1889539756941261
-contrast.independent	pairs.2.g_pooled	closed_form	-1.2425387121864198
-contrast.independent	pairs.2.games_howell_p	studentized_range	0.10101043197041537
-contrast.independent	pairs.2.games_howell_ci.0	studentized_range	-6.8548124924577003
-contrast.independent	pairs.2.games_howell_ci.1	studentized_range	0.60338392102913163
-contrast.independent	pairs.2.rank_p	distribution	0.073232323232323232
-contrast.independent	rank_holm.0	distribution	0.012987012987012988
-contrast.independent	rank_holm.1	distribution	0.14646464646464646
-contrast.independent	rank_holm.2	distribution	0.14646464646464646
-contrast.independent	omnibus.welch.statistic	closed_form	9.0055437096345052
-contrast.independent	omnibus.welch.p	distribution	0.0062833685874836929
-contrast.independent	omnibus.kruskal.statistic	closed_form	9.5241436925647491
-contrast.independent	omnibus.kruskal.p	distribution	0.0085478811429623193
-contrast.repeated	omnibus.gg.statistic	closed_form	6.8888888888889461
-contrast.repeated	omnibus.gg.p	distribution	0.023984201710142174
-contrast.repeated	omnibus.gg.epsilon	closed_form	0.62292359769578043
-contrast.repeated	omnibus.friedman.statistic	closed_form	7.75
-contrast.repeated	omnibus.friedman.p	distribution	0.020754337873699742
-contrast.repeated	p_holm.0	distribution	0.084750681009242337
-contrast.repeated	p_holm.1	distribution	0.0018480264756063581
-contrast.repeated	p_holm.2	distribution	0.34356780569839057
-multiplicity.holm	.0	closed_form	0.050000000000000003
-multiplicity.holm	.1	closed_form	0.12
-multiplicity.holm	.2	closed_form	0.12
-multiplicity.holm	.3	closed_form	0.029999999999999999
-multiplicity.holm	.4	closed_form	0.20000000000000001
-multiplicity.holm	.5	closed_form	0.12
-simulation.precision	replicates	closed_form	141
-simulation.additive_sobol	variance	closed_form	1.4166666666666665
-simulation.additive_sobol	first.0	closed_form	0.23529411764705885
-simulation.additive_sobol	first.1	closed_form	0.52941176470588236
-simulation.additive_sobol	first.2	closed_form	0.23529411764705885
-simulation.ensemble	mean_interval.0	distribution	11.687074217488293
-simulation.ensemble	mean_interval.1	distribution	14.146259115845041
-simulation.ensemble	mcse	closed_form	0.55865549276451187
-simulation.paired_designs	summary.mean_interval.0	distribution	12.665311142654421
-simulation.paired_designs	summary.mean_interval.1	distribution	15.334688857345581
-simulation.paired_designs	summary.mean	closed_form	14
-simulation.refinement	order	closed_form	1.8744691179161397
-simulation.window	time_integral	closed_form	667.09999999999991
-simulation.window	time_mean	closed_form	26.683999999999997
-simulation.window	time_rms	closed_form	26.809400092753535
-simulation.window	sample_rms	closed_form	27.172749830176066
-uncertainty.linear	0.0	closed_form	9.5500000000000007
-uncertainty.linear	0.1	closed_form	-8.4625000000000004
-uncertainty.linear	1.0	closed_form	-8.4624999999999986
-uncertainty.linear	1.1	closed_form	21.050000000000001
-uncertainty.normal_mc	covariance.0.0	monte_carlo	9.5500000000000007
-uncertainty.normal_mc	covariance.0.1	monte_carlo	-8.4625000000000004
-uncertainty.normal_mc	covariance.1.0	monte_carlo	-8.4624999999999986
-uncertainty.normal_mc	covariance.1.1	monte_carlo	21.050000000000001
+descriptive.sample	mean	closed_form	12.916666666666666	separate
+descriptive.sample	variance	closed_form	3.7451515151515147	separate
+descriptive.sample	sd	closed_form	1.9352393947911237	separate
+descriptive.sample	median	closed_form	13.199999999999999	separate
+descriptive.sample	quartiles.0	closed_form	11.574999999999999	separate
+descriptive.sample	quartiles.1	closed_form	14.300000000000001	separate
+descriptive.sample	iqr	closed_form	2.7250000000000014	separate
+descriptive.sample	mad	closed_form	1.3000000000000007	separate
+descriptive.sample	total	closed_form	155	separate
+descriptive.quantile.type7		closed_form	15.02	separate
+descriptive.mean_interval	interval.0	distribution	11.687074217488293	separate
+descriptive.mean_interval	interval.1	distribution	14.146259115845041	separate
+descriptive.mean_interval	se	closed_form	0.55865549276451187	separate
+standing.workoutpal	z	closed_form	1.0765248676421215	separate
+standing.workoutpal	robust_z	closed_form	0.93391028235220863	formula
+standing.workoutpal	percentile	closed_form	83.333333333333343	separate
+standing.workoutpal	rank	closed_form	3	separate
+standing.sportsagentslab	z	closed_form	1.0765248676421215	separate
+standing.sportsagentslab	robust_z	closed_form	0.93390888488688339	formula
+standing.sportsagentslab	percentile	closed_form	83.333333333333343	separate
+standing.sportsagentslab	rank	closed_form	3	separate
+descriptive.cv.positive_mean		closed_form	14.982498540318378	separate
+descriptive.cv.positive_values		closed_form	14.982498540318378	separate
+descriptive.cv.absolute_mean		closed_form	14.982498540318378	separate
+association.pearson_spearman	pearson	closed_form	0.95995900928868572	separate
+association.pearson_spearman	spearman	closed_form	0.95790063344771792	separate
+association.pearson_spearman	r_squared	closed_form	0.92152129951451489	separate
+association.pearson_spearman	intercept	closed_form	2.0103568249858386	separate
+association.pearson_spearman	slope	closed_form	1.9282304393559351	separate
+association.pearson_interval	.0	distribution	0.8596667306930057	separate
+association.pearson_interval	.1	distribution	0.98899918816633825	separate
+association.spearman_interval	.0	distribution	0.81126368173865904	formula
+association.spearman_interval	.1	distribution	0.99116506633275614	formula
+trend.sen_kendall	sen_slope	closed_form	0.11634615384615393	separate
+trend.sen_kendall	kendall_tau_b	closed_form	0.15151515151515152	separate
+trend.ols	slope	closed_form	0.044027617951668291	separate
+trend.ols	intercept	closed_form	26.461714614499432	separate
+trend.ols	se	closed_form	0.15086078422942242	separate
+trend.ols	residual_sd	closed_form	4.0597157467936213	separate
+trend.ols	interval.0	distribution	-0.29211115663102594	separate
+trend.ols	interval.1	distribution	0.38016639253436257	separate
+reliability.training_share	between_variance_raw	closed_form	7.0904052573932095	separate
+reliability.training_share	ms_within	closed_form	1.4440606060606047	separate
+reliability.training_share	between_share	closed_form	0.83079660412676282	separate
+reliability.icc.one_way	icc	closed_form	0.9799607782597558	separate
+reliability.icc.one_way	ms_subject	closed_form	207.71214285714288	separate
+reliability.icc.one_way	ms_occasion	closed_form	5.5800000000000454	separate
+reliability.icc.one_way	ms_error	closed_form	0.80999999999999983	separate
+reliability.icc.one_way	sem	closed_form	1.1858541225631447	separate
+reliability.icc.one_way.point	icc	closed_form	0.9799607782597558	separate
+reliability.icc.one_way.point	ms_subject	closed_form	207.71214285714288	separate
+reliability.icc.one_way.point	ms_occasion	closed_form	5.5800000000000454	separate
+reliability.icc.one_way.point	ms_error	closed_form	0.80999999999999983	separate
+reliability.icc.one_way.point	sem	closed_form	1.1858541225631447	separate
+reliability.icc.one_way	interval.0	distribution	0.93734291282060078	formula
+reliability.icc.one_way	interval.1	distribution	0.9955423696593787	formula
+reliability.icc.one_way	error_interval.0	distribution	0.88318838140216482	formula
+reliability.icc.one_way	error_interval.1	distribution	1.804785718267929	formula
+reliability.icc.consistency	icc	closed_form	0.98839165372869497	separate
+reliability.icc.consistency	ms_subject	closed_form	207.71214285714288	separate
+reliability.icc.consistency	ms_occasion	closed_form	5.5800000000000454	separate
+reliability.icc.consistency	ms_error	closed_form	0.80999999999999983	separate
+reliability.icc.consistency	sem	closed_form	0.89999999999999991	separate
+reliability.icc.consistency.point	icc	closed_form	0.98839165372869497	separate
+reliability.icc.consistency.point	ms_subject	closed_form	207.71214285714288	separate
+reliability.icc.consistency.point	ms_occasion	closed_form	5.5800000000000454	separate
+reliability.icc.consistency.point	ms_error	closed_form	0.80999999999999983	separate
+reliability.icc.consistency.point	sem	closed_form	0.89999999999999991	separate
+reliability.icc.consistency	interval.0	distribution	0.96147414024908062	formula
+reliability.icc.consistency	interval.1	distribution	0.99745891553396115	formula
+reliability.icc.consistency	error_interval.0	distribution	0.65891392624697798	formula
+reliability.icc.consistency	error_interval.1	distribution	1.4193891110973713	formula
+reliability.icc.agreement	icc	closed_form	0.98001737325516769	separate
+reliability.icc.agreement	ms_subject	closed_form	207.71214285714288	separate
+reliability.icc.agreement	ms_occasion	closed_form	5.5800000000000454	separate
+reliability.icc.agreement	ms_error	closed_form	0.80999999999999983	separate
+reliability.icc.agreement	sem	closed_form	0.89999999999999991	separate
+reliability.icc.agreement.point	icc	closed_form	0.98001737325516769	separate
+reliability.icc.agreement.point	ms_subject	closed_form	207.71214285714288	separate
+reliability.icc.agreement.point	ms_occasion	closed_form	5.5800000000000454	separate
+reliability.icc.agreement.point	ms_error	closed_form	0.80999999999999983	separate
+reliability.icc.agreement.point	sem	closed_form	0.89999999999999991	separate
+reliability.icc.agreement	interval.0	distribution	0.90743136661505641	formula
+reliability.icc.agreement	interval.1	distribution	0.99593623624961825	formula
+reliability.icc.agreement	error_interval.0	distribution	0.65891392624697798	formula
+reliability.icc.agreement	error_interval.1	distribution	1.4193891110973713	formula
+reliability.repeatability	icc	closed_form	0.98933745985649013	separate
+reliability.repeatability	typical_error	closed_form	0.84768592566553091	separate
+reliability.repeatability.point	icc	closed_form	0.98933745985649013	separate
+reliability.repeatability.point	typical_error	closed_form	0.84768592566553091	separate
+reliability.repeatability	error_interval.0	distribution	0.56046802037821464	formula
+reliability.repeatability	error_interval.1	distribution	1.7252715062542074	formula
+reliability.rater	icc	closed_form	0.98001737325516769	separate
+reliability.rater.point	icc	closed_form	0.98001737325516769	separate
+reliability.rater	interval.0	distribution	0.90743136661505641	formula
+reliability.rater	interval.1	distribution	0.99593623624961825	formula
+reliability.icc.one_way	icc	reml	0.97996077844083507	separate
+reliability.icc.consistency	icc	reml	0.98839165378849614	separate
+reliability.icc.agreement	icc	reml	0.98001738606141786	separate
+reliability.log_error	log_bias	closed_form	0.022048816920774372	separate
+reliability.log_error	log_sd	closed_form	0.025035267493980641	separate
+reliability.log_error	error_cv	closed_form	1.786022728898562	formula
+reliability.log_error	ratio_limits.0	distribution	0.97334235294089844	separate
+reliability.log_error	ratio_limits.1	distribution	1.0737068846877762	separate
+reliability.log_error	magnitude_error_correlation	closed_form	-0.26056306550116287	separate
+reliability.error_cv		closed_form	3.2504780114722753	formula
+change.detectable		distribution	5.2955310773393727	formula
+change.meaningful	swc	closed_form	1.5	formula
+change.scoped	mdc	distribution	3.9544963225006895	formula
+change.scoped	change_interval.0	distribution	1.0455036774993105	formula
+change.scoped	change_interval.1	distribution	8.9544963225006899	formula
+change.personal_variation	half_mean_squared_difference	closed_form	4.9099999999999993	formula
+change.personal_variation	effective_df	closed_form	7.5625	formula
+change.shrink	shrunk	closed_form	1.8333333333333333	formula
+change.shrink	weight	closed_form	0.75757575757575757	formula
+change.shrink_empirical	prior_variance	closed_form	4.1713333333333322	formula
+change.shrink_empirical	estimates.0.shrunk	closed_form	2.1000000000000001	formula
+agreement.errors	bias	closed_form	2.9999999999999987	separate
+agreement.errors	mae	closed_form	3.3166666666666642	separate
+agreement.errors	rmse	closed_form	3.8238287967254303	separate
+agreement.prescription	bias	closed_form	2.9999999999999987	separate
+agreement.prescription	mae	closed_form	3.3166666666666642	separate
+agreement.prescription	rmse	closed_form	3.8238287967254303	separate
+agreement.limits.single	bias	closed_form	2.9999999999999987	separate
+agreement.limits.single	mae	closed_form	3.3166666666666642	separate
+agreement.limits.single	rmse	closed_form	3.8238287967254303	separate
+agreement.prescription	descriptive_limits.0	closed_form	-1.85381139836614	separate
+agreement.prescription	descriptive_limits.1	closed_form	7.8538113983661368	separate
+agreement.limits.single	limits.0	distribution	-1.8537222084426683	formula
+agreement.limits.single	limits.1	distribution	7.8537222084426652	formula
+agreement.limits.single	limit_se_core	closed_form	1.2382171934607498	formula
+agreement.limits.single	limit_se_normal	distribution	1.257738819000606	formula
+agreement.heteroscedasticity	slope	closed_form	0.047574348499009073	separate
+agreement.heteroscedasticity	intercept	closed_form	-2.2359535052201069	separate
+agreement.heteroscedasticity	rank_association	closed_form	-0.083916083916083919	separate
+agreement.limits.repeated	within_variance	closed_form	7.2915624999999862	separate
+agreement.limits.repeated	between_variance_raw	closed_form	-1.4430778301886722	separate
+agreement.limits.repeated	limits.0	distribution	-2.2924698470815543	formula
+agreement.limits.repeated	limits.1	distribution	8.2924698470815521	formula
+agreement.deming	slope	closed_form	1.0463691335925693	separate
+agreement.deming	intercept	closed_form	-2.0337558609200102	separate
+agreement.passing_bablok	slope	closed_form	1.0268980940393782	formula
+agreement.passing_bablok	intercept	closed_form	0.37127461116601523	formula
+agreement.passing_bablok	slope_interval.0	closed_form	0.89823008849557473	formula
+agreement.passing_bablok	slope_interval.1	closed_form	1.1727574750830565	formula
+contrast.paired	difference	closed_form	2.9999999999999987	separate
+contrast.paired	ci.0	distribution	1.4265486578868412	separate
+contrast.paired	ci.1	distribution	4.573451342113156	separate
+contrast.paired	p	distribution	0.0014944279508903558	separate
+contrast.paired	signed_rank_p	distribution	0.0034179687500000026	separate
+contrast.paired	g_difference	closed_form	1.1269015198451393	separate
+contrast.paired	g_difference_ci.0	closed_form	0.40343547401365221	formula
+contrast.paired	g_difference_ci.1	closed_form	1.8503675656766263	formula
+contrast.paired	g_rms_ci.0	closed_form	0.069821391695135973	formula
+contrast.paired	g_rms_ci.1	closed_form	0.30253130333644829	formula
+contrast.paired	g_rms	closed_form	0.18617634751579212	separate
+contrast.independent	pairs.0.ci.0	distribution	2.8625260990844335	separate
+contrast.independent	pairs.0.ci.1	distribution	9.0174739009155687	separate
+contrast.independent	pairs.0.p	distribution	0.0018927141359823191	separate
+contrast.independent	pairs.0.df	closed_form	8.7089634912504348	separate
+contrast.independent	pairs.0.g_pooled	closed_form	2.4246616175971858	separate
+contrast.independent	pairs.0.g_pooled_ci.0	closed_form	0.864160365859862	formula
+contrast.independent	pairs.0.g_pooled_ci.1	closed_form	3.9851628693345096	formula
+contrast.independent	pairs.0.games_howell_p	studentized_range	0.0048098169689118064	separate
+contrast.independent	pairs.0.games_howell_ci.0	studentized_range	2.1376774141049704	separate
+contrast.independent	pairs.0.games_howell_ci.1	studentized_range	9.7423225858950318	separate
+contrast.independent	pairs.0.rank_p	distribution	0.004329004329004329	separate
+contrast.independent	pairs.1.ci.0	distribution	-0.032843375681653957	separate
+contrast.independent	pairs.1.ci.1	distribution	5.6614148042530879	separate
+contrast.independent	pairs.1.p	distribution	0.052259946417603224	separate
+contrast.independent	pairs.1.df	closed_form	10.863649746941622	separate
+contrast.independent	pairs.1.g_pooled	closed_form	1.1223522209438643	separate
+contrast.independent	pairs.1.g_pooled_ci.0	closed_form	-0.050332058862334828	formula
+contrast.independent	pairs.1.g_pooled_ci.1	closed_form	2.2950365007500633	formula
+contrast.independent	pairs.1.games_howell_p	studentized_range	0.11966985254756712	separate
+contrast.independent	pairs.1.games_howell_ci.0	studentized_range	-0.68060261315388093	separate
+contrast.independent	pairs.1.games_howell_ci.1	studentized_range	6.3091740417253144	separate
+contrast.independent	pairs.1.rank_p	distribution	0.073426573426573424	separate
+contrast.independent	pairs.2.ci.0	distribution	-6.1491034171301466	separate
+contrast.independent	pairs.2.ci.1	distribution	-0.10232515429842298	separate
+contrast.independent	pairs.2.p	distribution	0.044087284352866268	separate
+contrast.independent	pairs.2.df	closed_form	9.1889539756941261	separate
+contrast.independent	pairs.2.g_pooled	closed_form	-1.2425387121864198	separate
+contrast.independent	pairs.2.g_pooled_ci.0	closed_form	-2.4932374445097509	formula
+contrast.independent	pairs.2.g_pooled_ci.1	closed_form	0.0081600201369114167	formula
+contrast.independent	pairs.2.games_howell_p	studentized_range	0.10101043197041537	separate
+contrast.independent	pairs.2.games_howell_ci.0	studentized_range	-6.8548124924577003	separate
+contrast.independent	pairs.2.games_howell_ci.1	studentized_range	0.60338392102913163	separate
+contrast.independent	pairs.2.rank_p	distribution	0.073232323232323232	separate
+contrast.independent	rank_holm.0	distribution	0.012987012987012988	separate
+contrast.independent	rank_holm.1	distribution	0.14646464646464646	separate
+contrast.independent	rank_holm.2	distribution	0.14646464646464646	separate
+contrast.independent	omnibus.welch.statistic	closed_form	9.0055437096345052	separate
+contrast.independent	omnibus.welch.p	distribution	0.0062833685874836929	separate
+contrast.independent	omnibus.kruskal.statistic	closed_form	9.5241436925647491	separate
+contrast.independent	omnibus.kruskal.p	distribution	0.0085478811429623193	separate
+contrast.repeated	omnibus.gg.statistic	closed_form	6.8888888888889461	separate
+contrast.repeated	omnibus.gg.p	distribution	0.023984201710142174	separate
+contrast.repeated	omnibus.gg.epsilon	closed_form	0.62292359769578043	separate
+contrast.repeated	omnibus.friedman.statistic	closed_form	7.75	separate
+contrast.repeated	omnibus.friedman.p	distribution	0.020754337873699742	separate
+contrast.repeated	pairs.0.difference	closed_form	1.0500000000000007	separate
+contrast.repeated	pairs.0.ci.0	distribution	0.047770651218704753	separate
+contrast.repeated	pairs.0.ci.1	distribution	2.0522293487812968	separate
+contrast.repeated	pairs.1.difference	closed_form	1.6499999999999995	separate
+contrast.repeated	pairs.1.ci.0	distribution	0.98567704306248427	separate
+contrast.repeated	pairs.1.ci.1	distribution	2.3143229569375148	separate
+contrast.repeated	pairs.2.difference	closed_form	0.59999999999999876	separate
+contrast.repeated	pairs.2.ci.0	distribution	-0.79678771148081418	separate
+contrast.repeated	pairs.2.ci.1	distribution	1.9967877114808117	separate
+contrast.repeated	p_holm.0	distribution	0.084750681009242337	separate
+contrast.repeated	p_holm.1	distribution	0.0018480264756063581	separate
+contrast.repeated	p_holm.2	distribution	0.34356780569839057	separate
+multiplicity.holm	.0	closed_form	0.050000000000000003	separate
+multiplicity.holm	.1	closed_form	0.12	separate
+multiplicity.holm	.2	closed_form	0.12	separate
+multiplicity.holm	.3	closed_form	0.029999999999999999	separate
+multiplicity.holm	.4	closed_form	0.20000000000000001	separate
+multiplicity.holm	.5	closed_form	0.12	separate
+simulation.precision	replicates	closed_form	141	separate
+simulation.additive_sobol	variance	closed_form	1.4166666666666665	separate
+simulation.additive_sobol	first.0	closed_form	0.23529411764705885	separate
+simulation.additive_sobol	first.1	closed_form	0.52941176470588236	separate
+simulation.additive_sobol	first.2	closed_form	0.23529411764705885	separate
+simulation.ensemble	mean_interval.0	distribution	11.687074217488293	separate
+simulation.ensemble	mean_interval.1	distribution	14.146259115845041	separate
+simulation.ensemble	mcse	closed_form	0.55865549276451187	separate
+simulation.paired_designs	summary.mean_interval.0	distribution	12.665311142654421	separate
+simulation.paired_designs	summary.mean_interval.1	distribution	15.334688857345581	separate
+simulation.paired_designs	summary.mean	closed_form	14	separate
+simulation.refinement	order	closed_form	1.8744691179161397	formula
+simulation.window	time_integral	closed_form	667.09999999999991	separate
+simulation.window	time_mean	closed_form	26.683999999999997	separate
+simulation.window	time_rms	closed_form	26.809400092753535	separate
+simulation.window	sample_rms	closed_form	27.172749830176066	separate
+uncertainty.linear	0.0	closed_form	9.5500000000000007	separate
+uncertainty.linear	0.1	closed_form	-8.4625000000000004	separate
+uncertainty.linear	1.0	closed_form	-8.4624999999999986	separate
+uncertainty.linear	1.1	closed_form	21.050000000000001	separate
+uncertainty.normal_mc	covariance.0.0	monte_carlo	9.5500000000000007	separate
+uncertainty.normal_mc	covariance.0.1	monte_carlo	-8.4625000000000004	separate
+uncertainty.normal_mc	covariance.1.0	monte_carlo	-8.4624999999999986	separate
+uncertainty.normal_mc	covariance.1.1	monte_carlo	21.050000000000001	separate

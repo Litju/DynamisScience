@@ -8,18 +8,16 @@ from math import atanh, floor, fsum, isfinite, sqrt, tanh
 from numbers import Real
 from statistics import NormalDist, StatisticsError, correlation, mean, median, stdev, variance
 
-from ._checks import MAX_VALUES, Refusal, exponent, kernel, probability, real, resolution, restore, scaled, squarable
+from ._checks import MAX_VALUES, Refusal, exponent, flag, kernel, ordered as _ordered, probability, real, resolution, restore, scaled, squarable
 
 MAX_TREND_VALUES = 1_000
 MAD_SCALE = {"workoutpal/v1": 1.4826, "sportsagentslab/v1": 1.4826022185056018}
 
 
 def _sample(values: Iterable[Real | None], *, omit_missing: bool = False, maximum: int = MAX_VALUES) -> tuple[list[float], int]:
-    if isinstance(values, (str, bytes)):
-        raise Refusal("INVALID_INPUT", "Measurements must be real numbers.")
     sample = []
     excluded = 0
-    for index, value in enumerate(values):
+    for index, value in enumerate(_ordered(values)):
         if index >= maximum:
             raise Refusal("LIMIT_EXCEEDED", f"This calculation accepts at most {maximum:,} values.")
         if value is None and omit_missing:
@@ -53,7 +51,8 @@ def quantile(values: Iterable[Real], probability: float) -> float:
 @kernel
 def describe(values: Iterable[Real | None], *, additive: bool = False, omit_missing: bool = False) -> dict:
     """Summarize one quantity and report whether missing cells were excluded."""
-    sample, excluded = _sample(values, omit_missing=omit_missing)
+    flag(additive, "additive")
+    sample, excluded = _sample(values, omit_missing=flag(omit_missing, "omit_missing"))
     squarable(sample)
     ordered = sorted(sample)
     centre = median(ordered)
@@ -68,6 +67,7 @@ def describe(values: Iterable[Real | None], *, additive: bool = False, omit_miss
 @kernel
 def standing(value: Real, reference: Iterable[Real], *, mad_policy: str = "sportsagentslab/v1", higher_is_better: bool = True) -> dict:
     """Stand against a caller-selected reference. Rank direction never reverses the z-score."""
+    flag(higher_is_better, "higher_is_better")
     if mad_policy not in MAD_SCALE:
         raise Refusal("INVALID_INPUT", "Unknown MAD scaling policy.")
     x = real(value)
@@ -89,7 +89,7 @@ def standing(value: Real, reference: Iterable[Real], *, mad_policy: str = "sport
 @kernel
 def coefficient_of_variation(values: Iterable[Real], *, ratio_scale: bool, policy: str = "positive-mean/v1") -> float:
     """Sample SD as percent of the denominator specified by the named policy."""
-    if not ratio_scale:
+    if not flag(ratio_scale, "ratio_scale"):
         raise Refusal("INVALID_INPUT", "Coefficient of variation requires a ratio scale.")
     sample, _ = _sample(values)
     if len(sample) < 2:

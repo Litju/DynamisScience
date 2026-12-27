@@ -10,21 +10,22 @@ from statistics import NormalDist, mean, median, stdev
 
 from .descriptive import paired_correlation
 from ._checks import (
-    MAX_VALUES, Refusal, exponent, kernel, numbers as _numbers, probability, real, resolution, restore, scaled, squarable,
+    MAX_VALUES, Refusal, exponent, kernel, numbers as _numbers, ordered, probability, real, resolution, restore, scaled, squarable,
 )
 
 VERSION = "1.0.0"
 
 
 def _identities(values, limit):
-    if isinstance(values, (str, bytes)):
-        raise Refusal("INVALID_INPUT", "Supply a sequence of pair identifiers.")
+    ordered(values, "Pair identities")
     try:
         result = []
         for value in values:
             if len(result) >= limit:
                 raise Refusal("LIMIT_EXCEEDED", "Pair limit exceeded.")
             hash(value)
+            if isinstance(value, bool):  # True would silently match the identity 1.
+                raise Refusal("INVALID_INPUT", "Pair identities must not be true or false.")
             result.append(value)
         return tuple(result)
     except TypeError as exc:
@@ -41,6 +42,11 @@ def _pairs(reference, candidate, *, pair_ids, candidate_ids, reference_unit, can
     if not reference_unit or not candidate_unit or (same_unit and reference_unit != candidate_unit):
         raise Refusal("UNIT_MISMATCH", "Declare compatible measurement units.")
     return a, b
+
+
+def _varies(a, b):
+    if any(max(v) - min(v) <= resolution(v) for v in (a, b)):
+        raise Refusal("DEGENERATE_DATA", "Method comparison requires variation beyond rounding in both methods.")
 
 
 @kernel
@@ -140,7 +146,7 @@ def repeated_limits(reference, candidate, *, pair_ids, candidate_ids, reference_
     """
     base = ordered_errors(reference, candidate, pair_ids=pair_ids, candidate_ids=candidate_ids,
                           reference_unit=reference_unit, candidate_unit=candidate_unit)
-    delta, people, confidence = base["errors"], tuple(subjects), probability(confidence)
+    delta, people, confidence = base["errors"], tuple(ordered(subjects, "Subjects")), probability(confidence)
     squarable(delta)
     if len(people) != len(delta) or any(p is None or p == "" for p in people) or weighting not in {"pair", "subject"}:
         raise Refusal("INVALID_INPUT", "Declare aligned subjects and a supported weighting.")
@@ -173,6 +179,7 @@ def deming(reference, candidate, *, pair_ids, candidate_ids, reference_unit, can
     variance_ratio = real(variance_ratio, "Error variance ratio")
     if variance_ratio <= 0:
         raise Refusal("INVALID_INPUT", "Declare a positive error variance ratio B/A.")
+    _varies(a, b)
     declared = variance_ratio
     pa, pb = exponent(a), exponent(b)
     a, b, variance_ratio = scaled(a, pa), scaled(b, pb), restore(variance_ratio, 2*(pa-pb))
@@ -198,10 +205,13 @@ def passing_bablok(reference, candidate, *, pair_ids, candidate_ids, reference_u
     a, b = _pairs(reference, candidate, pair_ids=pair_ids, candidate_ids=candidate_ids,
                   reference_unit=reference_unit, candidate_unit=candidate_unit, same_unit=False, limit=1000)
     n, confidence = len(a), probability(confidence)
+    _varies(a, b)
+    noise_a, noise_b = resolution(a), resolution(b)
     slopes, concordant, discordant, ties = [], 0, 0, False
     for i in range(n):
         for j in range(i):
             dx, dy = a[i]-a[j], b[i]-b[j]
+            dx, dy = 0 if abs(dx) <= noise_a else dx, 0 if abs(dy) <= noise_b else dy
             if dx == 0 or dy == 0:
                 ties = True
             if dx == 0:

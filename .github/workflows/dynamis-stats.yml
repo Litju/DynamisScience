@@ -4,6 +4,7 @@ on:
     paths:
       - 'packages/dynamis-stats/**'
       - '.github/workflows/dynamis-stats.yml'
+      - 'LICENSE'
   workflow_dispatch:
 jobs:
   package:
@@ -59,6 +60,8 @@ jobs:
           python (Join-Path $oldSource 'packages/dynamis-stats/build_offline.py') $old
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $previous = (Get-ChildItem -LiteralPath $old -Filter '*.whl').FullName
+          python packages/dynamis-stats/references/parity.py (Join-Path $oldSource 'packages/dynamis-stats/src')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python packages/dynamis-stats/verify_install.py $first --previous $previous --wheelhouse (Join-Path $env:RUNNER_TEMP 'wheelhouse') --output (Join-Path $first 'install-receipt.json')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4

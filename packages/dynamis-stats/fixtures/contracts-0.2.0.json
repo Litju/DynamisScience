@@ -77,7 +77,13 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "intercept",
+      "slope"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -133,7 +139,14 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "bias",
+      "mae",
+      "rmse"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -188,7 +201,14 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "intercept",
+      "rank_association",
+      "slope"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -261,7 +281,15 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "between_variance_raw",
+      "within_variance"
+     ],
+     "formula": [
+      "limits"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -282,7 +310,7 @@
    "independent_unit": "one uniquely identified reference/candidate pair per independent unit",
    "minimum": "3 pairs",
    "assumptions": "Differences are approximately normal with constant bias and spread. Limits do not establish interchangeability.",
-   "uncertainty": "two named approximate standard errors for each limit",
+   "uncertainty": "two named approximate standard errors for each limit; limit_se_core is defined for 95% limits only",
    "diagnostics": "bias_se, limit_se_core, limit_se_normal",
    "arguments": {
     "reference": {
@@ -328,7 +356,18 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "bias",
+      "mae",
+      "rmse"
+     ],
+     "formula": [
+      "limit_se_core",
+      "limit_se_normal",
+      "limits"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -348,7 +387,7 @@
    "category": "measurement_error",
    "independent_unit": "one uniquely identified reference/candidate pair",
    "minimum": "3 pairs, positive association; at most 1000",
-   "assumptions": "Linear relation with positive slope and similar error distributions.",
+   "assumptions": "Linear relation with positive slope and similar error distributions. Pairs with equal reference values are left out, not counted as infinite slopes.",
    "uncertainty": "normal-approximation rank interval; null with ties or out-of-range ranks",
    "diagnostics": "slope_count, shift, ties",
    "arguments": {
@@ -392,7 +431,14 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [],
+     "formula": [
+      "intercept",
+      "slope",
+      "slope_interval"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -450,7 +496,15 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "bias",
+      "descriptive_limits",
+      "mae",
+      "rmse"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -491,7 +545,12 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "value"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -535,7 +594,16 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "intercept",
+      "pearson",
+      "r_squared",
+      "slope",
+      "spearman"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -576,7 +644,12 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [],
+     "formula": [
+      "value"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -618,7 +691,12 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [],
+     "formula": [
+      "value"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -660,7 +738,12 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [],
+     "formula": [
+      "swc"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -703,7 +786,13 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [],
+     "formula": [
+      "effective_df",
+      "half_mean_squared_difference"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -765,7 +854,13 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [],
+     "formula": [
+      "change_interval",
+      "mdc"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -819,7 +914,13 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [],
+     "formula": [
+      "shrunk",
+      "weight"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -864,7 +965,13 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [],
+     "formula": [
+      "estimates.shrunk",
+      "prior_variance"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -885,7 +992,7 @@
    "independent_unit": "person",
    "minimum": "3 people in each of 2 to 12 groups",
    "assumptions": "People are independent and appear in one group. Rank tests concern distributions, not means.",
-   "uncertainty": "95% Welch interval; Games-Howell simultaneous interval for 3 or more groups",
+   "uncertainty": "95% Welch interval; approximate normal interval for g_pooled; Games-Howell simultaneous interval for 3 or more groups",
    "diagnostics": "excluded, omnibus, df",
    "arguments": {
     "values": {
@@ -908,12 +1015,30 @@
     "direction",
     "intervals"
    ],
-   "reference": "Welch (1947, 1951); Games and Howell (1976); Mann and Whitney (1947)",
+   "reference": "Welch (1947, 1951); Games and Howell (1976); Mann and Whitney (1947); Kruskal and Wallis (1952)",
    "serialized": true,
    "missing": "null rows are excluded and reported",
    "states": {
     "runtime": "inference",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "omnibus.kruskal.p",
+      "omnibus.kruskal.statistic",
+      "omnibus.welch.p",
+      "omnibus.welch.statistic",
+      "pairs.ci",
+      "pairs.df",
+      "pairs.g_pooled",
+      "pairs.games_howell_ci",
+      "pairs.games_howell_p",
+      "pairs.p",
+      "pairs.rank_p",
+      "rank_holm"
+     ],
+     "formula": [
+      "pairs.g_pooled_ci"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -934,7 +1059,7 @@
    "independent_unit": "person",
    "minimum": "3 complete people; 5 for the average-variance effect",
    "assumptions": "People are independent and differences approximately normal. Incomplete people are excluded and listed.",
-   "uncertainty": "95% t interval; approximate normal intervals for effects",
+   "uncertainty": "95% t interval; approximate normal intervals for effects. With about five pairs the effect intervals cover below 95%, most of all g_rms with strongly correlated pairs",
    "diagnostics": "excluded, df",
    "arguments": {
     "before": {
@@ -971,7 +1096,20 @@
    "missing": "null rows are excluded and reported",
    "states": {
     "runtime": "inference",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "ci",
+      "difference",
+      "g_difference",
+      "g_rms",
+      "p",
+      "signed_rank_p"
+     ],
+     "formula": [
+      "g_difference_ci",
+      "g_rms_ci"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1022,7 +1160,19 @@
    "missing": "null rows are excluded and reported",
    "states": {
     "runtime": "inference",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "omnibus.friedman.p",
+      "omnibus.friedman.statistic",
+      "omnibus.gg.epsilon",
+      "omnibus.gg.p",
+      "omnibus.gg.statistic",
+      "p_holm",
+      "pairs.ci",
+      "pairs.difference"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1059,7 +1209,12 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "value"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1096,7 +1251,12 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "value"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1133,7 +1293,12 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "value"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1178,7 +1343,13 @@
    "missing": "refused",
    "states": {
     "runtime": "inference",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "interval",
+      "se"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1215,7 +1386,12 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "value"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1270,7 +1446,19 @@
    "missing": "null cells are excluded only with omit_missing",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "iqr",
+      "mad",
+      "mean",
+      "median",
+      "quartiles",
+      "sd",
+      "total",
+      "variance"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1307,7 +1495,12 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "value"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1347,7 +1540,12 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [],
+     "formula": [
+      "value"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1368,8 +1566,8 @@
    "independent_unit": "person",
    "minimum": "3 people by 2 complete occasions",
    "assumptions": "Balanced, stable people under one protocol, with normal effects for intervals.",
-   "uncertainty": "F interval for ICC (Satterthwaite df for agreement, not truncated at the parameter bound); chi-square interval for the error SD",
-   "diagnostics": "mean squares, df",
+   "uncertainty": "F interval for ICC, not truncated at the parameter bound; chi-square interval for the error SD. The agreement interval uses Satterthwaite df and covers well below 95% when there are few occasions with large shifts",
+   "diagnostics": "mean squares, df. sem is the residual SEM; under agreement it leaves out occasion variance",
    "arguments": {
     "values": {
      "required": true
@@ -1405,7 +1603,19 @@
    "missing": "refused",
    "states": {
     "runtime": "core point estimate, optional interval",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "icc",
+      "ms_error",
+      "ms_occasion",
+      "ms_subject",
+      "sem"
+     ],
+     "formula": [
+      "error_interval",
+      "interval"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1427,7 +1637,7 @@
    "minimum": "3 people by 2 complete occasions",
    "assumptions": "Balanced, stable people under one protocol, with normal effects for intervals.",
    "uncertainty": "none; this reference returns the point estimate only",
-   "diagnostics": "mean squares, df",
+   "diagnostics": "mean squares, df. sem is the residual SEM; under agreement it leaves out occasion variance",
    "arguments": {
     "values": {
      "required": true
@@ -1459,7 +1669,16 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "icc",
+      "ms_error",
+      "ms_occasion",
+      "ms_subject",
+      "sem"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1480,8 +1699,8 @@
    "independent_unit": "person",
    "minimum": "3 people by 2 complete occasions",
    "assumptions": "Balanced, stable people under one protocol, with normal effects for intervals.",
-   "uncertainty": "F interval for ICC (Satterthwaite df for agreement, not truncated at the parameter bound); chi-square interval for the error SD",
-   "diagnostics": "mean squares, df",
+   "uncertainty": "F interval for ICC, not truncated at the parameter bound; chi-square interval for the error SD. The agreement interval uses Satterthwaite df and covers well below 95% when there are few occasions with large shifts",
+   "diagnostics": "mean squares, df. sem is the residual SEM; under agreement it leaves out occasion variance",
    "arguments": {
     "values": {
      "required": true
@@ -1517,7 +1736,19 @@
    "missing": "refused",
    "states": {
     "runtime": "core point estimate, optional interval",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "icc",
+      "ms_error",
+      "ms_occasion",
+      "ms_subject",
+      "sem"
+     ],
+     "formula": [
+      "error_interval",
+      "interval"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1539,7 +1770,7 @@
    "minimum": "3 people by 2 complete occasions",
    "assumptions": "Balanced, stable people under one protocol, with normal effects for intervals.",
    "uncertainty": "none; this reference returns the point estimate only",
-   "diagnostics": "mean squares, df",
+   "diagnostics": "mean squares, df. sem is the residual SEM; under agreement it leaves out occasion variance",
    "arguments": {
     "values": {
      "required": true
@@ -1571,7 +1802,16 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "icc",
+      "ms_error",
+      "ms_occasion",
+      "ms_subject",
+      "sem"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1592,8 +1832,8 @@
    "independent_unit": "person",
    "minimum": "3 people by 2 complete occasions",
    "assumptions": "Balanced, stable people under one protocol, with normal effects for intervals.",
-   "uncertainty": "F interval for ICC (Satterthwaite df for agreement, not truncated at the parameter bound); chi-square interval for the error SD",
-   "diagnostics": "mean squares, df",
+   "uncertainty": "F interval for ICC, not truncated at the parameter bound; chi-square interval for the error SD. The agreement interval uses Satterthwaite df and covers well below 95% when there are few occasions with large shifts",
+   "diagnostics": "mean squares, df. sem is the residual SEM; under agreement it leaves out occasion variance",
    "arguments": {
     "values": {
      "required": true
@@ -1629,7 +1869,19 @@
    "missing": "refused",
    "states": {
     "runtime": "core point estimate, optional interval",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "icc",
+      "ms_error",
+      "ms_occasion",
+      "ms_subject",
+      "sem"
+     ],
+     "formula": [
+      "error_interval",
+      "interval"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1651,7 +1903,7 @@
    "minimum": "3 people by 2 complete occasions",
    "assumptions": "Balanced, stable people under one protocol, with normal effects for intervals.",
    "uncertainty": "none; this reference returns the point estimate only",
-   "diagnostics": "mean squares, df",
+   "diagnostics": "mean squares, df. sem is the residual SEM; under agreement it leaves out occasion variance",
    "arguments": {
     "values": {
      "required": true
@@ -1683,7 +1935,16 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "icc",
+      "ms_error",
+      "ms_occasion",
+      "ms_subject",
+      "sem"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1724,7 +1985,17 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "log_bias",
+      "log_sd",
+      "magnitude_error_correlation",
+      "ratio_limits"
+     ],
+     "formula": [
+      "error_cv"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1798,7 +2069,14 @@
    "missing": "refused",
    "states": {
     "runtime": "core point estimate, optional interval",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "icc"
+     ],
+     "formula": [
+      "interval"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1868,7 +2146,12 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "icc"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1889,8 +2172,8 @@
    "independent_unit": "person",
    "minimum": "3 people by 2 complete occasions",
    "assumptions": "Balanced, stable people under one protocol, with normal effects for intervals.",
-   "uncertainty": "F interval for ICC (Satterthwaite df for agreement, not truncated at the parameter bound); chi-square interval for the error SD",
-   "diagnostics": "mean squares, df",
+   "uncertainty": "F interval for ICC, not truncated at the parameter bound; chi-square interval for the error SD. The agreement interval uses Satterthwaite df and covers well below 95% when there are few occasions with large shifts",
+   "diagnostics": "mean squares, df. sem is the residual SEM; under agreement it leaves out occasion variance",
    "arguments": {
     "values": {
      "required": true
@@ -1930,7 +2213,15 @@
    "missing": "refused",
    "states": {
     "runtime": "core point estimate, optional interval",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "icc",
+      "typical_error"
+     ],
+     "formula": [
+      "error_interval"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -1952,7 +2243,7 @@
    "minimum": "3 people by 2 complete occasions",
    "assumptions": "Balanced, stable people under one protocol, with normal effects for intervals.",
    "uncertainty": "none; this reference returns the point estimate only",
-   "diagnostics": "mean squares, df",
+   "diagnostics": "mean squares, df. sem is the residual SEM; under agreement it leaves out occasion variance",
    "arguments": {
     "values": {
      "required": true
@@ -1988,7 +2279,13 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "icc",
+      "typical_error"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -2032,7 +2329,14 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "between_share",
+      "between_variance_raw",
+      "ms_within"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -2073,7 +2377,13 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "first",
+      "variance"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -2132,7 +2442,13 @@
    "missing": "refused",
    "states": {
     "runtime": "core point estimate, optional interval",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "mcse",
+      "mean_interval"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -2186,7 +2502,13 @@
    "missing": "refused",
    "states": {
     "runtime": "core point estimate, optional interval",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "summary.mean",
+      "summary.mean_interval"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -2234,7 +2556,12 @@
    "missing": "refused",
    "states": {
     "runtime": "inference",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "replicates"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -2274,7 +2601,12 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [],
+     "formula": [
+      "order"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -2324,7 +2656,15 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "sample_rms",
+      "time_integral",
+      "time_mean",
+      "time_rms"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -2372,7 +2712,16 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "percentile",
+      "rank",
+      "z"
+     ],
+     "formula": [
+      "robust_z"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -2420,7 +2769,16 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "percentile",
+      "rank",
+      "z"
+     ],
+     "formula": [
+      "robust_z"
+     ]
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -2470,7 +2828,16 @@
    "missing": "refused",
    "states": {
     "runtime": "inference",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "intercept",
+      "interval",
+      "residual_sd",
+      "se",
+      "slope"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -2511,7 +2878,13 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "kendall_tau_b",
+      "sen_slope"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -2548,7 +2921,12 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "value"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
@@ -2609,11 +2987,16 @@
    "missing": "refused",
    "states": {
     "runtime": "core",
-    "numerical": "verified against independent references within the recorded tolerance",
+    "numerical": {
+     "separate": [
+      "covariance"
+     ],
+     "formula": []
+    },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
    }
   }
  ],
- "contract_sha256": "0c4d216ffb402ed4302d19128689ad6ced68f87143b436f4306f0b49b0bb496e"
+ "contract_sha256": "1ffc498007a4020c64f0b200a7ff5828a2867baab5853c2e51dd349ebabb0f79"
 }

@@ -83,6 +83,8 @@ def verify(release: Path, previous: Path | None, wheelhouse: Path | None) -> dic
             return json.loads(subprocess.check_output([str(python), "-I", "-c", code, *map(str, arguments)], env=env, text=True))
 
         assert hashlib.sha256(wheel.read_bytes()).hexdigest() == receipt["wheel"]["sha256"]
+        for name, digest in receipt["handoff"].items():
+            assert hashlib.sha256((release / name).read_bytes()).hexdigest() == digest, f"{name} differs from the build receipt"
         install(wheel)
         steps["install"] = run(CHECK, vectors, "core")
         assert steps["install"]["catalogue_sha256"] == receipt["catalogue_sha256"]

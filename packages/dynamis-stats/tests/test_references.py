@@ -97,8 +97,8 @@ def test_references_cover_every_stable_method():
     assert {row[0] for row in rows("r.tsv")} == set(registry.REGISTRY.methods)
 
 
-@pytest.mark.parametrize("identity,path,kind,expected", rows("r.tsv"))
-def test_r_reference(results, identity, path, kind, expected):
+@pytest.mark.parametrize("identity,path,kind,expected,_", rows("r.tsv"))
+def test_r_reference(results, identity, path, kind, expected, _):
     if kind == "monte_carlo":
         return  # Compared with its Monte Carlo error below.
     required(results[identity])
@@ -107,6 +107,16 @@ def test_r_reference(results, identity, path, kind, expected):
         pytest.skip("needs the inference runtime")
     observed = pick(results[identity]["value"], path)
     assert isclose(observed, float(expected), rel_tol=tolerance, abs_tol=tolerance)
+
+
+def test_contracts_name_exactly_the_reference_checked_outputs():
+    found = {}
+    for identity, path, _, _, how in rows("r.tsv"):
+        keys = [k for k in path.split(".") if k and not k.isdigit()] or ["value"]
+        found.setdefault(identity, {"separate": set(), "formula": set()})[how].add(".".join(keys))
+    for identity, checked in found.items():
+        stated = contracts.contract(registry.REGISTRY.methods[identity])["states"]["numerical"]
+        assert stated == {how: sorted(paths) for how, paths in checked.items()}, (identity, checked)
 
 
 def test_every_result_matches_its_contract(results):
@@ -125,7 +135,7 @@ def test_normal_propagation_is_within_its_monte_carlo_error():
     jacobian, draws = inputs["jacobian"], 20_000
     result = ensemble.propagate_normal(lambda p: [sum(j * v for j, v in zip(row, p)) for row in jacobian],
                                        [0, 0, 0], inputs["covariance"], seed=20260917, draws=draws)
-    expected = {path: float(v) for identity, path, _, v in rows("r.tsv") if identity == "uncertainty.normal_mc"}
+    expected = {path: float(v) for identity, path, _, v, _ in rows("r.tsv") if identity == "uncertainty.normal_mc"}
     get = lambda i, j: expected[f"covariance.{i}.{j}"]
     for i in range(2):
         for j in range(2):
@@ -157,3 +167,17 @@ def test_julia_256_bit_reference(case, identity, path, expected):
 def test_unrepresentable_mean_squares_refuse():
     result = run("reliability.icc.consistency.point", dict(values=[[ldexp(v, 600), ldexp(v + .5 * (i % 2), 600)] for i, v in enumerate((1, 2, 4, 7))]))
     assert result["refusal"]["code"] == "NUMERIC_RANGE"
+
+
+def test_published_worked_examples():
+    # Shrout and Fleiss (1979), table 2: six targets by four judges.
+    judges = [[9, 2, 5, 8], [6, 1, 3, 2], [8, 4, 6, 8], [7, 1, 2, 6], [10, 5, 6, 9], [6, 2, 4, 7]]
+    for model, published in (("one_way", .17), ("agreement", .29), ("consistency", .71)):
+        assert round(run(f"reliability.icc.{model}.point", dict(values=judges))["value"]["icc"], 2) == published
+    # Bland and Altman (1986), first peak-flow readings: mean difference -2.1 and SD 38.8 l/min.
+    wright = [494, 395, 516, 434, 476, 557, 413, 442, 650, 433, 417, 656, 267, 478, 178, 423, 427]
+    mini = [512, 430, 520, 428, 500, 600, 364, 380, 658, 445, 432, 626, 260, 477, 259, 350, 451]
+    ids = list(range(17))
+    value = run("agreement.limits.single", dict(reference=mini, candidate=wright, pair_ids=ids, candidate_ids=ids,
+                                                reference_unit="cm", candidate_unit="cm"))["value"]
+    assert (round(value["bias"], 1), round(value["difference_sd"], 1)) == (-2.1, 38.8)
