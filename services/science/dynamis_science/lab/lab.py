@@ -463,6 +463,8 @@ class Lab:
                 source = self.store.get(inputs[key], kind)
                 if self.store.latest(f"{key}/{source['name']}") != inputs[key]:
                     raise Refusal(f"The {key} has changed. Review its latest revision.")
+        if "model" in inputs and not self.look("check_model", {"model": inputs["model"]})["current"]:
+            raise Refusal("The model inputs or program have changed. Refit before reviewing another projection.")
         return self.call(current["tool"], inputs, actor="local-agent", tick=tick)
 
     def _write_brief(self, r: brief.WriteBrief, tick) -> dict:
