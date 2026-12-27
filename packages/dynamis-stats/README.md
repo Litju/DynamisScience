@@ -56,6 +56,7 @@ Four states are reported separately:
 - Passing-Bablok leaves out pairs with equal reference values.
 - Values whose spread is within 8 units in the last place of the largest value are treated as constant. This also refuses exact integers near 1e15 that differ by a few units, so subtract an offset first.
 - `contrast.independent` slows down with many groups. Twelve groups of four took about 10 seconds.
+- The signed-rank test compares the sizes of differences exactly. Ties that rounding breaks count as different sizes, so a change of unit can move its p value slightly.
 
 ## Verify
 
