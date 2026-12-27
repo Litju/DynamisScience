@@ -38,7 +38,7 @@ if ($packagingMeasurements.source_commit -notmatch '^[0-9a-f]{40}$' -or -not $pa
     throw "The package does not record an exact source commit and working-tree fingerprint."
 }
 $packageReceipt = Join-Path $packagingRecord.FullName "packaging-measurements.json"
-uv run --no-project --offline --no-python-downloads python (Join-Path $PSScriptRoot "qa_run.py") source-state --receipt $packageReceipt | Out-Null
+uv --quiet run --directory $serviceRoot --no-project --offline --no-python-downloads python (Join-Path $PSScriptRoot "qa_run.py") source-state --receipt $packageReceipt | Out-Null
 if ($LASTEXITCODE -ne 0) {
     throw "Package source-state verification failed. Historical packages without this receipt must be rebuilt."
 }

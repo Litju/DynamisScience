@@ -44,7 +44,7 @@ if ($runMarker.run_id -ne $qaRunId -or $runMarker.state -ne "RUNNING") {
     throw "QA scratch ownership marker does not match the active run."
 }
 $sourceBefore = (Invoke-Native "Fingerprinting source before packaging" {
-    uv run --no-project --offline --no-python-downloads python (Join-Path $PSScriptRoot "qa_run.py") source-state
+    uv --quiet run --directory $serviceRoot --no-project --offline --no-python-downloads python (Join-Path $PSScriptRoot "qa_run.py") source-state
 }) -join "`n" | ConvertFrom-Json
 $buildName = "res604-" + (Get-Date -Format "yyyyMMdd-HHmmss") + "-" + [guid]::NewGuid().ToString("N").Substring(0, 8)
 $buildRoot = Join-Path (Join-Path $qaRunRoot "build") $buildName
@@ -107,7 +107,7 @@ try {
     if ($TestIdentity) { $innoArgs = @("/DTestIdentity=1") + $innoArgs }
     Invoke-Native "Inno Setup (per-user installer)" { & $isccPath /Qp @innoArgs } | Out-Host
     $sourceAfter = (Invoke-Native "Fingerprinting source after packaging" {
-        uv run --no-project --offline --no-python-downloads python (Join-Path $PSScriptRoot "qa_run.py") source-state
+        uv --quiet run --directory $serviceRoot --no-project --offline --no-python-downloads python (Join-Path $PSScriptRoot "qa_run.py") source-state
     }) -join "`n" | ConvertFrom-Json
     if ($sourceBefore.sha256 -ne $sourceAfter.sha256) {
         throw "Source changed during packaging. Discard this candidate and rebuild."
