@@ -9,8 +9,9 @@ let START = await post({do: 'start'}), at = START.results.length && !Object.keys
 const reload = async () => { START = await post({do: 'start'}); };
 
 // forms -----------------------------------------------------------------------------------------------
-const NAMES = {body_mass: 'Measured mass at each visit (kg)', observed_exposure: 'Recorded exposure at each visit', maximum_gap_seconds: 'Largest allowed gap (seconds)', outcomes: 'What was measured', moderators: 'What may change the response', smallest: 'Smallest difference that matters', do: 'Step', on: 'Match rows by', by: 'For each', keep: 'Keep rows where', where: 'Remove rows where', to: 'New name or unit', how: 'How', log: 'Work with logarithms (percentages, power relations)', ranks: 'Use ranks instead of values', own_slopes: 'Each person may respond differently', serial: 'Tests close in time resemble each other', ahead: 'Forecast after the last test, separated by commas', terms: 'Explained by', equal: 'Held equal', within: 'Same', rows: 'Rows in a running mean', formula: 'Formula, such as force / body_mass', values: 'Values', reason: 'Why', op: 'Test', exposures: 'What persons were exposed to', exposure_sheet: 'Where exposure is recorded', no_short_tiredness: 'I know that this exposure leaves no short tiredness', question: 'Question', results: 'Results', conclusion: 'Your conclusion', alternatives: 'What else could explain it', next_step: 'Next step', design: 'Design', conditions: 'Two conditions, the comparison first', persons: 'Persons, separated by commas', pairs: 'Sessions with each condition, per person', noise: 'Scatter of one test (typical error)', between: 'SD between persons, or of their own responses', measurement_dates: 'Measurement dates in session order (YYYY-MM-DD, comma separated)', washout_days: 'Minimum gap between sessions in days', masking_confirmed: 'The registered masking was maintained', masking: 'Who was blinded', rest: 'How carry-over is controlled', session: 'Column with the session number', received: 'Column with the condition really given', goal: 'The outcome should be', phases: 'Phases', limits: 'Limits, percent of usual', worlds: 'Plan for this worst share of possible worlds (1 is all)', guards: 'Other models that must not suffer', exposure: 'Exposure (empty: all)', lowest: 'Lowest', highest: 'Highest', average_from: 'Average at least', average_to: 'Average at most', step: 'Largest step between phases', least: 'Change at least', most: 'Change at most', each: 'Percent for each exposure, one per line: name = percent', fades_from: 'Shortest fading time, days', fades_to: 'Longest fading time, days', own_response: 'Each person may respond differently', shared: 'Same effect for everybody', trend: 'A steady trend over the whole time', drift: 'Slow drift that nothing explains', hold_out: 'Latest tests kept aside to judge it (share)', days: 'Days', percent: 'Percent of usual', at: 'Best intensity for these durations, separated by commas', only: 'Only this exposure', who: 'Persons, separated by commas', plans: 'Plans. The first is the comparison.', accept_exploratory: 'Allow plans outside the recorded range (exploratory)'}, WORDS = {is: 'is', is_not: 'is not', less: 'is less than', at_most: 'is at most', more: 'is more than', at_least: 'is at least', in: 'is one of', not_in: 'is none of', missing: 'is missing', present: 'is present'};
-const TITLES = {describe: 'Describe', count: 'Count', relate: 'Relate two or more', compare: 'Compare groups or conditions', adjust: 'Compare groups, others held equal', place: 'One person against others alike', regress: 'Regression', mixed: 'Mixed model, repeated tests', reliability: 'Test-retest reliability', reduce: 'Principal components', trend: 'One person over time', capacity: 'Critical power or speed', respond: 'Who responds more', visits: 'Change across visits', trace: 'Processed force or velocity trace'};
+const NAMES = {population_prior_sd:'Population prior SD (optional balanced crossover)', independent_studies:'I checked for overlapping participants and dependent studies', bias_bound:'Absolute bias bound in outcome units', known_day:'Day the observation became available', daily_dose:'Daily dose (ratio)', body_mass: 'Measured mass at each visit (kg)', observed_exposure: 'Recorded exposure at each visit', maximum_gap_seconds: 'Largest allowed gap (seconds)', outcomes: 'What was measured', moderators: 'What may change the response', smallest: 'Smallest difference that matters', do: 'Step', on: 'Match rows by', by: 'For each', keep: 'Keep rows where', where: 'Remove rows where', to: 'New name or unit', how: 'How', log: 'Work with logarithms (percentages, power relations)', ranks: 'Use ranks instead of values', own_slopes: 'Each person may respond differently', serial: 'Tests close in time resemble each other', ahead: 'Forecast after the last test, separated by commas', terms: 'Explained by', equal: 'Held equal', within: 'Same', rows: 'Rows in a running mean', formula: 'Formula, such as force / body_mass', values: 'Values', reason: 'Why', op: 'Test', exposures: 'What persons were exposed to', exposure_sheet: 'Where exposure is recorded', no_short_tiredness: 'I know that this exposure leaves no short tiredness', question: 'Question', results: 'Results', conclusion: 'Your conclusion', alternatives: 'What else could explain it', next_step: 'Next step', design: 'Design', conditions: 'Two conditions, the comparison first', persons: 'Persons, separated by commas', pairs: 'Sessions with each condition, per person', noise: 'Scatter of one test (typical error)', between: 'SD between persons, or of their own responses', measurement_dates: 'Measurement dates in session order (YYYY-MM-DD, comma separated)', washout_days: 'Minimum gap between sessions in days', masking_confirmed: 'The registered masking was maintained', masking: 'Who was blinded', rest: 'How carry-over is controlled', session: 'Column with the session number', received: 'Column with the condition really given', goal: 'The outcome should be', phases: 'Phases', limits: 'Limits, percent of usual', worlds: 'Plan for this worst share of possible worlds (1 is all)', guards: 'Other models that must not suffer', exposure: 'Exposure (empty: all)', lowest: 'Lowest', highest: 'Highest', average_from: 'Average at least', average_to: 'Average at most', step: 'Largest step between phases', least: 'Change at least', most: 'Change at most', each: 'Percent for each exposure, one per line: name = percent', fades_from: 'Shortest fading time, days', fades_to: 'Longest fading time, days', own_response: 'Each person may respond differently', shared: 'Same effect for everybody', trend: 'A steady trend over the whole time', drift: 'Slow drift that nothing explains', hold_out: 'Latest tests kept aside to judge it (share)', days: 'Days', percent: 'Percent of usual', at: 'Best intensity for these durations, separated by commas', only: 'Only this exposure', who: 'Persons, separated by commas', plans: 'Plans. The first is the comparison.', accept_exploratory: 'Allow plans outside the recorded range (exploratory)'}, WORDS = {is: 'is', is_not: 'is not', less: 'is less than', at_most: 'is at most', more: 'is more than', at_least: 'is at least', in: 'is one of', not_in: 'is none of', missing: 'is missing', present: 'is present'};
+const ADVANCED = {synthesis:'Evidence synthesis', paired_agreement:'Repeated paired agreement', standardize:'Standardized exposure contrast', functional:'Functional PCA', exposure_twin:'Exposure and latent state'};
+const TITLES = {...ADVANCED, describe: 'Describe', count: 'Count', relate: 'Relate two or more', compare: 'Compare groups or conditions', adjust: 'Compare groups, others held equal', place: 'One person against others alike', regress: 'Regression', mixed: 'Mixed model, repeated tests', reliability: 'Test-retest reliability', reduce: 'Principal components', trend: 'One person over time', capacity: 'Critical power or speed', respond: 'Who responds more', visits: 'Change across visits', trace: 'Processed force or velocity trace'};
 const STEP = {rename: 'Rename a column', describe: 'Set type, role or unit', convert: 'Convert a unit', filter: 'Keep some rows', exclude: 'Leave rows out, with a reason', derive: 'New column from a formula', across: 'New column along time', recode: 'Replace values', fill: 'Fill missing values', combine: 'Add columns of another sheet', stack: 'Add rows of another sheet', longer: 'Columns to rows', summarise: 'Summarise', sort: 'Sort', keep: 'Keep some columns'};
 const flat = (s, root) => { while (s.$ref) s = {...root.$defs[s.$ref.split('/').at(-1)], ...s, $ref: undefined}; if (s.anyOf) { const real = s.anyOf.filter(x => x.type !== 'null'); if (real.length === 1) return {...flat(real[0], root), optional: true}; if (real.some(x => x.enum)) return {type: 'string', enum: real.flatMap(x => x.enum || [x.const]), optional: true}; return {type: 'value', optional: s.anyOf.length > real.length}; } return s; };
 const columns = () => Object.entries(V?.columns || {}), numeric = c => ['number', 'integer'].includes(c[1].type);
@@ -53,6 +54,13 @@ const row = i => { if (sql) return [i + 1, sql.head[i]]; const p = Math.floor(i 
 const shape = (n, h = 30) => { const q = V.quality.columns.find(c => c.name === n); return q?.bins ? micro.bars({v: q.bins, h, tint: () => n === col ? INK[1] : MUTE, label: `Spread of ${n}`}) : ''; };
 /** Describe, as cards: every column has its own unit, so every column gets its own small scale. */
 function observed(r) {
+  if (ADVANCED[r?.method]) {
+    const t = r.tables[0], last = r.tables.at(-1);
+    if (r.method==='exposure_twin') return t.rows.map(row=>card({name:esc(row[0]),value:show(row[1]),foot:'95% '+range(row[2],row[3])})).join('') +
+      card({name:'Filtered state', note:'Ordered updates', plot:micro.dots({v:last.rows.map(row=>row[5]),zero:0,tint:signs,label:'Updated latent state'}),foot:'Numbers lists event and knowledge times.'});
+    if (r.method==='functional') return card({name:'Leading functional mode',value:show(100*last.rows[0][0]),side:'%',plot:micro.dots({v:t.rows.map(row=>row[2]),zero:0,tint:signs,label:'Leading mode in time order'}),foot:'Open Numbers for original physical times.'});
+    return t.head.map((name,i)=>card({name:esc(name),value:show(t.rows[0][i]),foot:esc(t.title)})).join('');
+  }
   if (r?.method === 'visits') {
     const [n, mean, sd, low, high] = r.tables[0].rows[0];
     return card({name: esc(r.tables[0].title), note: many(n, 'person'), value: show(mean), side: 'mean',
@@ -160,6 +168,58 @@ function workflow(a) {
 }
 const pulse = PulseStudy({post, show, esc, tell, draw, work: (...args) => work(...args), active: () => at === 'pulse'});
 let entries = [], record, checked;
+let planDraft = {question:'',steps:[],handoff:''}, planPreview = null;
+function workflowControls() {
+  if (!planDraft.steps.length && !ADVANCED[answer?.method]) return '';
+  const steps = planDraft.steps.map((step,i)=>`<p>${i+1}. ${esc(TITLES[step.run.method])} · ${esc(step.sheet.slice(0,10))}
+    <button class="quiet" data-wf="edit" data-index="${i}">Edit</button>
+    <button class="quiet" data-wf="remove" data-index="${i}">Remove</button></p>`).join('');
+  return `<div class="rule"><h2>Research workflow</h2>
+    ${ADVANCED[answer?.method] && planDraft.steps.length<6 ? '<button class="quiet" data-wf="add">Add this analysis</button>':''}
+    ${steps ? `<label>Question<textarea data-wf-text="question" maxlength="500">${esc(planDraft.question)}</textarea></label>
+      ${steps}<label>Handoff notes<textarea data-wf-text="handoff" maxlength="1500">${esc(planDraft.handoff)}</textarea></label>
+      <button class="quiet" data-wf="preview">Run preview</button>
+      ${planPreview?`<p>${esc(planPreview.reading)}</p><details><summary>Review inputs and assumptions</summary>
+      <pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(planPreview.request,null,2))}</pre>
+      ${planPreview.cautions.map(text=>`<p>${esc(text)}</p>`).join('')}</details>
+      <button class="go" data-wf="freeze">Freeze workflow</button>`:''}`:''}</div>`;
+}
+document.addEventListener('input', e=>{
+  if (e.target.dataset.wfText) {
+    planDraft[e.target.dataset.wfText] = e.target.value;
+    planPreview=null;
+    document.querySelector('[data-wf="freeze"]')?.remove();
+  }
+});
+document.addEventListener('click', e=>{
+  const b=e.target.closest('[data-wf]');
+  if (!b || busy) return;
+  const action=b.dataset.wf, i=Number(b.dataset.index);
+  work(async()=>{
+    if (action==='freeze') {
+      if (!planPreview) throw Error('Preview the current workflow first.');
+      const saved=await post({do:'ask',capability:'workflow',keep:true,request:planDraft,preview:planPreview.preview});
+      planPreview=null; await ledger(saved.digest); at='records'; return;
+    }
+    planPreview=null;
+    if (action==='preview') {
+      const request=structuredClone(planDraft);
+      const result=await post({do:'ask',capability:'workflow',request});
+      if (JSON.stringify(request)===JSON.stringify(planDraft)) planPreview=result;
+    }
+    if (action==='add') planDraft.steps.push(structuredClone(answer.request));
+    if (action==='remove') planDraft.steps.splice(i,1);
+    if (action==='edit') {
+      const step=planDraft.steps[i];
+      await open(step.sheet,true); method=step.run.method; given={...step.run}; delete given.method;
+      answer=null; planDraft.steps.splice(i,1); tell('Calculate the edited step and add it again.');
+    }
+    if (action==='fork') {
+      planDraft=structuredClone(record.details.request);
+      await open(planDraft.steps[0].sheet,true); answer=null; at='stats';
+    }
+  });
+});
 async function ledger(id) {
   entries = (await post({do:'records'})).entries;
   checked = null;
@@ -180,10 +240,11 @@ const SCREENS = {
     const e=record?.entry, p=record?.programme, effect=p?.effect;
     const say = `<h1 class="h1b">${e?esc(e.name):'History'}</h1>${e?`<p>v${e.version} · ${when(e.created_at)} · ${e.digest.slice(0,12)}</p>
       ${effect?`<h2>${p.compared?'Adjusted difference in change':'Mean change'}</h2><p>${show(effect.mean)}% · 95% interval ${show(effect.low95)} to ${show(effect.high95)}%</p><p>${record.details.limits.map(l=>esc(l.message)).join(' ')}</p><p>${p.left_out.length} excluded</p>`:''}
+      ${e.kind==='workflow'?'<button class="quiet" data-wf="fork">Fork workflow</button> · ':''}
       <button class="quiet" data-recompute="${e.digest}">Replay</button> · <button class="quiet" data-export=".zip" data-digest="${e.digest}">Export ZIP</button>
       <p>${checked ? (checked.matches?'Numbers match':'Numbers differ') : ''}</p>
       <details open><summary>Evidence</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(record.details,null,2))}</pre></details>`:'<p>Select a saved version to inspect its evidence.</p>'}${programmeForm()}`;
-    return {say, panel:'<h2>Saved versions</h2><div class="plans">'+entries.map(a=>`<button data-record="${a.digest}" aria-pressed="${a.digest===e?.digest}">${esc(a.name)} · v${a.version}</button>`).join('')+'</div>',
+    return {say, table:record?.details.tables ? {tables:record.details.tables,checks:[]} : null, panel:'<h2>Saved versions</h2><div class="plans">'+entries.map(a=>`<button data-record="${a.digest}" aria-pressed="${a.digest===e?.digest}">${esc(a.name)} · v${a.version}</button>`).join('')+'</div>',
       cards:p?.athletes.map(a=>Kit.card({name:esc(a.athlete),foot:show(a.before)+' → '+show(a.after)+' · '+show(a.change)+'%'})).join('')};
   },
   pulse: pulse.screen,
@@ -200,7 +261,7 @@ const SCREENS = {
     const r = answer, people = V && Object.entries(V.columns).find(c => c[1].role === 'subject'), missing = {mixed: 'r', trend: 'julia', respond: 'julia'}[method], off = missing && !START.engines.find(e => e.engine === missing)?.available;
     return {stage: true, table: r, picture: r, cards: r?.method === 'describe' ? described(r) : r?.method === 'respond' ? responded(r) : observed(r), key: r?.method === 'respond' ? {t: 'Response to 10% more, kept up', n: 'Dot: estimate. Upright line: 95% range. Level line: zero. Groups stand in the order of the words below.'} : r?.method === 'describe' ? (T => ({t: T.head[1] === 'Rows' ? 'Each measurement' : `Each measurement, by ${esc(T.head[1])}`, n: T.head[1] === 'Rows' ? 'Bars: how often values occur, from lowest to highest.' : `Dot: mean of a group.${T.rows.some(x => x.at(-1) !== null) ? ' Line: 95% interval over persons.' : ''} Groups in table order.`}))(r.tables[0]) : r?.method === 'trace' ? {t: 'Processed windows', n: 'First 12 windows in acquisition order. Numbers contains every window.'} : r?.method === 'visits' ? {t: 'Observed change', n: 'Each dot represents the change for one person. Open Numbers for all visits and linked measurements.'} : null, say: `${r ? `<div class="scope">${esc(r.sheet_name || name)}, ${esc(TITLES[r.method])}</div>${headline(r.reading)}${r.left_out ? `<p>${many(r.left_out, 'row')} left out because a value is missing.</p>` : ''}${r.drawing && r.drawing.all > r.drawing.rows.length ? `<p>The picture shows ${r.drawing.rows.length.toLocaleString('en-GB')} of ${r.drawing.all.toLocaleString('en-GB')} rows. The numbers use all of them.</p>` : ''}<ul>${r.cautions.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : `<h1 class="big">What do you want to know?</h1><p>${people ? `Each ${esc(people[0])} counts once, however many rows they have.` : 'Set which column holds the subject first, in Sheet. Most methods need to know which rows belong together.'}</p>`}
       ${START.results.length ? `<details><summary>${many(START.results.length, 'saved result')}</summary><div class="shelf">${START.results.map(x => `<button data-result="${x.digest}">${esc(x.name.replace('/', ', '))}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : ''}`,
-    panel: (V ? `<form id="method"><label><span>Method</span><select data-method>${pick(Object.entries(TITLES), method)}</select></label><p class="fine">${esc((METHODS[method].description || '').replaceAll('``', ''))}</p>${group(METHODS[method], START.methods, given)}${off ? `<p class="fine"><b>${missing === 'r' ? 'R' : 'Julia'} is not installed here, so this method cannot run.</b></p>` : ''}<button class="go"${busy || off ? ' disabled' : ''}>${busy ? 'Working…' : 'Calculate'}</button></form>` : '') + (r ? `<div class="rule">${r.digest ? `<p class="fine">Saved as ${r.digest.slice(0, 12)}.</p>` : '<button class="quiet" data-keep>Save this result</button>'}</div>${r.digest ? exits(r.digest, [['.zip', 'Complete record']]) : ''}` : '')}; },
+    panel: workflowControls() + (V ? `<form id="method"><label><span>Method</span><select data-method>${pick(Object.entries(TITLES), method)}</select></label><p class="fine">${esc((METHODS[method].description || '').replaceAll('``', ''))}</p>${group(METHODS[method], START.methods, given)}${off ? `<p class="fine"><b>${missing === 'r' ? 'R' : 'Julia'} is not installed here, so this method cannot run.</b></p>` : ''}<button class="go"${busy || off ? ' disabled' : ''}>${busy ? 'Working…' : 'Calculate'}</button></form>` : '') + (r ? `<div class="rule">${r.digest ? `<p class="fine">Saved as ${r.digest.slice(0, 12)}.</p>` : '<button class="quiet" data-keep>Save this result</button>'}</div>${r.digest ? exits(r.digest, [['.zip', 'Complete record']]) : ''}` : '')}; },
   models() { const all = Object.entries(START.models), julia = START.engines.find(e => e.engine === 'julia')?.available, less = t => `<p class="fine">${esc(t)}</p>`, p = planned?.model === model?.digest ? planned : null, b = model?.body;
     const list = all.length ? `<div class="scope"><select data-model aria-label="Model">${all.map(([n, r]) => `<option value="${r[0].digest}"${model && n === b.name ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>` : '';
     if (making || !model) return {say: V ? `<div class="scope">Tests in <select data-open aria-label="Sheet with the tests">${pick(Object.entries(START.sheets).map(([n, r]) => [r[0].digest, n]), digest)}</select></div><h1 class="big">What would happen if?</h1><p>Describe who was tested, and what they were exposed to: training, matches, heat, sleep. The model learns how much each person responds and how fast it fades. Then it has to forecast later tests it has not seen.</p>${all.length ? `<button class="quiet" data-model="${all[0][1][0].digest}">Back to the models</button>` : ''}` : '<h1 class="big">No sheet yet</h1><p>A model needs repeated tests of at least five persons.</p><button class="go" data-at="sheet">Bring in a table</button>',

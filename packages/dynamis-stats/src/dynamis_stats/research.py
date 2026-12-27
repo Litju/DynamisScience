@@ -42,19 +42,28 @@ def normal_score(y, mean, variance):
 
 
 RESEARCH = Registry((*REGISTRY.methods.values(),
+    Method("research.fpca", 50, "Leading mode of variation on a common physical time grid", "time-and-outcome",
+           "One complete prespecified trace per independent person, trapezoidal inner product",
+           "research.fpca", "trapezoid/v1", runtime="inference"),
+    Method("research.standardize", 49, "Standardized mean difference at fixed stratum weights", "same",
+           "One complete observation per independent person and common support in each baseline stratum",
+           "research.standardize", "fixed-strata/v1", runtime="inference"),
     Method("research.crossover", 47, "B minus A paired effect", "same",
            "Balanced randomized AB/BA, known contrast SE, no period or carryover effect",
            "research.crossover", "normal-hierarchy/v1"),
     Method("research.synthesis", 45, "Mean true effect", "same",
            "Independent normal estimates, known SE and fixed tau", "research.synthesis", "known-tau/v1"),
+    Method("research.paired_agreement", 48, "Single paired difference for a new person", "same",
+           "Balanced repeated pairs, independent people, exchangeable normal differences",
+           "research.paired_agreement", "balanced-pairs/v1", runtime="inference"),
     Method("research.logscore", 46, "Gaussian negative log predictive density", "same",
            "Held-out observation, predictive variance in squared units", "research.normal_score", "normal/v1"),
 ))
 
 
-def provider(identity, policy, unit):
+def provider(identity, policy, unit, *additional_units):
     request = dict(schema_version=SCHEMA_VERSION, method=identity, method_version="1.0.0",
-                   policy=policy, units=[unit])
+                   policy=policy, units=[unit, *additional_units])
     return RESEARCH.bind(request)
 
 
@@ -84,3 +93,117 @@ def crossover(rows, *, tau, prior_sd):
         individuals[person] = dict(observed=y, mean=weight*y + (1-weight)*mu,
                                    sd=(weight*se**2 + (1-weight)**2*post)**.5)
     return dict(marginal=result, posterior_mean=mu, posterior_sd=post**.5, people=individuals)
+
+
+def paired_agreement(rows):
+    """Bland & Altman (1999), section 5.3, balanced replicated pairs."""
+    from scipy.stats import t
+    if not 16 <= len(rows) <= 50000:
+        raise ValueError("Require 16 to 50000 paired observations.")
+    people = {}
+    for who, visit, first, second in rows:
+        if not all(isinstance(k, str) and k.strip() for k in (who, visit)) or not all(map(finite, (first, second))):
+            raise ValueError("Identify every person and visit and supply two finite measures.")
+        pairs = people.setdefault(who.strip(), {})
+        if visit.strip() in pairs:
+            raise ValueError("Duplicate pair for a person and visit.")
+        pairs[visit.strip()] = second-first
+    n = len(people)
+    first = next(iter(people.values()))
+    k = len(first)
+    if n < 8 or k < 2 or any(group.keys() != first.keys() for group in people.values()):
+        raise ValueError("Require at least eight people with the same two or more visits.")
+    groups = [list(group.values()) for group in people.values()]
+    means = [fsum(group)/k for group in groups]
+    bias = fsum(means)/n
+    within = fsum((d-m)**2 for group, m in zip(groups, means) for d in group)/(n*(k-1))
+    mean_var = fsum((m-bias)**2 for m in means)/(n-1)
+    between = mean_var - within/k
+    if within <= 0 or between <= 0:
+        raise ValueError("Variance components at or below zero. Limits withheld.")
+    radius = NormalDist().inv_cdf(.975)*(within+between)**.5
+    error = float(t.ppf(.975, n-1))*(mean_var/n)**.5
+    return dict(people=n, visits=k, bias=bias, bias_ci=[bias-error, bias+error],
+                limits=[bias-radius, bias+radius], within=within, between=between)
+
+
+def standardize(rows, *, bias_bound):
+    """Conditional on the empirical stratum counts. Welch approximation across independent cells."""
+    from statistics import variance
+    from scipy.stats import t
+    if not 20 <= len(rows) <= 50000 or not finite(bias_bound) or bias_bound < 0:
+        raise ValueError("Use 20 to 50000 people and a nonnegative bias bound.")
+    cells, seen = {}, set()
+    for person, group, arm, value in rows:
+        if not all(isinstance(k, str) and k.strip() for k in (person, group)) or person.strip() in seen:
+            raise ValueError("Require one complete row per distinct person and a baseline stratum.")
+        if type(arm) is not int or arm not in (0, 1) or not finite(value):
+            raise ValueError("Require treatment coded 0 or 1 and a finite outcome.")
+        seen.add(person.strip())
+        cells.setdefault(group.strip(), [[], []])[arm].append(value)
+    if not 2 <= len(cells) <= 50:
+        raise ValueError("Use two to fifty prespecified baseline strata.")
+    components, terms, diagnostics = [], [], []
+    for group, pair in sorted(cells.items()):
+        n0, n1 = map(len, pair)
+        propensity = n1/(n0+n1)
+        if min(n0,n1) < 5 or not .1 <= propensity <= .9:
+            raise ValueError("Insufficient overlap. Need five per arm and treated fraction from 0.1 to 0.9 in every stratum.")
+        weight = (n0+n1)/len(rows)
+        difference = fsum(pair[1])/n1 - fsum(pair[0])/n0
+        diagnostics.append([group,n0,n1,propensity,weight,difference])
+        terms.append(weight*difference)
+        for values in pair:
+            v = variance(values)
+            if v <= 0:
+                raise ValueError("Within-cell variance is unidentified or zero.")
+            components.append((weight**2*v/len(values),len(values)-1))
+    estimate = fsum(terms)
+    total = fsum(c for c,_ in components)
+    if total < 1e-24:
+        raise ValueError("Contrast variance too small for stable inference.")
+    df = total**2/fsum(c*c/d for c,d in components)
+    radius = float(t.ppf(.975,df))*total**.5
+    return dict(estimate=estimate, se=total**.5, df=df, interval=[estimate-radius,estimate+radius],
+                sensitivity=[estimate-radius-bias_bound,estimate+radius+bias_bound], strata=diagnostics)
+
+
+def fpca(rows, *, maximum_gap):
+    """Leading eigenfunction in the piecewise quadrature metric, without warping."""
+    import numpy as np
+    if not finite(maximum_gap) or maximum_gap <= 0 or not 32 <= len(rows) <= 100000:
+        raise ValueError("Require a positive gap bound and 32 to 100000 samples.")
+    traces = {}
+    for person, time, value in rows:
+        if not isinstance(person, str) or not person.strip() or not finite(time) or not finite(value):
+            raise ValueError("Missing person, time or reading.")
+        samples = traces.setdefault(person.strip(), {})
+        if time in samples:
+            raise ValueError("Duplicate trace time. Select one trial per person.")
+        samples[time] = value
+    people = sorted(traces)
+    grid = sorted(traces[people[0]])
+    if not 8 <= len(people) <= 128 or not 4 <= len(grid) <= 2048:
+        raise ValueError("Require 8 to 128 people and 4 to 2048 samples per trace.")
+    if any(sorted(trace) != grid for trace in traces.values()):
+        raise ValueError("Use a common physical grid. Missing or shifted samples cannot be filled.")
+    steps = np.diff(np.array(grid, dtype=float))
+    if min(steps) <= 1e-12 or max(steps) > maximum_gap*(1+1e-12):
+        raise ValueError("Trace contains an unsupported sampling gap.")
+    weights = (np.r_[0, steps] + np.r_[steps, 0])/2
+    y = np.array([[traces[p][x] for x in grid] for p in people], dtype=float)
+    mean = y.mean(axis=0)
+    centered = (y-mean)*np.sqrt(weights)
+    try:
+        _, singular, basis = np.linalg.svd(centered, full_matrices=False)
+    except np.linalg.LinAlgError as error:
+        raise ValueError("Trace decomposition failed to converge.") from error
+    if singular[0] <= 1e-10*max(1.,np.linalg.norm(y*np.sqrt(weights))) or singular[1] >= .999999*singular[0]:
+        raise ValueError("Leading mode is constant or not separately identifiable.")
+    direction = basis[0]
+    if direction[np.argmax(abs(direction))] < 0:
+        direction = -direction
+    scores = centered @ direction
+    return dict(grid=grid, mean=mean.tolist(), mode=(direction/np.sqrt(weights)).tolist(),
+                fraction=float(singular[0]**2/(singular@singular)), people=people, scores=scores.tolist(),
+                residual_energy=float(np.sum(singular[1:]**2)/(len(people)-1)))

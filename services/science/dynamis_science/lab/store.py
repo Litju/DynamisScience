@@ -89,10 +89,14 @@ def references(kind: str, body: dict, kinds: dict[str, str]) -> set[str]:
                 continue
             for digest in record.get(key, []):
                 require(digest, expected)
+    if kind == "workflow":
+        steps = body["request"]["steps"]
+        if not steps or list(dict.fromkeys(step["sheet"] for step in steps)) != body.get("parents"):
+            raise IntegrityError("Workflow inputs differ from its lineage.")
     if kind == "research" and len(body.get("parents", [])) != 1:
         raise IntegrityError("Missing study protocol.")
     for parent in body.get("parents", []):
-        require(parent, {"research": "pulse_protocol", "sheet": "sheet", "fit_model": "sheet", "search_plans": "fit_model"}.get(kind))
+        require(parent, {"workflow": "sheet", "research": "pulse_protocol", "sheet": "sheet", "fit_model": "sheet", "search_plans": "fit_model"}.get(kind))
     return found
 
 
@@ -219,7 +223,7 @@ class Workspace:
                 body = self.get(digest)
                 needed |= _files(body)
                 references(digests[digest], body, digests)
-            except (IntegrityError, TypeError, AttributeError, ValueError):
+            except (IntegrityError, KeyError, TypeError, AttributeError, ValueError):
                 bad.append(digest)
         blobs = [p for p in (self.folder / "blobs").iterdir() if p.suffix != ".partial"]
         for path in blobs:
