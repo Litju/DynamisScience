@@ -221,7 +221,12 @@ def test_describe_quartiles_preserve_type_seven_for_grouped_data(monkeypatch, li
     monkeypatch.setattr(analyse, "STATS_SAMPLE_LIMIT", limit)
     f = pl.DataFrame(dict(value=[1., 2., 2., 5., None, 10., None],
                           group=["a", "a", "a", "a", "a", "b", "c"]))
-    a, b, c = rows(go(f, {}, method="describe", columns=["value"], by="group"))
+    result = go(f, {}, method="describe", columns=["value"], by="group")
+    a, b, c = rows(result)
+    large, small = result["providers"]
+    assert large["provider"] == ("polars" if limit == 3 else "dynamis-stats")
+    assert small["reference"]["method"] == "descriptive.sample"
+    assert small["reference"]["policy"] == "default/v1" and small["inputs"] == 1
     assert (a["Rows"], a["Missing"], a["Quarter 1"], a["Quarter 3"]) == (4, 1, 1.75, 2.75)
     assert (b["Quarter 1"], b["Quarter 3"]) == (10., 10.)
     assert (c["Quarter 1"], c["Quarter 3"]) == (None, None)

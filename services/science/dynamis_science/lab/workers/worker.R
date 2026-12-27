@@ -5,15 +5,21 @@ refuse <- function(...) stop(structure(class = c("refusal", "error", "condition"
 progress <- function(share) cat(sprintf("%.4f\n", share), file = file.path(job, "progress.txt"))
 
 read_job <- function() {
-  lines <- strsplit(readLines(file.path(job, "job.txt")), "\t", fixed = TRUE)
+  rows <- readLines(file.path(job, "job.jsonl"))
+  stopifnot(rows[1] == '["schema",2]')
+  lines <- strsplit(gsub('"', '', substring(rows[-1], 2, nchar(rows[-1]) - 1), fixed = TRUE), ",", fixed = TRUE)
   out <- list()
   for (x in lines) {
     if (x[1] == "method") out$method <- x[2]
     if (x[1] == "seed") out$seed <- as.integer(x[2])
     if (x[1] == "number") out[[x[2]]] <- as.numeric(x[3])
     if (x[1] == "array") {
-      shape <- as.integer(x[-(1:2)])
-      value <- readBin(file.path(job, paste0(x[2], ".f64")), "double", prod(shape), endian = "little")
+      shape <- as.integer(x[-(1:3)])
+      stream <- file(file.path(job, paste0(x[2], ".arrow")), "rb")
+      seek(stream, as.numeric(x[3]))
+      value <- readBin(stream, "double", prod(shape), endian = "little")
+      close(stream)
+      stopifnot(length(value) == prod(shape))
       out[[x[2]]] <- if (length(shape) == 2) matrix(value, shape[1], shape[2]) else value
     }
   }
@@ -22,10 +28,10 @@ read_job <- function() {
 write_result <- function(result) {
   lines <- vapply(names(result), function(name) {
     value <- result[[name]]
-    writeBin(as.double(value), file.path(job, paste0(name, ".f64")), endian = "little")
-    paste(c(name, if (is.matrix(value)) dim(value) else length(value)), collapse = "\t")
+    writeBin(as.double(value), file.path(job, paste0(name, ".buffer")), endian = "little")
+    sprintf('["%s",%s]', name, paste(if (is.matrix(value)) dim(value) else length(value), collapse = ","))
   }, "")
-  writeLines(lines, file.path(job, "done.txt"))
+  writeLines(lines, file.path(job, "done.jsonl"))
 }
 
 METHODS <- list()

@@ -121,6 +121,8 @@ def call(name: str, numbers: dict, arrays: dict, seed: int = 1, tick=lambda frac
     rows = _inputs(name, m, numbers, arrays)
     if not isinstance(seed, (int, np.integer)) or isinstance(seed, bool) or not 0 <= seed <= 2**31:
         raise Refusal("The seed must be an integer between 0 and 2^31.")
+    if m.engine == "r" and seed == 2**31:
+        raise Refusal("R requires a seed smaller than 2^31.")
     if rows > m.rows:
         raise Refusal(f"This method takes at most {m.rows:,} observations; {rows:,} given.")
     if any(len(np.atleast_1d(arrays[k])) != rows for k in ("time", "design", "group", "covariates", "person", "shared", "which", "day", "moderators") if k in arrays):
