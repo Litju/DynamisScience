@@ -930,6 +930,8 @@ class Lab:
                                  "sweep": ("_sweep", Sweep), "stress": ("_stress", Stress)}[kind]
             again = self._without_storing(capability, model(twin=stored["twin"], **stored["request"]), tick)
         ignore = {"digest", "environment", "draws_file", "worker", "earlier_looks", "changed"}
+        if kind == "analyse" and "providers" not in stored:
+            ignore.add("providers")  # compare historical numbers without attributing new providers
         withdrawn = withdrawn_from(stored)
         if withdrawn:   # an older record holds numbers the lab no longer computes; the rest must still match
             ignore |= {"withheld"}
