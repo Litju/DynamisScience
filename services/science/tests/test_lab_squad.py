@@ -217,6 +217,9 @@ def test_export_withdraws_legacy_probabilities_without_rewriting_history(tmp_pat
         outcome["athletes"][0][field] = 0.2
     original = {"origin": "SYNTHETIC", "environment": {}, "outcomes": [outcome]}
     digest = lab.store.put("rank", original, "rank/legacy")
+    from dynamis_science.lab.session import Session
+    view = Session(lab).body(digest)
+    assert field not in str(view["outcomes"]) and view["withdrawn"] == [squad.BELOW_WITHDRAWN]
     archive = tmp_path / "legacy.zip"
 
     lab.call("export", {"digest": digest, "path": str(archive)})

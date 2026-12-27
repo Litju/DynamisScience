@@ -14,7 +14,7 @@ import polars as pl
 
 from . import guide, squad
 from .data import label
-from .lab import Lab
+from .lab import Lab, presentation
 from .response import Refusal
 from .squad import PlanSpec, SquadScenario, Who
 
@@ -47,7 +47,7 @@ class Session:
 
     def body(self, digest: str) -> dict:
         if digest not in self._bodies:
-            self._bodies[digest] = self.lab.store.get(digest)
+            self._bodies[digest] = presentation(self.lab.store.get(digest))
         return self._bodies[digest]
 
     def open(self, dataset: str) -> None:
