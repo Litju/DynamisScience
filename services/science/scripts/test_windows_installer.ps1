@@ -60,7 +60,7 @@ if ($installerHash -ne $packagingMeasurements.installer_sha256 -or
     throw "The candidate executables differ from the package receipt."
 }
 
-$testRoot = Join-Path $env:TEMP ("dynamis-g4-installer-" + [guid]::NewGuid().ToString("N"))
+$testRoot = Join-Path $env:TEMP ("ds-" + [guid]::NewGuid().ToString("N"))
 $onedirDataRoot = Join-Path $testRoot "onedir-data"
 $installedDataRoot = Join-Path $testRoot "installed-data"
 $realDataRoot = Join-Path $testRoot "isolated-real-data"
@@ -137,8 +137,9 @@ function Invoke-PackagedSmoke(
 try {
     $benchmarks.runs += Invoke-PackagedSmoke $unpackedExe "onedir" $onedirDataRoot
 
+    $installLog = Join-Path $qaRunRoot "install.log"
     $installerProcess = Start-Process -FilePath $installer `
-        -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=$installRoot") `
+        -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", ('/DIR="{0}"' -f $installRoot), ('/LOG="{0}"' -f $installLog)) `
         -PassThru -Wait -WindowStyle Hidden
     if ($installerProcess.ExitCode -ne 0) { throw "Inno Setup installation failed ($($installerProcess.ExitCode))." }
     $installedExe = Join-Path $installRoot "DynamisScience.exe"
@@ -173,8 +174,9 @@ try {
         $asset = Join-Path $installRoot "_internal/dynamis_science/lab/studio/research.js"
         $expected = (Get-FileHash -LiteralPath $asset).Hash
         Remove-Item -LiteralPath $asset
+        $installLog = Join-Path $qaRunRoot "repair.log"
         $repair = Start-Process -FilePath $installer -WindowStyle Hidden -PassThru -Wait -ArgumentList @(
-            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=$installRoot")
+            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", ('/DIR="{0}"' -f $installRoot), ('/LOG="{0}"' -f $installLog))
         if ($repair.ExitCode -ne 0 -or (Get-FileHash -LiteralPath $asset).Hash -ne $expected -or
             (Get-FileHash -LiteralPath $installedExe).Hash -ne $benchmarks.executable_sha256) {
             throw "Reinstall did not restore measured application files."
@@ -526,9 +528,9 @@ finally {
     $tempRootPath = [System.IO.Path]::GetFullPath($env:TEMP).TrimEnd([char]'\')
     $testRootPath = [System.IO.Path]::GetFullPath($testRoot).TrimEnd([char]'\')
     $testRootName = Split-Path -Leaf $testRootPath
-    $expectedPrefix = $tempRootPath + [System.IO.Path]::DirectorySeparatorChar + 'dynamis-g4-installer-'
+    $expectedPrefix = $tempRootPath + [System.IO.Path]::DirectorySeparatorChar + 'ds-'
     if (-not $testRootPath.StartsWith($expectedPrefix, [System.StringComparison]::OrdinalIgnoreCase) -or
-        $testRootName -notmatch '^dynamis-g4-installer-[0-9a-f]{32}$') {
+        $testRootName -notmatch '^ds-[0-9a-f]{32}$') {
         throw "Refusing to remove an unexpected installer test directory."
     }
     Remove-Item -LiteralPath $testRootPath -Recurse
