@@ -19,7 +19,7 @@ from .response import Limit, Refusal
 from .sheets import Name, Other, Ref, one_protocol, role
 from .squad import Request
 
-VERSION = "models@1.0.0"
+VERSION = "models@1.1.0"
 MIN_PERSONS, MIN_TESTS, DRAWS = 5, 30, 1000
 MARGIN = 0.15       # how far outside the recorded exposure a plan may go before it is called exploratory
 
@@ -341,8 +341,8 @@ def judge(panel: Panel, r: FitModel, tick) -> dict:
 
 
 def _chance(x: np.ndarray) -> float:
-    """Percent of draws. A thousand draws cannot show certainty, so it never says 0 or 100."""
-    return float(np.clip(100 * x.mean(), 100 / len(x), 100 - 100 / len(x)))
+    """Observed fraction of model draws. Neither smoothing nor predictive calibration."""
+    return float(100 * x.mean())
 
 
 def _interval(x: np.ndarray) -> list[float]:
@@ -496,8 +496,8 @@ def project(f: Fitted, panel: Panel, body: dict, r: ProjectModel, tick=lambda s:
     first, outcome = r.plans[0].name, f"{panel.r.outcome}{f' ({panel.unit})' if panel.unit else ''}"
     tables = [table(f"Average {outcome} on day {r.days}", ["Plan", "Expected", "Low 95%", "High 95%"], [[p.name, *_interval(end[j].mean(0))] for j, p in enumerate(r.plans)])]
     if rows:
-        tables = [table(f"Difference from “{first}” on day {r.days}, {outcome}", ["Plan", "Difference", "Low 95%", "High 95%", "Chance it is higher, %"] + (["Chance it is higher by what matters, %", "Chance it is lower by what matters, %"] if r.smallest else []), rows), *tables,
-                  table(f"Each person: difference from “{first}”", ["Person", "Plan", "Difference", "Low 95%", "High 95%", "Chance it is higher, %"], people)]
+        tables = [table(f"Difference from “{first}” on day {r.days}, {outcome}", ["Plan", "Difference", "Low 95%", "High 95%", "Model draws above zero, %"] + (["Draws above the threshold, %", "Draws below the negative threshold, %"] if r.smallest else []), rows), *tables,
+                  table(f"Each person: difference from “{first}”", ["Person", "Plan", "Difference", "Low 95%", "High 95%", "Model draws above zero, %"], people)]
         top = max(rows, key=lambda q: abs(q[1]))
         j = 1 + rows.index(top)
         if share := drivers(f, end[j].mean(0) - end[0].mean(0)):
@@ -507,6 +507,7 @@ def project(f: Fitted, panel: Panel, body: dict, r: ProjectModel, tick=lambda s:
         q = tables[0]["rows"][0]
         reading = f"After {r.days} days under “{first}”, {panel.r.outcome} is expected at {_fmt(q[1])}{unit} on average, 95% range {_fmt(q[2])} to {_fmt(q[3])}."
     cautions = (["Exploratory: " + o for o in outside[:3]] + ([f"{len(outside) - 3} more plans go beyond the records."] if len(outside) > 3 else [])) + (["The range for one person is less certain than it looks: in studies with a known truth it held it in 82 to 100 of 100 persons, not always 95."] if len(who) else []) + (["The model is a straight line. If the effect levels off, it is wrong for plans far from usual, and data like these are too few to show that."] if columns else []) + ["This is what the model expects if the link between exposure and outcome holds. " + NOT_CAUSAL, "It describes the underlying level. One test scatters around it. It is not a prescription or a medical decision."]
+    cautions.append("Percentages count fitted model draws only. Even 0% or 100% cannot establish the probability of a future outcome.")
     return dict(reading=reading, tables=tables, cautions=cautions, checks=[], left_out=0, days=days.tolist(), curves=curves, persons=who, unit=body["unit"], exposures=columns, outcome=panel.r.outcome, status="EXPLORATORY" if outside else "MODELLED", figure=dict(kind="plans"))
 
 
