@@ -6,9 +6,11 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +19,111 @@ from dynamis_science.data_root import DataRootConfigurationError, ROOT, data_roo
 
 class RecoveryError(RuntimeError):
     """Raised when a private research-store backup cannot be trusted."""
+
+
+MAX_SNAPSHOT_BYTES = 10_000_000_000
+SNAPSHOT_ID = re.compile(r"(?:DATA-U-[A-F0-9]{8}|DS-ADMITTED-[A-F0-9]{12})\Z")
+
+
+def _snapshot_references(database: Path) -> tuple[set[str], dict[str, dict]]:
+    """Read references from the backup, including historical revisions."""
+    ids, snapshots = set(), {}
+
+    def visit(value):
+        if isinstance(value, dict):
+            if value.get("checksums") and SNAPSHOT_ID.fullmatch(str(value.get("id", ""))):
+                snapshots[value["id"]] = value
+            for key, child in value.items():
+                if key in {"snapshot_id", "dataset_snapshot_id", "dataset_snapshot_ids", "input_snapshot_ids"}:
+                    for item in child if isinstance(child, list) else [child]:
+                        if isinstance(item, str) and SNAPSHOT_ID.fullmatch(item):
+                            ids.add(item)
+                visit(child)
+        elif isinstance(value, list):
+            for child in value:
+                visit(child)
+
+    connection = _readonly(database)
+    try:
+        tables = [row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+        for table in tables:
+            quoted = '"' + table.replace('"', '""') + '"'
+            columns = {row[1] for row in connection.execute(f"PRAGMA table_info({quoted})")}
+            if "snapshot_id" in columns:
+                ids.update(row[0] for row in connection.execute(f"SELECT snapshot_id FROM {quoted}") if isinstance(row[0], str) and SNAPSHOT_ID.fullmatch(row[0]))
+            if "document" in columns:
+                for (document,) in connection.execute(f"SELECT document FROM {quoted}"):
+                    visit(json.loads(document))
+    finally:
+        connection.close()
+    return ids, snapshots
+
+
+def _restore_snapshots(source_root: Path, destination_root: Path, database: Path) -> None:
+    """Copy only referenced analytical snapshots, checking hashes while streaming."""
+    ids, recorded = _snapshot_references(database)
+    remaining = min(MAX_SNAPSHOT_BYTES, shutil.disk_usage(destination_root).free)
+
+    def copy(source: Path, target: Path, expected: str | None = None):
+        nonlocal remaining
+        if source.is_symlink() or not source.is_file() or any(p.is_symlink() for p in source.parents if p != source_root.parent):
+            raise RecoveryError(f"Missing or linked snapshot asset: {source}")
+        if source.stat().st_size > remaining:
+            raise RecoveryError("Referenced snapshot assets exceed the available restore budget")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        digest = hashlib.sha256()
+        with source.open("rb") as src, target.open("xb") as dst:
+            while chunk := src.read(min(1024**2, remaining + 1)):
+                remaining -= len(chunk)
+                if remaining < 0:
+                    raise RecoveryError("Referenced snapshot assets exceed the available restore budget")
+                digest.update(chunk)
+                dst.write(chunk)
+        if expected is not None and digest.hexdigest() != expected:
+            raise RecoveryError(f"Snapshot asset failed its recorded checksum: {source}")
+
+    admitted = False
+    for identity in sorted(ids):
+        workspace = identity.startswith("DATA-U-")
+        relative = Path("research/data" if workspace else "admitted") / identity
+        source = source_root / relative
+        if workspace:
+            snapshot = recorded.get(identity)
+            if snapshot is None:
+                raise RecoveryError(f"No recorded snapshot metadata for {identity}")
+            checksums = snapshot.get("checksums", {})
+        else:
+            admitted = True
+            try:
+                if source.is_symlink() or any(p.is_symlink() for p in source.parents):
+                    raise RecoveryError(f"Linked snapshot directory: {source}")
+                for name in ("snapshot.json", "provenance_manifest.json"):
+                    metadata = source / name
+                    if metadata.is_symlink() or not metadata.is_file() or metadata.stat().st_size > 16 * 1024**2:
+                        raise RecoveryError(f"Missing, linked or oversized snapshot metadata: {metadata}")
+                manifest = json.loads((source / "provenance_manifest.json").read_text(encoding="utf-8"))
+                snapshot = json.loads((source / "snapshot.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise RecoveryError(f"Missing or invalid admitted snapshot metadata for {identity}") from exc
+            if snapshot.get("id") != identity:
+                raise RecoveryError(f"Snapshot identity does not match {identity}")
+            checksums = manifest.get("content_hashes", {})
+            if identity in recorded and recorded[identity]["checksums"] != checksums:
+                raise RecoveryError(f"Snapshot manifest differs from the backup for {identity}")
+            for name in ("snapshot.json", "provenance_manifest.json"):
+                copy(source / name, destination_root / relative / name)
+        if not checksums:
+            raise RecoveryError(f"No recorded checksums for {identity}")
+        for name, checksum in checksums.items():
+            if not re.fullmatch(r"[A-Za-z0-9_]+\.parquet", name) or not re.fullmatch(r"[a-fA-F0-9]{64}", str(checksum)):
+                raise RecoveryError(f"Invalid snapshot checksum entry for {identity}")
+            copy(source / name, destination_root / relative / name, checksum.lower())
+    if admitted:
+        # The application resolves admitted snapshots through these local registries.
+        for name in ("admission_sources.json", "admission_source_artifacts.json", "admission_records.json", "admission_instruments.json", "admission_protocols.json"):
+            source = source_root / "artifacts" / name
+            if source.exists():
+                copy(source, destination_root / "artifacts" / name)
 
 
 def _within(path: Path, parent: Path) -> bool:
@@ -197,25 +304,35 @@ def restore_database(backup: Path, destination_root: Path) -> dict[str, Any]:
         raise RecoveryError(f"Refusing to replace existing restore root: {destination_root}")
 
     expected = inspect_database(backup)
-    destination_root.mkdir(parents=True, exist_ok=False)
-    _copy_recovery_assets(root, destination_root)
-    destination = destination_root / "research" / "research.db"
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    source_connection = _readonly(backup)
-    target_connection = sqlite3.connect(str(destination), timeout=30)
-    try:
-        source_connection.backup(target_connection)
-    finally:
-        target_connection.close()
-        source_connection.close()
+    destination_root.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".restore-", dir=destination_root.parent) as temporary:
+        staging = Path(temporary) / "workspace"
+        staging.mkdir()
+        _copy_recovery_assets(root, staging)
+        _restore_snapshots(root, staging, backup)
+        destination = staging / "research" / "research.db"
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        source_connection = _readonly(backup)
+        try:
+            target_connection = sqlite3.connect(str(destination), timeout=30)
+            try:
+                source_connection.backup(target_connection)
+            finally:
+                target_connection.close()
+        finally:
+            source_connection.close()
 
-    restored = inspect_database(destination)
-    if not _same_database_state(expected, restored):
-        raise RecoveryError("Restored database does not match the backup")
-    application = _reopen_through_application(destination_root, expected)
-    reopened = inspect_database(destination)
-    if not _same_database_state(expected, reopened):
-        raise RecoveryError("Application reopening changed restored database records")
+        restored = inspect_database(destination)
+        if not _same_database_state(expected, restored):
+            raise RecoveryError("Restored database does not match the backup")
+        application = _reopen_through_application(staging, expected)
+        reopened = inspect_database(destination)
+        if not _same_database_state(expected, reopened):
+            raise RecoveryError("Application reopening changed restored database records")
+        if destination_root.exists():
+            raise RecoveryError(f"Refusing to replace existing restore root: {destination_root}")
+        staging.rename(destination_root)
+        reopened["database"] = str(destination_root / "research" / "research.db")
     return {
         "backup": expected,
         "restored": reopened,
