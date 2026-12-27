@@ -135,3 +135,18 @@ def test_reviewed_execution_is_bound_cancellable_and_identical_to_manual(tmp_pat
 def test_sheet_ambiguity_and_non_week_search_horizon():
     assert ask("Describe peak power", s=(JUMPS, JUMPS | dict(digest="other")))["missing"] == ["which sheet"]
     assert sum(ask("Find the best plan for 123 days")["request"]["phases"]) == 123
+
+
+def test_review_rechecks_model_input_revisions_before_worker_launch(tmp_path):
+    from dynamis_science.lab.lab import environment
+    from dynamis_science.lab.response import Refusal
+
+    lab = Lab(tmp_path / "study")
+    sheet = lab.store.put("sheet", dict(name="Prior", columns={}), "sheet/Prior")
+    request = dict(outcome="VO2max", exposures=[dict(column="Watts")], sheet=sheet, exposure_sheet=None)
+    model = lab.store.put("fit_model", dict(name="Effort", request=request, environment=environment()), "model/Effort")
+    review = lab.look("plan_question", dict(question="What if VO2max does 20% more Watts?", model=model))["review"]
+    lab.store.put("sheet", dict(name="Prior", columns={}, revision=2), "sheet/Prior")
+    with pytest.raises(Refusal, match="Refit"):
+        lab.execute_review(review)
+    assert not lab.store.history("projection/")

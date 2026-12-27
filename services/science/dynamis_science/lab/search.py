@@ -24,7 +24,7 @@ from .sheets import Ref
 from .squad import Request
 
 SHORT = 5       # days: the longest start of a fading range that still counts as short tiredness
-VERSION = "search@1.2.0"
+VERSION = "search@1.3.0"
 
 
 class Bound(Request):
@@ -318,4 +318,5 @@ def search(f: Fitted, panel: Panel, body: dict, r: SearchPlans, guards: list = (
     tables.append(table("Model sensitivity per percentage point, holding other phases fixed",
                         ["Phase", "Exposure", "Change", "Low 95%", "High 95%"], sensitivity))
     cautions.append("These are hypothetical linear model contrasts. Saturation and unmodelled fatigue can reverse the result. The holdout contains model draws, not new observations.")
-    return shown | dict(reading=lead, tables=tables + shown["tables"], cautions=cautions, plan=dict(phases=r.phases, percent={c: v.tolist() for c, v in percent.items()}), gain=[middle, low, high])
+    cautions.append("Coverage failed with saturation or omitted fatigue. No recommendation, guaranteed gain or calibrated probability follows from this search.")
+    return shown | dict(status="EXPLORATORY", reading="Exploratory linear search. " + lead, tables=tables + shown["tables"], cautions=cautions, plan=dict(phases=r.phases, percent={c: v.tolist() for c, v in percent.items()}), gain=[middle, low, high])
