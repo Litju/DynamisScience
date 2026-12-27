@@ -87,29 +87,44 @@ def test_the_worker_agrees_with_one_dense_normal():
 @pytest.fixture(scope="module")
 def kept(tmp_path_factory):
     folder = tmp_path_factory.mktemp("joint")
-    frame, truth = study(41, BASE | dict(groups=(12, 4, 12), gap=.12, missing=.33))
+    frame, truth = study(41, BASE | dict(gap=.12))
     frame.write_csv(folder / "squad.csv")
     lab = Lab(folder / "ws")
     sheet = lab.call("add_sheet", dict(path=str(folder / "squad.csv"), name="Squad", columns={k: {a: b for a, b in v.items() if b} for k, v in KINDS.items()}, origin="SYNTHETIC"))["digest"]
     return dict(lab=lab, truth=truth, out=lab.call("analyse", dict(sheet=sheet, run=ASK)))
 
 
-def test_known_truth_comes_back_with_a_third_of_one_outcome_missing(kept):
-    out, T = kept["out"], {t["title"].split(" (")[0]: t["rows"] for t in kept["out"]["tables"]}
+def test_known_truth_comes_back_with_a_third_of_one_outcome_missing():
+    frame, truth = study(41, BASE | dict(groups=(12, 4, 12), gap=.12, missing=.33))
+    out = joint._compute(analyse.Sheet(frame, KINDS), analyse.Analyse(sheet="x", run=ASK).run, study_only=True)
+    T = {t["title"].split(" (")[0]: t["rows"] for t in out["tables"]}
     response = {(r[0].split()[0], r[2]): r[5:] for r in T["Response to 10% more for a long time"]}
     for j, outcome in enumerate(("jump", "sprint")):
         for g in (0, 2):
             low, high = response[outcome, f"role: R{g}"]
-            assert low < kept["truth"]["response"][j][g] < high
+            assert low < truth["response"][j][g] < high
     assert not any("R1" in r[2] for r in T["Response to 10% more for a long time"] + T["Differences in response"])        # four persons: counted, never reported
     assert any("fewer than 8 persons: role: R1 (4)" in c for c in out["cautions"]) and any("not assigned at random" in c for c in out["cautions"])
     assert any("sprint is missing on" in c and "6 of 10" in c for c in out["cautions"]) and not any("jump is missing on" in c for c in out["cautions"])
     low, high = next(r[4:] for r in T["What moves together"] if r[1].startswith("Scatter"))
-    assert low < kept["truth"]["linked"] < high < 0
+    assert low < truth["linked"] < high < 0
     assert out["evaluation"]["against"]["Own usual level"]["verdict"] == "better" and set(out["evaluation"]["against"]) == {"Same model, no groups", "Each outcome by itself", "Own usual level"}
 
 
+@pytest.mark.parametrize("settings, reason", [
+    (dict(groups=(10, 10, 10, 10)), "more than two groups"),
+    (dict(chosen_missing=True), "unmatched test dates"),
+    (dict(missing=.33), "unmatched test dates"),
+])
+def test_unsupported_joint_intervals_never_reach_the_worker(settings, reason, monkeypatch):
+    monkeypatch.setattr(joint, "_fit", lambda *a: pytest.fail("ineligible fit"))
+    with pytest.raises(Refusal, match=reason):
+        go(study(41, BASE | settings)[0])
+
+
 def test_a_stored_result_can_be_made_again(kept):
+    assert not any(t["title"].startswith("What moves together") for t in kept["out"]["tables"])
+    assert any("correlations withheld" in c for c in kept["out"]["cautions"])
     assert kept["lab"].call("replay", dict(digest=kept["out"]["digest"]))["matches"]
 
 
