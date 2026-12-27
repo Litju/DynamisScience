@@ -13,9 +13,15 @@
 ; Production identity by default. Pass /DTestIdentity=1 to build an installer with a separate AppId, name,
 ; install directory and uninstall registration that cannot touch an existing DynamisScience installation.
 #ifdef TestIdentity
+#ifdef RunIdentity
+#define AppIdValue "{{" + RunIdentity + "}"
+#define AppNameValue "DynamisScience QA " + RunIdentity
+#define AppDirName "DynamisScienceQA-" + RunIdentity
+#else
 #define AppIdValue "{{5B1E2C4A-7D3F-4E8B-9A61-0C2D4F6A8B13}"
 #define AppNameValue "DynamisScience RES621 Test"
 #define AppDirName "DynamisScienceRES621Test"
+#endif
 #define SetupName "DynamisScience-RES621Test-Setup-x64"
 #else
 #define AppIdValue "{{BCEBB9D2-8B9A-4B72-A883-651C31B5CFE1}"

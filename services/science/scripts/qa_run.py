@@ -409,6 +409,10 @@ def run_command(args: argparse.Namespace) -> int:
                     current = tree_bytes(run_root)
                     peak = max(peak, current)
                     free_now = shutil.disk_usage(run_root).free
+                    if os.name == "nt" and shutil.disk_usage("C:/").free < 15_300_000_000:
+                        budget_reason = "Windows system drive below campaign reserve"
+                        _terminate_tree(process)
+                        break
                     if current > marker["max_bytes"]:
                         budget_reason = f"scratch usage {current} exceeded budget {marker['max_bytes']}"
                         _terminate_tree(process)

@@ -1,4 +1,5 @@
-param([switch]$TestIdentity)
+param([switch]$TestIdentity, [switch]$Rehearsal)
+if ($Rehearsal) { $TestIdentity = $true }
 $ErrorActionPreference = "Stop"
 $serviceRoot = Split-Path -Parent $PSScriptRoot
 $qaRunRoot = $env:DYNAMISSCIENCE_QA_RUN_ROOT
@@ -33,11 +34,15 @@ $unpackedExe = Join-Path $packagingRecord.FullName "dist\DynamisScience\DynamisS
 if (-not (Test-Path -LiteralPath $installer) -or -not (Test-Path -LiteralPath $unpackedExe)) {
     throw "The PyInstaller bundle or Inno Setup installer is missing."
 }
-$packagingMeasurements = Get-Content -LiteralPath (Join-Path $packagingRecord.FullName "packaging-measurements.json") -Raw | ConvertFrom-Json
+$receiptName = if ($Rehearsal) { "rehearsal.json" } else { "packaging-measurements.json" }
+$packagingMeasurements = Get-Content -LiteralPath (Join-Path $packagingRecord.FullName $receiptName) -Raw | ConvertFrom-Json
 if ($packagingMeasurements.source_commit -notmatch '^[0-9a-f]{40}$' -or -not $packagingMeasurements.source_diff_sha256) {
     throw "The package does not record an exact source commit and working-tree fingerprint."
 }
-$packageReceipt = Join-Path $packagingRecord.FullName "packaging-measurements.json"
+$packageReceipt = Join-Path $packagingRecord.FullName $receiptName
+if ($Rehearsal -and -not [guid]::TryParseExact($packagingMeasurements.run_identity, "D", [ref]([guid]::Empty))) {
+    throw "Missing rehearsal identity."
+}
 uv --quiet run --directory $serviceRoot --no-project --offline --no-python-downloads python (Join-Path $PSScriptRoot "qa_run.py") source-state --receipt $packageReceipt | Out-Null
 if ($LASTEXITCODE -ne 0) {
     throw "Package source-state verification failed. Historical packages without this receipt must be rebuilt."
@@ -85,7 +90,7 @@ function Invoke-PackagedSmoke(
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $launchArgs = @("--data-root", $DataRoot, "--benchmark-ready-file", $ready, "--benchmark-exit-after-ready")
     if ($PerformancePage) { $launchArgs += @("--benchmark-performance-page", $PerformancePage) }
-    $process = Start-Process -FilePath $Executable -ArgumentList $launchArgs -PassThru
+    $process = Start-Process -FilePath $Executable -ArgumentList $launchArgs -PassThru -WindowStyle Hidden
     $peakWorkingSet = 0L
     $listeners = [System.Collections.Generic.HashSet[int]]::new()
     try {
@@ -131,6 +136,44 @@ try {
     if ($installerProcess.ExitCode -ne 0) { throw "Inno Setup installation failed ($($installerProcess.ExitCode))." }
     $installedExe = Join-Path $installRoot "DynamisScience.exe"
     if (-not (Test-Path -LiteralPath $installedExe)) { throw "The installer did not place DynamisScience.exe in the selected install directory." }
+    if ((Get-FileHash -LiteralPath $installedExe).Hash -ne $packagingMeasurements.executable_sha256) {
+        throw "Installed application differs from the measured executable."
+    }
+    if ($Rehearsal) {
+        $benchmarks.run_identity = $packagingMeasurements.run_identity
+        $benchmarks.executable_sha256 = $packagingMeasurements.executable_sha256
+        $labRoot = Join-Path $testRoot "studio"
+        $env:DYNAMISSCIENCE_DATA_ROOT = $installedDataRoot
+        $env:NO_PROXY = "127.0.0.1,localhost"
+        $recovery = Start-Process -FilePath $installedExe -WindowStyle Hidden -Wait -PassThru -ArgumentList @(
+            "--lab-recovery-smoke", "$testRoot/recovery", "$qaRunRoot/recovery.json")
+        if ($recovery.ExitCode -ne 0 -or !(Get-Content -LiteralPath "$qaRunRoot/recovery.json" -Raw | ConvertFrom-Json).replay) {
+            throw "Installed workspace recovery failed."
+        }
+        $studio = Start-Process -FilePath $installedExe -WindowStyle Hidden -PassThru -ArgumentList @(
+            "--studio", $labRoot, "--quiet", "--write-ready")
+        try {
+            $limit = (Get-Date).AddSeconds(90)
+            while (!(Test-Path -LiteralPath "$labRoot/studio-ready.txt")) {
+                if ($studio.HasExited -or (Get-Date) -gt $limit) { throw "Studio failed to open." }
+                Start-Sleep -Milliseconds 200
+            }
+            & python -B "$PSScriptRoot/verify_installed_studio.py" $labRoot "$qaRunRoot/studio.json"
+            if ($LASTEXITCODE) { throw "Installed Studio verification failed." }
+        } finally {
+            if (!$studio.HasExited) { $studio.Kill(); $studio.WaitForExit() }
+        }
+        $asset = Join-Path $installRoot "_internal/dynamis_science/lab/studio/research.js"
+        $expected = (Get-FileHash -LiteralPath $asset).Hash
+        Remove-Item -LiteralPath $asset
+        $repair = Start-Process -FilePath $installer -WindowStyle Hidden -PassThru -Wait -ArgumentList @(
+            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=$installRoot")
+        if ($repair.ExitCode -ne 0 -or (Get-FileHash -LiteralPath $asset).Hash -ne $expected -or
+            (Get-FileHash -LiteralPath $installedExe).Hash -ne $benchmarks.executable_sha256) {
+            throw "Reinstall did not restore measured application files."
+        }
+        $benchmarks.repaired_asset_sha256 = $expected
+    }
     $requiredInstalledPaths = @(
         "_internal\PySide6\QtWidgets.pyd",
         "_internal\PySide6\QtOpenGL.pyd",

@@ -1,0 +1,74 @@
+"""Exercise the installed loopback Studio using synthetic inputs only."""
+import base64
+import hashlib
+import json
+import sys
+import zipfile
+from pathlib import Path
+from urllib import parse, request
+
+
+if not __debug__:
+    raise RuntimeError("Assertions must be enabled")
+folder=Path(sys.argv[1])
+address=(folder/'studio-ready.txt').read_text('ascii')
+assert address.endswith('research.html#pulse')
+origin='http://'+parse.urlsplit(address).netloc
+assert origin.startswith('http://127.0.0.1:')
+def call(**body):
+    req=request.Request(parse.urljoin(address,'research'),json.dumps(body).encode(),{'Origin':origin,'Content-Type':'application/json'})
+    with request.urlopen(req,timeout=90) as r:
+        obj=json.load(r)
+        assert 'refused' not in obj,obj
+        return obj
+assets={}
+for name in ['index.html','studio.js','live.js','research.html','research.js','pulse.js','world.js','kit.js','style.css','engine.js']:
+    with request.urlopen(parse.urljoin(address,name)) as res:
+        content=res.read()
+        src=(Path(__file__).resolve().parents[1]/'dynamis_science/lab/studio'/name).read_text('utf8')
+        if name=='index.html': src=src.replace('<html lang="en">','<html lang="en" data-live="1">')
+        assert content==src.encode(),name
+        assets[name]=hashlib.sha256(content).hexdigest()
+print('Studio assets match')
+call(do='start')
+p=call(do='pulse',action='preview',request={})
+assert not call(do='pulse',action='history')['runs']
+r=call(do='pulse',action='freeze',request=p['request'],preview=p['preview'])
+assert p['result']==r['result']
+d=r['digest']
+assert call(do='pulse',action='open',digest=d)['result']==r['result']
+a=call(do='pulse',action='replay',digest=d)
+assert a['matches'] and a['same_code']
+path=call(do='export',digest=d,kind='.zip')['path']
+with zipfile.ZipFile(path) as z:
+    assert json.loads(z.read('objects/research-'+d+'.json'))['result']==r['result']
+print('Study matched')
+s=call(do='file',capability='add_sheet',file='grip.csv',data=base64.b64encode(b'grip\n10\n20\n30\n').decode(),request=dict(name='Grip',origin='SYNTHETIC',rights='Test',columns=dict(grip=dict(type='number',unit='N'))))
+def publish(capability, inputs):
+    body = dict(do="ask", capability=capability, request=inputs)
+    preview = call(**body)
+    saved = call(**body, keep=True, preview=preview["preview"])
+    assert saved["tables"] == preview["tables"]
+    assert call(do="records",action="replay",digest=saved["digest"])["matches"]
+    return saved
+
+
+step = dict(sheet=s["digest"],run=dict(method="describe",columns=["grip"]))
+v = publish("analyse", step)
+t = v["tables"][0]
+assert t["rows"][0][t["head"].index("Mean")] == 20
+sheet = call(do="file", capability="add_sheet", file="effects.csv",
+             data=base64.b64encode(b"study,estimate,se\nA,0,1\nB,10,2\n").decode(),
+             request=dict(name="Studies", origin="SYNTHETIC", rights="Synthetic fixture",
+                          columns=dict(study=dict(type="category"), estimate=dict(type="number",unit="N"),
+                                       se=dict(type="number",unit="N"))))
+pool = dict(sheet=sheet["digest"], run=dict(method="synthesis",study="study",estimate="estimate",
+            standard_error="se",independent_studies=True,heterogeneity=0))
+flow = publish("workflow",dict(question="Do the synthetic analyses reproduce?", steps=[step,pool]))
+assert flow["tables"][-2]["rows"][0][0] == 2
+with zipfile.ZipFile(call(do="export", digest=flow["digest"], kind=".zip")["path"]) as archive:
+    for item in (sheet,s):
+        assert "objects/sheet-" + item["digest"] + ".json" in archive.namelist()
+evidence = dict(studio=assets,study=d,analysis=v["digest"],mean=20,workflow=flow["digest"],
+                pooled=2,all_replayed=True,study_same_code=True)
+Path(sys.argv[2]).write_text(json.dumps(evidence,indent=2))

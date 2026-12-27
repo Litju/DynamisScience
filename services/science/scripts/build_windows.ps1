@@ -1,4 +1,4 @@
-param([string]$AppVersion = "2.0.0.dev1", [switch]$TestIdentity)
+param([string]$AppVersion = "2.0.0.dev1", [switch]$TestIdentity, [switch]$WithRehearsal)
 
 $ErrorActionPreference = "Stop"
 
@@ -106,6 +106,13 @@ try {
     )
     if ($TestIdentity) { $innoArgs = @("/DTestIdentity=1") + $innoArgs }
     Invoke-Native "Inno Setup (per-user installer)" { & $isccPath /Qp @innoArgs } | Out-Host
+    if ($WithRehearsal) {
+        if ($TestIdentity) { throw "Rehearsal requires the production build." }
+        $runIdentity = [guid]::NewGuid().ToString()
+        Invoke-Native "Isolated installer for this run" {
+            & $isccPath /Qp /DTestIdentity=1 "/DRunIdentity=$runIdentity" @innoArgs
+        } | Out-Host
+    }
     $sourceAfter = (Invoke-Native "Fingerprinting source after packaging" {
         uv --quiet run --directory $serviceRoot --no-project --offline --no-python-downloads python (Join-Path $PSScriptRoot "qa_run.py") source-state
     }) -join "`n" | ConvertFrom-Json
@@ -148,6 +155,14 @@ try {
     }
     $reportPath = Join-Path $buildRoot "packaging-measurements.json"
     $report | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $reportPath -Encoding utf8
+    if ($WithRehearsal) {
+        $test = Get-Item -LiteralPath (Join-Path $installerRoot "DynamisScience-RES621Test-Setup-x64.exe")
+        $report.run_identity = $runIdentity
+        $report.installer = $test.FullName
+        $report.installer_bytes = $test.Length
+        $report.installer_sha256 = (Get-FileHash -LiteralPath $test.FullName).Hash
+        $report | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $buildRoot "rehearsal.json") -Encoding utf8
+    }
     Write-Output (Get-Content -LiteralPath $reportPath -Raw)
 }
 finally {
