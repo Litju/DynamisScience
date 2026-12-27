@@ -69,3 +69,27 @@ def test_irregular_linear_ramp_uses_elapsed_time(unit):
             calculate(bad, specs(unit, "ms"), **args)
     with pytest.raises(Refusal, match="gap"):
         calculate(data, specs(unit, "ms"), method="trace", maximum_gap_seconds=1)
+
+
+@pytest.mark.parametrize("method, question", [
+    ("visits", "Compare visits for strength value"),
+    ("trace", "Processed trace of value maximum gap 2 seconds"),
+])
+def test_domain_requests_share_review_and_manual_authority(tmp_path, method, question):
+    from dynamis_science.lab.lab import Lab
+    from dynamis_science.lab.studio import research
+
+    lab = Lab(tmp_path / "ws")
+    path = tmp_path / "fixture.csv"
+    frame = sample()
+    if method == "trace":
+        frame = frame.filter(pl.col("trial") == 1)
+    frame.write_csv(path)
+    sheet = lab.call("add_sheet", dict(path=str(path), name="Study", origin="SYNTHETIC",
+                                       columns=specs("N", "s" if method == "trace" else "day")))["digest"]
+    plan = lab.look("plan_question", dict(question=question, sheet=sheet))
+    assert not plan["missing"] and plan["review"]["inputs"]["run"]["method"] == method
+    result = lab.execute_review(plan["review"])
+    assert (result | dict(drawing=None)) == research.ask(lab, dict(keep=True, capability="analyse", request=plan["review"]["inputs"]))
+    assert lab.call("replay", dict(digest=result["digest"]))["matches"]
+    assert lab.look("plan_question", dict(question="Processed trace of value", sheet=sheet))["missing"]
