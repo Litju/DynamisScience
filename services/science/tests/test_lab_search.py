@@ -11,6 +11,11 @@ from test_lab_models import kept, pytestmark  # noqa: F401
 FREE = dict(accept_exploratory=True)
 
 
+@pytest.mark.parametrize("share,expected", [(0.2, 0), (1 / 3, 0), (0.5, 10 / 3), (1, 10)])
+def test_expected_shortfall_integrates_fractional_draw_mass(share, expected):
+    assert search.shortfall(np.array([20.0, 0.0, 10.0]), share) == pytest.approx(expected)
+
+
 def test_weights_are_the_sum_over_days():
     tau, lengths = np.array([4., 30.]), [3, 5, 2]
     for at in (2, 8, 10):

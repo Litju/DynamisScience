@@ -105,8 +105,12 @@ def _solve(A: np.ndarray, share: float, rows: list, bounds: list, equal: np.ndar
 
 
 def shortfall(gain: np.ndarray, share: float) -> float:
-    """Mean of the worst share of draws."""
-    return float(np.sort(gain)[:max(1, int(np.ceil(share * len(gain))))].mean())
+    """Mean over exactly the requested lower-tail mass, as in the optimiser."""
+    ordered = np.sort(gain)
+    mass = min(share, 1) * len(ordered)
+    whole = int(mass)
+    boundary = (mass - whole) * ordered[whole] if whole < len(ordered) else 0.0
+    return float((ordered[:whole].sum() + boundary) / mass)
 
 
 def search(f: Fitted, panel: Panel, body: dict, r: SearchPlans, guards: list = (), tick=lambda s: None) -> dict:
