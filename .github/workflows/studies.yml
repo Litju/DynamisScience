@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        study: [individual, squads, below, workers, search, models0, models1, models2, joint0, joint1, joint2, joint3, joint4, joint5, joint6, joint7, joint8, joint9]
+        study: [individual, squads, below, workers, search, independent, models0, models1, models2, joint0, joint1, joint2, joint3, joint4, joint5, joint6, joint7, joint8, joint9]
     defaults:
       run:
         working-directory: services/science
@@ -60,12 +60,14 @@ jobs:
               & $python -m dynamis_science.lab.qualify_below holdout "$out/holdout.json" 14 "$out/develop.json"
             }
             '^workers$' { & $python -m dynamis_science.lab.qualify_workers "$out/workers.json" 100 }
-            '^(models|joint|search)([0-9]?)$' {
+            '^(models|joint|search|independent)([0-9]?)$' {
               $method = $Matches[1]
               $first = [int]$Matches[2] * 3
-              $parts = @{joint=30; models=9; search=3}[$method]
+              $parts = @{joint=30; models=9; search=3; independent=3}[$method]
+              $module = if ($study -eq "independent") { "search" } else { $method }
               $jobs = foreach ($part in $first..($first+2)) {
-                $params = @('-m', "dynamis_science.lab.qualify_$method", "$out/$method.json", '--parts', $parts, '--part', $part)
+                $params = @('-m', "dynamis_science.lab.qualify_$module", "$out/$method.json", '--parts', $parts, '--part', $part)
+                if ($study -eq "independent") { $params += '--holdout' }
                 Start-Process -FilePath $python -ArgumentList $params -WindowStyle Hidden -PassThru -RedirectStandardError "$env:RUNNER_TEMP/$part.err"
               }
               foreach ($job in $jobs) {
