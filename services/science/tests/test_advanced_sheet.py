@@ -193,3 +193,58 @@ def test_twin_sheet_and_cutoff_replay(tmp_path):
     result = lab.call("analyse",dict(sheet=digest,run=run))
     assert len(result["tables"][-1]["rows"]) == 24
     assert lab.call("replay",dict(digest=result["digest"]))["matches"]
+    checked = lab.call("analyse",dict(sheet=digest,run=run | dict(method="checked_exposure")))
+    assert len(checked["tables"][1]["rows"]) == 24
+    assert lab.call("replay",dict(digest=checked["digest"]))["matches"]
+    mismatch = lab.call("analyse",dict(sheet=digest,run=run | dict(method="checked_exposure", force_reference=100)))
+    assert "withheld" in mismatch["reading"]
+    assert len(mismatch["tables"]) == 2
+
+
+def test_paired_curve_and_augmented_workflow(tmp_path):
+    from scipy.stats import t
+    from statistics import stdev
+    from dynamis_science.lab.studio.__main__ import Studio
+
+    lab = Lab(tmp_path/"lab")
+    path = tmp_path/"paired.csv"
+    path.write_text("person,time,x,y\n"+"".join(
+        f"P{i},{j},5,{5+i+j}\n" for i in range(10) for j in range(3)))
+    columns = dict(person=dict(type="category",role="subject"),time=dict(type="number",role="time",unit="s"),
+                   x=dict(type="number",unit="N"),y=dict(type="number",unit="N"))
+    paired = lab.call("add_sheet",dict(path=str(path),name="Pairs",columns=columns,origin="SYNTHETIC"))
+    curve = dict(method="paired_curve",baseline="x",outcome="y",registration_record="Fixed time grid",maximum_gap_seconds=1)
+    path = tmp_path/"arms.csv"
+    path.write_text("person,g,a,y\n"+"".join(
+        f"P{g}-{a}-{i},{g},{a},{2*a+10*g+i/1000}\n" for g in range(2) for a in range(2) for i in range(80)))
+    columns = dict(person=dict(type="category",role="subject"),g=dict(type="category"),
+                   a=dict(type="integer"),y=dict(type="number",unit="N"))
+    arms = lab.call("add_sheet",dict(path=str(path),name="Arms",columns=columns,origin="SYNTHETIC"))
+    contrast = dict(method="aipw",question="Compare arms",eligibility="All people",time_zero="Baseline",
+                    follow_up="Day seven",adjustment_rationale="Baseline severity",baseline_stratum="g",
+                    treatment="a",outcome="y",bias_bound=1.8,baseline_precedes_treatment=True,
+                    assignment_mechanism="Within strata",bias_rationale="Generator sensitivity",split_seed=203)
+    request = dict(question="Compare two independent synthetic studies",
+                   steps=[dict(sheet=paired["digest"],run=curve),dict(sheet=arms["digest"],run=contrast)])
+    studio = Studio(lab.store.folder)
+    review = studio.post("research",dict(do="review_workflow",request=request))
+    result = studio.post("research",dict(do="execute_workflow_review",review=review))
+    assert lab.call("workflow",request) == result
+    assert lab.call("replay",dict(digest=result["digest"]))["matches"]
+    radius = t.ppf(1-.05/6,9)*stdev(range(10))/10**.5
+    assert result["tables"][0]["rows"][1][3:] == pytest.approx([5.5-radius,5.5+radius])
+    assert result["tables"][1]["rows"][0][0] == pytest.approx(2,abs=.01)
+    with pytest.raises(Refusal,match="Gap"):
+        lab.look("analyse",dict(sheet=paired["digest"],run=curve | dict(maximum_gap_seconds=.5)))
+    with pytest.raises(Refusal,match="before treatment"):
+        lab.look("analyse",dict(sheet=arms["digest"],run=contrast | dict(baseline_precedes_treatment=False)))
+
+
+def test_synthetic_stress_freeze_and_replay(tmp_path):
+    lab = Lab(tmp_path/"lab")
+    result = lab.call("research",dict(impulse_cap=250,triple_stress=True,budget=6))
+    robust = result["result"]["scenarios"]["robust"]
+    assert robust["options"][robust["count"]-1]["max_exceedance"] <= .05
+    assert lab.call("replay",dict(digest=result["digest"]))["matches"]
+    with pytest.raises(Refusal,match="explicit impulse cap"):
+        lab.look("research",dict(triple_stress=True))

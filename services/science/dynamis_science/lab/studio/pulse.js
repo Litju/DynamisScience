@@ -51,7 +51,8 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
     if (!active() || !field) return;
     if (field === 'run') { if (t.value) update('open', t.value); return; }
     if (!t.checkValidity()) { t.reportValidity(); return; }
-    update('preview', {[field]:field === 'person' ? t.value : field === 'impulse_cap' && !t.value ? null : t.type === 'checkbox' ? t.checked : +t.value});
+    if (field === 'impulse_cap' && !t.value) return update('preview', {impulse_cap:null, triple_stress:false});
+    update('preview', {[field]:field === 'person' ? t.value : t.type === 'checkbox' ? t.checked : +t.value});
   });
   function controls() {
     const q = run.request;
@@ -66,6 +67,7 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
       <label><input type="checkbox" data-pulse-field="velocity" ${q.velocity?'checked':''}> Include velocity</label>
       ${range('budget','Pulse limit',1,6)}
       <label><span>Optional 95th percentile cap (N·s)</span><input type="number" step="any" min="0.001" max="100000" data-pulse-field="impulse_cap" value="${q.impulse_cap ?? ''}"></label>
+      ${q.impulse_cap ? `<label><input type="checkbox" data-pulse-field="triple_stress" ${q.triple_stress?'checked':''}> Stress peak SD up to 3× (synthetic)</label>` : ''}
       <details><summary>Simulation seed</summary><input aria-label="Simulation seed" type="number" min="1" max="1000000" required value="${q.seed}" data-pulse-field="seed"></details></div>`;
   }
   function actions() {
@@ -123,6 +125,7 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
         title = 'Robust lower tail · ' + c.robust.count + (c.robust.count===1?' pulse':' pulses');
         value = c.robust.confirmation.lower_tail_ns;
         note = `Independent confirmation at correlation 1. The ${show(c.robust.cap_ns)} N·s cap applies to the modelled 95th percentile across correlations 0 to 1. Larger impulses remain possible.`;
+        note += c.robust.sd_range_n ? ' ' + c.robust.interpretation : ' Fixed nominal SD only. Triple noise can violate this cap.';
         extra += c.robust.options.map(o => `<p>${o.count} × · 95th percentile ${show(o.upper95_ns)} N·s · ${o.feasible?'feasible':'over cap'}</p>`).join('');
       }
       head = ['Pulses','Mean (N·s)','Lowest 10% mean (N·s)','MCSE (N·s)','Pareto','Draws'];
@@ -130,6 +133,13 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
       if (c.robust) {
         head = ['Pulses','Worst upper 95th (N·s)','Worst lowest 10% mean (N·s)','Feasible','Selected'];
         rows = c.robust.options.map(o=>[o.count,o.upper95_ns,o.worst_lower_tail_ns,o.feasible,o.count===c.robust.count]);
+      }
+      if (c.robust?.sd_range_n) {
+        head.push('Nominal 95th (N·s)', 'Nominal feasible', 'Maximum exceedance fraction');
+        rows.forEach((row,i) => {
+          const o = c.robust.options[i];
+          row.push(o.nominal_upper95_ns, o.nominal_feasible, o.max_exceedance);
+        });
       }
       chart = () => series(rows.map(r=>r.slice(0,3)),c.robust?'Worst case · N·s':'Simulated impulse · N·s','Pulses','Lowest 10% mean',true);
     } else if (view === 'trial') {

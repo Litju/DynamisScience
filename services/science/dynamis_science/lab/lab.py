@@ -167,6 +167,7 @@ class Research(Request):
     """Compare synthetic pulse designs and inspect an independent randomized calibration experiment."""
     person: str = Field(default="P00", pattern=r"^P(0[0-9]|1[0-5])$")
     sensitivity: bool = False
+    triple_stress: bool = False
     impulse_cap: float | None = Field(default=None, gt=0, le=100000)
     cutoff: int = Field(default=14, ge=2, le=28, strict=True)
     budget: int = Field(default=3, ge=1, le=6, strict=True)
@@ -1180,7 +1181,8 @@ class Lab:
             stream = r.seed + int(r.person[1:]) * 1_000_010
             twin = dynamic.filter_twin(observations.fixture(stream, r.person), r.person, r.cutoff, channels=channels)
             tick(.35)
-            scenarios = mechanics.compare(twin, r.budget, r.seed+1, sensitivity=r.sensitivity, impulse_cap=r.impulse_cap)
+            scenarios = mechanics.compare(twin, r.budget, r.seed+1, sensitivity=r.sensitivity, impulse_cap=r.impulse_cap,
+                                          triple_stress=r.triple_stress)
             tick(.75)
             experiment = trial.conduct(protocol, r.seed+4)
         except (ValueError, ImportError) as error:
@@ -1211,7 +1213,7 @@ class Lab:
         ignore = {"digest", "environment", "draws_file", "worker", "earlier_looks", "changed"}
         if kind == "research":
             # The initial synthetic fixture had one participant and no sensitivity option.
-            for key, original in (("person", "P00"), ("sensitivity", False), ("impulse_cap", None)):
+            for key, original in (("person", "P00"), ("sensitivity", False), ("impulse_cap", None), ("triple_stress", False)):
                 if key not in stored["request"] and again["request"].get(key) == original:
                     del again["request"][key]
         if kind == "analyse" and "providers" not in stored:
