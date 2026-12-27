@@ -6,7 +6,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from dynamis_science.lab import analyse, engines
+from dynamis_science.lab import analyse, engines, lab as lab_module
 from dynamis_science.lab.lab import Lab
 from dynamis_science.lab.response import Refusal
 
@@ -95,6 +95,28 @@ def test_mixed_model_matches_a_direct_fit_in_any_unit():
     small = go(f.with_columns(pl.col("distance") / 1000, pl.col("age") * 365.25), dict(Subject="subject"), method="mixed", outcome="distance", terms=["Sex", "age"])
     near(rows(small)[1]["Estimate"] * 365250, 0.6601851852, 1e-4)
     assert out["own_slopes"] and out["worker"]["engine"] and not any("Own slopes are off" in c for c in out["cautions"])
+
+
+@pytest.mark.parametrize("n", [30, 5000, 5001])
+def test_mixed_normality_is_unavailable_above_shapiro_limit(monkeypatch, n):
+    residual = np.sin(np.arange(n) * 1.7)
+
+    def worker(*args, **kwargs):
+        return dict(estimate=np.array([0., 1.]), low=np.array([-.1, .8]), high=np.array([.1, 1.2]),
+                    df=np.array([20., 20.]), p=np.array([1., .01]), group_cov=np.array([[1.]]),
+                    residual_sd=1., residual=residual, singular=0), {}
+
+    monkeypatch.setattr(analyse.methods, "mixed_model", worker)
+    f = pl.DataFrame(dict(who=[str(i // 5) for i in range(n)], x=np.arange(n, dtype=float),
+                          y=np.cos(np.arange(n))))
+    out = go(f, dict(who="subject"), method="mixed", outcome="y", terms=["x"], own_slopes=False)
+    check = next(c for c in out["checks"] if "Shapiro" in c["name"])["rows"][0][0]
+    if n <= 5000:
+        from scipy import stats
+        assert check == pytest.approx(stats.shapiro(residual).pvalue)
+    else:
+        assert check is None
+        assert any("normality check" in c for c in out["cautions"])
 
 
 def test_components_and_counts_match_r():
@@ -211,6 +233,25 @@ def test_a_result_is_kept_with_its_sheet_and_repeats(tmp_path):
     zipped = lab.call("export", dict(digest=out["digest"], path=str(tmp_path / "x.zip")))
     import zipfile
     assert zipped["objects"] >= 2 and "No subject column" in zipfile.ZipFile(tmp_path / "x.zip").read("summary.md").decode()
+
+
+def test_replay_distinguishes_matching_numbers_from_matching_stats_source(tmp_path, monkeypatch):
+    lab = Lab(tmp_path / "ws")
+    sheet = lab.call("add_sheet", dict(path=str(HERE / "plant.csv"), name="Plants"))
+    result = lab.call("analyse", dict(sheet=sheet["digest"], run=dict(method="describe", columns=["weight"])))
+    catalogue, source = lab_module._statistics_identity()
+    for output in (sheet, result):
+        assert lab.call("replay", dict(digest=output["digest"]))["same_code"]
+
+    new_source = "0" * 64
+    assert new_source != source
+    monkeypatch.setattr(lab_module, "_statistics_identity", lambda: (catalogue, new_source))
+    for output in (sheet, result):
+        replay = lab.call("replay", dict(digest=output["digest"]))
+        assert replay["matches"] and not replay["same_code"]
+        assert replay["recorded"]["dynamis_stats"]["source_sha256"] == source
+        assert replay["current"]["dynamis_stats"]["source_sha256"] == new_source
+        assert not lab_module._same_code({"code": replay["recorded"]["code"]}, replay["current"])
 
 
 def test_a_headline_says_what_goes_with_what_and_never_hides_a_zero():
