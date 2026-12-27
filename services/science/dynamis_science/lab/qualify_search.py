@@ -24,6 +24,24 @@ CASES = {"one lasting effect": dict(slow=.12), "lasting gain and short tiredness
          "lasting gain and short tiredness, tiredness not modelled": dict(slow=.16, fast=-.10), "no effect": dict(slow=0.), "effect levels off": dict(slow=.12, bend=True)}
 
 
+def oracle_plan(slopes: np.ndarray) -> np.ndarray:
+    """Equal-length weeks with 60–130% exposure and at most 100% on average.
+
+    Starting at the lower bounds, any transfer from a smaller to a larger
+    unsaturated slope improves the objective. Leave unused capacity at zero
+    or negative marginal utility.
+    """
+    plan = np.full(len(slopes), -.4)
+    room = -plan.sum()
+    for i in np.argsort(-slopes):
+        if slopes[i] <= 0 or room <= 0:
+            break
+        amount = min(.7, room)
+        plan[i] += amount
+        room -= amount
+    return plan
+
+
 def study(seed: int, c: dict):
     """(tests, exposure, true mean gain of a plan given as change from usual)."""
     rng, D, tau = np.random.default_rng(seed), 180, (30., 5.)
@@ -43,22 +61,46 @@ def study(seed: int, c: dict):
         load += [(f"P{i:02}", date(2026, 1, 1) + timedelta(d), float(x[d])) for d in range(D)]
         persons.append((usual, own, F, bend))
 
+    # Independent daily recurrence, without calling the fitted model or optimizer.
+    W = np.zeros((2, len(LENGTHS)))
+    decay = np.exp(-1 / np.array(tau))
+    for phase, days in enumerate(LENGTHS):
+        for _ in range(days):
+            W *= decay[:, None]
+            W[:, phase] += 1 - decay
+
     def gain(change: np.ndarray) -> float:
-        W = search.weights(np.array(tau), LENGTHS, sum(LENGTHS))
         out = []
         for usual, own, F, bend in persons:
             base = F * np.exp(-28 / np.array(tau)) + usual * W.sum(1) - usual * (1 - np.exp(-(D + 28) / np.array(tau)))
             out.append(float((bend(base + usual * W @ change) - bend(base)) @ own))
         return float(np.mean(out))
 
-    return pl.DataFrame(tests, schema=["who", "day", "y"], orient="row"), pl.DataFrame(load, schema=["who", "day", "x"], orient="row"), gain
+    if c.get("bend"):
+        # The only active component is the slow one. Bound the population
+        # derivative on the whole feasible interval, including negative responders.
+        lower = 0.
+        for usual, own, F, _ in persons:
+            if own[1] != 0:
+                raise ValueError("The saturating oracle needs a single active component")
+            offset = F[0] * np.exp(-28 / tau[0]) - usual * (1 - np.exp(-(D + 28) / tau[0]))
+            ends = offset + usual * W[0].sum() * np.array([.6, 1.3])
+            lower += usual * own[0] * (1 / np.cosh(max(abs(ends)) / 15)**2 if own[0] > 0 else 1.)
+        if lower < 0:
+            raise ValueError("Monotonicity is unproven for this simulated population")
+        slopes = W[0]
+    else:
+        slopes = np.mean([usual * own @ W for usual, own, _, _ in persons], axis=0)
+    best = gain(oracle_plan(slopes))
+    return pl.DataFrame(tests, schema=["who", "day", "y"], orient="row"), pl.DataFrame(load, schema=["who", "day", "x"], orient="row"), gain, best
 
 
 def once(seed: int, c: dict) -> dict:
-    a, b, gain = study(seed, c)
+    a, b, gain, best = study(seed, c)
     form = lambda n: {"who": dict(type="category", role="subject", unit=None), "day": dict(type="date", role="time", unit=None), n: dict(type="number", role=None, unit=None)}     # noqa: E731
     ex = [models.Exposure(column="x", fades_from=10, fades_to=80)] + ([models.Exposure(column="x", fades_from=2, fades_to=9)] if c.get("two") else [])
     r = models.FitModel(sheet="", name="study", outcome="y", exposures=ex, seed=seed % 1000)
+    previous = models.judge
     models.judge = lambda *_: dict(done=False, why="left out of this study")
     try:
         body, arrays = models.run((a, form("y")), (b, form("x")), r)
@@ -66,38 +108,38 @@ def once(seed: int, c: dict) -> dict:
         out = search.search(models.Fitted(panel.cut(), ex, r.trend, r.drift, arrays), panel, body | dict(usable=True), search.SearchPlans(model="", phases=LENGTHS, limits=[LIMITS], accept_exploratory=True, no_short_tiredness=True))
     except models.Refusal as why:
         return dict(refused=str(why))
-    grid = np.linspace(-.4, .3, 15)
-    plans = np.array(np.meshgrid(*[grid] * 4)).reshape(4, -1).T
-    plans = plans[plans.sum(1) <= 1e-9]
-    if c.get("bend"):
-        best = max(gain(p) for p in plans[np.random.default_rng(0).permutation(len(plans))[:1500]])
-    else:       # a straight line: the corner of the allowed plans that is best for the mean person
-        per = np.array([gain(e) for e in np.eye(4)])
-        best = float((plans @ per).max())
+    finally:
+        models.judge = previous
     got, (promised, low, high) = gain(np.array(out["plan"]["percent"]["x"]) / 100 - 1), out["gain"]
-    return dict(true=got, best=max(best, got), promised=promised, inside=bool(low <= got <= high), claimed=bool(low > 0 or high < 0), last_highest=bool(out["plan"]["percent"]["x"][-1] > 100))
+    if got > best + 1e-7:
+        raise ValueError("The selected plan exceeds the independent feasible optimum")
+    return dict(true=got, best=best, promised=promised, inside=bool(low <= got <= high), claimed=bool(low > 0 or high < 0), last_highest=bool(out["plan"]["percent"]["x"][-1] > 100))
 
 
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("out", type=Path), p.add_argument("--repeats", type=int, default=30), p.add_argument("--part", type=int, default=0), p.add_argument("--parts", type=int, default=1), p.add_argument("--join", action="store_true")
+    p.add_argument("--holdout", action="store_true", help="Use the disjoint 18,000,000 seed block")
     a = p.parse_args()
+    start = 18_000_000 if a.holdout else 8_000_000
     piece = lambda i: a.out.with_suffix(f".part{i}.jsonl")      # noqa: E731
     if not a.join:
         with piece(a.part).open("w", encoding="utf-8") as f:
             for j in range(a.repeats):
                 for n, (name, c) in enumerate(CASES.items()):
                     if (j * len(CASES) + n) % a.parts == a.part:
-                        f.write(json.dumps(dict(case=name, seed=8_000_000 + 1000 * n + j, **once(8_000_000 + 1000 * n + j, c))) + "\n"), f.flush()
+                        f.write(json.dumps(dict(case=name, seed=start + 1000 * n + j, **once(start + 1000 * n + j, c))) + "\n"), f.flush()
         return
     rows, cases = [json.loads(line) for i in range(a.parts) for line in piece(i).read_text("utf-8").splitlines()], []
-    for name, c in CASES.items():
+    for n, (name, c) in enumerate(CASES.items()):
         g = [r for r in rows if r["case"] == name]
+        if sorted(r["seed"] for r in g) != [start + 1000 * n + j for j in range(a.repeats)]:
+            raise ValueError(f"Incomplete or duplicated study seeds for {name}")
         ok = [r for r in g if "refused" not in r]
         m = {k: float(np.mean([r[k] for r in ok])) for k in ("true", "best", "promised", "inside", "claimed", "last_highest")}
         good = m["inside"] >= .9 and (m["claimed"] <= .1 if not c["slow"] else m["promised"] - m["true"] <= .1 * m["best"] and m["true"] >= .8 * m["best"])
         cases.append(dict(case=name, settings=c, studies=len(g), refused=len(g) - len(ok), **{k: round(v, 3) for k, v in m.items()}, reached=None if not c["slow"] else round(m["true"] / m["best"], 3), qualified=bool(good)))
-    a.out.write_text(json.dumps(dict(rule=__doc__.split("Fixed before the first run. ")[1].strip(), version=search.VERSION, model=models.VERSION, engines=engines.status(), cases=cases), indent=1, default=str) + "\n", "utf-8")
+    a.out.write_text(json.dumps(dict(seed_start=start, rule=__doc__.split("Fixed before the first run. ")[1].split("Seeds start")[0].strip(), version=search.VERSION, model=models.VERSION, engines=engines.status(), cases=cases), indent=1, default=str) + "\n", "utf-8")
     for i in range(a.parts):
         piece(i).unlink()
 
