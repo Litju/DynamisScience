@@ -145,7 +145,7 @@ const table = t => `<h2 style="margin:18px 0 8px">${esc(t.title)}</h2><table><th
 const headline = t => { const i = t.length > 110 ? t.indexOf('. ') : -1; return i < 0 ? `<h1 class="h1b">${esc(t)}</h1>` : `<h1 class="h1b">${esc(t.slice(0, i + 1))}</h1><p>${esc(t.slice(i + 2))}</p>`; };
 const exits = (d, kinds) => `<div class="rule"><h2>Take it with you</h2><div class="row">${kinds.map(([k, t]) => `<button class="quiet" data-export="${k}" data-digest="${d}">${t}</button>`).join('')}</div></div>`;
 const bring = () => `<form id="bring"><label><span>${V ? 'Bring in another file' : 'File'}<output>CSV, Excel or Parquet. One row per measurement works best.</output></span><input type="file" name="file" accept=".csv,.tsv,.txt,.xlsx,.parquet" required></label></form>`;
-let paper = null, asked = null, draft = null, trial = null, found = null, hunt = false, model = null, other = null, making = null, planned = null, told = null, numbers = false, step = 'filter', method = 'describe', given = {};
+let paper = null, asked = null, draft = null, trial = null, found = null, hunt = false, model = null, other = null, making = null, planned = null, told = null, numbers = !World.ok, step = 'filter', method = 'describe', given = {};
 function workflow(a) {
   if (a.capability === 'calibrate') {
     if (a.review) return '';
@@ -311,7 +311,7 @@ function admission() { const c = file.seen.columns, t = ['number', 'integer', 'c
   panel: `<form id="admission"><label><span>Name</span><input name="name" required maxlength="80" value="${esc(file.name.replace(/\.[^.]+$/, ''))}"></label><label><span>Where it comes from</span><select name="origin"><option value="EMPIRICAL">Measured</option><option value="SYNTHETIC">Synthetic</option><option value="UNSTATED" selected>Not stated</option></select></label><label><span>Who allows its use</span><input name="rights" maxlength="500" placeholder="Consent, agreement, licence"></label><label><input type="checkbox" name="allow_export"> Permission includes export</label><button class="go"${busy ? ' disabled' : ''}>Bring it in</button><button type="button" class="quiet" data-cancel>Leave it</button></form>`}; }
 function draw() { const s = SCREENS[at](); document.body.classList.toggle('stage', !!s.stage); $('say').innerHTML = s.say; $('panel').innerHTML = s.panel; $('source').textContent = at === 'records' ? 'Workspace history' : at === 'pulse' ? 'Synthetic study · '+pulse.person() : at === 'models' && model && !making ? `${model.body.sheet_name}${model.body.origin === 'SYNTHETIC' ? ', synthetic data' : ''}` : V ? `${name}${V.origin === 'SYNTHETIC' ? ', synthetic data' : ''}` : '';
   $('rail').innerHTML = '<i></i>' + RAIL.map(([k, t]) => `<button data-at="${k}" aria-current="${k === at}">${t}</button>`).join('') + '<a href="./">Squad labs</a>'; const b = $('rail').querySelector('[aria-current=true]'), i = $('rail').firstChild; i.style.width = b.offsetWidth + 'px'; i.style.transform = `translateX(${b.offsetLeft}px)`;
-  const parent = V?.made.how === 'steps' && at === 'sheet' && !file ? V.parents[0] : null; $('back').hidden = !parent; const wide = !!s.table; $('numbers').hidden = !wide; const on = s.sheet || wide && (numbers || !World.ok); $('sheet').hidden = !on; $('numbers').setAttribute('aria-pressed', !!(wide && numbers));
+  const parent = V?.made.how === 'steps' && at === 'sheet' && !file ? V.parents[0] : null; $('back').hidden = !parent; const wide = !!s.table; $('numbers').hidden = !wide; const on = s.sheet || wide && numbers; $('sheet').hidden = !on; $('numbers').setAttribute('aria-pressed', !!(wide && numbers));
   $('sheet').className = s.sheet ? 'admit' : ''; if (on) $('sheet').innerHTML = s.sheet || `<header><h2>Numbers</h2><button class="quiet" data-numbers style="margin-left:auto">Close</button></header>${s.table.tables.map(table).join('')}${s.table.checks.length ? '<h2 style="margin:22px 0 4px">Checks</h2>' + s.table.checks.map(c => `<p>${esc(c.name)}: ${esc(c.rows.map(r => r.map(show).join(' ')).join('; '))}</p>`).join('') : ''}`;
   const cards = !!s.cards; $('board').hidden = !cards; document.body.classList.toggle('boarded', cards); if (cards) { $('board').innerHTML = `<div class="cards">${s.cards}</div>`; Kit.tell(s.key); $('tags').innerHTML = ''; World.label([]); World.scene({points: null, cam: cam([0, 5, 12], [0, 1, 0], 12, 7)}); }
   else if (s.render) s.render(); else if (s.picture) picture(s.picture); else { Kit.tell(null); $('tags').innerHTML = ''; World.label([]); World.scene({points: null, cam: cam([0, 5, 12], [0, 1, 0], 12, 7)}); } grid(); }
@@ -327,7 +327,7 @@ document.addEventListener('click', e => { const cellAt = e.target.closest?.('[da
   else if (b.id === 'numbers' || 'numbers' in d) { numbers = !numbers; draw(); } else if (b.id === 'back') work(async () => { const p = V.parents[0]; await post({do: 'ask', keep: true, capability: 'restore_sheet', request: {sheet: p, name}}); await reload(); await open(p, true); });
   else if (d.record) work(()=>ledger(d.record));
   else if (d.recompute) work(async()=>{checked=await post({do:'records',action:'replay',digest:d.recompute});});
-  else if (d.at) { at = d.at; making = null; if (at==='records') return work(()=>ledger()); if (at !== 'sheet') file = null; if (at === 'sheet' && sql && digest) sql = null; const last = Object.values(START.models)[0]; if (at === 'pulse') { numbers = false; pulse.enter(); } else if (at === 'models' && !model && last) work(() => show_model(last[0].digest)); else draw(); } else if (d.col !== undefined) { if (!sql) { col = d.col; draw(); } } else if (d.more) { b.parentElement.querySelector(':scope>.many').insertAdjacentHTML('beforeend', b.previousElementSibling.innerHTML); b.textContent = 'Add another'; }
+  else if (d.at) { at = d.at; making = null; if (at==='records') return work(()=>ledger()); if (at !== 'sheet') file = null; if (at === 'sheet' && sql && digest) sql = null; const last = Object.values(START.models)[0]; if (at === 'pulse') { numbers = !World.ok; pulse.enter(); } else if (at === 'models' && !model && last) work(() => show_model(last[0].digest)); else draw(); } else if (d.col !== undefined) { if (!sql) { col = d.col; draw(); } } else if (d.more) { b.parentElement.querySelector(':scope>.many').insertAdjacentHTML('beforeend', b.previousElementSibling.innerHTML); b.textContent = 'Add another'; }
   else if (d.rev) work(() => open(d.rev, true)); else if ('restore' in d) work(async () => { await post({do: 'ask', keep: true, capability: 'restore_sheet', request: {sheet: digest, name}}); await reload(); }); else if ('cancel' in d) { file = null; draw(); }
   else if (d.result) work(async () => { answer = await post({do: 'result', digest: d.result}); }); else if ('keep' in d) work(async () => { answer = await post({do: 'ask', keep: true, capability: 'analyse', request: answer.request, preview: answer.preview}); await reload(); tell('Saved with the sheet revision it came from.'); });
   else if ('less' in d) { const i = b.parentElement; if (i.parentElement.children.length > +i.parentElement.dataset.least) i.remove(); else tell('One has to stay.'); }
@@ -368,7 +368,7 @@ document.addEventListener('click', e => { const cellAt = e.target.closest?.('[da
   else if (d.export) work(async () => { const o = await post({do: 'export', digest: d.digest, kind: d.export}); tell(`${o.already ? 'Already there' : 'Written'}: ${o.path}`); }, true); });
 const askQuestion = (q, selected) => work(async () => {
   if (/^(?:open |explore )?(?:synthetic )?(?:pulse study|digital twin|twin study)$/i.test(q.trim())) {
-    at = 'pulse'; numbers = false; await pulse.review(); return;
+    at = 'pulse'; numbers = !World.ok; await pulse.review(); return;
   }
   asked = {q, ...await post({do: 'ask', capability: 'plan_question', request: {question: q, ...digest && {sheet: digest}, ...selected && {model: selected}}})};
 });
@@ -401,3 +401,8 @@ const newest = Object.values(START.sheets).map(r => r[0]).sort((a, b) => a.at < 
 if (location.hash === '#pulse') { at = 'pulse'; await pulse.review(false); }
 draw(); document.fonts?.ready.then(() => draw()); window.Research = {get state() { return {at, name, digest, V, answer, sql}; }};
 })().catch(e => { document.getElementById('say').innerHTML = '<h1 class="big">This page could not start</h1><p></p>'; document.querySelector('#say p').textContent = e.message; });
+
+addEventListener('studio-flat', () => { numbers=true; if (!document.activeElement?.closest('form')) draw(); });
+addEventListener('keydown', e => {
+  if (e.key==='Escape' && numbers && !$('numbers').hidden) { numbers=false; draw(); $('numbers').focus(); }
+});
