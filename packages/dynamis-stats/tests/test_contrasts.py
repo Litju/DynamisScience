@@ -101,6 +101,7 @@ def test_repeated_friedman_matches_r_and_uses_complete_people():
 
 
 def test_family_identifies_pairs_when_contrast_display_labels_collide():
+    pytest.importorskip("scipy")
     conditions = ["a", "c minus a", "z", "z minus c"]
     values = [[1, 3, 5, 8], [2, 6, 7, 11], [4, 7, 12, 14], [3, 8, 9, 17], [6, 8, 14, 19]]
     repeated = repeated_measures(values, subjects=list("abcde"), conditions=conditions)
