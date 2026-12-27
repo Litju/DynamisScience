@@ -127,3 +127,10 @@ def test_native_study_revision(qtbot, tmp_path):
     page.reopen()
     assert page.day.value() == 14
     assert page.run["digest"] == saved
+
+
+def test_prespecified_reference_study():
+    from scripts.qualify_research import evaluate
+    report = evaluate()
+    assert report == evaluate()
+    assert all(report["checks"].values()), report

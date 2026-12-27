@@ -1,5 +1,7 @@
 # DynamisScience
 
+[Explore the synthetic V2 pulse study and qualification limits](docs/lab/v2-report.md). The standalone candidate remains under review.
+
 **A Windows-first scientific research workstation and Performance OS, built with Python and native Qt Widgets.**
 
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
