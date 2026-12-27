@@ -98,6 +98,43 @@ def alignment(s, r, tick):
         alignment_version="linear-as-of/1")
 
 
+class Growth(Request):
+    """Estimate a shared smooth over study days with random participant intercepts using R and mgcv."""
+    method: Literal["growth"] = "growth"
+    outcome: Ref
+    common_time_origin: bool = False
+
+
+def growth(s, r, tick):
+    import numpy as np
+    from . import methods
+    if not r.common_time_origin or not s.time or s.columns[s.number(s.time)]["unit"]!="day":
+        raise Refusal("Declare study days from a common time origin.")
+    who = s.person()
+    data, unit = inputs(s, [who,s.time], [r.outcome], 10000)
+    _, groups = np.unique(data[who].to_numpy(), return_inverse=True)
+    out, proof = methods.call("growth", {}, dict(group=groups.astype(float),
+        time=data[s.time].to_numpy().astype(float),outcome=data[r.outcome].to_numpy().astype(float)), tick=tick)
+    if out["curve"].shape != (41,4) or out["diagnostics"].shape != (4,) or np.any(out["curve"][:,2] <= 0):
+        raise Refusal("The growth worker returned an invalid grid or uncertainty.")
+    proof["mgcv"] = ".".join(str(int(x)) for x in out["mgcv"])
+    edf, residual, lag, shift = out["diagnostics"].tolist()
+    rows = [[day, mean, mean-1.959964*se, mean+1.959964*se, alternate]
+            for day,mean,se,alternate in out["curve"].tolist()]
+    cautions = ["Gaussian random intercepts and independent equal-variance errors conditional on person.",
+                "Pointwise approximate 95% intervals for the population mean within shared time support.",
+                "No individual prediction or causal inference. Inspect spacing, residuals and basis sensitivity."]
+    if abs(lag)>.3 or shift>.25:
+        cautions.insert(0,"Residual dependence or basis sensitivity flagged. Withhold interval interpretation.")
+        for row in rows:
+            row[2:4] = [None,None]
+    return report(f"Shared trajectory over {len(set(groups))} people. Residual SD {residual:.4g} {unit}.",
+        [("Growth diagnostics",["Smooth EDF","Residual SD","Adjacent residual correlation","Basis shift in SD"],
+          [[edf,residual,lag,shift]]),
+         (f"Shared mean ({unit})",["Day","Mean (k=6)","Low","High","Mean (k=10)"],rows)],
+        cautions,worker=proof)
+
+
 class Agreement(Request):
     """Compare two readings taken together at each visit. Differences are second minus first."""
     method: Literal["paired_agreement"] = "paired_agreement"
@@ -289,4 +326,4 @@ def exposure_twin(s, r, tick):
                   model_version="dose-ou/1")
 
 
-METHODS = dict(alignment=alignment, exposure_twin=exposure_twin, functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
+METHODS = dict(growth=growth, alignment=alignment, exposure_twin=exposure_twin, functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
