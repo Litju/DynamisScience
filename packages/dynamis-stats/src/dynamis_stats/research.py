@@ -42,6 +42,9 @@ def normal_score(y, mean, variance):
 
 
 RESEARCH = Registry((*REGISTRY.methods.values(),
+    Method("research.fpca", 50, "Leading mode of variation on a common physical time grid", "time-and-outcome",
+           "One complete prespecified trace per independent person, trapezoidal inner product",
+           "research.fpca", "trapezoid/v1", runtime="inference"),
     Method("research.standardize", 49, "Standardized mean difference at fixed stratum weights", "same",
            "One complete observation per independent person and common support in each baseline stratum",
            "research.standardize", "fixed-strata/v1", runtime="inference"),
@@ -58,9 +61,9 @@ RESEARCH = Registry((*REGISTRY.methods.values(),
 ))
 
 
-def provider(identity, policy, unit):
+def provider(identity, policy, unit, *additional_units):
     request = dict(schema_version=SCHEMA_VERSION, method=identity, method_version="1.0.0",
-                   policy=policy, units=[unit])
+                   policy=policy, units=[unit, *additional_units])
     return RESEARCH.bind(request)
 
 
@@ -163,3 +166,44 @@ def standardize(rows, *, bias_bound):
     radius = float(t.ppf(.975,df))*total**.5
     return dict(estimate=estimate, se=total**.5, df=df, interval=[estimate-radius,estimate+radius],
                 sensitivity=[estimate-radius-bias_bound,estimate+radius+bias_bound], strata=diagnostics)
+
+
+def fpca(rows, *, maximum_gap):
+    """Leading eigenfunction in the piecewise quadrature metric, without warping."""
+    import numpy as np
+    if not finite(maximum_gap) or maximum_gap <= 0 or not 32 <= len(rows) <= 100000:
+        raise ValueError("Require a positive gap bound and 32 to 100000 samples.")
+    traces = {}
+    for person, time, value in rows:
+        if not isinstance(person, str) or not person.strip() or not finite(time) or not finite(value):
+            raise ValueError("Missing person, time or reading.")
+        samples = traces.setdefault(person.strip(), {})
+        if time in samples:
+            raise ValueError("Duplicate trace time. Select one trial per person.")
+        samples[time] = value
+    people = sorted(traces)
+    grid = sorted(traces[people[0]])
+    if not 8 <= len(people) <= 128 or not 4 <= len(grid) <= 2048:
+        raise ValueError("Require 8 to 128 people and 4 to 2048 samples per trace.")
+    if any(sorted(trace) != grid for trace in traces.values()):
+        raise ValueError("Use a common physical grid. Missing or shifted samples cannot be filled.")
+    steps = np.diff(np.array(grid, dtype=float))
+    if min(steps) <= 1e-12 or max(steps) > maximum_gap*(1+1e-12):
+        raise ValueError("Trace contains an unsupported sampling gap.")
+    weights = (np.r_[0, steps] + np.r_[steps, 0])/2
+    y = np.array([[traces[p][x] for x in grid] for p in people], dtype=float)
+    mean = y.mean(axis=0)
+    centered = (y-mean)*np.sqrt(weights)
+    try:
+        _, singular, basis = np.linalg.svd(centered, full_matrices=False)
+    except np.linalg.LinAlgError as error:
+        raise ValueError("Trace decomposition failed to converge.") from error
+    if singular[0] <= 1e-10*max(1.,np.linalg.norm(y*np.sqrt(weights))) or singular[1] >= .999999*singular[0]:
+        raise ValueError("Leading mode is constant or not separately identifiable.")
+    direction = basis[0]
+    if direction[np.argmax(abs(direction))] < 0:
+        direction = -direction
+    scores = centered @ direction
+    return dict(grid=grid, mean=mean.tolist(), mode=(direction/np.sqrt(weights)).tolist(),
+                fraction=float(singular[0]**2/(singular@singular)), people=people, scores=scores.tolist(),
+                residual_energy=float(np.sum(singular[1:]**2)/(len(people)-1)))

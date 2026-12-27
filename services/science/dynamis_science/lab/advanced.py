@@ -107,4 +107,30 @@ def standardize(s, r, **_):
                    "Verify eligibility, temporal ordering and the adjustment rationale independently."])
 
 
-METHODS = dict(standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
+class Functional(Request):
+    """Compare aligned traces on the original physical grid. Use one trial per subject and a time column."""
+    method: Literal["functional"] = "functional"
+    outcome: Ref
+    maximum_gap_seconds: float = Field(gt=0)
+
+
+def functional(s, r, **_):
+    if not s.time or s.columns[s.time]["unit"] not in ("s","ms"):
+        raise Refusal("Use a numeric time column in seconds or milliseconds.")
+    data, unit = inputs(s, [s.person(),s.number(s.time)], [r.outcome], 100000)
+    if unit not in ("N","m/s","m","mm"):
+        raise Refusal("Use force, velocity or displacement with supported physical units.")
+    scale = 1000 if s.columns[s.time]["unit"] == "ms" else 1
+    rows = [(str(person), time/scale, y) for person,time,y in data.iter_rows()]
+    fit = s.statistic("research.fpca", ["s",unit], rows, policy="trapezoid/v1", maximum_gap=r.maximum_gap_seconds)
+    return report(f"First functional component explains {100*fit['fraction']:.2f}% of integrated variation.",
+                  [("Trace profile", ["Time (s)",f"Mean ({unit})","First mode (1/√s)"],
+                    list(map(list,zip(fit["grid"],fit["mean"],fit["mode"])))),
+                   ("First component", ["Person",f"Score ({unit}·√s)"],list(map(list,zip(fit["people"],fit["scores"])))),
+                   ("Reconstruction", ["Explained share","Residual integrated variance"],
+                    [[fit["fraction"],fit["residual_energy"]]])],
+                  ["Trapezoidal weights preserve physical timing. No interpolation, warping or smoothing.",
+                   "Descriptive modes only. No pointwise significance or causal interpretation."])
+
+
+METHODS = dict(functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
