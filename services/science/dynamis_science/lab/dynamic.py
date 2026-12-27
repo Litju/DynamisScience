@@ -45,6 +45,24 @@ def filter_twin(records, person, cutoff, *, horizon=1., channels=("force", "velo
                 limits="Known parameters and independent measurement errors. No causal or readiness interpretation.")
 
 
+def innovation_check(history):
+    """Prior predictive check for a fixed Gaussian filter and fixed observation schedule."""
+    from math import fsum
+    from statistics import NormalDist, fmean
+    from scipy.stats import chi2
+
+    z = [row[4] for row in history]
+    if len(z) < 8 or not all(map(finite, z)):
+        raise ValueError("Require eight finite standardized innovations.")
+    nis = fsum(x*x for x in z)
+    low, high = map(float, chi2.interval(.99, len(z)))
+    centre = fmean(z)
+    spread = fsum((x-centre)**2 for x in z)
+    lag = (fsum((x-centre)*(y-centre) for x,y in zip(z,z[1:]))/spread if spread else None)
+    return dict(n=len(z), nis=nis, low=low, high=high, compatible=low <= nis <= high,
+                lag_one=lag, pit=[NormalDist().cdf(x) for x in z])
+
+
 def exposure_filter(records, cutoff, decay_days, slope_sd, tick=lambda _: None):
     """Augmented Gaussian state [latent deviation, constant exposure coefficient].
 
