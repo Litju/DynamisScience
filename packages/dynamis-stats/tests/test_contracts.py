@@ -267,3 +267,48 @@ def test_provenance_names_the_runtime_only_when_it_was_used():
     point = run("reliability.icc.agreement", generate.ICC | {"interval": False})
     assert point["status"] == "ok" and point["provenance"]["inference"] is None
     assert run("reliability.icc.agreement", generate.ICC | {"interval": 0})["status"] == "refused"
+
+
+RANK_FOUR = [[162, 44, 2, 39, -12, 78], [44, 45, 32, -31, 17, 34], [2, 32, 130, 15, 96, 58],
+             [39, -31, 15, 91, 13, 27], [-12, 17, 96, 13, 97, 24], [78, 34, 58, 27, 24, 69]]
+
+
+def test_every_covariance_factor_reproduces_its_matrix():
+    rng, pivoted = random.Random(9), 0
+    for turn in range(3000):
+        width, scale = rng.randint(1, 4), [10.0 ** rng.randint(-5, 5) for _ in range(6)]
+        root = [[rng.randint(-9, 9) for _ in range(width)] for _ in range(6)]
+        a = [[sum(x * y for x, y in zip(p, q)) * s * t for q, t in zip(root, scale)] for p, s in zip(root, scale)] if turn else RANK_FOUR
+        _, lower = ensemble._covariance(a)
+        pivoted += any(lower[i][j] for i in range(6) for j in range(i + 1, 6))
+        for i in range(6):
+            for j in range(6):
+                assert sum(x * y for x, y in zip(lower[i], lower[j])) == pytest.approx(a[i][j], abs=2e-11 * (a[i][i] * a[j][j]) ** .5)
+    assert pivoted > 1
+
+
+def test_simulation_from_a_singular_covariance_keeps_every_variance():
+    draws = 20000
+    result = ensemble.propagate_normal(lambda x: (*x, sum(x)), [0] * 6, RANK_FOUR, seed=1, draws=draws)["covariance"]
+    truth = [*(RANK_FOUR[i][i] for i in range(6)), sum(map(sum, RANK_FOUR))]
+    for i, variance in enumerate(truth):
+        assert abs(result[i][i] - variance) < 5 * variance * (2 / (draws - 1)) ** .5
+
+
+def test_an_input_without_variance_cannot_covary():
+    for scale in (1, 1e10, 1e-10):
+        assert code(ensemble.linear_covariance, [[1, 1]], [[0, 5e-12 * scale], [5e-12 * scale, scale ** 2]]) == "DEGENERATE_DATA"
+
+
+def test_one_huge_value_does_not_erase_small_real_differences():
+    ids = list(range(7))
+    result = agreement.passing_bablok([.01, .02, .03, .04, .05, .06, 1e14], [.02, .03, .07, .08, .11, .12, 2e14], pair_ids=ids, candidate_ids=ids, reference_unit="u", candidate_unit="u")
+    assert result["slope_count"] == 21 and not result["ties"]
+    if HAS_SCIPY:
+        from dynamis_stats import contrasts
+        assert contrasts.paired_change([*range(1, 8), 1e16], [2, 4, 5, 9, 10, 12, 14, 2e16], subjects=list("abcdefgh"))["signed_rank_p"] < .02
+
+
+def test_numpy_booleans_are_accepted_in_process():
+    numpy = pytest.importorskip("numpy")
+    assert descriptive.describe([1, 2], additive=numpy.True_)["total"] == 3
