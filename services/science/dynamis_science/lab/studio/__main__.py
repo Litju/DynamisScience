@@ -27,7 +27,7 @@ from .look import KINDS, look  # noqa: E402
 from . import research  # noqa: E402
 
 HERE = Path(__file__).parent
-FILES = {"index.html": "text/html", "style.css": "text/css", "world.js": "text/javascript", "kit.js": "text/javascript", "fonts/Geist.woff2": "font/woff2", "engine.js": "text/javascript", "live.js": "text/javascript", "studio.js": "text/javascript", "research.html": "text/html", "research.js": "text/javascript"}
+FILES = {"index.html": "text/html", "style.css": "text/css", "world.js": "text/javascript", "kit.js": "text/javascript", "fonts/Geist.woff2": "font/woff2", "engine.js": "text/javascript", "live.js": "text/javascript", "studio.js": "text/javascript", "research.html": "text/html", "research.js": "text/javascript", "pulse.js": "text/javascript"}
 SAVES = KINDS   # the only capabilities the page may run; each adds a record and changes nothing else
 ROLES = ("exposures", "tests", "roster", "injuries")
 MOST = 64 * 1024**2
@@ -82,15 +82,18 @@ class Studio:
     def add(self, name: str, origin: str, rights: str, files: dict[str, dict], allow_export: bool = False) -> dict:
         def work(job):
             with tempfile.TemporaryDirectory(dir=self.lab.store.folder) as scratch:   # on the disk the person chose
-                paths = {}
+                paths, mappings = {}, {}
                 for role, file in files.items():
                     if role not in ROLES:
                         raise Refusal(f"There is no place for {role!r}.")
+                    if file.get("columns"):
+                        field = dict(exposures="exposure", tests="test", roster="roster", injuries="injury")[role]
+                        mappings[field + "_columns"] = file["columns"]
                     paths[role] = Path(scratch) / f"{role}{Path(file['name']).suffix}"
                     paths[role].write_text(file["text"], "utf-8")
                 if missing := [r for r in ROLES[:2] if r not in paths]:
                     raise Refusal(f"A {' and a '.join(dict(exposures='training', tests='tests')[m] for m in missing)} file is needed.")
-                done = self.lab.call("import_data", dict(name=name, origin=origin, rights=rights, allow_export=allow_export, **{r: str(p) for r, p in paths.items()}))
+                done = self.lab.call("import_data", dict(name=name, origin=origin, rights=rights, allow_export=allow_export, **mappings, **{r: str(p) for r, p in paths.items()}))
             self._models(job, done["digest"])
         return self.begin(work)
 
@@ -138,7 +141,7 @@ class Studio:
                 with self.lock:
                     self._review_cancel = None
         if action == "research":
-            return dict(start=research.start, file=research.from_file, ask=research.ask, export=research.export, result=lambda lab, b: research.result(lab, str(b.get("digest")), str(b.get("kind") or "analyse")))[str(body.get("do"))](*((self.lab,) if body.get("do") == "start" else (self.lab, body)))
+            return dict(records=research.records, pulse=research.pulse, start=research.start, file=research.from_file, ask=research.ask, export=research.export, result=lambda lab, b: research.result(lab, str(b.get("digest")), str(b.get("kind") or "analyse")))[str(body.get("do"))](*((self.lab,) if body.get("do") == "start" else (self.lab, body)))
         raise Refusal("The studio has no such action.")
 
 
@@ -238,7 +241,10 @@ def main(argv: list[str]) -> int:
         print(f"This workspace could not be opened. {error}")
         return 1
     server, address = serve(studio)
-    print(address, flush=True)
+    if not studio.dataset and not studio.lab.store.history("sheet/"):
+        address += "research.html#pulse"
+    if sys.stdout is not None:
+        print(address, flush=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         opened = None if "--quiet" in argv else window(address, Path(folders[0]).resolve())

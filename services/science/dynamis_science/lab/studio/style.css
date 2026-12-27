@@ -103,6 +103,12 @@ aside>.rule:first-child{border:0;padding-top:0;margin-top:0}
 .research [data-hunt][aria-pressed=true]{background:var(--ink);color:var(--bg)}
 
 .research :focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.research .pulse-inputs input[type=checkbox]{display:inline-block;width:auto;margin-right:6px;accent-color:var(--on)}
+.research .plans button[aria-pressed=true]:hover{background:var(--on);color:var(--off)}
+.research .plans button[data-pulse-view]{padding-block:6px}
+.pulse-inputs{display:grid;gap:10px}.pulse-inputs input[type=range]{width:100%;accent-color:var(--c1)}
+.pulse-inputs label span{display:flex;justify-content:space-between}.pulse-inputs summary{cursor:pointer}
+.pulse-number{font-size:clamp(46px,5.9vw,96px)}.research .card .foot{overflow-wrap:anywhere}
 .research #rail :focus-visible{outline-offset:-3px}
 .research #say pre{max-height:32vh;overflow:auto;line-height:1.5}
 @media(prefers-reduced-motion:reduce){.research *{scroll-behavior:auto!important}}
