@@ -230,6 +230,8 @@ class Lab:
         request = self._checked(capability, request)
         asked = request.model_dump(mode="json")
         try:
+            if actor == "local-agent":
+                tick(0.)
             result = getattr(self, f"_{capability}")(request, tick)
         except (Refusal, KeyError) as error:
             reason = str(error.args[0]) if error.args else str(error)
@@ -437,7 +439,33 @@ class Lab:
             return [dict(digest=d) for d in ([first] if first else []) + [d for d in out if d != first]]
         tables = [q | {k: self.store.get(q["digest"], "sheet")[k] for k in ("name", "columns")} for q in newest("sheet/", r.sheet)]
         fits = [q | dict(name=b["name"], outcome=b["request"]["outcome"], exposures=[e["column"] for e in b["request"]["exposures"]]) for q in newest("model/", r.model) for b in [self.store.get(q["digest"], "fit_model")] if b["request"]["exposures"]]
-        return question.plan(r, tables, fits)
+        plan = question.plan(r, tables, fits)
+        if not plan.get("understood") or plan["missing"]:
+            return plan
+        tool, args = plan["capability"], plan["request"]
+        if tool == "analyse":
+            args = dict(sheet=plan["sheet"], run=args)
+        elif tool == "fit_model":
+            args = dict(sheet=plan["sheet"], **args)
+        elif tool not in ("search_plans", "project_model"):
+            return plan
+        checked = self._checked(tool, args).model_dump(mode="json")
+        return plan | dict(review=dict(question=r.model_dump(mode="json"), tool=tool, inputs=checked))
+
+    def execute_review(self, review: dict, tick=lambda fraction: None) -> dict:
+        """Rebuild the proposal so edited or stale requests need another review."""
+        if not isinstance(review, dict) or not isinstance(review.get("question"), dict):
+            raise Refusal("Review a complete proposal first.")
+        current = self.look("plan_question", review["question"]).get("review")
+        if current is None or canonical(current) != canonical(review):
+            raise Refusal("The proposal changed. Review it again.")
+        inputs = current["inputs"]
+        for key, kind in (("sheet", "sheet"), ("model", "fit_model")):
+            if key in inputs:
+                source = self.store.get(inputs[key], kind)
+                if self.store.latest(f"{key}/{source['name']}") != inputs[key]:
+                    raise Refusal(f"The {key} has changed. Review its latest revision.")
+        return self.call(current["tool"], inputs, actor="local-agent", tick=tick)
 
     def _write_brief(self, r: brief.WriteBrief, tick) -> dict:
         kinds = {o["digest"]: o["kind"] for o in self.store.history()}
@@ -932,6 +960,8 @@ class Lab:
                                  "sweep": ("_sweep", Sweep), "stress": ("_stress", Stress)}[kind]
             again = self._without_storing(capability, model(twin=stored["twin"], **stored["request"]), tick)
         ignore = {"digest", "environment", "draws_file", "worker", "earlier_looks", "changed"}
+        if kind == "analyse" and "providers" not in stored:
+            ignore.add("providers")  # compare historical numbers without attributing new providers
         withdrawn = withdrawn_from(stored)
         if withdrawn:   # an older record holds numbers the lab no longer computes; the rest must still match
             ignore |= {"withheld"}
@@ -1035,11 +1065,19 @@ def _source_rights(origin: str, supplied: str) -> str:
     return rights or "Not stated"
 
 
+def presentation(body: dict) -> dict:
+    """Only the stored source and replay may see the original withdrawn fields."""
+    reasons = withdrawn_from(body)
+    return _without_withdrawn_probabilities(body) | {"withdrawn": reasons} if reasons else body
+
+
 def withdrawn_from(body: dict) -> list[str]:
     """Why numbers inside a saved record must no longer be used. The record itself is never changed."""
+    if body.get("withdrawn") == [squad.BELOW_WITHDRAWN]:
+        return [squad.BELOW_WITHDRAWN]
     has_withdrawn = any(
         "below_count" in outcome or any("chance_below" in row for row in outcome.get("athletes", []))
-        for outcome in body.get("outcomes", [])
+        for outcome in body.get("outcomes", []) if isinstance(outcome, dict)
     )
     return [squad.BELOW_WITHDRAWN] if has_withdrawn else []
 

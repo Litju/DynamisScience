@@ -12,15 +12,15 @@
 <header>
   <a id="brand" href="./" aria-label="DynamisScience, all questions"><i></i>Dynamis<span>Science</span></a>
   <p id="source"></p>
-  <div class="tools"><button id="back" hidden>Undo</button><button id="numbers" aria-pressed="false" hidden>Numbers</button><button id="lamp" aria-pressed="false">Lights down</button></div>
+  <div class="tools"><button id="stop-review" data-stop-review hidden>Cancel request</button><button id="back" hidden>Undo</button><button id="numbers" aria-pressed="false" hidden>Numbers</button><button id="lamp" aria-pressed="false">Lights down</button></div>
 </header>
-<main id="say" tabindex="-1"></main>
+<main aria-label="Research question and result" id="say" tabindex="-1"></main>
 <section id="grid" role="grid" tabindex="0" aria-label="Rows of the sheet" hidden></section>
 <section id="board" aria-label="Cards" hidden></section>
 <aside id="panel" aria-label="Controls"></aside>
 <section id="sheet" aria-label="Numbers" hidden></section>
 <footer>
-  <nav id="rail" aria-label="Data and statistics"></nav>
+  <nav id="rail" aria-label="Research tools"></nav>
 </footer>
 <div id="tip" role="status" hidden></div>
 <script src="world.js"></script>

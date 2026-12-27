@@ -105,6 +105,16 @@ const changes = r => r.tables[0].rows.map(q => card({name: esc(q[0]), value: (q[
 const differences = p => p.curves.length < 2 ? '' : (p.plan ? Object.entries(p.plan.percent).map(([c, v]) => card({name: 'Plan found', note: esc(c), value: v.map(x => x.toFixed(0)).join(', '), unit: '%', plot: micro.bars({v, mark: 100, tint: () => INK[1], label: `${c} in each phase, percent of usual`}), foot: `For ${p.plan.phases.join(', ')} days. The line is as usual`})).join('') : '') + p.tables.find(t => t.title.startsWith('Difference from')).rows.map(q => { const who = p.tables.at(-1).rows.filter(x => x[1] === q[0]).map(x => x[2]); return card({name: esc(q[0]), note: `day ${p.days.length}`, value: (q[1] > 0 ? '+' : '') + brief(q[1]), unit: esc(p.unit || ''), side: range(q[2], q[3]), plot: micro.dots({v: who, zero: 0, tint: signs, label: `Difference in each of ${who.length} persons`}), foot: `Higher in ${who.filter(v => v > 0).length} of ${who.length} persons`}); }).join('');
 
 // screens ----------------------------------------------------------------------------------------------
+$('rail').addEventListener('keydown', event => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  const items = [...$('rail').querySelectorAll('button, a')];
+  if (!items.length) return;
+  const step = event.key === 'ArrowRight' ? 1 : -1;
+  const index = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 :
+    (items.indexOf(document.activeElement) + step + items.length) % items.length;
+  event.preventDefault();
+  items[index].focus();
+});
 const RAIL = [['ask', 'Ask'], ['sheet', 'Sheet'], ['stats', 'Statistics'], ['models', 'Models'], ['trials', 'Experiments'], ['briefs', 'Briefs'], ['sql', 'SQL']], when = t => new Date(t).toLocaleString('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
 const table = t => `<h2 style="margin:18px 0 8px">${esc(t.title)}</h2><table><thead><tr>${t.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.slice(0, 500).map(r => `<tr>${r.map(v => `<td>${esc(show(v))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 /** The first sentence is the answer; the rest explains it. */
@@ -113,7 +123,7 @@ const exits = (d, kinds) => `<div class="rule"><h2>Take it with you</h2><div cla
 const bring = () => `<form id="bring"><label><span>${V ? 'Bring in another file' : 'File'}<output>CSV, Excel or Parquet. One row per measurement works best.</output></span><input type="file" name="file" accept=".csv,.tsv,.txt,.xlsx,.parquet" required></label></form>`;
 let paper = null, asked = null, draft = null, trial = null, found = null, hunt = false, model = null, other = null, making = null, planned = null, told = null, numbers = false, step = 'filter', method = 'describe', given = {};
 const SCREENS = {
-  ask() { return {say: `<h1 class="big">What do you want to know?</h1><form id="wonder"><textarea name="q" rows="3" maxlength="500" required aria-label="Your question" placeholder="${Object.keys(START.models).length ? 'What would happen if they did 20% more for 6 weeks?' : 'Compare peak power between squads'}">${esc(asked?.q || '')}</textarea><button class="go"${busy ? ' disabled' : ''}>Turn it into a request</button></form>${asked ? `<h2>${asked.understood ? 'This is what would run' : asked.declined ? 'The lab does not answer this' : 'Not understood'}</h2><p>${esc(asked.say)}</p>${asked.missing.length ? `<p><b>Still to choose:</b> ${esc(asked.missing.join(', '))}.</p>` : ''}${asked.model_choices?.length ? `<label><span>Choose a model</span><select data-ask-model><option value="">Select a model</option>${pick(asked.model_choices.map(m => [m.digest, m.name]))}</select></label>` : asked.understood ? '<div class="row"><button class="go" data-review>Open it to check and run</button></div>' : ''}` : ''}<p class="fine">Your words only fill in a form. Nothing runs before you have seen it, and nothing leaves this computer.</p>`, panel: ''}; },
+  ask() { return {say: `<h1 class="big">What do you want to know?</h1><form id="wonder"><textarea name="q" rows="3" maxlength="500" required aria-label="Your question" placeholder="${Object.keys(START.models).length ? 'What would happen if they did 20% more for 6 weeks?' : 'Compare peak power between squads'}">${esc(asked?.q || '')}</textarea><button class="go"${busy ? ' disabled' : ''}>Turn it into a request</button></form>${asked ? `<h2>${asked.understood ? 'This is what would run' : asked.declined ? 'The lab does not answer this' : 'Not understood'}</h2><p>${esc(asked.say)}</p>${asked.missing.length ? `<p><b>Still to choose:</b> ${esc(asked.missing.join(', '))}.</p>` : ''}${asked.model_choices?.length ? `<label><span>Choose a model</span><select data-ask-model><option value="">Select a model</option>${pick(asked.model_choices.map(m => [m.digest, m.name]))}</select></label>` : asked.understood ? '<div class="row"><button class="go" data-review>Open it to check and run</button></div>' : ''}` : ''}${asked?.review ? `<details open><summary>Review ${esc(asked.review.tool)}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(asked.review.inputs, null, 2))}</pre><button class="go" data-execute>Run and save evidence</button></details>` : ''}<p class="fine">Your words only fill in a form. Nothing runs before you have seen it, and nothing leaves this computer.</p>`, panel: ''}; },
   sheet() { if (file) return admission(); if (!V) return {say: `<h1 class="big">Bring in a table</h1><p>Any subjects, any measurements, at any times. You see what was understood before anything is stored, and the file itself is kept unchanged.</p>${bring()}`, panel: ''};
     const q = V.quality.columns.find(c => c.name === col), revs = START.sheets[name] || [], made = V.made;
     return {say: `<div class="scope"><select data-open aria-label="Sheet">${pick(Object.entries(START.sheets).map(([n, r]) => [r[0].digest, n]), digest)}${revs[0]?.digest !== digest ? `<option selected value="${digest}">${esc(name)}, earlier revision</option>` : ''}</select></div><h1 class="h1b">${many(V.rows, 'row')}, ${many(columns().length, 'column')}</h1><p>${V.origin === 'SYNTHETIC' ? 'Synthetic data.' : V.origin === 'EMPIRICAL' ? 'Measured data.' : 'Where the data comes from is not stated.'} ${made.how === 'file' ? `From ${esc(made.file)}.` : made.how === 'sql' ? 'From an SQL question.' : `From an earlier revision, ${many(made.steps.length, 'step')}.`}</p>
@@ -177,6 +187,23 @@ document.addEventListener('click', e => { const cellAt = e.target.closest?.('[da
   else if ('refit' in d) work(() => { const now = x => x && Object.values(START.sheets).find(r => r.some(q => q.digest === x))?.[0].digest || x, q = model.body.request; return fit({...q, sheet: now(q.sheet), exposure_sheet: now(q.exposure_sheet)}); });
   else if (d.trial) work(async () => { trial = await post({do: 'result', kind: 'register_experiment', digest: d.trial}); found = null; }); else if ('untrial' in d) { trial = found = making = null; draw(); } else if (d.found) work(async () => { found = await post({do: 'result', kind: 'analyse_experiment', digest: d.found}); trial = await post({do: 'result', kind: 'register_experiment', digest: found.experiment}); });
   else if (d.paper) work(async () => { paper = await post({do: 'result', kind: 'write_brief', digest: d.paper}); }); else if ('unpaper' in d) { paper = null; draw(); }
+  else if ('execute' in d) work(async () => {
+    const review = asked.review, cancel = document.getElementById('stop-review');
+    cancel.hidden = false;
+    try {
+      const saved = await post({do: 'execute_review', review});
+      await reload();
+      if (review.tool === 'analyse') {
+        await open(saved.sheet); at = 'stats'; method = saved.method; given = {...saved.request.run}; delete given.method;
+        answer = await post({do: 'result', digest: saved.digest});
+      } else {
+        at = 'models'; await show_model(saved.model || saved.digest);
+        if (saved.model) { planned = saved; hunt = !!saved.plan; }
+      }
+      tell('Saved evidence ' + saved.digest.slice(0, 12));
+    } finally { cancel.hidden = true; }
+  });
+  else if ('stopReview' in d) post({do: 'cancel_review'}).catch(e => tell(e.message));
   else if ('review' in d) work(async () => { const a = asked, r = a.request; if (a.sheet && a.sheet !== digest) await open(a.sheet);
     if (a.screen === 'stats') { method = r.method; given = {...r}; delete given.method; answer = null; } else if (a.screen === 'trials') trial = found = making = null; else if (a.screen === 'models') { if (r.model) { await show_model(r.model); hunt = a.capability === 'search_plans'; draft = r; } else making = {name, ...r}; } at = a.screen; });
   else if ('hunt' in d) { hunt = !!d.hunt; draw(); } else if (d.plan) work(async () => { const o = await post({do: 'result', kind: d.kind, digest: d.plan}); hunt = !!o.plan; if (model?.digest !== o.model) await show_model(o.model); planned = o; told = null; }); else if ('keepplan' in d) work(async () => { planned = await post({do: 'ask', keep: true, capability: planned.plan ? 'search_plans' : 'project_model', request: planned.request}); await reload(); tell('Saved with the model it came from.'); });

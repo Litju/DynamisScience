@@ -11,8 +11,9 @@ from dynamis_science.lab.lab import Lab
 from dynamis_science.lab.response import Refusal
 
 HERE = Path(__file__).parent / "lab_reference"
-needs_r = pytest.mark.skipif(engines.find("r") is None, reason="R is not installed")
-needs_julia = pytest.mark.skipif(engines.find("julia") is None, reason="Julia is not installed")
+runtime = {item["engine"]: item for item in engines.status()}
+needs_r = pytest.mark.skipif(not runtime["r"]["available"], reason=runtime["r"].get("reason", "R unavailable"))
+needs_julia = pytest.mark.skipif(not runtime["julia"]["available"], reason=runtime["julia"].get("reason", "Julia unavailable"))
 SLEEP = [.7, -1.6, -.2, -1.2, -.1, 3.4, 3.7, .8, 0, 2, 1.9, .8, 1.1, .1, -.1, 4.4, 5.5, 1.6, 4.6, 3.4]      # Student 1908
 
 
@@ -221,7 +222,12 @@ def test_describe_quartiles_preserve_type_seven_for_grouped_data(monkeypatch, li
     monkeypatch.setattr(analyse, "STATS_SAMPLE_LIMIT", limit)
     f = pl.DataFrame(dict(value=[1., 2., 2., 5., None, 10., None],
                           group=["a", "a", "a", "a", "a", "b", "c"]))
-    a, b, c = rows(go(f, {}, method="describe", columns=["value"], by="group"))
+    result = go(f, {}, method="describe", columns=["value"], by="group")
+    a, b, c = rows(result)
+    large, small = result["providers"]
+    assert large["provider"] == ("polars" if limit == 3 else "dynamis-stats")
+    assert small["reference"]["method"] == "descriptive.sample"
+    assert small["reference"]["policy"] == "default/v1" and small["inputs"] == 1
     assert (a["Rows"], a["Missing"], a["Quarter 1"], a["Quarter 3"]) == (4, 1, 1.75, 2.75)
     assert (b["Quarter 1"], b["Quarter 3"]) == (10., 10.)
     assert (c["Quarter 1"], c["Quarter 3"]) == (None, None)

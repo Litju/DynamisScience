@@ -11,6 +11,25 @@ from types import MappingProxyType
 
 SCHEMA_VERSION = "dynamis-stats/local-1"
 REVISION = "0.1.0"
+INFERENCE = MappingProxyType({"numpy": "2.5.3", "scipy": "1.18.1"})
+
+
+def require_inference():
+    """Check the actual imported providers, including in a frozen application."""
+    for name, pin in INFERENCE.items():
+        try:
+            if find_spec(name) is None:
+                raise ImportError
+            found = import_module(name).__version__
+        except (AttributeError, ImportError, OSError, ValueError) as exc:
+            raise ImportError(f"The pinned {name} {pin} runtime is unavailable.") from exc
+        if found != pin:
+            raise ImportError(f"Expected {name} {pin}, found {found}.")
+    try:
+        import_module("scipy.stats")
+    except (ImportError, OSError, ValueError) as exc:
+        raise ImportError("The pinned scipy.stats provider is unavailable.") from exc
+
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,9 +85,12 @@ class Registry:
 
     def capability(self, request: dict) -> dict:
         method = self.resolve(request)
-        available = method.runtime is None or find_spec(method.runtime) is not None
-        return {"method": asdict(method), "status": "available" if available else "unavailable",
-                "reason": None if available else f"The pinned {method.runtime} runtime is not installed."}
+        try:
+            if method.runtime:
+                require_inference()
+        except ImportError as error:
+            return {"method": asdict(method), "status": "unavailable", "reason": str(error)}
+        return {"method": asdict(method), "status": "available", "reason": None}
 
     def catalogue(self) -> dict:
         entries = [asdict(self.methods[identity]) for identity in sorted(self.methods)]
@@ -79,8 +101,8 @@ class Registry:
     def bind(self, request: dict):
         """Resolve an approved combination for a trusted in-process adapter."""
         method = self.resolve(request)
-        if method.runtime and find_spec(method.runtime) is None:
-            raise ImportError(f"{method.id} requires the optional pinned {method.runtime} runtime.")
+        if method.runtime:
+            require_inference()
         module, name = method.kernel.split(".")
         if module not in {"descriptive", "reliability", "agreement", "contrasts", "ensemble"} or name.startswith("_"):
             raise ValueError("No local binding is registered for this kernel.")

@@ -115,6 +115,8 @@ def repeatability(values, *, model="consistency", confidence=0.95, interval=True
         if error <= 0 or msr <= 0:
             raise ValueError("The F interval requires positive subject and error mean squares; use interval=False for a point estimate.")
         try:
+            from .registry import require_inference
+            require_inference()
             from scipy.stats import chi2, f
         except ImportError as exc:
             raise ImportError("Reliability intervals require SciPy; use interval=False for point estimates.") from exc

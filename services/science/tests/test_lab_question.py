@@ -106,3 +106,32 @@ def test_planning_through_the_lab_stores_nothing(tmp_path):
     before = len(lab.store.history())
     out = lab.look("plan_question", dict(question="Compare power between squads"))
     assert len(lab.store.history()) == before and lab.look("analyse", dict(sheet=out["sheet"], run=out["request"]))["reading"]
+
+
+def test_reviewed_execution_is_bound_cancellable_and_identical_to_manual(tmp_path):
+    from dynamis_science.lab.lab import Cancelled
+    from dynamis_science.lab.response import Refusal
+
+    lab = Lab(tmp_path / "lab")
+    path = tmp_path / "data.csv"
+    path.write_text("mass\n2.2\n3.3\n")
+    add = dict(path=str(path), name="Results", origin="SYNTHETIC", columns=dict(mass=dict(type="number", unit="kg")))
+    digest = lab.call("add_sheet", add)["digest"]
+    review = lab.look("plan_question", dict(question="Describe mass", sheet=digest))["review"]
+    with pytest.raises(Refusal, match="changed"):
+        lab.execute_review(review | dict(tool="export"))
+    def stop(_):
+        raise Cancelled
+    with pytest.raises(Cancelled):
+        lab.execute_review(review, tick=stop)
+    assert not lab.store.history("analyse/")
+    assert lab.execute_review(review) == lab.call(review["tool"], review["inputs"])
+    path.write_text("mass\n1.2\n3.3\n")
+    lab.call("add_sheet", add)
+    with pytest.raises(Refusal, match="changed"):
+        lab.execute_review(review)
+
+
+def test_sheet_ambiguity_and_non_week_search_horizon():
+    assert ask("Describe peak power", s=(JUMPS, JUMPS | dict(digest="other")))["missing"] == ["which sheet"]
+    assert sum(ask("Find the best plan for 123 days")["request"]["phases"]) == 123

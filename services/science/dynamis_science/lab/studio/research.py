@@ -10,6 +10,7 @@ import polars as pl
 from pydantic import TypeAdapter
 
 from .. import analyse, brief, engines, experiment, models, search, sheets
+from ..lab import presentation
 from ..response import Refusal
 from ..sheets import rows
 
@@ -61,7 +62,7 @@ def ask(lab, body: dict) -> dict:
 def result(lab, digest: str, kind: str = "analyse") -> dict:
     if kind not in KINDS:
         raise Refusal("The studio has no such action.")
-    body = lab.store.get(digest, kind)
+    body = presentation(lab.store.get(digest, kind))
     return dict(digest=digest, **body, drawing=drawing(lab, body))
 
 
