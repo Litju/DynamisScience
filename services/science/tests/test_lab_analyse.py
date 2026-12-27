@@ -11,8 +11,9 @@ from dynamis_science.lab.lab import Lab
 from dynamis_science.lab.response import Refusal
 
 HERE = Path(__file__).parent / "lab_reference"
-needs_r = pytest.mark.skipif(engines.find("r") is None, reason="R is not installed")
-needs_julia = pytest.mark.skipif(engines.find("julia") is None, reason="Julia is not installed")
+runtime = {item["engine"]: item for item in engines.status()}
+needs_r = pytest.mark.skipif(not runtime["r"]["available"], reason=runtime["r"].get("reason", "R unavailable"))
+needs_julia = pytest.mark.skipif(not runtime["julia"]["available"], reason=runtime["julia"].get("reason", "Julia unavailable"))
 SLEEP = [.7, -1.6, -.2, -1.2, -.1, 3.4, 3.7, .8, 0, 2, 1.9, .8, 1.1, .1, -.1, 4.4, 5.5, 1.6, 4.6, 3.4]      # Student 1908
 
 
