@@ -144,10 +144,10 @@ def test_a_job_can_be_cancelled_and_leaves_nothing_behind(fake, tmp_path):
     ("x <- lapply(1:100, function(i) rnorm(1e7))", Budget(60, 400), Refusal, "more than 400 MB"),
     ("stop('broken')", Budget(), WorkerFailed, "broken"),
     ("", Budget(), WorkerFailed, "failed"),
-    ("writeBin(c(1,NaN), file.path(job,'x.f64')); writeLines('x\\t2', file.path(job,'done.txt'))", Budget(), WorkerFailed, "not finite"),
-    ("writeBin(1, file.path(job,'x.f64')); writeLines('x\\t2', file.path(job,'done.txt'))", Budget(), WorkerFailed, "wrong size"),
-    ("writeBin(1, file.path(job,'y.f64')); writeLines('y\\t1', file.path(job,'done.txt'))", Budget(), WorkerFailed, "not asked for"),
-    ("writeLines('', file.path(job,'done.txt'))", Budget(), WorkerFailed, "did not return x"),
+    ("writeBin(c(1,NaN), file.path(job,'x.buffer')); writeLines('[\"x\",2]', file.path(job,'done.jsonl'))", Budget(), WorkerFailed, "not finite"),
+    ("writeBin(1, file.path(job,'x.buffer')); writeLines('[\"x\",2]', file.path(job,'done.jsonl'))", Budget(), WorkerFailed, "wrong size"),
+    ("writeBin(1, file.path(job,'y.buffer')); writeLines('[\"y\",1]', file.path(job,'done.jsonl'))", Budget(), WorkerFailed, "not asked for"),
+    ("writeLines('', file.path(job,'done.jsonl'))", Budget(), WorkerFailed, "did not return x"),
 ])
 def test_limits_and_faults_never_yield_a_number(fake, body, budget, error, words):
     with pytest.raises(error, match=words):
@@ -158,7 +158,7 @@ def test_limits_and_faults_never_yield_a_number(fake, body, budget, error, words
 def test_a_worker_sees_no_secrets_and_no_text_from_the_data(fake, monkeypatch):
     monkeypatch.setenv("SOME_API_TOKEN", "hunter2")
     with pytest.raises(WorkerFailed) as error:
-        fake("cat(names(Sys.getenv()), readLines(file.path(job,'job.txt'))); stop('end')")()
+        fake("cat(names(Sys.getenv()), readLines(file.path(job,'job.jsonl'))); stop('end')")()
     assert "SOME_API_TOKEN" not in str(error.value)
     with pytest.raises(Refusal, match="cannot be sent"):
         engines.package("m", {}, {"../escape": np.ones(2)}, 1)
@@ -205,3 +205,36 @@ def test_worker_proof_identifies_the_registered_method_and_exact_inputs(monkeypa
     assert envelope == dict(schema="scientific-worker@1", method="state_space", revision="1.0.0", engine="julia", seed=7,
                             budget=dict(seconds=60, memory_mb=1536), inputs="input-hash", script="script-hash", runtime_version="1.13.5")
     assert proof["version"] == envelope["revision"]
+
+
+def test_column_major_arrow_tensor_and_json_controls():
+    import json
+
+    import pyarrow as pa
+
+    matrix = np.arange(12.).reshape(3, 4)[:, ::-1]
+    files = engines.package("mixed_model", {"serial": False}, {"design": matrix}, 123)
+    rows = [json.loads(line) for line in files["job.jsonl"].splitlines()]
+    assert rows[:3] == [["schema", 2], ["method", "mixed_model"], ["seed", 123]]
+    _, name, offset, *shape = rows[-1]
+    raw = files[name + ".arrow"]
+    assert np.array_equal(pa.ipc.read_tensor(pa.BufferReader(raw)).to_numpy(), matrix)
+    assert np.array_equal(np.frombuffer(raw[offset:], "<f8").reshape(shape, order="F"), matrix)
+
+
+def test_response_limits_are_aggregate_and_shape_arithmetic_cannot_wrap(tmp_path, monkeypatch):
+    monkeypatch.setattr(engines, "MAX_VALUES", 3)
+    (tmp_path / "x.buffer").write_bytes(bytes(16))
+    for control in ('["x",2]\n["y",2]', '["x",-1]', '["x",true]', '["x",2,2,2,2]', '["x",2]\n["x",2]'):
+        (tmp_path / "done.jsonl").write_text(control, encoding="ascii")
+        with pytest.raises(WorkerFailed):
+            engines._read(tmp_path, ("x", "y"), "test")
+
+
+def test_runtime_pin_mismatch_refuses(monkeypatch, tmp_path):
+    program = tmp_path / "runtime"
+    program.touch()
+    monkeypatch.setenv("DYNAMIS_JULIA", str(program))
+    monkeypatch.setattr(engines, "_version", lambda *args: "0.1")
+    with pytest.raises(Refusal, match="requires Julia"):
+        engines.find("julia")

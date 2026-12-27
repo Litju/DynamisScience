@@ -1,9 +1,18 @@
 mktempdir() do folder
     arrays(; pairs...) = join(map(collect(pairs)) do (name, value)
-        write(joinpath(folder, "$name.f64"), collect(Float64, value))
-        join(["array", name, size(value)...], '\t') * "\n"
+        write(joinpath(folder, "$name.arrow"), collect(Float64, value))
+        join(["array", name, 0, size(value)...], '\t') * "\n"
     end)
-    job(method, text) = (write(joinpath(folder, "job.txt"), "method\t$method\nseed\t1\n" * text); main(folder))
+    function job(method, text)
+        open(joinpath(folder, "job.jsonl"), "w") do io
+            println(io, "[\"schema\",2]\n[\"method\",\"$method\"]\n[\"seed\",1]")
+            for row in split(chomp(text), '\n')
+                tag, name, values... = split(row, '\t')
+                println(io, "[\"", tag, "\",\"", name, "\",", join(values, ","), "]")
+            end
+        end
+        main(folder)
+    end
     t = collect(1.0:3:60)
     job("state_space", arrays(time=t, outcome=sin.(t), ahead=[61.0, 70.0]))
     job("state_space", arrays(time=t, outcome=sin.(t), ahead=[61.0, 70.0], covariates=reshape(cos.(t), :, 1), covariates_ahead=zeros(2, 1)))
