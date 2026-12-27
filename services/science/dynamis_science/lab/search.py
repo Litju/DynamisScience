@@ -282,9 +282,9 @@ def search(f: Fitted, panel: Panel, body: dict, r: SearchPlans, guards: list = (
     middle, low, high = _interval(sign * gain)
     sure = low > 0 or high < 0
     said = lambda v: ", then ".join(" and ".join(f"{v[at(p, j)] * 100 + 100:.0f}% {c if C > 1 else ''}".strip() for j, c in enumerate(columns)) + f" for {d} days" for p, d in enumerate(r.phases))        # noqa: E731
-    lead = "Nothing beats going on as usual within these limits." if np.abs(x).max() <= .005 else f"The plan found gives {name} {_fmt(abs(middle))}{unit} {'higher' if middle > 0 else 'lower'} than as usual on day {days}, 95% range {_fmt(low)} to {_fmt(high)}. It is {said(x)}."
+    lead = "The fitted linear model selected exposure close to usual within these limits." if np.abs(x).max() <= .005 else f"Under the linear model, the selected plan projects {name} {_fmt(abs(middle))}{unit} {'higher' if middle > 0 else 'lower'} than as usual on day {days}, central 95% of model draws {_fmt(low)} to {_fmt(high)}. It is {said(x)}."
     if np.abs(x).max() > .005 and not sure:
-        lead = "No plan within these limits is clearly better than going on as usual. " + lead
+        lead = "The selected contrast spans zero in the held-out model draws. " + lead
     timing = None
     if steady is not None and P > 1:
         if np.abs(x - steady).max() > 1e-6:
@@ -304,9 +304,11 @@ def search(f: Fitted, panel: Panel, body: dict, r: SearchPlans, guards: list = (
     found = [[p + 1, d, c, 100 + 100 * float(x[at(p, j)]), *room[at(p, j)]] for p, d in enumerate(r.phases) for j, c in enumerate(columns)]
     result = [["Against as usual", middle, low, high, _chance(sign * gain > 0)]] + ([["Against the best steady plan", *timing, _chance(sign * check @ (x - steady) > 0)]] if timing else [])
     result += [[f"Mean of the worst {100 * r.worlds:.0f}% of worlds, against as usual", sign * shortfall(gain, r.worlds), None, None, None]] if r.worlds < 1 else []
-    tables = [table("The plan found, percent of usual", ["Phase", "Days", "Exposure", "Percent", "Could go down to", "Could go up to"], found), table(f"What it gives on day {days}, {name}{f' ({body["unit"]})' if body['unit'] else ''}", ["Comparison", "Difference", "Low 95%", "High 95%", "Chance it is higher, %"], result)]
+    tables = [table("The plan found, percent of usual", ["Phase", "Days", "Exposure", "Percent", "Could go down to", "Could go up to"], found), table(f"What it gives on day {days}, {name}{f' ({body["unit"]})' if body['unit'] else ''}", ["Comparison", "Difference", "Low 95%", "High 95%", "Model draws above zero, %"], result)]
     if front:
         tables.append(table("What more or less in total would give", ["Average exposure, % of usual", "Difference", "Low 95%", "High 95%", f"Worst {100 * r.worlds:.0f}% of worlds"], front))
+    if others:
+        tables.append(table("The other models under this plan", ["Model", "Change", "Low 95%", "High 95%", "Allowed from", "Allowed to"], [[seen["name"], *_interval(B @ x), g.least, g.most] for g, seen, B in others]))
     if frontier:
         tags = [f"Phase {p + 1} {c} (%)" for p in range(P) for c in columns]
         tables.append(table("Sampled Pareto plans by exposure and lower-tail utility",
@@ -316,6 +318,4 @@ def search(f: Fitted, panel: Panel, body: dict, r: SearchPlans, guards: list = (
     tables.append(table("Model sensitivity per percentage point, holding other phases fixed",
                         ["Phase", "Exposure", "Change", "Low 95%", "High 95%"], sensitivity))
     cautions.append("These are hypothetical linear model contrasts. Saturation and unmodelled fatigue can reverse the result. The holdout contains model draws, not new observations.")
-    if others:
-        tables.append(table("The other models under this plan", ["Model", "Change", "Low 95%", "High 95%", "Allowed from", "Allowed to"], [[seen["name"], *_interval(B @ x), g.least, g.most] for g, seen, B in others]))
     return shown | dict(reading=lead, tables=tables + shown["tables"], cautions=cautions, plan=dict(phases=r.phases, percent={c: v.tolist() for c, v in percent.items()}), gain=[middle, low, high])
