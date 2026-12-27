@@ -1,11 +1,90 @@
 # DynamisStats
 
-`dynamis-stats` is the separately packaged local statistical authority for the Dynamis suite. The core is pure Python. Array-based contrasts and selected confidence bounds use the pinned optional `inference` dependencies. The package does not start a service or run an external worker. Product adapters retain measurement eligibility, rights, identity, disclosure, historical replay and domain policy.
+`dynamis-stats` is the shared statistical library for the Dynamis applications. The core is pure Python with no dependencies. Contrasts and selected intervals use the pinned optional `inference` runtime (NumPy and SciPy). The package starts no service or worker, and it does not depend on the DynamisScience desktop app.
 
-`dynamis_stats.registry.REGISTRY` exposes immutable method references and capability status. Quantities, pairing, independent units, input ordering and units must already be declared by the caller. A registered method is a candidate for the recorded design. The catalogue does not claim empirical validation or product acceptance.
+Products keep responsibility for measurement eligibility, rights, identity, disclosure, replay of old results and domain policy.
 
-## Offline artifacts
+## Use it
 
-Use the existing Python 3.12 environment with setuptools 84.2.1 and uv. From a committed package tree, run `python packages/dynamis-stats/build_offline.py <existing-private-output-directory>`. The build stages package inputs on the output volume, runs uv without downloads, and tests an import straight from the wheel using Python in isolated mode with site packages disabled. The receipt records the exact source commit, input and wheel hashes, registry, platform and a process timing sample. Keep the previous wheel and receipt together for rollback. A tested wheel does not authorize publication.
+Inside a Python process, resolve a versioned reference and call the kernel:
 
-The `inference.lock.txt` hashes select exact NumPy and SciPy binary wheels for CPython 3.12 on x86-64 Windows or glibc-based Linux. Populate only an approved private wheelhouse and verify dependency hashes on installation. The lock identifies artifacts. It does not certify both platforms or supply third-party wheels. NumPy and SciPy distribute their own license inventories in wheel metadata and license files. Setuptools is a build dependency under MIT. DynamisStats follows the proprietary licence in the repository root.
+```python
+from dynamis_stats.registry import REGISTRY
+
+reference = {"schema_version": "dynamis-stats/local-1", "method": "reliability.icc.agreement.point",
+             "method_version": "1.0.0", "policy": "agreement", "units": ["kg"]}
+REGISTRY.capability(reference)   # status, reason, and any output withheld without the optional runtime
+result = REGISTRY.bind(reference)([[50, 52], [60, 59], [71, 73], [80, 82]])
+```
+
+Across a process or language boundary, send strict JSON to `contracts.evaluate`:
+
+```python
+from dynamis_stats.contracts import evaluate
+
+evaluate({"schema_version": "dynamis-stats/request-1", "reference": reference,
+          "inputs": {"values": [[50, 52], [60, 59], [71, 73], [80, 82]]}})
+```
+
+The result has `status` `ok` or `refused`. A refusal carries a stable `code` and a message for people, never a partial value. Every returned number is finite. [`fixtures/envelope.schema.json`](fixtures/envelope.schema.json) defines both envelopes.
+
+## What the catalogue says
+
+`contracts.contracts()` returns one entry per stable method: estimand, unit policy, independent unit, minimum data, assumptions, missing-data rule, arguments and defaults, outputs, uncertainty, diagnostics and reference. The same document ships as `fixtures/contracts-0.2.0.json`.
+
+Each method belongs to one category, and these are never interchangeable: `description`, `training_variability`, `measurement_error`, `simulation_uncertainty`, `experimental_inference`.
+
+Four states are reported separately:
+
+| State | Meaning today |
+| --- | --- |
+| Runtime | Whether the default call runs in the core or needs the inference runtime |
+| Numerical | Lists the outputs checked in R within recorded tolerances. `separate` used another implementation. `formula` rewrote the published formula, which catches coding slips but not a wrong formula. Unlisted outputs have package tests only |
+| Scientific | Candidate. Independent human approval is pending |
+| Empirical | Not established for any method |
+
+`dynamis_stats.research` holds eight experimental methods in a separate, opt-in catalogue. They are absent from `REGISTRY` and `evaluate`, and may change without a migration path.
+
+## Known limits
+
+- Repeated-measures limits of agreement and Deming regression return no confidence interval.
+- The two-way agreement ICC interval uses an approximate denominator df. It is refused when it would exclude its own estimate, and its bounds are not truncated.
+- Nominal 95% intervals are approximate in small samples. [`references/coverage.json`](references/coverage.json) records simulated coverage in named designs, including designs that miss the 93% to 97% target.
+- The agreement ICC interval can cover far below 95% with two occasions and a large shift between them. With five pairs, the `g_rms` and `g_difference` intervals covered 87% to 91%. Do not treat them as 95% intervals there.
+- `sem` from the agreement ICC is the residual SEM. It leaves out the shift between occasions, so a detectable change based on it does not cover that shift.
+- `limit_se_core` is defined for 95% limits only.
+- Passing-Bablok leaves out pairs with equal reference values.
+- Values whose spread is within 8 units in the last place of the largest value are treated as constant. This also refuses exact integers near 1e15 that differ by a few units, so subtract an offset first.
+- `contrast.independent` slows down with many groups. Twelve groups of four took about 10 seconds.
+
+## Verify
+
+```
+python -m pytest packages/dynamis-stats/tests
+Rscript --vanilla packages/dynamis-stats/references/reference.R data.txt r.tsv
+julia packages/dynamis-stats/references/reference.jl julia.tsv
+python packages/dynamis-stats/references/coverage.py coverage.json
+python packages/dynamis-stats/references/parity.py <0.1.0 src directory>
+```
+
+Tolerances are fixed in `references/tolerances.json`. Tests that need the inference runtime skip when it is absent, so run the suite once with and once without it.
+
+## Build and install offline
+
+`python packages/dynamis-stats/build_offline.py <existing private directory>` needs a committed tree, Python 3.12, setuptools 84.2.1 and uv. It writes the wheel, licence, lock, fixtures and `build-receipt.json`. The wheel depends only on package content, so Windows and Linux builds of the same content have the same SHA-256.
+
+`python packages/dynamis-stats/verify_install.py <that directory> --previous <old wheel>` installs into a new environment without network access, runs the consumer vectors, rolls back, upgrades again and records time and memory. Add `--wheelhouse` to include the inference runtime.
+
+`inference.lock.txt` pins exact NumPy and SciPy wheels for CPython 3.12 on x86-64 Windows and glibc Linux. Third-party wheels are not redistributed here. A tested wheel does not authorize publication. See [`COMPATIBILITY.md`](COMPATIBILITY.md) before upgrading.
+
+## Licences
+
+| Component | Needed for | Licence |
+| --- | --- | --- |
+| dynamis-stats | always | Proprietary, in the bundled `LICENSE` |
+| NumPy 2.5.3 | inference | BSD-3-Clause, with 0BSD, MIT, Zlib and CC0-1.0 parts |
+| SciPy 1.18.1 | inference | BSD-3-Clause |
+| OpenBLAS, LAPACK and the GCC runtime inside those wheels | inference | BSD-3-Clause, BSD-3-Clause-Open-MPI, and GPL-3.0-or-later with the GCC runtime exception |
+| setuptools 84.2.1 | build only | MIT |
+
+The full texts are in each third-party wheel. Keep them when you redistribute a wheelhouse.
