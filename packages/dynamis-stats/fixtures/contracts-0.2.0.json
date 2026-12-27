@@ -141,11 +141,12 @@
     "runtime": "core",
     "numerical": {
      "separate": [
-      "bias",
+      "bias"
+     ],
+     "formula": [
       "mae",
       "rmse"
-     ],
-     "formula": []
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -283,10 +284,10 @@
     "runtime": "core",
     "numerical": {
      "separate": [
-      "between_variance_raw",
       "within_variance"
      ],
      "formula": [
+      "between_variance_raw",
       "limits"
      ]
     },
@@ -358,14 +359,14 @@
     "runtime": "core",
     "numerical": {
      "separate": [
-      "bias",
-      "mae",
-      "rmse"
+      "bias"
      ],
      "formula": [
       "limit_se_core",
       "limit_se_normal",
-      "limits"
+      "limits",
+      "mae",
+      "rmse"
      ]
     },
     "scientific": "candidate; independent scientific approval pending",
@@ -498,12 +499,13 @@
     "runtime": "core",
     "numerical": {
      "separate": [
-      "bias",
+      "bias"
+     ],
+     "formula": [
       "descriptive_limits",
       "mae",
       "rmse"
-     ],
-     "formula": []
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -1028,7 +1030,6 @@
       "omnibus.welch.statistic",
       "pairs.ci",
       "pairs.df",
-      "pairs.g_pooled",
       "pairs.games_howell_ci",
       "pairs.games_howell_p",
       "pairs.p",
@@ -1036,6 +1037,7 @@
       "rank_holm"
      ],
      "formula": [
+      "pairs.g_pooled",
       "pairs.g_pooled_ci"
      ]
     },
@@ -1100,13 +1102,13 @@
      "separate": [
       "ci",
       "difference",
-      "g_difference",
-      "g_rms",
       "p",
       "signed_rank_p"
      ],
      "formula": [
+      "g_difference",
       "g_difference_ci",
+      "g_rms",
       "g_rms_ci"
      ]
     },
@@ -1130,7 +1132,7 @@
    "independent_unit": "person",
    "minimum": "3 people complete in 2 to 12 conditions",
    "assumptions": "People are independent. Complete-case analysis assumes missingness is unrelated to outcome.",
-   "uncertainty": "pointwise 95% t intervals with Holm-adjusted p values",
+   "uncertainty": "pointwise 95% t intervals with Holm-adjusted p values; effect intervals as contrasts.paired_change",
    "diagnostics": "epsilon, excluded",
    "arguments": {
     "values": {
@@ -1164,14 +1166,15 @@
      "separate": [
       "omnibus.friedman.p",
       "omnibus.friedman.statistic",
-      "omnibus.gg.epsilon",
       "omnibus.gg.p",
       "omnibus.gg.statistic",
       "p_holm",
       "pairs.ci",
       "pairs.difference"
      ],
-     "formula": []
+     "formula": [
+      "omnibus.gg.epsilon"
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -1210,10 +1213,10 @@
    "states": {
     "runtime": "core",
     "numerical": {
-     "separate": [
+     "separate": [],
+     "formula": [
       "value"
-     ],
-     "formula": []
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -1252,10 +1255,10 @@
    "states": {
     "runtime": "core",
     "numerical": {
-     "separate": [
+     "separate": [],
+     "formula": [
       "value"
-     ],
-     "formula": []
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -1294,10 +1297,10 @@
    "states": {
     "runtime": "core",
     "numerical": {
-     "separate": [
+     "separate": [],
+     "formula": [
       "value"
-     ],
-     "formula": []
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -1345,10 +1348,11 @@
     "runtime": "inference",
     "numerical": {
      "separate": [
-      "interval",
-      "se"
+      "interval"
      ],
-     "formula": []
+     "formula": [
+      "se"
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -1608,12 +1612,13 @@
       "icc",
       "ms_error",
       "ms_occasion",
-      "ms_subject",
-      "sem"
+      "ms_subject"
      ],
      "formula": [
       "error_interval",
-      "interval"
+      "icc",
+      "interval",
+      "sem"
      ]
     },
     "scientific": "candidate; independent scientific approval pending",
@@ -1674,10 +1679,12 @@
       "icc",
       "ms_error",
       "ms_occasion",
-      "ms_subject",
-      "sem"
+      "ms_subject"
      ],
-     "formula": []
+     "formula": [
+      "icc",
+      "sem"
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -1741,12 +1748,13 @@
       "icc",
       "ms_error",
       "ms_occasion",
-      "ms_subject",
-      "sem"
+      "ms_subject"
      ],
      "formula": [
       "error_interval",
-      "interval"
+      "icc",
+      "interval",
+      "sem"
      ]
     },
     "scientific": "candidate; independent scientific approval pending",
@@ -1807,10 +1815,12 @@
       "icc",
       "ms_error",
       "ms_occasion",
-      "ms_subject",
-      "sem"
+      "ms_subject"
      ],
-     "formula": []
+     "formula": [
+      "icc",
+      "sem"
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -1874,12 +1884,13 @@
       "icc",
       "ms_error",
       "ms_occasion",
-      "ms_subject",
-      "sem"
+      "ms_subject"
      ],
      "formula": [
       "error_interval",
-      "interval"
+      "icc",
+      "interval",
+      "sem"
      ]
     },
     "scientific": "candidate; independent scientific approval pending",
@@ -1940,10 +1951,12 @@
       "icc",
       "ms_error",
       "ms_occasion",
-      "ms_subject",
-      "sem"
+      "ms_subject"
      ],
-     "formula": []
+     "formula": [
+      "icc",
+      "sem"
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -1989,11 +2002,11 @@
      "separate": [
       "log_bias",
       "log_sd",
-      "magnitude_error_correlation",
-      "ratio_limits"
+      "magnitude_error_correlation"
      ],
      "formula": [
-      "error_cv"
+      "error_cv",
+      "ratio_limits"
      ]
     },
     "scientific": "candidate; independent scientific approval pending",
@@ -2017,7 +2030,7 @@
    "minimum": "3 people by 2 identified columns",
    "assumptions": "Fully crossed inter-rater columns at one occasion, or one rater at distinct occasions.",
    "uncertainty": "as reliability.repeatability",
-   "diagnostics": "mean squares, df",
+   "diagnostics": "mean squares, df. sem is the residual SEM; under agreement it leaves out variance between raters or occasions",
    "arguments": {
     "values": {
      "required": true
@@ -2074,6 +2087,7 @@
       "icc"
      ],
      "formula": [
+      "icc",
       "interval"
      ]
     },
@@ -2098,7 +2112,7 @@
    "minimum": "3 people by 2 identified columns",
    "assumptions": "Fully crossed inter-rater columns at one occasion, or one rater at distinct occasions.",
    "uncertainty": "none; this reference returns the point estimate only",
-   "diagnostics": "mean squares, df",
+   "diagnostics": "mean squares, df. sem is the residual SEM; under agreement it leaves out variance between raters or occasions",
    "arguments": {
     "values": {
      "required": true
@@ -2150,7 +2164,9 @@
      "separate": [
       "icc"
      ],
-     "formula": []
+     "formula": [
+      "icc"
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -2215,11 +2231,12 @@
     "runtime": "core point estimate, optional interval",
     "numerical": {
      "separate": [
-      "icc",
-      "typical_error"
+      "icc"
      ],
      "formula": [
-      "error_interval"
+      "error_interval",
+      "icc",
+      "typical_error"
      ]
     },
     "scientific": "candidate; independent scientific approval pending",
@@ -2281,10 +2298,12 @@
     "runtime": "core",
     "numerical": {
      "separate": [
+      "icc"
+     ],
+     "formula": [
       "icc",
       "typical_error"
-     ],
-     "formula": []
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -2331,11 +2350,12 @@
     "runtime": "core",
     "numerical": {
      "separate": [
-      "between_share",
-      "between_variance_raw",
       "ms_within"
      ],
-     "formula": []
+     "formula": [
+      "between_share",
+      "between_variance_raw"
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -2378,11 +2398,11 @@
    "states": {
     "runtime": "core",
     "numerical": {
-     "separate": [
+     "separate": [],
+     "formula": [
       "first",
       "variance"
-     ],
-     "formula": []
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -2557,10 +2577,10 @@
    "states": {
     "runtime": "inference",
     "numerical": {
-     "separate": [
+     "separate": [],
+     "formula": [
       "replicates"
-     ],
-     "formula": []
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -2658,12 +2678,13 @@
     "runtime": "core",
     "numerical": {
      "separate": [
-      "sample_rms",
       "time_integral",
       "time_mean",
       "time_rms"
      ],
-     "formula": []
+     "formula": [
+      "sample_rms"
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -2714,11 +2735,11 @@
     "runtime": "core",
     "numerical": {
      "separate": [
-      "percentile",
       "rank",
       "z"
      ],
      "formula": [
+      "percentile",
       "robust_z"
      ]
     },
@@ -2771,11 +2792,11 @@
     "runtime": "core",
     "numerical": {
      "separate": [
-      "percentile",
       "rank",
       "z"
      ],
      "formula": [
+      "percentile",
       "robust_z"
      ]
     },
@@ -2880,10 +2901,11 @@
     "runtime": "core",
     "numerical": {
      "separate": [
-      "kendall_tau_b",
-      "sen_slope"
+      "kendall_tau_b"
      ],
-     "formula": []
+     "formula": [
+      "sen_slope"
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -2922,10 +2944,10 @@
    "states": {
     "runtime": "core",
     "numerical": {
-     "separate": [
+     "separate": [],
+     "formula": [
       "value"
-     ],
-     "formula": []
+     ]
     },
     "scientific": "candidate; independent scientific approval pending",
     "empirical": "not established"
@@ -2998,5 +3020,5 @@
    }
   }
  ],
- "contract_sha256": "1ffc498007a4020c64f0b200a7ff5828a2867baab5853c2e51dd349ebabb0f79"
+ "contract_sha256": "953dd2349573baa174090052f4f7a860f00aa6f8a5ce334dc836e50aace89713"
 }

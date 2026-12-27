@@ -148,7 +148,7 @@ def repeated_limits(reference, candidate, *, pair_ids, candidate_ids, reference_
                           reference_unit=reference_unit, candidate_unit=candidate_unit)
     delta, people, confidence = base["errors"], tuple(ordered(subjects, "Subjects")), probability(confidence)
     squarable(delta)
-    if len(people) != len(delta) or any(p is None or p == "" for p in people) or weighting not in {"pair", "subject"}:
+    if len(people) != len(delta) or any(p is None or p == "" or isinstance(p, bool) for p in people) or weighting not in {"pair", "subject"}:
         raise Refusal("INVALID_INPUT", "Declare aligned subjects and a supported weighting.")
     groups = {}
     for person, d in zip(people, delta):
@@ -206,12 +206,12 @@ def passing_bablok(reference, candidate, *, pair_ids, candidate_ids, reference_u
                   reference_unit=reference_unit, candidate_unit=candidate_unit, same_unit=False, limit=1000)
     n, confidence = len(a), probability(confidence)
     _varies(a, b)
-    noise_a, noise_b = resolution(a), resolution(b)
     slopes, concordant, discordant, ties = [], 0, 0, False
     for i in range(n):
         for j in range(i):
             dx, dy = a[i]-a[j], b[i]-b[j]
-            dx, dy = 0 if abs(dx) <= noise_a else dx, 0 if abs(dy) <= noise_b else dy
+            dx = 0 if abs(dx) <= resolution((a[i], a[j])) else dx
+            dy = 0 if abs(dy) <= resolution((b[i], b[j])) else dy
             if dx == 0 or dy == 0:
                 ties = True
             if dx == 0:
