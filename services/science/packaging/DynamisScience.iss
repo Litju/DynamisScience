@@ -53,7 +53,11 @@ LZMANumBlockThreads=1
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\DynamisScience.exe
+#ifdef RunIdentity
+CloseApplications=no
+#else
 CloseApplications=yes
+#endif
 RestartIfNeededByRun=no
 
 [Tasks]

@@ -98,4 +98,3 @@ def evaluate():
 
 if __name__ == "__main__":
     print(json.dumps(evaluate(), allow_nan=False, sort_keys=True))
-
