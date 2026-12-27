@@ -152,7 +152,14 @@ def test_workflow_preview_freeze_replay_and_export(tmp_path):
     assert "multiplicity" in review["cautions"][-1]
     with pytest.raises(Refusal,match="review changed"):
         lab.execute_workflow_review(review | dict(cautions=[]))
-    reviewed = studio.post("research",dict(do="execute_workflow_review",review=review))
+    import copy
+    browser = copy.deepcopy(review)
+    browser["inputs"]["steps"][0]["run"]["heterogeneity"] = 0
+    browser["inputs"]["steps"][0]["run"]["independent_studies"] = 1
+    with pytest.raises(Refusal,match="review changed"):
+        lab.execute_workflow_review(browser)
+    browser["inputs"]["steps"][0]["run"]["independent_studies"] = True
+    reviewed = studio.post("research",dict(do="execute_workflow_review",review=browser))
     assert reviewed == saved
     assert lab.store.events()[0]["actor"] == "local-agent"
     request["steps"][0] = dict(sheet=digest,run=dict(method="describe",columns=["mean"]))
