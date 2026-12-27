@@ -96,11 +96,16 @@ def ask(lab, body: dict, tick=lambda _: None) -> dict:
     if body.get("keep"):
         if kind not in WRITES:
             raise Refusal("The studio has no such action.")
-        out = lab.call(kind, request, actor="studio", tick=tick)
+        if kind in READS:
+            out = lab.publish_preview(kind, request, body.get("preview"), tick)
+        else:
+            out = lab.call(kind, request, actor="studio", tick=tick)
     else:
         if kind not in READS:
             raise Refusal("The studio has no such action.")
         out = lab.look(kind, request, tick)
+        if kind in WRITES:
+            out["preview"] = lab.preview_id(kind, out)
     return out | dict(drawing=drawing(lab, out)) if kind == "analyse" else out
 
 

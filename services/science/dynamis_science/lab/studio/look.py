@@ -25,6 +25,7 @@ def look(lab: Lab, kind: str, request: dict, tick=lambda _: None) -> dict:
         return dict(refused=str(error), acceptable=True)
     except (Refusal, KeyError) as error:
         return dict(refused=str(error.args[0]), acceptable=False)
+    out["preview"] = lab.preview_id(kind, out)
     out = {k: v for k, v in out.items() if k not in ("environment", "digest", "request", "twins")}
     if kind in ("squad_sweep", "session_value"):
         return out

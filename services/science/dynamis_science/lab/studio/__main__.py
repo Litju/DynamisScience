@@ -171,7 +171,7 @@ class Studio:
         if action == "look":
             return look(self.lab, str(body.get("kind")), dict(body.get("request") or {}), tick)
         if action == "save" and body.get("capability") in SAVES:
-            return self.lab.call(body["capability"], dict(body.get("request") or {}), actor="studio", tick=tick)
+            return self.lab.publish_preview(body["capability"], dict(body.get("request") or {}), body.get("preview"), tick)
         if action == "research":
             task = body.get("do")
             if task == "execute_review":
