@@ -43,6 +43,11 @@ a = Analysis(
     datas=datas,
     hiddenimports=[
         "dynamis_science.desktop.worker",
+        "dynamis_stats.descriptive",
+        "dynamis_stats.reliability",
+        "dynamis_stats.agreement",
+        "dynamis_stats.contrasts",
+        "dynamis_stats.ensemble",
         "dynamis_science.lab.studio.__main__",
         "scripts.res647_walkthrough",
         "dynamis_science.qualification_real",

@@ -77,7 +77,7 @@ try {
 
     $originalPath = $env:PATH
     $uvDirectory = Split-Path -Parent (Get-Command uv.exe).Source
-    $venvScripts = Join-Path $serviceRoot ".venv\Scripts"
+    $venvScripts = if ($env:UV_PROJECT_ENVIRONMENT) { Join-Path $env:UV_PROJECT_ENVIRONMENT "Scripts" } else { Join-Path $serviceRoot ".venv\Scripts" }
     $cleanBuildPath = @(
         $uvDirectory,
         $venvScripts,

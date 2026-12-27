@@ -40,7 +40,48 @@ def _lab_provenance_smoke(response_path: str) -> int:
     return 0
 
 
+def _lab_recovery_smoke(folder: str, response: str) -> int:
+    """Exercise the installed registry, agent, archived blobs and replay with invented data."""
+    from dynamis_science.lab.lab import Lab
+    from scripts.sqlite_recovery import backup_workspace, restore_workspace
+
+    root = Path(folder)
+    root.mkdir(parents=True, exist_ok=False)
+    source = root / "synthetic.csv"
+    source.write_text("grip\n10\n20\n30\n", encoding="ascii")
+    lab = Lab(root / "lab")
+    sheet = lab.call("add_sheet", dict(name="Fixture", path=str(source), origin="SYNTHETIC",
+                                      columns=dict(grip=dict(type="number", unit="N"))))
+    proposal = lab.look("plan_question", dict(sheet=sheet["digest"], question="Describe grip"))
+    result = lab.execute_review(proposal["review"])
+    if result != lab.call("analyse", proposal["review"]["inputs"]):
+        raise RuntimeError("Manual and agent results differ")
+    table = result["tables"][0]
+    if table["rows"][0][table["head"].index("Mean")] != 20:
+        raise RuntimeError("Incorrect synthetic mean")
+    archive = root / "fixture.dsbackup"
+    receipt = backup_workspace(root / "lab", archive, "lab")
+    (root / "lab").rename(root / "offline")
+    source.rename(root / "original.csv")
+    restore_workspace(archive, root / "restored", "lab")
+    replay = Lab(root / "restored").call("replay", dict(digest=result["digest"]))
+    if not replay["matches"] or not replay["same_code"]:
+        raise RuntimeError("Restored replay failed")
+    Path(response).write_text(json.dumps(dict(provider=result["providers"], replay=replay["matches"],
+                                              result=result["digest"], archive=receipt["sha256"])), encoding="utf-8")
+    return 0
+
+
 def main() -> int:
+    if len(sys.argv) == 4 and sys.argv[1] == "--lab-recovery-smoke":
+        return _lab_recovery_smoke(sys.argv[2], sys.argv[3])
+    if len(sys.argv) == 5 and sys.argv[1] in ("--lab-backup", "--lab-restore"):
+        from scripts.sqlite_recovery import backup_workspace, restore_workspace
+        action = backup_workspace if sys.argv[1] == "--lab-backup" else restore_workspace
+        report = Path(sys.argv[4])
+        with report.open("x", encoding="utf-8") as output:
+            json.dump(action(Path(sys.argv[2]), Path(sys.argv[3]), "lab"), output)
+        return 0
     if len(sys.argv) > 2 and sys.argv[1] == "--qualification-walkthrough":
         import runpy
         sys.argv = ["res647_walkthrough", *sys.argv[2:]]
