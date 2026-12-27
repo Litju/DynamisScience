@@ -20,6 +20,10 @@ if ($package.source_commit -ne $env:GITHUB_SHA -or $package.source_status.Count 
     (Get-FileHash -LiteralPath $package.executable).Hash -ne $package.executable_sha256) {
     throw "Candidate source or package differs."
 }
+$paths = @{source=$env:GITHUB_SHA; tree=(git rev-parse 'HEAD^{tree}'); installer_sha256=$package.installer_sha256;
+    executable_sha256=$package.executable_sha256; bundle_bytes=$package.bundle_bytes; installer_bytes=$package.installer_bytes;
+    installer_path=$package.installer; executable_path=$package.executable; fingerprint=$package.source_state_receipt.sha256}
+$paths | ConvertTo-Json | Set-Content -LiteralPath "$root/build-hashes.json" -Encoding utf8
 $install = Join-Path $root "installed"
 $exe = Join-Path $install "DynamisScience.exe"
 $privateRoot = Join-Path $root "private"
@@ -29,6 +33,7 @@ $env:HTTP_PROXY = $env:HTTPS_PROXY = "http://127.0.0.1:9"
 $env:UV_OFFLINE = "1"
 $steps = [System.Collections.Generic.List[object]]::new()
 function Invoke-CandidateProcess([string]$Label, [string]$Program, [string[]]$Parameters) {
+    Write-Host "Starting $Label"
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $process = Start-Process -FilePath $Program -ArgumentList $Parameters -PassThru -WindowStyle Hidden
     $peak = 0L
@@ -69,8 +74,42 @@ Invoke-CandidateProcess "uninstall" "$install/unins000.exe" @("/VERYSILENT", "/S
 if (Test-Path -LiteralPath $exe) { throw "Uninstall left the program behind." }
 $after = @($files | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash })
 if (($before -join ",") -ne ($after -join ",")) { throw "Private data changed." }
-@{source=$env:GITHUB_SHA; tree=(git rev-parse 'HEAD^{tree}'); installer_sha256=$package.installer_sha256;
-  executable_sha256=$package.executable_sha256; bundle_bytes=$package.bundle_bytes; installer_bytes=$package.installer_bytes;
-  steps=$steps; lab=$lab; research=$db.verification.logical_sha256; preserved=$after;
-  limits="HTTP and HTTPS point to a closed loopback proxy. No air gap or previous-version upgrade proof."} |
-  ConvertTo-Json -Depth 10 | Set-Content -LiteralPath "$root/rehearsal.json" -Encoding utf8
+$clean = $paths + @{installed_path=$exe; steps=$steps; lab=$lab; research=$db.verification.logical_sha256;
+    records=$db.verification.record_counts; preserved=$after;
+    limits="Closed HTTP and HTTPS loopback proxy. No air gap. Peak memory samples cover only the launched process."}
+$clean | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath "$root/rehearsal.json" -Encoding utf8
+
+# Exercise two distinct source trees. 0.0.99 is a rehearsal label only.
+$previous = "330acaf53a5728b1c88966836a23ea034867603f"
+$prior = Join-Path $env:RUNNER_TEMP "ds-baseline"
+git worktree add --detach $prior $previous
+if ($LASTEXITCODE -or (git -C $prior rev-parse HEAD) -ne $previous) { throw "Missing baseline" }
+Remove-Item Env:UV_OFFLINE, Env:HTTP_PROXY, Env:HTTPS_PROXY
+& "$prior/services/science/scripts/build_windows.ps1" -AppVersion "0.0.99" | Out-Null
+$env:HTTP_PROXY = $env:HTTPS_PROXY = "http://127.0.0.1:9"
+$env:UV_OFFLINE = "1"
+$old = @(Get-ChildItem -LiteralPath "$root/build" -Filter "packaging-measurements.json" -Recurse -File |
+    Where-Object FullName -ne $receipt[0].FullName | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json })
+if ($old.Count -ne 1 -or $old[0].source_commit -ne $previous -or $old[0].source_status.Count) { throw "Invalid baseline build" }
+$previousHash = (Get-FileHash -LiteralPath $old[0].executable).Hash
+$legacy = Join-Path $root "legacy"
+$logical = @()
+foreach ($phase in @("baseline", "upgrade", "rollback")) {
+    $target = if ($phase -eq "upgrade") { $package.installer } else { $old[0].installer }
+    $expected = if ($phase -eq "upgrade") { $package.executable_sha256 } else { $previousHash }
+    Invoke-CandidateProcess $phase $target $settings
+    if ((Get-FileHash -LiteralPath $exe).Hash -ne $expected) { throw "Unexpected installed executable after $phase" }
+    Invoke-CandidateProcess "$phase-reopen" $exe @("--database-smoke", $legacy, "$root/$phase.json")
+    $test = Get-Content -LiteralPath "$root/$phase.json" -Raw | ConvertFrom-Json
+    if (!$test.verification.logical_sha256 -or $test.restore.restored.logical_sha256 -ne $test.verification.logical_sha256) {
+        throw "Reopen or recovery differed after $phase"
+    }
+    $logical += $test.verification.logical_sha256
+}
+if (($logical | Select-Object -Unique | Measure-Object).Count -ne 1) { throw "Prior research records changed" }
+Invoke-CandidateProcess "rollback-uninstall" "$install/unins000.exe" @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART")
+if ((Test-Path -LiteralPath $exe) -or !(Test-Path -LiteralPath "$legacy/research/research.db")) { throw "Rollback removal failed" }
+@{baseline=$previous; label="0.0.99 synthetic"; prior_executable_sha256=$previousHash;
+    prior_installer_sha256=(Get-FileHash -LiteralPath $old[0].installer).Hash; source=$env:GITHUB_SHA;
+    steps=$steps; logical_hashes=$logical; records=$test.verification.record_counts} |
+    ConvertTo-Json -Depth 10 | Set-Content -LiteralPath "$root/upgrade.json" -Encoding utf8
