@@ -40,6 +40,7 @@ def built(tmp_path_factory):
     assert "Choose a training file" in said(window)
     for role in ("exposures", "tests", "roster", "injuries"):
         page.take(role, str(files[role]))
+    page.origin.setCurrentIndex(page.origin.findData("SYNTHETIC"))
     page.name.setText("Test squad")
     page.add.click()
     settle(window)

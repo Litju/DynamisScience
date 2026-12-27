@@ -51,6 +51,7 @@ class ImportData(Request):
     injury_columns: dict[str, str] | None = None
     origin: Literal["SYNTHETIC", "EMPIRICAL", "UNSTATED"] = "UNSTATED"
     rights: Annotated[str, Field(max_length=500)] = ""
+    allow_export: bool = Field(default=False, strict=True)
     exposure_columns: dict[str, str] | None = None
     test_columns: dict[str, str] | None = None
 
@@ -273,12 +274,13 @@ class Lab:
             table.write_parquet(buffer)
             tables["injuries"], aside["injuries"] = self.store.put_blob(buffer.getvalue()), problems[:1000]
             sources["injuries"] = dict(file=Path(r.injuries).name, sha256=self.store.put_blob(raw), columns=mapping, rows=len(frame), used=len(table), set_aside=len(problems))
-        body = dict(name=r.name, origin=r.origin, rights=rights, tables=tables, sources=sources, set_aside=aside)
+        body = dict(name=r.name, origin=r.origin, rights=rights, allow_export=r.allow_export, tables=tables, sources=sources, set_aside=aside)
         digest = self.store.put("dataset", body, f"dataset/{r.name}")
         return dict(digest=digest, **body)
 
     def tables(self, dataset: str) -> tuple[pl.DataFrame, pl.DataFrame]:
         body = self.store.get(dataset, "dataset")
+        self._check_source(body)
         read = [pl.read_parquet(io.BytesIO(self.store.get_blob(body["tables"][role]))) for role in ("tests", "exposures")]
         return read[0], read[1]
 
@@ -303,8 +305,24 @@ class Lab:
 
     # general research tables ------------------------------------------------------------------------
 
+    def _check_source(self, body: dict, *, exporting=False):
+        pending, seen = [body], set()
+        while pending:
+            current = pending.pop()
+            if parents := current.get("parents"):
+                for digest in parents:
+                    if digest not in seen:
+                        seen.add(digest)
+                        pending.append(self.store.get(digest, "sheet"))
+                continue
+            origin = current.get("origin")
+            _source_rights(origin, current.get("rights") or "")
+            if exporting and origin == "EMPIRICAL" and current.get("allow_export") is not True:
+                raise Refusal("This source has no recorded export permission. Re-admit it only if permission covers export.")
+
     def sheet(self, digest: str) -> tuple[pl.DataFrame, dict[str, dict]]:
         body = self.store.get(digest, "sheet")
+        self._check_source(body)
         frame = pl.read_parquet(io.BytesIO(self.store.get_blob(body["tables"]["data"])))
         return frame, {c: body["columns"][c] for c in frame.columns if c in body["columns"]}     # the store sorts names; the table knows their order
 
@@ -330,7 +348,7 @@ class Lab:
         frame, raw = data.read(r.path, r.part)
         columns = r.columns or {k: sheets.Column(**v) for k, v in sheets.propose(frame).items()}
         table, aside = sheets.admit(frame, columns)
-        return self._put_sheet(r.name, table, {k: v.model_dump() for k, v in columns.items()}, parents=[], origin=r.origin, rights=rights, set_aside=aside,
+        return self._put_sheet(r.name, table, {k: v.model_dump() for k, v in columns.items()}, parents=[], origin=r.origin, rights=rights, allow_export=r.allow_export, set_aside=aside,
                                made=dict(how="file", file=Path(r.path).name, part=r.part, sha256=self.store.put_blob(raw), rows=len(frame), preserve_time=True))
 
     def _view_sheet(self, r: sheets.ViewSheet, tick) -> dict:
@@ -353,7 +371,7 @@ class Lab:
             return self.sheet(digest)
         frame, columns, report = sheets.apply(*self.sheet(r.sheet), r.steps, fetch)
         origins = {old["origin"], *(self.store.get(d, "sheet")["origin"] for d in others)}
-        return self._put_sheet(r.name or old["name"], frame, columns, parents=[r.sheet, *others], origin=origins.pop() if len(origins) == 1 else "UNSTATED", rights=self._rights([r.sheet, *others]), set_aside=[],
+        return self._put_sheet(r.name or old["name"], frame, columns, parents=[r.sheet, *others], origin=origins.pop() if len(origins) == 1 else "MIXED", rights=self._rights([r.sheet, *others]), set_aside=[],
                                made=dict(how="steps", steps=[s.model_dump(mode="json") for s in r.steps], report=report))
 
     def _rights(self, digests: list[str]) -> str:
@@ -382,10 +400,11 @@ class Lab:
         frame, columns = sheets.typed(found, sources)
         parents = list(dict.fromkeys(r.sheets.values()))
         origins = {self.store.get(d, "sheet")["origin"] for d in parents}
-        return self._put_sheet(r.name, frame, columns, parents=parents, origin=origins.pop() if len(origins) == 1 else "UNSTATED", rights=self._rights(parents), set_aside=[], made=dict(how="sql", sql=r.sql, sheets=r.sheets, time_zone="UTC"))
+        return self._put_sheet(r.name, frame, columns, parents=parents, origin=origins.pop() if len(origins) == 1 else "MIXED", rights=self._rights(parents), set_aside=[], made=dict(how="sql", sql=r.sql, sheets=r.sheets, time_zone="UTC"))
 
     def _export_sheet(self, r: sheets.ExportSheet, tick) -> dict:
         path, body = Path(r.path), self.store.get(r.sheet, "sheet")
+        self._check_source(body, exporting=True)
         if path.suffix.lower() not in (".csv", ".xlsx", ".parquet") or not path.parent.is_dir():
             raise Refusal("Export to a .csv, .xlsx or .parquet file in an existing folder.")
         about = path.with_name(path.name + ".about.json")
@@ -417,7 +436,10 @@ class Lab:
     def _fit_model(self, r: models.FitModel, tick) -> dict:
         source, tests = self.store.get(r.sheet, "sheet"), self.sheet(r.sheet)
         out, arrays = models.run(tests, self.sheet(r.exposure_sheet) if r.exposure_sheet else tests, r, tick)
-        body = dict(name=r.name, sheet=r.sheet, sheet_name=source["name"], origin=source["origin"], method="model", version=models.VERSION, request=r.model_dump(mode="json"), **out, draws_file=self.store.put_blob(models.pack(arrays)),
+        origin = source["origin"]
+        if r.exposure_sheet and self.store.get(r.exposure_sheet, "sheet")["origin"] != origin:
+            origin = "MIXED"
+        body = dict(name=r.name, sheet=r.sheet, sheet_name=source["name"], origin=origin, method="model", version=models.VERSION, request=r.model_dump(mode="json"), **out, draws_file=self.store.put_blob(models.pack(arrays)),
                     parents=[d for d in (r.exposure_sheet,) if d], environment=environment())
         return dict(digest=self.store.put("fit_model", body, f"model/{r.name}"), **rounded(body))
 
@@ -1016,6 +1038,8 @@ class Lab:
             if digest not in kinds:
                 raise Refusal(f"No object {digest[:12]} in this workspace.")
             chain[digest] = self.store.get(digest)
+            if kinds[digest] in ("sheet", "dataset"):
+                self._check_source(chain[digest], exporting=True)
             queue += [chain[digest][k] for k in ("twin", "dataset", "sheet", "model", "experiment") if k in chain[digest]] + chain[digest].get("twins", []) + chain[digest].get("parents", [])
             asked = chain[digest].get("request", {})
             queue += [asked["pool"]] if asked.get("pool") else asked.get("pools", [])
@@ -1059,6 +1083,8 @@ class _ReadOnly:
 
 
 def _source_rights(origin: str, supplied: str) -> str:
+    if origin not in ("SYNTHETIC", "EMPIRICAL"):
+        raise Refusal("Declare the source as measured or synthetic before admission. Unstated origin is quarantined.")
     rights = supplied.strip()
     if origin == "EMPIRICAL" and (not rights or rights.casefold() == "not stated"):
         raise Refusal("Describe the permission, agreement, or licence for using this measured data.")

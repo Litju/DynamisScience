@@ -247,7 +247,7 @@ def test_description_uses_one_mean_per_identified_person_for_uncertainty():
 
 def test_a_result_is_kept_with_its_sheet_and_repeats(tmp_path):
     lab = Lab(tmp_path / "ws")
-    sheet = lab.call("add_sheet", dict(path=str(HERE / "plant.csv"), name="Plants"))
+    sheet = lab.call("add_sheet", dict(path=str(HERE / "plant.csv"), name="Plants", origin="EMPIRICAL", rights="Bundled R PlantGrowth reference fixture", allow_export=True))
     keyed = lab.call("change_sheet", dict(sheet=sheet["digest"], steps=[dict(do="describe", column="", role="subject")])) if "" in sheet["columns"] else sheet
     ask = dict(sheet=keyed["digest"], run=dict(method="describe", columns=["weight"], by="group"))
     out = lab.call("analyse", ask)
@@ -266,7 +266,7 @@ def test_a_result_is_kept_with_its_sheet_and_repeats(tmp_path):
 
 def test_replay_distinguishes_matching_numbers_from_matching_stats_source(tmp_path, monkeypatch):
     lab = Lab(tmp_path / "ws")
-    sheet = lab.call("add_sheet", dict(path=str(HERE / "plant.csv"), name="Plants"))
+    sheet = lab.call("add_sheet", dict(path=str(HERE / "plant.csv"), name="Plants", origin="EMPIRICAL", rights="Bundled R PlantGrowth reference fixture", allow_export=True))
     result = lab.call("analyse", dict(sheet=sheet["digest"], run=dict(method="describe", columns=["weight"])))
     catalogue, source = lab_module._statistics_identity()
     for output in (sheet, result):

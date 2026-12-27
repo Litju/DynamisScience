@@ -186,6 +186,7 @@ class AddSheet(Request):
     columns: dict[Name, Column] | None = None    # left out: the proposal is used
     origin: Literal["SYNTHETIC", "EMPIRICAL", "UNSTATED"] = "UNSTATED"
     rights: Annotated[str, Field(max_length=500)] = ""
+    allow_export: bool = Field(default=False, strict=True)
 
 
 class ViewSheet(Request):
