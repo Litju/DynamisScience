@@ -1,15 +1,20 @@
 # Independent reference values from base R 4.6 and lme4. Run: Rscript reference.R data.txt r.tsv
 # Columns: method id, result path, tolerance class, value, and how independent the row is.
-# "separate": another implementation or algorithm (R, lme4, eigenvectors, exact design matrices).
-# "formula": the published formula written out again. It catches coding slips, not a wrong formula.
-transcribed <- c("reliability.icc.*interval", "reliability.rater interval", "reliability.repeatability error_interval", "agreement.passing_bablok",
-  "association.spearman_interval", "g_.*_ci", "limit_se", "error_cv", "simulation.refinement", "change.", "standing.*robust_z", "agreement.limits.*limits")
+# "separate": an R or lme4 routine, or a different algorithm. Everything else is "formula": the published
+# formula written out again, which catches coding slips but not a wrong formula. New rows start as "formula".
+separate <- paste0("^(", paste(gsub(" .*", "( .*)?", fixed = TRUE, c("descriptive.sample .*", "descriptive.quantile.type7 .*", "descriptive.mean_interval interval", "standing.* (z|rank)",
+  "association.pearson_spearman .*", "association.pearson_interval .*", "trend.sen_kendall kendall_tau_b", "trend.ols .*",
+  "reliability.training_share ms_within", "reliability.* ms_.*", "reliability.* icc reml", "reliability.log_error (log_bias|log_sd|magnitude_error_correlation)",
+  "agreement.* bias", "agreement.heteroscedasticity .*", "agreement.limits.repeated within_variance", "agreement.deming .*",
+  "contrast.paired (difference|ci|p|signed_rank_p)", "contrast.independent (pairs.(ci|p|df|rank_p|games_howell_p|games_howell_ci)|rank_holm|omnibus.*)",
+  "contrast.repeated (omnibus.gg.(statistic|p)|omnibus.friedman.*|pairs.*|p_holm)", "multiplicity.holm .*",
+  "simulation.ensemble .*", "simulation.paired_designs .*", "simulation.window time_.*", "uncertainty.normal_mc .*")), collapse = "|"), ")$")
 lines <- grep("^#", readLines(commandArgs(TRUE)[1]), invert = TRUE, value = TRUE)
 for (l in strsplit(lines, " ")) assign(l[1], as.numeric(l[-1]))
 con <- file(commandArgs(TRUE)[2], "wb")
 out <- function(id, path, v, tol = "closed_form") for (i in seq_along(v))
   writeLines(paste(id, if (length(v) > 1) paste0(path, ".", i - 1) else path, tol, sprintf("%.17g", v[i]),
-    if (any(sapply(transcribed, grepl, paste(id, path)))) "formula" else "separate", sep = "\t"), con)
+    if (grepl(separate, sub(" +", " ", paste(id, gsub("\\.?[0-9]+(?=\\.|$)", "", path, perl = TRUE), if (tol == "reml") tol else "") |> trimws()))) "separate" else "formula", sep = "\t"), con)
 D <- "distribution"
 
 # Description
@@ -67,9 +72,11 @@ z <- icc(M, "agreement"); for (id in c("reliability.rater", "reliability.rater.p
 long <- data.frame(v = c(t(M)), s = factor(rep(1:n, each = 3)), o = factor(rep(1:3, n)))
 vc <- function(fit) { v <- as.data.frame(lme4::VarCorr(fit)); setNames(v$vcov, v$grp) }
 opt <- lme4::lmerControl(optCtrl = list(xtol_abs = 1e-12, ftol_abs = 1e-12))
-w <- vc(lme4::lmer(v ~ (1 | s), long, control = opt)); out(ids[["one_way"]], "icc", w[["s"]] / sum(w), "reml")
-w <- vc(lme4::lmer(v ~ o + (1 | s), long, control = opt)); out(ids[["consistency"]], "icc", w[["s"]] / sum(w), "reml")
-w <- vc(lme4::lmer(v ~ (1 | s) + (1 | o), long, control = opt)); out(ids[["agreement"]], "icc", w[["s"]] / sum(w), "reml")
+reml <- function(ids, w) for (id in ids) out(id, "icc", w[["s"]] / sum(w), "reml")
+w <- vc(lme4::lmer(v ~ (1 | s), long, control = opt)); reml(paste0(ids[["one_way"]], c("", ".point")), w)
+w <- vc(lme4::lmer(v ~ o + (1 | s), long, control = opt)); reml(paste0(ids[["consistency"]], c("", ".point")), w)
+w <- vc(lme4::lmer(v ~ (1 | s) + (1 | o), long, control = opt)); reml(c(paste0(ids[["agreement"]], c("", ".point")), "reliability.rater", "reliability.rater.point"), w)
+w <- vc(lme4::lmer(v ~ o + (1 | s), droplevels(long[long$o != 3, ]), control = opt)); reml(c("reliability.repeatability", "reliability.repeatability.point"), w)
 L <- log(M[, 1:2]); dl <- L[, 2] - L[, 1]; id <- "reliability.log_error"
 out(id, "log_bias", mean(dl)); out(id, "log_sd", sd(dl)); out(id, "error_cv", 100 * (exp(sd(dl) / sqrt(2)) - 1)); out(id, "ratio_limits", exp(mean(dl) + c(-1, 1) * qnorm(.975) * sd(dl)), D)
 out(id, "magnitude_error_correlation", cor(rowMeans(L), abs(dl - mean(dl))))

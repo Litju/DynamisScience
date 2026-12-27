@@ -134,7 +134,7 @@ def _pair(a, b, np, stats):
         # Delta method under bivariate normality, retaining within-person covariance.
         av_se = float(correction * np.sqrt(sd**2 / (n * v) + mean**2 * (va**2 + vb**2 + 2 * cov**2) / (8 * (n - 1) * v**3)))
     # The signed-rank test drops zero differences, so a rounding-only difference must be zero.
-    ranked = np.where(abs(d) <= resolution([*a.tolist(), *b.tolist()]), 0, d)
+    ranked = np.array([0 if abs(v) <= resolution(pair) else v for v, *pair in zip(d.tolist(), a.tolist(), b.tolist())])
     rank_method = "exact" if n <= 50 and np.all(ranked != 0) and len(np.unique(abs(ranked))) == n else "approx"
     return dict(n=n, df=df, difference=mean, ci=[mean - half, mean + half],
                 p=float(stats.ttest_1samp(d, 0).pvalue),
@@ -260,7 +260,7 @@ def repeated_measures(values: Sequence[Sequence[float | None]], *, subjects: Seq
         raise Refusal("INSUFFICIENT_DATA", "Provide identified rows and at least two distinct conditions.")
     if any(not isinstance(c, str) or not c for c in conditions) or len(set(conditions)) != len(conditions) or any(len(row) != len(conditions) for row in values):
         raise Refusal("INVALID_INPUT", "Every row must match the named conditions.")
-    cells = _cells([v for row in values for v in row], [s for s in subjects for _ in conditions],
+    cells = _cells([v for row in values for v in ordered(row)], [s for s in subjects for _ in conditions],
                    list(conditions) * len(subjects))
     complete = [s for s, row in cells.items() if all(c in row for c in conditions)]
     kept = set(complete)
