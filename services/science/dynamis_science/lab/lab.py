@@ -278,18 +278,22 @@ class Lab:
         digest = self.store.put("dataset", body, f"dataset/{r.name}")
         return dict(digest=digest, **body)
 
-    def tables(self, dataset: str) -> tuple[pl.DataFrame, pl.DataFrame]:
+    def _dataset(self, dataset: str) -> dict:
         body = self.store.get(dataset, "dataset")
         self._check_source(body)
+        return body
+
+    def tables(self, dataset: str) -> tuple[pl.DataFrame, pl.DataFrame]:
+        body = self._dataset(dataset)
         read = [pl.read_parquet(io.BytesIO(self.store.get_blob(body["tables"][role]))) for role in ("tests", "exposures")]
         return read[0], read[1]
 
     def roster(self, dataset: str) -> pl.DataFrame:
-        found = self.store.get(dataset, "dataset")["tables"].get("roster")
+        found = self._dataset(dataset)["tables"].get("roster")
         return pl.read_parquet(io.BytesIO(self.store.get_blob(found))) if found else pl.DataFrame({"athlete": sorted(set(self.tables(dataset)[1]["athlete"]))})
 
     def injuries(self, dataset: str) -> pl.DataFrame:
-        found = self.store.get(dataset, "dataset")["tables"].get("injuries")
+        found = self._dataset(dataset)["tables"].get("injuries")
         return pl.read_parquet(io.BytesIO(self.store.get_blob(found))) if found else data.NO_INJURIES
 
     def _people(self, dataset: str, who: squad.Who, known: list[str]) -> list[str]:
@@ -451,7 +455,9 @@ class Lab:
     def _search_plans(self, r: search.SearchPlans, tick) -> dict:
         fitted, panel, body = self.fitted(r.model)
         guards = [(g, *self.fitted(g.model)) for g in r.guards]
-        out = dict(model=r.model, name=body["name"], origin=body["origin"], method="search", version=search.VERSION, request=r.model_dump(mode="json"), **search.search(fitted, panel, body, r, guards, tick), parents=[g.model for g in r.guards], environment=environment())
+        origins = {body["origin"], *(other["origin"] for _, _, _, other in guards)}
+        origin = body["origin"] if len(origins) == 1 else "MIXED"
+        out = dict(model=r.model, name=body["name"], origin=origin, method="search", version=search.VERSION, request=r.model_dump(mode="json"), **search.search(fitted, panel, body, r, guards, tick), parents=[g.model for g in r.guards], environment=environment())
         return dict(digest=self.store.put("search_plans", out, f"search/{body['name']}"), **rounded(out))
 
     def _plan_question(self, r: question.PlanQuestion, tick) -> dict:
@@ -493,6 +499,7 @@ class Lab:
         kinds = {o["digest"]: o["kind"] for o in self.store.history()}
         if lost := [d for d in r.results if d not in kinds]:
             raise Refusal(f"No result {lost[0][:12]} in this workspace.")
+        self._lineage(r.results, kinds)
         body = dict(title=r.title, parents=r.results, method="brief", version=brief.VERSION, request=r.model_dump(mode="json"), **brief.write(r, [(d, kinds[d], self.store.get(d)) for d in r.results]), environment=environment())
         # what had already changed when the brief was written; a later replay may find more, so it is not compared
         sources = [b if "sheet_name" in b else self.store.get(b["model"], "fit_model") for b in map(self.store.get, r.results) if "sheet_name" in b or kinds.get(b.get("model")) == "fit_model"]
@@ -677,8 +684,9 @@ class Lab:
         t = self.store.get(twin, "twin")
         if not pooled:
             return t, self.draws(t)
+        self._dataset(t["dataset"])
         p = self.store.get(pooled, "pool")
-        if twin not in p["twins"]:
+        if twin not in p["twins"] or p["dataset"] != t["dataset"]:
             raise Refusal(f"{t['athlete']} is not part of that squad model.")
         if p["status"] != "SUPPORTED":
             raise Refusal("Across the squad, training does not improve forecasts of unseen tests, so the squad model cannot be used.")
@@ -687,6 +695,7 @@ class Lab:
             return {**t, "status": "SUPPORTED"}, simulate.Draws(len(t["series"]["dose"]), **{k: stored[k][row].astype(float) for k in stored.files})
 
     def draws(self, twin: dict) -> simulate.Draws:
+        self._dataset(twin["dataset"])
         with np.load(io.BytesIO(self.store.get_blob(twin["draws_file"]))) as stored:
             return simulate.Draws(len(twin["series"]["dose"]), **{k: stored[k] for k in stored.files})
 
@@ -804,6 +813,7 @@ class Lab:
         twins = {d: self.store.get(d, "twin") for d in dict.fromkeys(digests)}
         if len({t["dataset"] for t in twins.values()}) != 1 or len({t["dose"] for t in twins.values()}) != 1:
             raise Refusal("Compare models built from one dataset and one training measure.")
+        self._dataset(next(iter(twins.values()))["dataset"])
         if len({(t["athlete"], t["metric"]) for t in twins.values()}) != len(twins):
             raise Refusal("Choose one model for each athlete and outcome.")
         informed = {d: p for p in pools for d in self.store.get(p, "pool")["twins"]}
@@ -1023,14 +1033,9 @@ class Lab:
         reader.store = _ReadOnly(self.store)
         return getattr(reader, method)(request, tick)
 
-    def _export(self, r: Export, tick) -> dict:
-        path = Path(r.path)
-        if path.suffix != ".zip" or not path.parent.is_dir():
-            raise Refusal("Export to a .zip file in an existing folder.")
-        if path.exists():
-            raise Refusal(f"{path.name} already exists; choose another name.")
-        chain, queue = {}, [r.digest]
-        kinds = {o["digest"]: o["kind"] for o in self.store.history()}
+    def _lineage(self, roots, kinds, *, exporting=False):
+        """Recheck source permissions even for frozen, pre-policy computations."""
+        chain, queue = {}, list(roots)
         while queue:
             digest = queue.pop()
             if digest in chain:
@@ -1038,11 +1043,23 @@ class Lab:
             if digest not in kinds:
                 raise Refusal(f"No object {digest[:12]} in this workspace.")
             chain[digest] = self.store.get(digest)
+            if chain[digest].get("origin") == "UNSTATED":
+                raise Refusal("Unstated origin is quarantined. Re-admit with permission.")
             if kinds[digest] in ("sheet", "dataset"):
-                self._check_source(chain[digest], exporting=True)
+                self._check_source(chain[digest], exporting=exporting)
             queue += [chain[digest][k] for k in ("twin", "dataset", "sheet", "model", "experiment") if k in chain[digest]] + chain[digest].get("twins", []) + chain[digest].get("parents", [])
             asked = chain[digest].get("request", {})
             queue += [asked["pool"]] if asked.get("pool") else asked.get("pools", [])
+        return chain
+
+    def _export(self, r: Export, tick) -> dict:
+        path = Path(r.path)
+        if path.suffix != ".zip" or not path.parent.is_dir():
+            raise Refusal("Export to a .zip file in an existing folder.")
+        if path.exists():
+            raise Refusal(f"{path.name} already exists; choose another name.")
+        kinds = {o["digest"]: o["kind"] for o in self.store.history()}
+        chain = self._lineage([r.digest], kinds, exporting=True)
         temporary = path.with_suffix(".partial")
         with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as bundle:
             for digest, body in chain.items():
@@ -1086,7 +1103,7 @@ def _source_rights(origin: str, supplied: str) -> str:
     if origin not in ("SYNTHETIC", "EMPIRICAL"):
         raise Refusal("Declare the source as measured or synthetic before admission. Unstated origin is quarantined.")
     rights = supplied.strip()
-    if origin == "EMPIRICAL" and (not rights or rights.casefold() == "not stated"):
+    if origin == "EMPIRICAL" and (not rights or rights.casefold() in {"not stated", "unknown", "none", "null", "n/a", "unspecified"}):
         raise Refusal("Describe the permission, agreement, or licence for using this measured data.")
     return rights or "Not stated"
 

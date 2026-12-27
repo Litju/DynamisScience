@@ -50,9 +50,11 @@ def write(r: WriteBrief, found: list[tuple[str, str, dict]]) -> dict:
     order = list(dict.fromkeys(KINDS.values()))
     rows.sort(key=lambda q: order.index(q[0]))
     kinds = {q[0] for q in rows}
-    if any("SYNTHETIC" in o for o in origins):
+    evidence = set(origins) - {"DESIGN"}
+    origin = "DESIGN" if not evidence else next(iter(evidence)) if len(evidence) == 1 else "MIXED"
+    if "MIXED" in evidence or "SYNTHETIC" in evidence:
         cautions.insert(0, "Some of this rests on synthetic data. It shows how the method works, not how people respond.")
-    if "Experiment" not in kinds:
-        cautions.insert(0, "Nothing here comes from an experiment, so it does not show that one thing causes another.")
+    if "Experiment" not in kinds or not any(k == "analyse_experiment" and b.get("kept") for _, k, b in found):
+        cautions.insert(0, "There is no experiment with verified conduct here, so this evidence does not show that one thing causes another.")
     return dict(reading=r.conclusion, question=r.question, alternatives=r.alternatives, next_step=r.next_step, tables=[dict(title="What it rests on", head=["Kind", "Result", "Origin", "Status", "Record"], rows=rows)], cautions=cautions, checks=[], left_out=0,
-                origin="SYNTHETIC" if all(o == "SYNTHETIC" for o in origins) else "MIXED" if any(o == "SYNTHETIC" for o in origins) else origins[0], figure=None)
+                origin=origin, figure=None)
