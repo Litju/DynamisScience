@@ -29,8 +29,8 @@ A consumer pinned to the 0.1.0 digest keeps working: `registry.historical("0.1.0
 6. **Identical independent replicates** give no mean interval, with a reason, instead of an interval of zero width.
 7. **Covariance checks** are relative to each pair of inputs. An impossible correlation between small inputs is now refused even when another input is large.
 8. **Pearson** is limited to [-1, 1]. Rounding could previously return 1.0000000000000002.
-9. **Booleans and numeric strings** are refused in every numeric argument. Flags such as `interval` and `ratio_scale` accept only `true` or `false`. Text and mappings are refused where a list is expected.
-10. **The signed-rank test** treats a difference that is only rounding as zero, so its p value can change for such data.
+9. **Booleans and numeric strings** are refused in every numeric argument. Flags such as `interval` and `ratio_scale` accept only `true` or `false`. Text, mappings and sets are refused where a list is expected.
+10. **Rounding-only differences** within one pair count as zero in the signed-rank test and in Passing-Bablok slopes, so those results can change for such data.
 11. **Shrinkage** gives the right weight when the sum of the two variances exceeds binary64, where 0.1.0 returned a weight of zero.
 
 ## Migrate
