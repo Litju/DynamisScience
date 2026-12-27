@@ -76,6 +76,11 @@ def propose(lab: Lab, question: str, dataset: str | None, twin_digest: str | Non
 def _propose(lab: Lab, question: str, dataset: str | None, twin_digest: str | None, team: Squad | None) -> Proposal:
     """Read-only. With ``team``, plans fit many athletes; otherwise the question is about one model. Raises Refusal when the question is out of scope or not understood."""
     text = question.lower().strip()
+    if text == "synthetic pulse study":
+        request = CAPABILITIES["research"][0]().model_dump()
+        return Proposal(question, "Preview a synthetic pulse study and a separate randomized crossover",
+                        (Step("research", request, "Day 14, force and velocity, up to three pulses, seed 7031"),),
+                        notes=("500 draws per design. Known Gaussian parameters. Save synthetic evidence only.",))
     records = _records(lab, question, text, dataset, team) if team else None
     if records and not EXCEPTION.search(text):
         return records

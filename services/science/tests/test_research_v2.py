@@ -89,7 +89,7 @@ def test_pulse_tail_against_exact_normal_law():
         compare(twin, 0, 2)
 
 
-def test_shared_study_replay_and_export(tmp_path):
+def test_shared_study_replay_and_export(tmp_path, capsys):
     import json
     import zipfile
     from dynamis_science.lab.lab import Lab
@@ -97,7 +97,17 @@ def test_shared_study_replay_and_export(tmp_path):
     lab = Lab(tmp_path/"study")
     preview = lab.look("research", {})
     assert not lab.store.history()
-    saved = lab.call("research", {}, actor="local-agent")
+    from dynamis_science.lab import guide
+    proposal = guide.propose(lab, "synthetic pulse study", None)
+    assert not lab.store.events()
+    saved, = guide.approve(lab, proposal)
+    assert lab.store.events()[0]["actor"] == guide.ACTOR
+    assert saved == lab.call("research", {})
+    assert lab.store.events()[0]["actor"] == "researcher"
+    from dynamis_science.lab.__main__ import main
+    assert main([str(tmp_path/"study"), "research", "{}"]) == 0
+    assert json.loads(capsys.readouterr().out) == saved
+    assert lab.store.events()[0]["actor"] == "command line"
     assert preview["result"] == saved["result"]
     assert lab.call("replay", {"digest": saved["digest"]})["matches"]
     package = tmp_path/"study.zip"
@@ -120,6 +130,7 @@ def test_native_study_revision(qtbot, tmp_path):
     for index in range(7):
         page.track.setCurrentIndex(index)
     page.freeze()
+    assert page.lab.store.events()[0]["actor"] == "researcher"
     saved = page.run["digest"]
     page.day.setValue(16)
     assert not page.save.isEnabled()
@@ -127,6 +138,14 @@ def test_native_study_revision(qtbot, tmp_path):
     page.reopen()
     assert page.day.value() == 14
     assert page.run["digest"] == saved
+    from dynamis_science.lab import guide
+    from dynamis_science.lab.ui.window import settle
+    window.ask("synthetic pulse study")
+    assert page.lab.store.events()[0]["actor"] == "researcher"
+    window.run_proposal(guide.propose(page.lab, "synthetic pulse study", None))
+    settle(window)
+    assert page.run["digest"] == saved
+    assert page.lab.store.events()[0]["actor"] == guide.ACTOR
 
 
 def test_prespecified_reference_study():

@@ -84,13 +84,13 @@ class ResearchPage:
     def preview(self):
         request = dict(cutoff=self.day.value(), budget=self.count.value(), velocity=self.velocity.isChecked())
         self.run = self.lab.look("research", request)
-        self.status.setText("Preview only. Fixed Gaussian model and 500 draws per design. No training advice.")
+        self.status.setText("Preview only. Fixed Gaussian model and 500 draws per design. Ask for a synthetic pulse study to review the default plan.")
         self.save.setEnabled(True)
         self.export.setEnabled(False)
         self.draw()
 
     def freeze(self):
-        saved = self.lab.call("research", self.run["request"], actor="local-agent")
+        saved = self.lab.call("research", self.run["request"])
         if saved["result"] != self.run["result"]:
             self.blank("Preview no longer matches. Inspect the saved revision.")
             return

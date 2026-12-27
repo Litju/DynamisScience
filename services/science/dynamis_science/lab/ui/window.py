@@ -28,7 +28,7 @@ OPENS = dict(squad=("scenario", "plans"), rank=("sim", "match"), sweep=("sim", "
              load_check=("twin", "load"), after_match=("twin", "after"), real_change=("twin", "change"), availability=("sim", "available"), return_plan=("scenario", "back"))
 HOME = dict(twin="models", scenario="plans")   # what a page shows when no tool is asked for
 
-STEPS = dict(squad="Compare plans", rank="Compare athletes", sweep="Map tapers", stress="Value each session", sensitivity="Find what matters", simulate="Compare plans",
+STEPS = dict(research="Freeze the synthetic study", squad="Compare plans", rank="Compare athletes", sweep="Map tapers", stress="Value each session", sensitivity="Find what matters", simulate="Compare plans",
              check_data="Check the data", calibrate="Build a model", pool="Build the squad model", replay="Recompute a result", export="Export a result", load_check="Check the load", after_match="Measure recovery after matches", real_change="Check for real change",
              availability="Simulate availability", return_plan="Lay out the return")
 
@@ -432,12 +432,20 @@ class Window(QMainWindow):
     def run_proposal(self, proposal: guide.Proposal):
         def done(out):
             self.session.reload()
-            self.adopt(proposal)
+            if proposal.steps[0].capability == "research":
+                self.card.hide()
+                self.go("research")
+                page = self.pages["research"]
+                page.previous.setCurrentIndex(page.previous.findData(out[0]["digest"]))
+                page.reopen()
+            else:
+                self.adopt(proposal)
             if found := [x["digest"][:12] for x in out if x.get("digest")]:
                 self.tell(f"The assistant ran this and saved it as {', '.join(found)}.")
 
         def failed(error):
-            self.adopt(proposal)   # shows the same limits on the page, where they can be resolved or accepted
+            if proposal.steps[0].capability != "research":
+                self.adopt(proposal)
             self.tell(str(error))
         self.work("assistant", lambda: guide.approve(self.session.lab, proposal), done, failed)
 

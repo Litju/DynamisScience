@@ -996,7 +996,10 @@ class Lab:
     # evidence ---------------------------------------------------------------------------------
 
     def _research(self, r: Research, tick):
-        from . import dynamic, mechanics, observations, trial
+        try:
+            from . import dynamic, mechanics, observations, trial
+        except ImportError as exc:
+            raise Refusal("The matching DynamisStats research provider is unavailable.") from exc
 
         protocol = trial.register(r.seed+3)
         plan = dict(origin="SYNTHETIC", protocol=protocol)
