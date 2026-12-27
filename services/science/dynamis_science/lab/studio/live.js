@@ -4,10 +4,9 @@ const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"
 const post = async (action, body = {}) => { const a = await (await fetch(action, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json(); if (typeof a.refused === 'string') throw Error(a.refused); return a; };
 
 // saving: the same request that the screen shows ---------------------------------------------------
-async function save(S, kit) {
-  const {E, who, tell, fits} = kit, ids = who(), o = {metric: S.metric, ids, H: S.days, explore: S.explore, applies: fits, plans: S.plans, plan: S.plans[S.sel], top: Math.min(S.top, ids.length - 1), scale: S.scale}, kind = S.at === 'match' ? 'rank' : S.at === 'sim' ? 'forecast' : S.lens.plan === 'session' ? 'session_value' : 'squad';
+async function save(shown, tell) {
   tell('Saving…');
-  try { const out = await post('save', {capability: kind, request: E.ASK[kind](o)}); tell(`Saved as ${out.digest.slice(0, 12)}, with its data and models.${out.left_out.length ? ` ${out.left_out.length} left out.` : ''}`); }
+  try { const out = await post('save', shown); tell(`Saved as ${out.digest.slice(0, 12)}, with its data and models.${out.left_out?.length ? ` ${out.left_out.length} left out.` : ''}`); }
   catch (e) { tell('Not saved. ' + esc(e.message)); }
 }
 
