@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+from hashlib import sha256
 import tempfile
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from pydantic import TypeAdapter
 
 from .. import analyse, brief, engines, experiment, models, search, sheets
 from ..lab import presentation
+from ..store import canonical
 from ..response import Refusal
 from ..sheets import rows
 
@@ -33,6 +35,52 @@ def start(lab) -> dict:
     return dict(sheets=out, results=results, models=kept, plans=plans, experiments=[dict(digest=e["digest"], at=e["created_at"], name=e["name"][len("experiment/"):]) for e in lab.store.history("experiment/")], outcomes=[dict(digest=e["digest"], at=e["created_at"], name=e["name"][len("outcome/"):]) for e in lab.store.history("outcome/")[:50]],
                 briefs=[dict(digest=e["digest"], at=e["created_at"], name=e["name"][len("brief/"):]) for e in lab.store.history("brief/")], write=brief.WriteBrief.model_json_schema(),
                 register=experiment.RegisterExperiment.model_json_schema(), judge=experiment.AnalyseExperiment.model_json_schema(), fit=models.FitModel.model_json_schema(), project=models.ProjectModel.model_json_schema(), search=search.SearchPlans.model_json_schema(), steps=TypeAdapter(sheets.Step).json_schema(), methods=analyse.Analyse.model_json_schema(), units=sorted(sheets.QUANTITY), engines=engines.status())
+
+
+def records(lab, body: dict) -> dict:
+    """Inspect the ledger through the same withdrawal filter as other Studio views."""
+    if body.get("action") == "programme":
+        return lab.call("programme", body["request"], actor="studio")
+    entries = lab.store.history()
+    if not body.get("digest"):
+        return {"entries": entries}
+    digest = str(body["digest"])
+    entry = next((e for e in entries if e["digest"] == digest), None)
+    if not entry:
+        raise Refusal("No saved record with that identity.")
+    if body.get("action") == "replay":
+        return lab.call("replay", dict(digest=digest), actor="studio")
+    record = presentation(lab.store.get(digest, entry["kind"]))
+    keys = ("status", "origin", "request", "limits", "withdrawn", "providers", "environment")
+    return {"entry": entry, "details": {k: record[k] for k in keys if k in record},
+            "programme": record.get("result") if entry["kind"] == "programme" else None}
+
+
+def pulse(lab, body: dict) -> dict:
+    """Synthetic studies only. A freeze binds the exact preview, including provider identity."""
+    action = body["action"]
+    if action == "history":
+        return {"runs": [dict(digest=e["digest"], at=e["created_at"], version=e["version"])
+                         for e in lab.store.history("Pulse study") if e["kind"] == "research"][:100]}
+    if action in ("open", "replay"):
+        digest = str(body["digest"])
+        record = lab.store.get(digest, "research")
+        if action == "open":
+            return dict(digest=digest, **presentation(record))
+        return lab.call("replay", dict(digest=digest), actor="studio")
+    if action not in ("preview", "freeze"):
+        raise Refusal("Unknown study action.")
+    request = body["request"]
+    result = lab.look("research", request)
+    identity = sha256(canonical(result).encode()).hexdigest()
+    if action == "preview":
+        return dict(preview=identity, **result)
+    if body.get("preview") != identity:
+        raise Refusal("The preview changed. Inspect the new study before freezing.")
+    saved = lab.call("research", request, actor="assistant" if body.get("assisted") is True else "studio")
+    if saved["result"] != result["result"]:
+        raise Refusal("The saved calculation differs from the preview. Inspect the frozen record.")
+    return saved
 
 
 def from_file(lab, body: dict) -> dict:
