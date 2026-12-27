@@ -33,7 +33,7 @@ from .store import Workspace, canonical, rounded
 
 RANGE_MARGIN = 0.15   # tolerated departure from the athlete's observed 7- and 28-day dose range
 MAX_HORIZON = 84
-SOURCES = ("domains.py", "data.py", "response.py", "simulate.py", "pool.py", "squad.py", "sheets.py", "analyse.py", "models.py", "joint.py", "search.py", "experiment.py", "question.py", "brief.py", "methods.py", "engines.py", "monitor.py", "availability.py", "comeback.py", "lab.py")
+SOURCES = ("domains.py", "data.py", "response.py", "simulate.py", "pool.py", "squad.py", "sheets.py", "analyse.py", "models.py", "joint.py", "search.py", "experiment.py", "question.py", "brief.py", "methods.py", "engines.py", "monitor.py", "availability.py", "comeback.py", "lab.py", "observations.py", "dynamic.py", "mechanics.py", "trial.py")
 
 
 class Cancelled(Exception):
@@ -155,7 +155,16 @@ class Pool(Request):
     seed: Annotated[int, Field(ge=0, le=2**31)] = 1
 
 
-CAPABILITIES = {  # name -> (request type, writes to the workspace or disk)
+class Research(Request):
+    """Compare synthetic pulse designs and inspect an independent randomized calibration experiment."""
+    cutoff: int = Field(default=14, ge=2, le=28, strict=True)
+    budget: int = Field(default=3, ge=1, le=6, strict=True)
+    velocity: bool = True
+    seed: int = Field(default=7031, ge=1, le=1000000, strict=True)
+
+
+CAPABILITIES = {
+    "research": (Research, True),  # name -> (request type, writes to the workspace or disk)
     "import_data": (ImportData, True), "check_data": (CheckData, False), "calibrate": (Calibrate, True), "pool": (Pool, True),
     "simulate": (Simulate, True), "sensitivity": (Sensitivity, True), "sweep": (Sweep, True),
     "stress": (Stress, True), "squad": (SquadSimulate, True), "rank": (Rank, True),
@@ -169,7 +178,7 @@ CAPABILITIES = {  # name -> (request type, writes to the workspace or disk)
 }
 
 
-FROM_REQUEST = ("pool", "squad", "rank", "forecast", "squad_sweep", "session_value", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief")   # results that hold their whole request
+FROM_REQUEST = ("research", "pool", "squad", "rank", "forecast", "squad_sweep", "session_value", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief")   # results that hold their whole request
 DESCRIBED = ("load_check", "after_match", "real_change", "programme", "availability", "return_plan")   # stored under their own name
 
 
@@ -986,6 +995,30 @@ class Lab:
 
     # evidence ---------------------------------------------------------------------------------
 
+    def _research(self, r: Research, tick):
+        from . import dynamic, mechanics, observations, trial
+
+        protocol = trial.register(r.seed+3)
+        plan = dict(origin="SYNTHETIC", protocol=protocol)
+        parent = hashlib.sha256(("pulse_protocol\n" + canonical(plan)).encode()).hexdigest()
+        tick(.1)
+        channels = ("force", "velocity") if r.velocity else ("force",)
+        try:
+            twin = dynamic.filter_twin(observations.fixture(r.seed), "P00", r.cutoff, channels=channels)
+            tick(.35)
+            scenarios = mechanics.compare(twin, r.budget, r.seed+1)
+            tick(.75)
+            self.store.put("pulse_protocol", plan, "Pulse study protocol")
+            experiment = trial.conduct(protocol, r.seed+4)
+        except (ValueError, ImportError) as error:
+            raise Refusal(str(error)) from error
+        tick(.95)
+        body = rounded(dict(origin="SYNTHETIC", status="exploratory", parents=[parent],
+                            request=r.model_dump(), environment=environment(),
+                            limits=[dict(message=v) for v in (twin["limits"], scenarios["limits"], protocol["assumptions"])],
+                            result=dict(state=twin, scenarios=scenarios, protocol=protocol, trial=experiment)))
+        return dict(digest=self.store.put("research", body, "Pulse study"), **body)
+
     def _replay(self, r: Replay, tick) -> dict:
         kind = next((o["kind"] for o in self.store.history() if o["digest"] == r.digest), None)
         if kind not in ("twin", "pool", "simulation", "sensitivity", "sweep", "stress", "sheet", "analyse", *FROM_REQUEST, *DESCRIBED):
@@ -1199,6 +1232,15 @@ def summary_text(body: dict, kind: str, digest: str) -> str:
     lines = [f"# {kind.replace('_', ' ').capitalize()} {digest[:12]}", "", f"Data origin: **{body['origin']}**", f"Status: **{body.get('status', 'n/a')}**"]
     lines += [f"- {limit['message']}" for limit in body.get("limits", [])]
     lines += [f"- **Do not use `below_count` and `chance_below` in this record.** {reason}" for reason in withdrawn_from(body)]
+    if kind == "research":
+        study = body["result"]
+        p = study["state"]["forecast"]["force"]
+        fit = study["trial"]["fit"]
+        lines += ["", f"Next-day force forecast in N, mean {p['mean']:.2f}, 95% interval [{p['low']:.2f}, {p['high']:.2f}].",
+                  f"Separate synthetic crossover B minus A posterior mean {fit['posterior_mean']:.2f} N "
+                  f"(SD {fit['posterior_sd']:.2f} N).", "", "Pulses | Mean impulse (N s) | Lower decile mean (N s)", "---|---|---"]
+        lines += [f"{d['repetitions']} | {d['mean_ns']:.2f} | {d['lower_tail_ns']:.2f}" for d in study["scenarios"]["designs"]]
+        return "\n".join(lines)
     if kind in ("analyse", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief"):
         if kind == "write_brief":
             lines[0] = f"# {body['title']}"

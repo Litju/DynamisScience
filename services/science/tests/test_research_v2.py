@@ -87,3 +87,43 @@ def test_pulse_tail_against_exact_normal_law():
     assert abs(result["confirmation"]["lower_tail_ns"] - exact) < .6
     with pytest.raises(ValueError):
         compare(twin, 0, 2)
+
+
+def test_shared_study_replay_and_export(tmp_path):
+    import json
+    import zipfile
+    from dynamis_science.lab.lab import Lab
+    from dynamis_science.lab.response import Refusal
+    lab = Lab(tmp_path/"study")
+    preview = lab.look("research", {})
+    assert not lab.store.history()
+    saved = lab.call("research", {}, actor="local-agent")
+    assert preview["result"] == saved["result"]
+    assert lab.call("replay", {"digest": saved["digest"]})["matches"]
+    package = tmp_path/"study.zip"
+    lab.call("export", dict(digest=saved["digest"], path=str(package)))
+    with zipfile.ZipFile(package) as z:
+        assert json.loads(z.read(f"objects/research-{saved['digest']}.json"))["result"] == saved["result"]
+        assert any("pulse_protocol" in name for name in z.namelist())
+    with pytest.raises(Refusal):
+        lab.call("research", {"cutoff": 50})
+
+
+def test_native_study_revision(qtbot, tmp_path):
+    from dynamis_science.lab.ui.window import Window
+    window = Window(str(tmp_path/"ui"))
+    qtbot.addWidget(window)
+    window.resize(1024, 720)
+    window.show()
+    window.go("research")
+    page = window.pages["research"]
+    for index in range(7):
+        page.track.setCurrentIndex(index)
+    page.freeze()
+    saved = page.run["digest"]
+    page.day.setValue(16)
+    assert not page.save.isEnabled()
+    page.preview()
+    page.reopen()
+    assert page.day.value() == 14
+    assert page.run["digest"] == saved
