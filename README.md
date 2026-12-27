@@ -2,7 +2,7 @@
 
 [Explore the synthetic V2 pulse study and qualification limits](docs/lab/v2-report.md). The standalone candidate remains under review.
 
-**A Windows-first scientific research workstation and Performance OS, built with Python and native Qt Widgets.**
+**A local-first scientific research workstation for Windows.**
 
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![PySide6](https://img.shields.io/badge/PySide6-Qt%20Widgets-41CD52?logo=qt&logoColor=white)
@@ -15,14 +15,14 @@ Start with a question or a table of prepared measurements. Use [the Lab](docs/la
 
 ## What it does
 
-DynamisScience brings two local workflows into one desktop application:
+Studio opens the interactive research environment in a local browser window. Python runs the scientific methods and serves the session on loopback. The separate Qt desktop retains these workflows.
 
 - **Research:** project and study authoring, dataset admission and quality control, cohort resolution, frozen analysis plans, qualified runs, diagnostics, evidence, lineage and versioned reports.
 - **Performance OS:** Squad Command, Athlete 360, planning, monitoring, performance tests, match/pose inspection, research links and practitioner reports.
 
 The research workspaces are **Overview & Protocol**, **Dataset & Cohort**, **Exploration & Signals**, **Analysis Plan & Runs**, **Evidence & Report**, and **Series of experiments**. The series workflow compares version-bound individual experiments descriptively, with explicit design checks and participant/report drill-down. The Performance OS follows **Today → Plan → Monitor → Test → Research → Report**.
 
-The interface uses PySide6/Qt Widgets, pyqtgraph for interactive signals, and Matplotlib for scientific figures and PNG/PDF/SVG exports. Scientific methods and persistent application logic run directly in Python. The desktop application does not require Node.js, a browser runtime, or a local HTTP server.
+The separate desktop uses PySide6/Qt Widgets, pyqtgraph for interactive signals, and Matplotlib for scientific figures and PNG/PDF/SVG exports. Scientific methods and persistent application logic run directly in Python. The desktop application does not require Node.js, a browser runtime, or a local HTTP server.
 
 ![Native Performance OS Squad Command](docs/desktop/evidence/g3-performance-today.png)
 
@@ -34,18 +34,12 @@ Install Python 3.12+ and `uv`, then:
 
 ```powershell
 uv sync --locked --directory services/science
-$env:DYNAMISSCIENCE_DATA_ROOT = 'D:\datasets\DynamisScience'
-uv run --directory services/science python -m dynamis_science.desktop
+uv run --directory services/science python -m dynamis_science.lab.studio D:\Research\MyLab
 ```
 
-The private data root must be an absolute directory outside the repository. On first launch, the application initializes the SQLite WAL research store there or prompts you to choose a root. Admitted research snapshots and user records remain outside Git.
+Choose an empty directory or an existing Lab workspace. In Studio, open **Twin study** for the synthetic study or **Sheet** to admit a prepared table. In the squad view select the dataset revision before building models. The historical Qt desktop runs with `python -m dynamis_science.desktop` in the service environment and uses a separate private data root.
 
-To build the Windows one-directory application and per-user installer:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File services/science/scripts/build_windows.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File services/science/scripts/test_windows_installer.ps1
-```
+Package only in an owned QA scratch directory through `services/science/scripts/qa_run.py run` with the Windows build script. Record the exact source, installer and executable hashes. Development packages require independent validation before distribution.
 
 The installer includes a deterministic synthetic fixture only. It does not include private Mendeley or MoveSmart records. Installation and uninstall do not remove the configured data root. Qt and Python dependency notices are available under **Help → Open-source licenses** and in [the licensing notice](docs/desktop/THIRD_PARTY_LICENSES.md).
 

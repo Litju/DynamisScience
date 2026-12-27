@@ -1,4 +1,4 @@
-param([string]$AppVersion = "0.1.0", [switch]$TestIdentity)
+param([string]$AppVersion = "2.0.0.dev1", [switch]$TestIdentity)
 
 $ErrorActionPreference = "Stop"
 

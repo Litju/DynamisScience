@@ -307,7 +307,7 @@ def main(argv: list[str]) -> int:
         print(f"This workspace could not be opened. {error}")
         return 1
     server, address = serve(studio)
-    if not studio.dataset and not studio.lab.store.history("sheet/"):
+    if not studio.lab.store.history("dataset/") and not studio.lab.store.history("sheet/"):
         address += "research.html#pulse"
     if "--quiet" in argv and "--write-ready" in argv:
         # A windowless qualification run cannot print the temporary loopback address.

@@ -1,6 +1,6 @@
 [project]
 name = "dynamis-science-service"
-version = "0.1.0"
+version = "2.0.0.dev1"
 description = "Native scientific research workstation and Performance OS for DynamisScience"
 requires-python = ">=3.12"
 license = { text = "Proprietary. All rights reserved. See LICENSE." }

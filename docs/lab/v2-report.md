@@ -4,7 +4,9 @@
 
 ## Desktop and scientific tools
 
-Use the existing [desktop application](../../README.md) for interactive research and Performance OS. The experimental pulse study remains available through the Lab service and command line. Its separate native page and assistant shortcut have been removed. The earlier walkthrough images are historical only.
+Launch the restored interactive Studio. Open **Twin study** or type “synthetic twin study” in **Ask**. Select a synthetic participant, time cutoff and channels. Compare the forecast with the observed tracks, inspect the separate crossover and check correlation sensitivity in **Scenarios**. Freeze, reopen and replay the exact revision. A change creates a new preview. The synthetic participant streams and crossover are independent simulations even when labels match.
+
+The Studio shell, palette, navigation, components and interactive 3D environment remain the design authority. Keep the existing desktop available for its historical workflows.
 
 From the checkout root with the matching environment, run the synthetic qualification without opening a workspace.
 
@@ -28,7 +30,7 @@ The CLI command `python -m dynamis_science.lab WORKSPACE research '{}'` saves th
 | C #22 | Immutable synthetic records, event and knowledge time, units, vertical frame, duplicate refusal, original sample times and trapezoidal impulse | No general raw-device admission, anti-aliasing, curve registration, functional PCA or simultaneous testing |
 | D #23 | Exact scalar stationary Gaussian transition, independent force and velocity errors, batch covariance oracle, stale refusal and next-day predictive interval | Fixed slopes, noise and five-day decay. No learned physiology, intervention response, smoothing, correlated errors, nonlinear identification or empirical validation |
 | E #24 | Analytic half-sine vs sampled integral, correlated Gaussian session pulses, exhaustive count frontier, lowest decile mean and separate confirmation stream | One through six pulses. No calibrated physical solver, surrogate, chronic coupling, schedule recommendation or global sensitivity qualification |
-| F #25 | Existing desktop and Lab navigation preserved. Study service, saved protocol, CLI replay and ZIP retained | Separate research page withdrawn by owner direction |
+| F #25 | Existing desktop and Lab navigation preserved. Study service, saved protocol, CLI replay and ZIP retained | Synthetic study integrated in Studio. General workflow editing, practitioner testing and full parity remain open |
 | G | Integrated parity checks distinguish CLI, assistant and manual event actors. [Prespecified protocol](v2-protocol.md) at f6582e3 and [repeated summary](v2-synthetic.json). See test_research_v2.py and scripts/qualify_research.py | Source evidence only. Independent review, empirical calibration and disconnected installation remain blocked |
 
 All four forecast variants used 640 outcomes from 128 unseen simulated individuals. The combined model's RMSE was 18.76 N, versus 18.81 N with force alone, 21.64 N for last force and 22.33 N for historical mean. Combined interval coverage was 607/640 with mean width 73.08 N. The paired difference in negative log density was −0.00299 with SE 0.00233. There is no clear velocity benefit. The crossover posterior mean bias was −0.0135 N and 121/128 intervals covered 5 N. These checks use the assumed generator and fixed coefficients. They do not measure generalization to athletes.
@@ -37,7 +39,7 @@ All four forecast variants used 640 outcomes from 128 unseen simulated individua
 
 The exact Gaussian transition needs no time discretization. Conditional Gaussian inference needs no sampling and enumeration covers all six feasible counts. SciML, ModelingToolkit and SciMLSensitivity remain candidates for identifiable nonlinear models with solver convergence studies. Turing requires a nonconjugate benchmark with chain and calibration diagnostics. JuMP requires a larger constrained schedule benchmark. R mixed models and GAMs need independent design and missingness checks. These are scope decisions, with no comparative runtime claim or new dependency download.
 
-[Source receipts](v2-stack.tsv) list each predecessor. The final qualification head and tree are recorded on its draft PR to avoid a self-referential hash. No approval or release. Preserve RES-587, RES-986, RES-999 and RES-977. Require independent science and code review, rights-approved data, clean offline upgrade, repair, rollback, removal and owner walkthrough before acceptance.
+[Source receipts](v2-stack.tsv) list each predecessor. These are local branch heads. Verify the final qualification commit and tree separately before promotion. No approval or release. Preserve RES-587, RES-986, RES-999 and RES-977. Require independent science and code review, rights-approved data, clean offline upgrade, repair, rollback, removal and owner walkthrough before acceptance.
 
 ## Resource incident
 
