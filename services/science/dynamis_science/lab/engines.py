@@ -1,9 +1,8 @@
 """Runs one scientific method in Julia or R as a separate, bounded process, and checks what comes back.
 
-A job is a folder with ``job.txt`` (names and numbers) and one ``.f64`` file per array: exact little-endian doubles,
-so nothing is lost in text. Workers get numbers and group codes only. Names, notes and other text never leave the
-application, so text inside an imported file cannot act on a worker.
-
+The restricted JSON Lines protocol carries only identifiers, shapes, offsets and finite numbers.
+Input tensors are Arrow IPC, Float64, column-major. Base R and Julia read their contiguous
+data buffers directly and return non-null Arrow Float64 buffers with JSON shape descriptors.
 There is no server: a process starts for one job and ends with it. On Windows a job object limits its memory and ends
 it, with everything it started, when the job is cancelled, runs too long, or the application itself dies.
 """
@@ -11,6 +10,8 @@ from __future__ import annotations
 
 import ctypes
 import hashlib
+import json
+import math
 import os
 import shutil
 import subprocess
@@ -23,11 +24,16 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+import pyarrow as pa
 
 from .response import Refusal
 
 HERE = Path(__file__).parent / "workers"
-VERSION = "worker@1.0.0"
+VERSION = "worker@2.0.0"
+# Keep the existing Windows regression runtime in the tested matrix. Evidence
+# identifies the actual version. Never treat one runtime as proof of the other.
+PIN = {"r": ("4.6.2",), "julia": ("1.13.5", "1.12.0")}
+MAX_CONTROL = 16384
 MAX_VALUES = 5_000_000      # doubles in or out of one job: 40 MB
 ENGINES = {
     "r": dict(name="R", variable="DYNAMIS_R", program="Rscript.exe" if os.name == "nt" else "Rscript", script="worker.R"),
@@ -81,7 +87,10 @@ def find(engine: str) -> Runtime:
     for path in _places(engine):
         try:
             if path.is_file():
-                return Runtime(engine, path, _version(str(path), engine, path.stat().st_mtime))
+                version = _version(str(path), engine, path.stat().st_mtime)
+                if version not in PIN[engine]:
+                    raise Refusal(f"This method requires {ENGINES[engine]['name']} {' or '.join(PIN[engine])}. Found {version}.")
+                return Runtime(engine, path, version)
         except (OSError, subprocess.SubprocessError):
             continue
     spec = ENGINES[engine]
@@ -117,24 +126,33 @@ def _environment(engine: str, scratch: str, path: Path) -> dict[str, str]:
 
 def package(method: str, numbers: dict[str, float], arrays: dict[str, np.ndarray], seed: int) -> dict[str, bytes]:
     """The exact files a worker will read."""
-    lines, files = [f"method\t{method}", f"seed\t{int(seed)}"], {}
-    for name, value in numbers.items():
-        if not name.isidentifier() or not np.isfinite(value):
+    if not method.isascii() or not method.isidentifier() or len(numbers) + len(arrays) > 128:
+        raise Refusal("Invalid method or too many worker fields.")
+    lines = [["schema", 2], ["method", method], ["seed", int(seed)]]
+    files = {}
+    for name, value in sorted(numbers.items()):
+        if not name.isascii() or not name.isidentifier() or not np.isfinite(value):
             raise Refusal(f"{name} must be a finite number.")
-        lines.append(f"number\t{name}\t{float(value)!r}")
+        lines.append(["number", name, float(value)])
     total = 0
-    for name, value in arrays.items():
+    for name, value in sorted(arrays.items()):
         value = np.asarray(value, "<f8")
         total += value.size
-        if not name.isidentifier() or value.ndim not in (1, 2):
+        if total > MAX_VALUES:
+            raise Refusal(f"This job has {total:,} values; the limit is {MAX_VALUES:,}.")
+        if not name.isascii() or not name.isidentifier() or value.ndim not in (1, 2):
             raise Refusal(f"{name} cannot be sent to a worker.")
         if not np.all(np.isfinite(value)):
             raise Refusal(f"{name} has missing or infinite values; resolve them before running a method.")
-        lines.append(f"array\t{name}\t" + "\t".join(map(str, value.shape)))
-        files[f"{name}.f64"] = value.tobytes(order="F")       # column by column, as both languages store it
-    if total > MAX_VALUES:
-        raise Refusal(f"This job has {total:,} values; the limit is {MAX_VALUES:,}.")
-    return {"job.txt": ("\n".join(lines) + "\n").encode("ascii")} | files
+        sink = pa.BufferOutputStream()
+        pa.ipc.write_tensor(pa.Tensor.from_numpy(np.asfortranarray(value)), sink)
+        raw = sink.getvalue().to_pybytes()
+        files[name + ".arrow"] = raw
+        lines.append(["array", name, len(raw) - value.nbytes, *value.shape])
+    control = "".join(json.dumps(row, separators=(",", ":")) + "\n" for row in lines).encode("ascii")
+    if len(control) > MAX_CONTROL:
+        raise Refusal("Worker control fields are too large.")
+    return {"job.jsonl": control} | files
 
 
 def run(engine: str, method: str, numbers: dict[str, float] | None = None, arrays: dict[str, np.ndarray] | None = None, *, outputs: tuple[str, ...], seed: int = 1,
@@ -178,7 +196,7 @@ def run(engine: str, method: str, numbers: dict[str, float] | None = None, array
         refused = job / "refused.txt"
         if process.returncode == 0 and refused.is_file():
             raise Refusal(refused.read_text("utf-8").strip())
-        if process.returncode or not (job / "done.txt").is_file():
+        if process.returncode or not (job / "done.jsonl").is_file():
             if peak > 0.9 * budget.memory_mb or "cannot allocate" in text or "OutOfMemory" in text:
                 raise Refusal(f"This job needed more than {budget.memory_mb} MB of memory, the limit for this method. Use less data or a simpler model.")
             raise WorkerFailed(f"The {ENGINES[engine]['name']} worker failed in {method}. {next((line for line in text.splitlines() if "rror" in line), "")} {text[-600:]}")
@@ -186,7 +204,7 @@ def run(engine: str, method: str, numbers: dict[str, float] | None = None, array
     tick(1.0)
     return results, dict(engine=engine, engine_version=runtime.version, worker=VERSION, method=method, script=hashlib.sha256(source).hexdigest(), seed=int(seed),
                          inputs=hashlib.sha256(b"".join(k.encode() + b"\0" + v for k, v in sorted(files.items()))).hexdigest(), budget=dict(seconds=budget.seconds, memory_mb=budget.memory_mb),
-                         measured=dict(seconds=round(seconds, 3), peak_mb=round(peak)))
+                         measured=dict(input_bytes=sum(map(len, files.values())), seconds=round(seconds, 3), peak_mb=round(peak)))
 
 
 @contextmanager
@@ -211,18 +229,32 @@ def _progress(path: Path) -> float:
 
 
 def _read(job: Path, outputs: tuple[str, ...], method: str) -> dict:
-    found = {}
-    for line in (job / "done.txt").read_text("ascii").split("\n"):
+    found, total = {}, 0
+    control = job / "done.jsonl"
+    if control.stat().st_size > MAX_CONTROL:
+        raise WorkerFailed("Worker response is too large.")
+    for line in control.read_bytes().splitlines():
         if not line:
             continue
-        name, *shape = line.split("\t")
-        shape = tuple(map(int, shape))
-        if name not in outputs or name in found or int(np.prod(shape)) > MAX_VALUES:
+        try:
+            row = json.loads(line)
+            if not isinstance(row, list) or not 2 <= len(row) <= 5:
+                raise ValueError
+            name, *dims = row
+            if not isinstance(name, str) or any(type(n) is not int or not 0 <= n <= MAX_VALUES for n in dims):
+                raise ValueError
+        except (ValueError, RecursionError) as error:
+            raise WorkerFailed("Invalid worker result descriptor.") from error
+        shape = tuple(dims)
+        size = math.prod(shape)
+        total += size
+        if name not in outputs or name in found or not name.isidentifier() or total > MAX_VALUES:
             raise WorkerFailed(f"{method} returned something that was not asked for: {name}.")
-        raw = (job / f"{name}.f64").read_bytes()
-        if len(raw) != 8 * int(np.prod(shape)):
+        path = job / f"{name}.buffer"
+        if not path.is_file() or path.stat().st_size != 8 * size:
             raise WorkerFailed(f"{method} returned {name} with the wrong size.")
-        value = np.frombuffer(raw, "<f8").reshape(shape, order="F")
+        array = pa.Array.from_buffers(pa.float64(), size, [None, pa.py_buffer(path.read_bytes())])
+        value = array.to_numpy().reshape(shape, order="F")
         if not np.all(np.isfinite(value)):
             raise WorkerFailed(f"{method} returned {name} with values that are not finite.")
         found[name] = float(value[0]) if shape == (1,) else value.copy()
