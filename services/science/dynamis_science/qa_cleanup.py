@@ -204,6 +204,8 @@ class RunLock:
 def pid_is_alive(pid: int) -> bool:
     if pid <= 0:
         return False
+    if os.name == "nt":
+        return _windows_pid_is_alive(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -213,6 +215,35 @@ def pid_is_alive(pid: int) -> bool:
     except OSError:
         return False
     return True
+
+
+def _windows_pid_is_alive(pid: int) -> bool:
+    import ctypes
+    from ctypes import wintypes
+
+    if pid > 0xFFFFFFFF:
+        return False
+
+    # On Windows os.kill(pid, 0) is a console event, not a liveness probe.
+    synchronize = 0x00100000
+    error_invalid_parameter = 87
+    wait_object_0 = 0
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel.CloseHandle.restype = wintypes.BOOL
+
+    process = kernel.OpenProcess(synchronize, False, pid)
+    if not process:
+        # Treat denied access and other indeterminate failures as a live owner.
+        return ctypes.get_last_error() != error_invalid_parameter
+    try:
+        return kernel.WaitForSingleObject(process, 0) != wait_object_0
+    finally:
+        kernel.CloseHandle(process)
 
 
 def stale_run_roots(parent: str | Path, *, older_than_seconds: int) -> list[Path]:

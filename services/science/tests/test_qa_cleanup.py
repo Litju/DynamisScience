@@ -5,6 +5,7 @@ import importlib.util
 import os
 from pathlib import Path
 import stat
+import subprocess
 import sys
 from types import SimpleNamespace
 
@@ -98,6 +99,19 @@ def test_stale_inventory_retains_a_live_owner(tmp_path):
     qa_cleanup.write_marker(root, marker)
 
     assert qa_cleanup.stale_run_roots(root.parent, older_than_seconds=60) == []
+
+
+def test_pid_probe_leaves_live_child_running_and_detects_exit():
+    with subprocess.Popen(
+        [sys.executable, "-c", "import sys; sys.stdin.buffer.read()"],
+        stdin=subprocess.PIPE,
+    ) as child:
+        try:
+            assert qa_cleanup.pid_is_alive(child.pid)
+        finally:
+            child.communicate(timeout=10)
+        assert child.returncode == 0
+        assert not qa_cleanup.pid_is_alive(child.pid)
 
 
 def test_run_lock_refuses_an_active_lock(tmp_path, monkeypatch):
