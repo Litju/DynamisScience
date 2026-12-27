@@ -47,7 +47,7 @@ const STEPS = variants(START.steps), METHODS = variants(START.methods, 'run');
 // the sheet -------------------------------------------------------------------------------------------
 const RH = 30, PAGE = 200, MOST = 12e6; let HEAD = 92, pages = new Map(), cell = [0, 0];
 const total = () => (sql ? sql.head.length : V?.found ?? 0), rowsHigh = () => Math.min(total() * RH, MOST);
-async function open(d, keep) { digest = d; sql = null; pages = new Map(); V = await post({do: 'ask', capability: 'view_sheet', request: {sheet: d, limit: PAGE}}); pages.set(0, V); name = V.name; if (!keep || !(col in V.columns)) col = Object.keys(V.columns)[0]; cell = [0, 0]; }
+async function open(d, keep) { if (digest !== d) answer=null; digest = d; sql = null; pages = new Map(); V = await post({do: 'ask', capability: 'view_sheet', request: {sheet: d, limit: PAGE}}); pages.set(0, V); name = V.name; if (!keep || !(col in V.columns)) col = Object.keys(V.columns)[0]; cell = [0, 0]; }
 async function want(p) { if (pages.has(p) || sql) return; pages.set(p, null); try { pages.set(p, await post({do: 'ask', capability: 'view_sheet', request: {sheet: digest, offset: p * PAGE, limit: PAGE}})); fill(); } catch (e) { pages.delete(p); tell(e.message); } }
 const row = i => { if (sql) return [i + 1, sql.head[i]]; const p = Math.floor(i / PAGE), g = pages.get(p); if (!g) { want(p); return [null, null]; } const k = i - p * PAGE; return [g.numbers ? g.numbers[k] : i + 1, g.head[k]]; };
 /** How the values of a column are spread: from lowest to highest, or the most common categories first. */
@@ -168,23 +168,33 @@ function workflow(a) {
 }
 const pulse = PulseStudy({post, show, esc, tell, draw, work: (...args) => work(...args), active: () => at === 'pulse'});
 let entries = [], record, checked;
+const workflowMethods = new Set([...Object.keys(ADVANCED), 'describe', 'count', 'visits', 'trace']);
+let editing = null;
 let planDraft = {question:'',steps:[],handoff:''}, planPreview = null;
 function workflowControls() {
-  if (!planDraft.steps.length && !ADVANCED[answer?.method]) return '';
+  const eligible = workflowMethods.has(answer?.method);
+  if (!planDraft.steps.length && !eligible) return '';
   const steps = planDraft.steps.map((step,i)=>`<p>${i+1}. ${esc(TITLES[step.run.method])} · ${esc(step.sheet.slice(0,10))}
     <button class="quiet" data-wf="edit" data-index="${i}">Edit</button>
     <button class="quiet" data-wf="remove" data-index="${i}">Remove</button></p>`).join('');
   return `<div class="rule"><h2>Research workflow</h2>
-    ${ADVANCED[answer?.method] && planDraft.steps.length<6 ? '<button class="quiet" data-wf="add">Add this analysis</button>':''}
+    ${editing!==null ? `<p>Editing step ${editing+1}. Calculate the replacement before applying it.</p>
+      ${eligible ? '<button class="quiet" data-wf="replace">Replace this step</button>':''}
+      <button class="quiet" data-wf="cancel">Cancel edit</button>` :
+      eligible && planDraft.steps.length<6 ? '<button class="quiet" data-wf="add">Add this analysis</button>':''}
     ${steps ? `<label>Question<textarea data-wf-text="question" maxlength="500">${esc(planDraft.question)}</textarea></label>
       ${steps}<label>Handoff notes<textarea data-wf-text="handoff" maxlength="1500">${esc(planDraft.handoff)}</textarea></label>
-      <button class="quiet" data-wf="preview">Run preview</button>
+      ${editing===null ? '<button class="quiet" data-wf="preview">Run preview</button>':''}
       ${planPreview?`<p>${esc(planPreview.reading)}</p><details><summary>Review inputs and assumptions</summary>
       <pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(planPreview.request,null,2))}</pre>
       ${planPreview.cautions.map(text=>`<p>${esc(text)}</p>`).join('')}</details>
       <button class="go" data-wf="freeze">Freeze workflow</button>`:''}`:''}</div>`;
 }
 document.addEventListener('input', e=>{
+  if (e.target.closest('#method')) {
+    document.querySelectorAll('[data-wf="replace"],[data-wf="add"],[data-keep]').forEach(b=>b.remove());
+    answer=null;
+  }
   if (e.target.dataset.wfText) {
     planDraft[e.target.dataset.wfText] = e.target.value;
     planPreview=null;
@@ -208,14 +218,22 @@ document.addEventListener('click', e=>{
       if (JSON.stringify(request)===JSON.stringify(planDraft)) planPreview=result;
     }
     if (action==='add') planDraft.steps.push(structuredClone(answer.request));
-    if (action==='remove') planDraft.steps.splice(i,1);
+    if (action==='cancel') editing=null;
+    if (action==='replace' && editing!==null) {
+      planDraft.steps[editing]=structuredClone(answer.request);
+      editing=null;
+    }
+    if (action==='remove') {
+      planDraft.steps.splice(i,1);
+      editing=null;
+    }
     if (action==='edit') {
       const step=planDraft.steps[i];
       await open(step.sheet,true); method=step.run.method; given={...step.run}; delete given.method;
-      answer=null; planDraft.steps.splice(i,1); tell('Calculate the edited step and add it again.');
+      answer=null; editing=i;
     }
     if (action==='fork') {
-      planDraft=structuredClone(record.details.request);
+      editing=null; planDraft=structuredClone(record.details.request);
       await open(planDraft.steps[0].sheet,true); answer=null; at='stats';
     }
   });
@@ -351,7 +369,7 @@ const askQuestion = (q, selected) => work(async () => {
   }
   asked = {q, ...await post({do: 'ask', capability: 'plan_question', request: {question: q, ...digest && {sheet: digest}, ...selected && {model: selected}}})};
 });
-document.addEventListener('change', e => { const t = e.target, d = t.dataset; if ('askModel' in d) { if (t.value) askQuestion(asked.q, t.value); } else if ('open' in d) work(async () => { await open(t.value); if (at === 'models') { making = {name}; other = null; } }); else if ('step' in d) { step = t.value; draw(); } else if ('model' in d) work(() => show_model(t.value)); else if (t.closest('[data-f=exposure_sheet]')) work(async () => { making = read(t.closest('form').querySelector('[data-group]')); other = t.value ? (await post({do: 'ask', capability: 'view_sheet', request: {sheet: t.value, limit: 1}})).columns : null; }, true); else if ('method' in d) { method = t.value; given = {}; draw(); } else if ('part' in d) work(() => look(t.value)); else if (t.type === 'file' && t.files[0]) work(async () => { const f = t.files[0]; file = {name: f.name, data: await base64(f)}; at = 'sheet'; try { await look(); } catch (x) { file = null; throw x; } }); });
+document.addEventListener('change', e => { const t = e.target, d = t.dataset; if ('askModel' in d) { if (t.value) askQuestion(asked.q, t.value); } else if ('open' in d) work(async () => { await open(t.value); if (at === 'models') { making = {name}; other = null; } }); else if ('step' in d) { step = t.value; draw(); } else if ('model' in d) work(() => show_model(t.value)); else if (t.closest('[data-f=exposure_sheet]')) work(async () => { making = read(t.closest('form').querySelector('[data-group]')); other = t.value ? (await post({do: 'ask', capability: 'view_sheet', request: {sheet: t.value, limit: 1}})).columns : null; }, true); else if ('method' in d) { method = t.value; given = {}; answer = null; draw(); } else if ('part' in d) work(() => look(t.value)); else if (t.type === 'file' && t.files[0]) work(async () => { const f = t.files[0]; file = {name: f.name, data: await base64(f)}; at = 'sheet'; try { await look(); } catch (x) { file = null; throw x; } }); });
 document.addEventListener('submit', e => { e.preventDefault(); const t = e.target; if (t.id === 'programme') {
     const r=Object.fromEntries(new FormData(t)), ids=s=>s.split(',').map(v=>v.trim()).filter(Boolean);
     const athletes=ids(r.who);

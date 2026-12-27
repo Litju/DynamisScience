@@ -148,6 +148,12 @@ def test_workflow_preview_freeze_replay_and_export(tmp_path):
     assert lab.call("workflow",request)["digest"] == saved["digest"]
     assert lab.call("replay",dict(digest=saved["digest"]))["matches"]
     assert len(saved["nodes"]) == 2
+    request["steps"][0] = dict(sheet=digest,run=dict(method="describe",columns=["mean"]))
+    with pytest.raises(Refusal, match="changed"):
+        ask(keep=True,preview=preview["preview"])
+    updated = ask(keep=True,preview=ask()["preview"])
+    assert [node["method"] for node in updated["nodes"]] == ["describe","synthesis"]
+    assert lab.call("replay",dict(digest=updated["digest"]))["matches"]
     target=tmp_path/"workflow.zip"
     lab.call("export",dict(digest=saved["digest"],path=str(target)))
     with zipfile.ZipFile(target) as archive:
