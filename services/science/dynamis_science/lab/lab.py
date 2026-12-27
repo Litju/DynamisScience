@@ -225,6 +225,19 @@ def _same_code(recorded: dict, current: dict) -> bool:
             and recorded.get("dynamis_stats") == current["dynamis_stats"])
 
 
+def _same_review(a, b):
+    """JSON has one number type. Keep booleans distinct and compare without tolerances."""
+    if type(a) in (int, float) and type(b) in (int, float):
+        return a == b
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(_same_review(a[key], b[key]) for key in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(_same_review(x,y) for x,y in zip(a,b))
+    return a == b
+
+
 class Lab:
     def __init__(self, folder: str | Path):
         self.store = Workspace(folder)
@@ -284,7 +297,7 @@ class Lab:
             raise Refusal("Inspect a workflow review first.")
         with self.store.publication():
             current = self.review_workflow(review["inputs"], tick)
-            if canonical(review) != canonical(current):
+            if not _same_review(current, review):
                 raise Refusal("Workflow review changed. Review the plan again.")
             result = self._perform("workflow", current["inputs"], "local-agent", tick,
                                    approval=current["preview"], review=current)
@@ -636,7 +649,7 @@ class Lab:
 
     def _execute_current(self, review, tick):
         current = self.look("plan_question", review["question"]).get("review")
-        if current is None or canonical(current) != canonical(review):
+        if current is None or not _same_review(current, review):
             raise Refusal("The proposal changed. Review it again.")
         inputs = current["inputs"]
         for key, kind in (("sheet", "sheet"), ("model", "fit_model")):
