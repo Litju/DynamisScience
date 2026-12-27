@@ -144,7 +144,11 @@ def run(engine: str, method: str, numbers: dict[str, float] | None = None, array
     ``outputs`` are the names the method must return. Anything missing, extra, misshapen or not finite is a fault.
     """
     files, runtime, script = package(method, numbers or {}, arrays or {}, seed), find(engine), HERE / ENGINES[engine]["script"]
-    source = b"".join(p.read_bytes().replace(b"\r\n", b"\n") for p in sorted(HERE.rglob(f"*{script.suffix}")))
+    sources = list(HERE.rglob(f"*{script.suffix}"))
+    if engine == "julia":
+        sources.extend(p for p in (HERE / "Project.toml", HERE / "Manifest.toml") if p.is_file())
+    source = b"".join(p.relative_to(HERE).as_posix().encode() + b"\0" + p.read_bytes().replace(b"\r\n", b"\n")
+                      for p in sorted(sources))
     with _folder(folder) as job:
         for name, raw in files.items():
             (job / name).write_bytes(raw)
@@ -153,8 +157,9 @@ def run(engine: str, method: str, numbers: dict[str, float] | None = None, array
         with (job / "said.txt").open("wb") as said:
             process = subprocess.Popen([str(runtime.path), *flags, str(script), str(job)], stdin=subprocess.DEVNULL, stdout=said, stderr=subprocess.STDOUT, cwd=job,
                                        env=_environment(engine, str(job), runtime.path), creationflags=_QUIET | (_SUSPENDED if os.name == "nt" else 0))
-            cage = _Cage(process, budget.memory_mb)
+            cage = None
             try:
+                cage = _Cage(process, budget.memory_mb)
                 while process.poll() is None:
                     if time.perf_counter() - began > budget.seconds:
                         raise Refusal(f"Stopped after {budget.seconds:g} seconds, the limit for this method. Use less data or a simpler model.")
@@ -164,7 +169,8 @@ def run(engine: str, method: str, numbers: dict[str, float] | None = None, array
                     time.sleep(0.03)
                 process.wait()
             finally:
-                peak = cage.close()
+                if cage is not None:
+                    peak = cage.close()
                 if process.poll() is None:
                     process.kill()
                 process.wait(timeout=30)
@@ -256,14 +262,17 @@ class _Cage:
         limits = Extended()
         limits.basic.flags, limits.job_memory = 0x2000 | 0x200, memory_mb * 1024**2      # end with the handle; limit the whole job
         self.handle = self.k.CreateJobObjectW(None, None)
-        ready = self.handle and self.k.SetInformationJobObject(self.handle, 9, ctypes.byref(limits), ctypes.sizeof(limits)) and self.k.AssignProcessToJobObject(self.handle, int(process._handle))
-        if not ready:
-            process.kill()
+        try:
+            ready = self.handle and self.k.SetInformationJobObject(self.handle, 9, ctypes.byref(limits), ctypes.sizeof(limits)) and self.k.AssignProcessToJobObject(self.handle, int(process._handle))
+            if not ready:
+                raise WorkerFailed("Windows did not allow limits on the worker, so it was not started.")
+            resume = ctypes.WinDLL("ntdll").NtResumeProcess
+            resume.argtypes = [w.HANDLE]
+            if resume(int(process._handle)) != 0:
+                raise WorkerFailed("Windows could not start the bounded worker.")
+        except BaseException:
             self.close()
-            raise WorkerFailed("Windows did not allow limits on the worker, so it was not started.")
-        resume = ctypes.WinDLL("ntdll").NtResumeProcess      # it was created suspended, so nothing ran outside the limits
-        resume.argtypes = [w.HANDLE]
-        resume(int(process._handle))
+            raise
 
     def close(self) -> float:
         """End whatever is left; returns the peak memory in MB."""
