@@ -1,0 +1,87 @@
+name: Synthetic scientific studies
+on:
+  push:
+    branches: [milestone/m5-qualification]
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    if: github.repository == 'Litju/DynamisScience' && contains(github.event.head_commit.message, '[studies]')
+    runs-on: windows-latest
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        study: [individual, squads, below, workers, search, models0, models1, models2, joint0, joint1, joint2, joint3, joint4, joint5, joint6, joint7, joint8, joint9]
+    defaults:
+      run:
+        working-directory: services/science
+        shell: pwsh
+    env:
+      STUDY: ${{ matrix.study }}
+      OPENBLAS_NUM_THREADS: 1
+      OMP_NUM_THREADS: 1
+      POLARS_MAX_THREADS: 1
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.13.5'
+      - name: Verify and precompile the offline numerical worker
+        run: |
+          $depot = Join-Path $env:RUNNER_TEMP 'dynamis-julia'
+          $env:JULIA_DEPOT_PATH = "$depot;"
+          $env:JULIA_PKG_OFFLINE = 'true'
+          "DYNAMIS_JULIA_DEPOT=$depot" >> $env:GITHUB_ENV
+          "DYNAMIS_JULIA=$((Get-Command julia.exe).Source)" >> $env:GITHUB_ENV
+          julia --startup-file=no --history-file=no --threads=1 --project=dynamis_science/lab/workers -e ' @assert VERSION == v"1.13.5"; using DynamisWorkers'
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - name: Reproduce the fixed synthetic study, including negative results
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw "Source mismatch" }
+          $out = Join-Path $env:RUNNER_TEMP 'studies'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $python = (Resolve-Path .venv/Scripts/python.exe).Path
+          $study = $env:STUDY
+          & $python -c 'from dynamis_science.lab import engines; print(engines.status()); engines.find("julia"); engines.find("r")'
+          if ($LASTEXITCODE) { throw "Missing pinned scientific runtime" }
+          @{commit=$env:GITHUB_SHA; tree=(git rev-parse 'HEAD^{tree}'); study=$study} |
+            ConvertTo-Json | Set-Content "$out/$study-source.json"
+          switch -Regex ($study) {
+            '^individual$' { & $python -m dynamis_science.lab.qualify "$out/individual.json" 40 }
+            '^squads$' { & $python -m dynamis_science.lab.qualify "$out/squads.json" 20 squads }
+            '^below$' {
+              & $python -m dynamis_science.lab.qualify_below develop "$out/develop.json" 6
+              if ($LASTEXITCODE) { throw "Development run failed" }
+              & $python -m dynamis_science.lab.qualify_below holdout "$out/holdout.json" 14 "$out/develop.json"
+            }
+            '^workers$' { & $python -m dynamis_science.lab.qualify_workers "$out/workers.json" 100 }
+            '^(models|joint|search)([0-9]?)$' {
+              $method = $Matches[1]
+              $first = [int]$Matches[2] * 3
+              $parts = @{joint=30; models=9; search=3}[$method]
+              $jobs = foreach ($part in $first..($first+2)) {
+                $params = @('-m', "dynamis_science.lab.qualify_$method", "$out/$method.json", '--parts', $parts, '--part', $part)
+                Start-Process -FilePath $python -ArgumentList $params -WindowStyle Hidden -PassThru -RedirectStandardError "$env:RUNNER_TEMP/$part.err"
+              }
+              foreach ($job in $jobs) {
+                $job.WaitForExit()
+                if ($job.ExitCode -ne 0) {
+                  Get-ChildItem $env:RUNNER_TEMP -Filter '*.err' | ForEach-Object { Get-Content -LiteralPath $_.FullName -Tail 20 }
+                  throw "Part failed"
+                }
+              }
+            }
+          }
+          if ($LASTEXITCODE) { throw "Study failed" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-${{ matrix.study }}
+          path: ${{ runner.temp }}/studies/*.json*
+          if-no-files-found: error
+          retention-days: 7
