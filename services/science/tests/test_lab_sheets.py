@@ -357,3 +357,30 @@ def test_origin_and_export_follow_every_parent(lab, grip, tmp_path):
     with pytest.raises(Refusal, match="quarantined"):
         lab.look("analyse", dict(sheet=digest, run=dict(method="describe", columns=["force_n"])))
     assert lab.store.get(digest) == historical
+
+
+@pytest.mark.parametrize("suffix", [".csv", ".parquet", ".xlsx", ".zip"])
+def test_studio_export_requires_intact_recorded_bytes(lab, grip, suffix):
+    from dynamis_science.lab.studio.research import export
+
+    sheet = lab.call("add_sheet", dict(origin="SYNTHETIC", path=str(grip), name="Grip"))
+    request = dict(digest=sheet["digest"], kind=suffix)
+    path = lab.store.folder / "exports" / (sheet["digest"][:12] + suffix)
+    export(lab, request)
+    assert export(lab, request)["already"]
+    original = path.read_bytes()
+    path.write_bytes(b"damaged")
+    with pytest.raises(Refusal):
+        export(lab, request)
+    assert path.read_bytes() == b"damaged"
+    path.write_bytes(original)
+    if suffix != ".zip":
+        path.with_name(path.name + ".about.json").write_text("{}")
+        with pytest.raises(Refusal):
+            export(lab, request)
+    else:
+        import zipfile
+        with zipfile.ZipFile(path) as archive:
+            manifest = json.loads(archive.read("manifest.json"))
+            assert manifest["root"] == sheet["digest"]
+            assert archive.read("blobs/" + sheet["made"]["sha256"]) == grip.read_bytes()
