@@ -43,8 +43,13 @@ ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
 OutputBaseFilename={#SetupName}
+#ifdef RunIdentity
+; Keep the isolated private rehearsal fast while using the same measured bundle.
+Compression=zip/1
+#else
 Compression=lzma2/max
 LZMANumBlockThreads=1
+#endif
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\DynamisScience.exe

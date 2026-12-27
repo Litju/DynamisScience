@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import json
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -64,11 +65,27 @@ sheet = call(do="file", capability="add_sheet", file="effects.csv",
                                        se=dict(type="number",unit="N"))))
 pool = dict(sheet=sheet["digest"], run=dict(method="synthesis",study="study",estimate="estimate",
             standard_error="se",independent_studies=True,heterogeneity=0))
-flow = publish("workflow",dict(question="Do the synthetic analyses reproduce?", steps=[step,pool]))
+plan = dict(question="Do the synthetic analyses reproduce?", steps=[step,pool])
+flow = publish("workflow",plan)
+review = call(do="review_workflow",request=plan)
+assert flow == call(do="execute_workflow_review",review=review)
+
+
+def cli(command, payload):
+    source = folder / "cli-input.json"
+    source.write_text(json.dumps(payload),encoding="utf-8")
+    reply = subprocess.check_output([sys.executable, "-B", "-m", "dynamis_science.lab",
+                                     str(folder), command, "@"+str(source)], timeout=90)
+    return json.loads(reply)
+
+
+assert cli("workflow",plan) == flow
+assert cli("review_workflow",plan) == review
+assert cli("execute_workflow_review",review) == flow
 assert flow["tables"][-2]["rows"][0][0] == 2
 with zipfile.ZipFile(call(do="export", digest=flow["digest"], kind=".zip")["path"]) as archive:
     for item in (sheet,s):
         assert "objects/sheet-" + item["digest"] + ".json" in archive.namelist()
 evidence = dict(studio=assets,study=d,analysis=v["digest"],mean=20,workflow=flow["digest"],
-                pooled=2,all_replayed=True,study_same_code=True)
+                pooled=2,reviewed_cli_studio_parity=True,all_replayed=True,study_same_code=True)
 Path(sys.argv[2]).write_text(json.dumps(evidence,indent=2))
