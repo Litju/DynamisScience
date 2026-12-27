@@ -36,6 +36,7 @@ class RegisterExperiment(Request):
     smallest: Annotated[float, Field(gt=0)]        # the smallest difference that matters
     noise: Annotated[float, Field(gt=0)]        # SD of one test of the same person on another day (typical error)
     between: Annotated[float, Field(gt=0)] | None = None        # SD between persons, for groups; or SD of persons' own responses, for a crossover
+    population_prior_sd: float | None = Field(default=None, gt=1e-9, le=1e12)
     measurement_dates: Annotated[list[date], Field(max_length=120)] = Field(default_factory=list)
     masking: Literal["unspecified", "open", "assessor", "double"] = "unspecified"
     washout_days: Annotated[int, Field(ge=0, le=365)] | None = None
@@ -54,6 +55,12 @@ class RegisterExperiment(Request):
             raise ValueError("groups need at least 8 persons, one session each, and the SD between persons")
         if self.design == "groups" and self.washout_days is not None:
             raise ValueError("a parallel group has no crossover washout")
+        if self.population_prior_sd is not None and (
+                self.design != "crossover" or self.pairs != 1 or len(self.persons) % 2 or
+                not self.unit or not self.between or self.washout_days is None or self.washout_days < 1
+                or not self.rest.strip() or not self.measurement_dates or self.masking == "unspecified"):
+            raise ValueError("Hierarchical estimation requires a balanced two-period crossover, unit, "
+                             "between-person response SD, masking plan, dated sessions and washout.")
         if self.measurement_dates:
             expected = 1 if self.design == "groups" else 2 * self.pairs
             if len(self.measurement_dates) != expected:
@@ -127,6 +134,10 @@ def register(r: RegisterExperiment) -> dict:
     if r.masking == "unspecified":
         cautions.append("Masking was not specified. The analysis will be exploratory.")
     analysis = ANALYSIS[r.design]
+    if r.population_prior_sd is not None:
+        analysis += (f" Secondary normal hierarchy with zero-centred population prior SD {r.population_prior_sd}, "
+                     f"known response SD {r.between} and independent single-test noise SD {r.noise}. "
+                     "Requires complete adherence and no carryover or period effect.")
     if r.design == "one person" and r.pairs > EXACT:
         analysis = analysis.replace("exact test of all orders that chance could have drawn", "Monte Carlo test of 20,000 orders with a plus-one correction")
     return dict(reading=reading, tables=[table("Who gets what", ["Person", "Session", "Condition"], rows), table("Chance of seeing a true difference", [f"True difference{f' ({r.unit})' if r.unit else ''}", "Chance, %"], curve)],
@@ -273,6 +284,37 @@ def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment
     found = [[f"{b} minus {a}", mean, low, high, p, q.smallest, units]]
     out = _done(reading, [table(f"{q.outcome}{f' ({q.unit})' if q.unit else ''}", ["Comparison", "Difference", "Low 95%", "High 95%", "p", "Smallest that matters", "Pairs" if q.design == "one person" else "Persons"], found), detail,
                           table("Kept to the registration?", ["Planned sessions", "Without a value", "Another condition given", "Dated before registration", "Not registered"], [[planned, lost, swapped, early, extra]])], lost, cautions, checks)
+    if q.population_prior_sd is not None:
+        if broken:
+            cautions.append("Hierarchical response estimates withheld because conduct departed from the protocol.")
+        else:
+            from dynamis_stats.registry import REVISION, SCHEMA_VERSION
+            from dynamis_stats.research import RESEARCH
+            ref = dict(schema_version=SCHEMA_VERSION, method="research.crossover", method_version="1.0.0",
+                       policy="normal-hierarchy/v1", units=[q.unit])
+            rows = []
+            for subject, group in both.sort("_who", "_n").group_by("_who", maintain_order=True):
+                def sequence(key):
+                    return "".join("A" if value == a else "B" for value in group[key])
+                rows.append([subject[0], sequence("_given"), sequence("_got"), *group["_y"].to_list(),
+                             float(np.sqrt(2)*q.noise)])
+            try:
+                fit = RESEARCH.bind(ref)(rows, tau=q.between, prior_sd=q.population_prior_sd)
+            except (ValueError, ImportError) as exc:
+                raise Refusal(str(exc)) from exc
+            out["providers"] = [dict(provider="dynamis-stats", version=REVISION, reference=ref,
+                                     kernel=RESEARCH.resolve(ref).kernel, inputs=len(rows))]
+            posterior = fit["posterior_mean"]
+            sd = fit["posterior_sd"]
+            width = float(stats.norm.ppf(.975))*sd
+            out["tables"].extend([
+                table(f"Population contrast ({q.unit})", ["Posterior mean", "SD", "Low 95%", "High 95%"],
+                      [[posterior, sd, posterior-width, posterior+width]]),
+                table("Partially pooled contrasts", ["Person", "Observed", "Posterior mean", "Posterior SD"],
+                      [[person, values["observed"], values["mean"], values["sd"]]
+                       for person, values in fit["people"].items()])])
+            out["cautions"].append("Conditional on prespecified variances and absence of period and carryover effects. "
+                                   "Individual posterior contrasts do not establish individual causal response.")
     analysis = plan["analysis"]
     if q.design == "one person" and q.pairs > EXACT and units <= EXACT:
         analysis = ANALYSIS[q.design]
