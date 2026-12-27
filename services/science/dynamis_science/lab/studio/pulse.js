@@ -6,7 +6,7 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
                  pulse:'Simulated pulse', plans:'Scenarios', trial:'Crossover', evidence:'Evidence'};
   let run, history = [], view = 'forecast', assisted = false, pending = false, replay = '';
   async function review(agent = true) {
-    const preview = await api('preview', {request:{}});
+    const preview = await api(agent ? 'propose' : 'preview', {request:{}});
     history = (await api('history')).runs;
     run = preview; assisted = agent; replay = ''; view = 'forecast';
   }
@@ -18,7 +18,7 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
     if (action === 'open') {
       run = await api('open', {digest:value}); assisted = false; replay = '';
     } else if (action === 'freeze') {
-      run = await api('freeze', {request:run.request, preview:run.preview, assisted});
+      run = await api('freeze', {request:run.request, preview:run.preview, review:run.review});
       history = (await api('history')).runs;
       tell('Frozen as ' + run.digest.slice(0,12));
     } else if (action === 'replay') {
@@ -51,7 +51,7 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
     if (!active() || !field) return;
     if (field === 'run') { if (t.value) update('open', t.value); return; }
     if (!t.checkValidity()) { t.reportValidity(); return; }
-    update('preview', {[field]:field === 'velocity' ? t.checked : +t.value});
+    update('preview', {[field]:field === 'person' ? t.value : t.type === 'checkbox' ? t.checked : +t.value});
   });
   function controls() {
     const q = run.request;
@@ -59,7 +59,10 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
       <input type="range" aria-label="${title}" min="${lo}" max="${hi}" value="${q[key]}" data-pulse-field="${key}"></label>`;
     return `<h2>Study</h2><div class="plans">${Object.entries(views).filter(([k]) => k !== 'velocity' || q.velocity).map(([k,v]) =>
       `<button data-pulse-view="${k}" aria-pressed="${k===view}">${v}</button>`).join('')}</div>
-      <div class="rule pulse-inputs">${range('cutoff','As of day',2,28)}
+      <div class="rule pulse-inputs">
+      <label><span>Synthetic participant</span><select data-pulse-field="person">${Object.keys(run.result.protocol.allocation).map(id =>
+        `<option ${id === (q.person || 'P00') ? 'selected' : ''}>${esc(id)}</option>`).join('')}</select></label>
+      <label><input type="checkbox" data-pulse-field="sensitivity" ${q.sensitivity?'checked':''}> Check correlation sensitivity</label>${range('cutoff','As of day',2,28)}
       <label><input type="checkbox" data-pulse-field="velocity" ${q.velocity?'checked':''}> Include velocity</label>
       ${range('budget','Pulse limit',1,6)}
       <details><summary>Simulation seed</summary><input aria-label="Simulation seed" type="number" min="1" max="1000000" required value="${q.seed}" data-pulse-field="seed"></details></div>`;
@@ -113,6 +116,8 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
       title = 'Lower tail for '+c.max_tail_count+(c.max_tail_count===1?' pulse':' pulses');
       value = c.confirmation.lower_tail_ns; unit = 'N·s';
       note = `Mean of the lowest 10% on ${c.confirmation.draws} fresh draws. Assumed correlation ${show(c.correlation)}. No training recommendation.`;
+      if (c.fixed_design_sensitivity) extra = '<p>Exact lowest-decile mean at the selected count</p>' +
+        c.fixed_design_sensitivity.map(d => `<p>ρ ${show(d.correlation)} · ${show(d.lower_tail_ns)} N·s</p>`).join('');
       head = ['Pulses','Mean (N·s)','Lowest 10% mean (N·s)','MCSE (N·s)','Pareto','Draws'];
       rows = c.designs.map(d=>[d.repetitions,d.mean_ns,d.lower_tail_ns,d.mcse_ns,d.pareto,d.draws]);
       chart = () => series(rows.map(r=>r.slice(0,3)),'Simulated impulse · N·s','Pulses','Lowest 10% mean',true);
@@ -125,7 +130,7 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
     } else {
       title = 'Study evidence'; value = records.length; unit = 'samples';
       note = run.digest ? 'Frozen evidence. Replay checks the recorded inputs against the current engine.' : 'Unsaved preview. Freeze to preserve the inputs, protocol and results together.';
-      head = ['Record','Value']; rows = [['Origin',run.origin],['Status',run.status],['Model',s.model],['Channels',s.channels.join(', ')],['Cutoff',step],['Observation seed',run.request.seed],['Scenario seed',c.seed],['Confirmation seed',c.confirmation_seed],['Protocol',p.version],['Method',p.method],['Policy',p.policy],['Allocation seed',p.assignment_seed],['Outcome seed',t.seed],['Code',run.environment.code],['Provider',run.environment.dynamis_stats.source_sha256],['Result',run.digest || 'Preview']];
+      head = ['Record','Value']; rows = [['Origin',run.origin],['Status',run.status],['Model',s.model],['Channels',s.channels.join(', ')],['Cutoff',step],['Participant',run.request.person || 'P00'],['Observation seed',run.request.seed + Number((run.request.person || 'P00').slice(1))*1000010],['Scenario seed',c.seed],['Confirmation seed',c.confirmation_seed],['Protocol',p.version],['Method',p.method],['Policy',p.policy],['Allocation seed',p.assignment_seed],['Outcome seed',t.seed],['Code',run.environment.code],['Provider',run.environment.dynamis_stats.source_sha256],['Result',run.digest || 'Preview']];
       extra = run.limits.map(l=>'<p>'+esc(l.message)+'</p>').join('');
     }
     const say = `<h1 class="h1b">${esc(title)}</h1><div class="num pulse-number">${show(value)}<small>${unit}</small></div>
@@ -196,5 +201,5 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
     stage({L,tags,hits,balls,rods,slices,key:{t:title,n:interval?'Mean and pointwise 95% interval':'Point at a mark for its value.',i:labels},
            cam:Kit.view([0,3,15],[0,2.3,0],{span:12,high:9,read:true})});
   }
-  return {enter,review,screen};
+  return {enter,review,screen,person:()=>run?.request.person || 'P00'};
 }

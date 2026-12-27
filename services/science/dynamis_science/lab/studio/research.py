@@ -37,10 +37,10 @@ def start(lab) -> dict:
                 register=experiment.RegisterExperiment.model_json_schema(), judge=experiment.AnalyseExperiment.model_json_schema(), fit=models.FitModel.model_json_schema(), project=models.ProjectModel.model_json_schema(), search=search.SearchPlans.model_json_schema(), steps=TypeAdapter(sheets.Step).json_schema(), methods=analyse.Analyse.model_json_schema(), units=sorted(sheets.QUANTITY), engines=engines.status())
 
 
-def records(lab, body: dict) -> dict:
+def records(lab, body: dict, tick=lambda _: None) -> dict:
     """Inspect the ledger through the same withdrawal filter as other Studio views."""
     if body.get("action") == "programme":
-        return lab.call("programme", body["request"], actor="studio")
+        return lab.call("programme", body["request"], actor="studio", tick=tick)
     entries = lab.store.history()
     if not body.get("digest"):
         return {"entries": entries}
@@ -49,14 +49,14 @@ def records(lab, body: dict) -> dict:
     if not entry:
         raise Refusal("No saved record with that identity.")
     if body.get("action") == "replay":
-        return lab.call("replay", dict(digest=digest), actor="studio")
+        return lab.call("replay", dict(digest=digest), actor="studio", tick=tick)
     record = presentation(lab.store.get(digest, entry["kind"]))
     keys = ("status", "origin", "request", "limits", "withdrawn", "providers", "environment")
     return {"entry": entry, "details": {k: record[k] for k in keys if k in record},
             "programme": record.get("result") if entry["kind"] == "programme" else None}
 
 
-def pulse(lab, body: dict) -> dict:
+def pulse(lab, body: dict, tick=lambda _: None, *, reviewed=False) -> dict:
     """Synthetic studies only. A freeze binds the exact preview, including provider identity."""
     action = body["action"]
     if action == "history":
@@ -67,23 +67,20 @@ def pulse(lab, body: dict) -> dict:
         record = lab.store.get(digest, "research")
         if action == "open":
             return dict(digest=digest, **presentation(record))
-        return lab.call("replay", dict(digest=digest), actor="studio")
+        return lab.call("replay", dict(digest=digest), actor="studio", tick=tick)
     if action not in ("preview", "freeze"):
         raise Refusal("Unknown study action.")
     request = body["request"]
-    result = lab.look("research", request)
-    identity = sha256(canonical(result).encode()).hexdigest()
     if action == "preview":
-        return dict(preview=identity, **result)
-    if body.get("preview") != identity:
-        raise Refusal("The preview changed. Inspect the new study before freezing.")
-    saved = lab.call("research", request, actor="assistant" if body.get("assisted") is True else "studio")
-    if saved["result"] != result["result"]:
-        raise Refusal("The saved calculation differs from the preview. Inspect the frozen record.")
-    return saved
+        result = lab.look("research", request, tick)
+        return dict(preview=sha256(canonical(result).encode()).hexdigest(), **result)
+    if not body.get("preview"):
+        raise Refusal("Review the study before freezing.")
+    return lab.call("research", request, actor="local-agent" if reviewed else "studio",
+                    tick=tick, approval=body["preview"])
 
 
-def from_file(lab, body: dict) -> dict:
+def from_file(lab, body: dict, tick=lambda _: None) -> dict:
     """A file chosen on the page. It is written beside the workspace only for as long as it is read."""
     if body.get("capability") not in ("read_file", "add_sheet"):
         raise Refusal("The studio has no such action.")
@@ -91,19 +88,19 @@ def from_file(lab, body: dict) -> dict:
     with tempfile.TemporaryDirectory(dir=lab.store.folder) as scratch:
         path = Path(scratch) / name
         path.write_bytes(base64.b64decode(str(body.get("data") or ""), validate=True))
-        return lab.call(body["capability"], dict(body.get("request") or {}) | dict(path=str(path)), actor="studio")
+        return lab.call(body["capability"], dict(body.get("request") or {}) | dict(path=str(path)), actor="studio", tick=tick)
 
 
-def ask(lab, body: dict) -> dict:
+def ask(lab, body: dict, tick=lambda _: None) -> dict:
     kind, request = str(body.get("capability")), dict(body.get("request") or {})
     if body.get("keep"):
         if kind not in WRITES:
             raise Refusal("The studio has no such action.")
-        out = lab.call(kind, request, actor="studio")
+        out = lab.call(kind, request, actor="studio", tick=tick)
     else:
         if kind not in READS:
             raise Refusal("The studio has no such action.")
-        out = lab.look(kind, request)
+        out = lab.look(kind, request, tick)
     return out | dict(drawing=drawing(lab, out)) if kind == "analyse" else out
 
 
@@ -128,7 +125,7 @@ def drawing(lab, body: dict) -> dict | None:
     return dict(names=names, rows=rows(keep), all=len(used), units={n: columns[n]["unit"] for n in names}, types={n: columns[n]["type"] for n in names})
 
 
-def export(lab, body: dict) -> dict:
+def export(lab, body: dict, tick=lambda _: None) -> dict:
     """Files go to one folder of the workspace, under a name that is still free."""
     folder = lab.store.folder / "exports"
     folder.mkdir(exist_ok=True)
@@ -142,4 +139,4 @@ def export(lab, body: dict) -> dict:
         if lab.store.export_receipt(request) != lab.export_receipt(path):
             raise Refusal("Damaged or obsolete export. Move it aside before exporting again.")
         return dict(path=str(path), already=True)
-    return lab.call(*(("export", dict(digest=digest, path=str(path))) if kind == ".zip" else ("export_sheet", dict(sheet=digest, path=str(path)))), actor="studio")
+    return lab.call(*(("export", dict(digest=digest, path=str(path))) if kind == ".zip" else ("export_sheet", dict(sheet=digest, path=str(path)))), actor="studio", tick=tick)

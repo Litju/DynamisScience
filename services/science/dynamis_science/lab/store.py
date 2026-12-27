@@ -89,8 +89,10 @@ def references(kind: str, body: dict, kinds: dict[str, str]) -> set[str]:
                 continue
             for digest in record.get(key, []):
                 require(digest, expected)
+    if kind == "research" and len(body.get("parents", [])) != 1:
+        raise IntegrityError("Missing study protocol.")
     for parent in body.get("parents", []):
-        require(parent, {"sheet": "sheet", "fit_model": "sheet", "search_plans": "fit_model"}.get(kind))
+        require(parent, {"research": "pulse_protocol", "sheet": "sheet", "fit_model": "sheet", "search_plans": "fit_model"}.get(kind))
     return found
 
 
@@ -102,6 +104,7 @@ class Workspace:
             raise IntegrityError(f"{self.folder} is not empty and is not a lab workspace.")
         (self.folder / "blobs").mkdir(parents=True, exist_ok=True)
         self._path = database
+        self._local = threading.local()
         with self._connect() as db:
             found = db.execute("PRAGMA user_version").fetchone()[0]
             if found > FORMAT:
@@ -110,7 +113,21 @@ class Workspace:
                 db.executescript(f"BEGIN IMMEDIATE; {SCHEMA} PRAGMA user_version={FORMAT}; COMMIT;")
 
     @contextmanager
+    def publication(self):
+        """One writer transaction for a reviewed calculation, versions and event."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._local.writer = db
+            try:
+                yield
+            finally:
+                del self._local.writer
+
+    @contextmanager
     def _connect(self):
+        if writer := getattr(self._local, "writer", None):
+            yield writer
+            return
         # One short connection per call: safe from worker threads, and never holds the file open.
         db = sqlite3.connect(self._path, timeout=10)
         try:
@@ -124,7 +141,8 @@ class Workspace:
         text = canonical(rounded(body))
         digest = hashlib.sha256(f"{kind}\n{text}".encode()).hexdigest()
         with self._connect() as db:
-            db.execute("BEGIN IMMEDIATE")
+            if not db.in_transaction:
+                db.execute("BEGIN IMMEDIATE")
             db.execute("INSERT OR IGNORE INTO objects VALUES(?,?,?,?)", (digest, kind, _now(), text))
             if name:
                 last = db.execute("SELECT version, digest FROM versions WHERE name=? ORDER BY version DESC LIMIT 1", (name,)).fetchone()

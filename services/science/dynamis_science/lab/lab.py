@@ -158,6 +158,8 @@ class Pool(Request):
 
 class Research(Request):
     """Compare synthetic pulse designs and inspect an independent randomized calibration experiment."""
+    person: str = Field(default="P00", pattern=r"^P(0[0-9]|1[0-5])$")
+    sensitivity: bool = False
     cutoff: int = Field(default=14, ge=2, le=28, strict=True)
     budget: int = Field(default=3, ge=1, le=6, strict=True)
     velocity: bool = True
@@ -236,13 +238,31 @@ class Lab:
         except KeyError as error:
             raise Refusal(str(error.args[0]) if error.args else str(error)) from error
 
-    def call(self, capability: str, request: dict | Request, actor: str = "researcher", tick=lambda fraction: None) -> dict:
+    def call(self, capability: str, request: dict | Request, actor: str = "researcher", tick=lambda fraction: None, *, approval=None) -> dict:
         """Validate, run and log one capability. Raises Refusal with a readable reason."""
         request = self._checked(capability, request)
         asked = request.model_dump(mode="json")
         try:
             if actor == "local-agent":
                 tick(0.)
+            if capability == "research":
+                result = self.preview(capability, request, tick)
+                identity = hashlib.sha256(canonical(result).encode()).hexdigest()
+                if approval is not None and approval != identity:
+                    raise Refusal("The preview changed. Inspect the new study before freezing.")
+                if actor in ("assistant", "local-agent") and approval is None:
+                    actor = "researcher"
+                body = {key: value for key, value in result.items() if key != "digest"}
+                plan = dict(origin="SYNTHETIC", protocol=body["result"]["protocol"])
+                with self.store.publication():
+                    parent = self.store.put("pulse_protocol", plan, "Pulse study protocol")
+                    if body["parents"] != [parent]:
+                        raise Refusal("The protocol differs from the study.")
+                    result["digest"] = self.store.put("research", body, "Pulse study")
+                    tick(1.)
+                    self.store.log(actor, capability, "done", dict(request=asked, result=result["digest"],
+                                                                   approval=approval, protocol=parent))
+                return result
             result = getattr(self, f"_{capability}")(request, tick)
         except (Refusal, KeyError) as error:
             reason = str(error.args[0]) if error.args else str(error)
@@ -1029,11 +1049,11 @@ class Lab:
         tick(.1)
         channels = ("force", "velocity") if r.velocity else ("force",)
         try:
-            twin = dynamic.filter_twin(observations.fixture(r.seed), "P00", r.cutoff, channels=channels)
+            stream = r.seed + int(r.person[1:]) * 1_000_010
+            twin = dynamic.filter_twin(observations.fixture(stream, r.person), r.person, r.cutoff, channels=channels)
             tick(.35)
-            scenarios = mechanics.compare(twin, r.budget, r.seed+1)
+            scenarios = mechanics.compare(twin, r.budget, r.seed+1, sensitivity=r.sensitivity)
             tick(.75)
-            self.store.put("pulse_protocol", plan, "Pulse study protocol")
             experiment = trial.conduct(protocol, r.seed+4)
         except (ValueError, ImportError) as error:
             raise Refusal(str(error)) from error
@@ -1042,7 +1062,7 @@ class Lab:
                             request=r.model_dump(), environment=environment(),
                             limits=[dict(message=v) for v in (twin["limits"], scenarios["limits"], protocol["assumptions"])],
                             result=dict(state=twin, scenarios=scenarios, protocol=protocol, trial=experiment)))
-        return dict(digest=self.store.put("research", body, "Pulse study"), **body)
+        return dict(digest=None, **body)
 
     def _replay(self, r: Replay, tick) -> dict:
         kind = next((o["kind"] for o in self.store.history() if o["digest"] == r.digest), None)

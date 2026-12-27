@@ -13,6 +13,7 @@ import secrets  # noqa: E402
 import shutil  # noqa: E402
 import subprocess  # noqa: E402
 import tempfile  # noqa: E402
+import time  # noqa: E402
 import threading  # noqa: E402
 import traceback  # noqa: E402
 import webbrowser  # noqa: E402
@@ -39,12 +40,17 @@ class Studio:
     def __init__(self, folder: str | Path):
         self.lab, self.job, self.lock = Lab(folder), dict(share=None, error="", refused=[]), threading.Lock()
         self._review_cancel = None
+        self._proposal = None
+        self._selected = None
+        self._build_stop = threading.Event()
         self._page: tuple = (None, None)
 
     @property
-    def dataset(self) -> str | None:   # shortcut: always the newest dataset; add a chooser when people keep several squads in one folder
+    def dataset(self) -> str | None:
         found = self.lab.store.history("dataset/")
-        return found[0]["digest"] if found else None
+        if self._selected:
+            return self._selected
+        return found[0]["digest"] if len(found) == 1 else None
 
     def data(self) -> str:
         """The script the page starts from: everything it draws, or what is missing before it can draw."""
@@ -55,6 +61,9 @@ class Studio:
             if not self._page[1]:
                 self._page = (None, None)
             start = dict(name=self.lab.store.get(dataset)["name"] if dataset else "", building=busy)
+            choices = self.lab.store.history("dataset/")
+            if choices:
+                start.update(selected=dataset, datasets=choices)
             return "".join(f"const {name}={json.dumps(value, separators=(',', ':')).replace('</', '<\\/')};\n" for name, value in (("DATA", self._page[1]), ("START", start)))
 
     def begin(self, work) -> dict:
@@ -62,11 +71,14 @@ class Studio:
         with self.lock:
             if self.job["share"] is not None or self._review_cancel is not None:
                 raise Refusal("The lab is still working on the last request.")
+            self._build_stop.clear()
             self.job = job = dict(share=0.0, error="", refused=[])
 
         def run():
             try:
                 work(job)
+            except Cancelled:
+                job["error"] = "Build stopped. Completed revisions remain available."
             except (Refusal, OSError) as error:
                 job["error"] = str(error)
             except Exception as error:  # noqa: BLE001  the page must hear about it instead of waiting for ever
@@ -77,7 +89,12 @@ class Studio:
         return job
 
     def _models(self, job, dataset):
-        job["refused"] = build(self.lab, dataset, lambda share: job.update(share=share))
+        self._selected = dataset
+        def progress(share):
+            if self._build_stop.is_set():
+                raise Cancelled
+            job.update(share=share)
+        job["refused"] = build(self.lab, dataset, progress)
 
     def add(self, name: str, origin: str, rights: str, files: dict[str, dict], allow_export: bool = False) -> dict:
         def work(job):
@@ -114,34 +131,70 @@ class Studio:
             return self.begin(lambda job: self._models(job, self.dataset))
         if action == "add":
             return self.add(str(body.get("name", "")), str(body.get("origin", "")), str(body.get("rights", "")), dict(body.get("files") or {}), body.get("allow_export") is True)
-        if action == "look":
-            return look(self.lab, str(body.get("kind")), dict(body.get("request") or {}))
-        if action == "save" and body.get("capability") in SAVES:
-            return self.lab.call(body["capability"], dict(body.get("request") or {}), actor="studio")
         if action == "research" and body.get("do") == "cancel_review":
             with self.lock:
                 if self._review_cancel is not None:
                     self._review_cancel.set()
+                if self.job["share"] is not None:
+                    self._build_stop.set()
             return {}
-        if action == "research" and body.get("do") == "execute_review":
+        if action not in ("look", "save", "research", "select"):
+            raise Refusal("The studio has no such action.")
+        with self.lock:
+            if self._review_cancel is not None or self.job["share"] is not None:
+                raise Refusal("A job is already running.")
+            self._review_cancel = stop = threading.Event()
+        deadline = time.monotonic() + 300
+
+        def tick(_):
+            if stop.is_set():
+                raise Cancelled
+            if time.monotonic() > deadline:
+                raise Refusal("Studio job exceeded five minutes.")
+
+        try:
+            return self._execute(action, body, tick)
+        except Cancelled:
+            raise Refusal("Cancelled the reviewed request.") from None
+        finally:
             with self.lock:
-                if self._review_cancel is not None or self.job["share"] is not None:
-                    raise Refusal("A job is already running.")
-                self._review_cancel = stop = threading.Event()
+                self._review_cancel = None
 
-            def tick(_):
-                if stop.is_set():
-                    raise Cancelled
-
-            try:
-                return self.lab.execute_review(body.get("review"), tick)
-            except Cancelled:
-                raise Refusal("Cancelled the reviewed request.") from None
-            finally:
-                with self.lock:
-                    self._review_cancel = None
+    def _execute(self, action, body, tick):
+        if action == "select":
+            chosen = body.get("digest")
+            if not any(e["digest"] == chosen for e in self.lab.store.history("dataset/")):
+                raise Refusal("Select a saved dataset revision.")
+            self.lab._dataset(chosen)
+            self._selected = chosen
+            return dict(digest=chosen)
+        if action == "look":
+            return look(self.lab, str(body.get("kind")), dict(body.get("request") or {}), tick)
+        if action == "save" and body.get("capability") in SAVES:
+            return self.lab.call(body["capability"], dict(body.get("request") or {}), actor="studio", tick=tick)
         if action == "research":
-            return dict(records=research.records, pulse=research.pulse, start=research.start, file=research.from_file, ask=research.ask, export=research.export, result=lambda lab, b: research.result(lab, str(b.get("digest")), str(b.get("kind") or "analyse")))[str(body.get("do"))](*((self.lab,) if body.get("do") == "start" else (self.lab, body)))
+            task = body.get("do")
+            if task == "execute_review":
+                return self.lab.execute_review(body.get("review"), tick)
+            if task == "pulse":
+                if body.get("action") == "propose":
+                    proposal = research.pulse(self.lab, dict(action="preview", request={}), tick)
+                    self._proposal = (secrets.token_urlsafe(24), proposal["preview"])
+                    return dict(proposal, review=self._proposal[0])
+                reviewed = False
+                if body.get("action") == "freeze" and body.get("review") is not None:
+                    if self._proposal != (body["review"], body.get("preview")):
+                        raise Refusal("Review the current assistant proposal.")
+                    self._proposal = None
+                    reviewed = True
+                return research.pulse(self.lab, body, tick, reviewed=reviewed)
+            if task == "start":
+                return research.start(self.lab)
+            if task == "result":
+                return research.result(self.lab, str(body.get("digest")), str(body.get("kind") or "analyse"))
+            if task in ("records", "file", "ask", "export"):
+                return dict(records=research.records, file=research.from_file, ask=research.ask,
+                            export=research.export)[task](self.lab, body, tick)
         raise Refusal("The studio has no such action.")
 
 
@@ -226,8 +279,21 @@ def window(address: str, folder: Path) -> subprocess.Popen | None:
     found = next((p for p in (shutil.which("msedge"), *(os.path.join(os.environ.get(v, ""), "Microsoft/Edge/Application/msedge.exe") for v in ("ProgramFiles(x86)", "ProgramFiles"))) if p and Path(p).is_file()), None)
     if found:
         return subprocess.Popen([found, f"--app={address}", f"--user-data-dir={folder / 'window'}", "--window-size=1440,900", "--no-first-run", "--disable-sync"])
-    webbrowser.open(address)
+    if not webbrowser.open(address):
+        raise OSError("No browser could open Studio.")
     return None
+
+
+def wait_for_browser():
+    """The default browser supplies no child process to wait for."""
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    app = QApplication.instance() or QApplication([])
+    notice = QMessageBox()
+    notice.setWindowTitle("DynamisScience Studio")
+    notice.setText("Studio is running in your browser. Close this window to stop the local session.")
+    notice.setStandardButtons(QMessageBox.StandardButton.Close)
+    notice.exec()
+    app.processEvents()
 
 
 def main(argv: list[str]) -> int:
@@ -248,10 +314,22 @@ def main(argv: list[str]) -> int:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         opened = None if "--quiet" in argv else window(address, Path(folders[0]).resolve())
-        opened.wait() if opened else threading.Event().wait()   # closing the window ends the program
+        if opened:
+            opened.wait()
+        elif "--quiet" in argv:
+            threading.Event().wait()
+        else:
+            wait_for_browser()
     except KeyboardInterrupt:
         pass
-    server.shutdown()
+    except OSError as error:
+        if sys.stderr:
+            print(error, file=sys.stderr)
+        return 1
+    finally:
+        studio.post("research", {"do": "cancel_review"})
+        server.shutdown()
+        server.server_close()
     return 0
 
 
