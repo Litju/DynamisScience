@@ -7,9 +7,9 @@ from dynamis_science import experiment_series as series, researchstore as store
 from test_randomized_onset import service, prospective, conduct, run
 
 
-def test_capture_isolation_exact_results_and_immutable_history(service, prospective, tmp_path):
+def test_capture_isolation_exact_results_and_immutable_history(service, prospective, tmp_path, monkeypatch):
     s = prospective
-    rev = conduct(service, s)
+    rev = conduct(service, s, monkeypatch)
     results = [run(service, s, inv, rev) for inv in s['athletes']]
     service.export_workspace_report(s['id'], results[0]['id'], str(tmp_path/'original.html'))
     before = store.export_html(s['id'], store.report_versions(s['id'])[0]['version'])
@@ -74,7 +74,7 @@ def test_missing_data_and_each_incompatibility(service, prospective):
         series.capture(prospective['id'], {members[0]['investigation_id']:members[0]['investigation_version'], other['id']:other['version']}, roster['data_revision_id'])
 
 
-def test_persisted_mixed_designs_missing_visits_and_new_revision(service, prospective):
+def test_persisted_mixed_designs_missing_visits_and_new_revision(service, prospective, monkeypatch):
     from test_experiments import plan as crossover_plan
 
     s = prospective
@@ -93,7 +93,7 @@ def test_persisted_mixed_designs_missing_visits_and_new_revision(service, prospe
     assert missing['timeline']['rows'][0]['visit']['missing_reason'] == 'Athlete unavailable'
     assert missing['timeline']['rows'][0]['mean'] is None
     # New admitted observations and conduct cannot change an earlier captured comparison.
-    conduct(service, s)
+    conduct(service, s, monkeypatch)
     with pytest.raises(store.ResearchConflict, match='Data revision changed'):
         series.capture(s['id'], bindings, s['rev1'])
     assert series.history(s['id']) == [saved]
