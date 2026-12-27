@@ -126,6 +126,14 @@ class Standardize(Request):
     baseline_precedes_treatment: bool = False
 
 
+class Augmented(Standardize):
+    """Two-fold population contrast under a fixed baseline adjustment set."""
+    method: Literal["aipw"] = "aipw"
+    assignment_mechanism: str = Field(min_length=8, max_length=500)
+    bias_rationale: str = Field(min_length=8, max_length=500)
+    split_seed: int = Field(ge=1, le=1000000, strict=True)
+
+
 def standardize(s, r, **_):
     if not r.baseline_precedes_treatment:
         raise Refusal("Confirm the adjustment stratum was measured before treatment.")
@@ -133,6 +141,18 @@ def standardize(s, r, **_):
         raise Refusal("Code treatment as an integer, 0 or 1.")
     data, unit = inputs(s, [s.person(), r.baseline_stratum, r.treatment], [r.outcome], 50000)
     rows = [(str(p), str(g), a, y) for p,g,a,y in data.iter_rows()]
+    if isinstance(r, Augmented):
+        fit = s.statistic("research.aipw", [unit], rows, policy="two-fold-strata/v1",
+                          bias_bound=r.bias_bound, seed=r.split_seed)
+        return report(f"Adjusted association, 1 minus 0: {fit['estimate']:.4g} {unit}.",
+                      [(f"Population contrast ({unit})", ["Difference","SE","Low 95%","High 95%"],
+                        [[fit["estimate"],fit["se"],*fit["interval"]]]),
+                       ("Training overlap", ["Held-out fold","Stratum","Controls","Treated","Propensity"],fit["overlap"]),
+                       ("Weighted effective sample sizes", ["Control","Treated"],[fit["ess"]]),
+                       ("Absolute additive bias sensitivity", ["Bound","Lower","Upper"],[[r.bias_bound,*fit["sensitivity"]]])],
+                      ["Two-fold AIPW with stratum means and frequencies. Approximate large-sample interval.",
+                       "A causal reading requires consistency, no interference, positivity and exchangeability.",
+                       "Hidden confounding remains possible. The supplied bound is an assumption."])
     fit = s.statistic("research.standardize", [unit], rows, policy="fixed-strata/v1", bias_bound=r.bias_bound)
     return report(f"Standardized difference for 1 versus 0 is {fit['estimate']:.4g} {unit}.",
                   [(f"Fixed stratum weights ({unit})", ["Difference","SE","Welch df","Low 95%","High 95%"],
@@ -144,4 +164,4 @@ def standardize(s, r, **_):
                    "Verify eligibility, temporal ordering and the adjustment rationale independently."])
 
 
-METHODS = dict(growth=growth, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
+METHODS = dict(aipw=standardize, growth=growth, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)

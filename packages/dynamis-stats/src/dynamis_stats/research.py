@@ -45,6 +45,9 @@ RESEARCH = Registry((*REGISTRY.methods.values(),
     Method("research.standardize", 49, "Standardized mean difference at fixed stratum weights", "same",
            "One complete observation per independent person and common support in each baseline stratum",
            "research.standardize", "fixed-strata/v1", runtime="inference"),
+    Method("research.aipw", 51, "Population mean contrast under baseline adjustment", "same",
+           "Independent complete people, two held-out folds and overlapping baseline strata",
+           "research.aipw", "two-fold-strata/v1"),
     Method("research.crossover", 47, "B minus A paired effect", "same",
            "Balanced randomized AB/BA, known contrast SE, no period or carryover effect",
            "research.crossover", "normal-hierarchy/v1"),
@@ -122,6 +125,44 @@ def paired_agreement(rows):
     error = float(t.ppf(.975, n-1))*(mean_var/n)**.5
     return dict(people=n, visits=k, bias=bias, bias_ci=[bias-error, bias+error],
                 limits=[bias-radius, bias+radius], within=within, between=between)
+
+
+def aipw(rows, *, bias_bound, seed):
+    """Two-fold ATE score, Chernozhukov et al. (2018) (arXiv:1608.00060)."""
+    from random import Random
+    from statistics import fmean, stdev
+    if type(seed) is not int or not 1 <= seed <= 1000000:
+        raise ValueError("Require a prespecified allocation seed.")
+    # Reuse the complete person, binary coding, variance and overlap checks.
+    standardize(rows, bias_bound=bias_bound)
+    ordered = sorted(rows)
+    Random(seed).shuffle(ordered)
+    scores, weights, overlap = [], [[], []], []
+    groups = sorted({g.strip() for _,g,_,_ in rows})
+    for fold in range(2):
+        cells = {g: [[], []] for g in groups}
+        for _, group, arm, value in ordered[1-fold::2]:
+            cells[group.strip()][arm].append(value)
+        nuisance = {}
+        for group, (control, treated) in cells.items():
+            n0, n1 = len(control), len(treated)
+            p = n1/(n0+n1) if n0+n1 else 0.
+            if min(n0, n1) < 10 or not .1 <= p <= .9:
+                raise ValueError("Insufficient training overlap in a fold. Require ten per arm and 10–90% treated.")
+            nuisance[group] = p, fmean(control), fmean(treated)
+            overlap.append([fold, group, n0, n1, p])
+        for _, group, arm, value in ordered[fold::2]:
+            p, m0, m1 = nuisance[group.strip()]
+            weight = 1/(p if arm else 1-p)
+            weights[arm].append(weight)
+            scores.append(m1-m0 + (weight*(value-m1) if arm else -weight*(value-m0)))
+    estimate, se = fmean(scores), stdev(scores)/len(scores)**.5
+    if se < 1e-12:
+        raise ValueError("Degenerate score variance.")
+    radius = NormalDist().inv_cdf(.975)*se
+    return dict(estimate=estimate, se=se, interval=[estimate-radius,estimate+radius],
+                sensitivity=[estimate-radius-bias_bound,estimate+radius+bias_bound],
+                ess=[fsum(w)**2/fsum(x*x for x in w) for w in weights], overlap=overlap)
 
 
 def standardize(rows, *, bias_bound):
