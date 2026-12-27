@@ -1,4 +1,5 @@
 """Squad scenarios and match-day comparisons against closed forms, single-athlete runs and known synthetic truth."""
+import json
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
@@ -204,6 +205,29 @@ def test_the_chance_of_being_below_usual_is_withheld_and_older_records_say_so(re
     lab.call("export", dict(digest=saved, path=str(tmp_path / "old.zip")))
     with zipfile.ZipFile(tmp_path / "old.zip") as bundle:
         assert "Do not use" in bundle.read("summary.md").decode()
+
+
+@pytest.mark.parametrize("field", ["below_count", "chance_below"])
+def test_export_withdraws_legacy_probabilities_without_rewriting_history(tmp_path, field):
+    lab = Lab(tmp_path / "workspace")
+    outcome = {"athletes": [{"athlete": "P01", "chance_top": 1}]}
+    if field == "below_count":
+        outcome[field] = [0.2]
+    else:
+        outcome["athletes"][0][field] = 0.2
+    original = {"origin": "SYNTHETIC", "environment": {}, "outcomes": [outcome]}
+    digest = lab.store.put("rank", original, "rank/legacy")
+    archive = tmp_path / "legacy.zip"
+
+    lab.call("export", {"digest": digest, "path": str(archive)})
+
+    with zipfile.ZipFile(archive) as bundle:
+        assert f"objects/rank-{digest}.json" not in bundle.namelist()
+        view = json.loads(bundle.read(f"views/rank-{digest}.json"))
+        assert view["source_digest"] == digest
+        assert view["withdrawn"] == [squad.BELOW_WITHDRAWN]
+        assert view["record"]["outcomes"] == [{"athletes": [{"athlete": "P01", "chance_top": 1}]}]
+    assert lab.store.get(digest) == original
 
 
 def test_several_outcomes_need_the_users_own_weights(ready):
