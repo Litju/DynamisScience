@@ -6,7 +6,7 @@ same answer every time, and text can never do more than fill in a form. What it 
 from __future__ import annotations
 
 import re
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -39,11 +39,35 @@ INTENTS = [  # first match wins: the narrow ones stand first
 SPEED, SPAN = ("W", "W/kg", "m/s", "km/h"), ("s", "min")
 
 
+class TwinSelection(Request):
+    dataset: Annotated[str, Field(min_length=1, max_length=128)]
+    athlete: Annotated[str, Field(min_length=1, max_length=128)]
+    metric: Annotated[str, Field(min_length=1, max_length=128)]
+    dose: Literal["volume_load", "session_rpe", "sets"]
+
+
+# These actions always need explicit choices. A question never supplies a file
+# path, selects evidence on the user's behalf or moves a revision pointer.
+WORKFLOWS = (
+    (r"\b(?:calibrat\w*|refit)\b.*\btwins?\b", "calibrate", "ask",
+     ["dataset", "person", "metric", "exposure"], "Choose the source and measurements. Review the fit settings before saving a twin."),
+    (r"\bexport\b.*\b(?:report|brief|record|result|evidence)s?\b", "export", "briefs",
+     ["saved record"], "Choose one saved record to export with its lineage. Files go to this workspace's exports folder."),
+    (r"\b(?:write|draft|create|prepare|compose)\b.*\bbrief\b", "write_brief", "briefs",
+     ["question", "saved results", "conclusion"], "Choose supporting evidence and write your own interpretation. Each source keeps its original cautions."),
+    (r"\b(?:reopen|restore|view|show)\b.*\b(?:previous|earlier|older|history|revision)\b", "restore_sheet", "sheet",
+     ["sheet revision"], "Inspect an earlier sheet before deciding whether to make it current."),
+    (r"\bcompare\b.*\b(?:models|model revisions|model versions)\b", "compare_models", "models",
+     ["model revisions"], "Compare consecutive revisions of the same model against later observations."),
+)
+
+
 class PlanQuestion(Request):
     """Turn a question in plain words into a request that can be read, changed and then run. It runs nothing."""
     question: Annotated[str, Field(min_length=3, max_length=500)]
     sheet: str | None = None        # the sheet to look at first
     model: str | None = None
+    twin: TwinSelection | None = None
 
 
 def _words(name: str) -> str:
@@ -81,6 +105,12 @@ def plan(r: PlanQuestion, sheets: list[dict], models: list[dict]) -> dict:
     for pattern, why in DECLINED:
         if re.search(pattern, r.question.lower()):
             return dict(understood=False, declined=True, say=why, missing=[])
+    for pattern, tool, screen, missing, message in WORKFLOWS:
+        if re.search(pattern, r.question.lower()):
+            selected = tool == "calibrate" and r.twin is not None
+            return dict(understood=True, declined=False, capability=tool, screen=screen,
+                        missing=[] if selected else list(missing), say=message,
+                        request=r.twin.model_dump() if selected else {})
     intent = next((k for k, p in INTENTS if re.search(p, r.question.lower())), None)
     if intent is None:
         return dict(understood=False, declined=False, say="This question was not understood. Name what you measured, and say compare, relate, describe, or what would happen if.", missing=[])

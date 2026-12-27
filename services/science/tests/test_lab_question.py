@@ -150,3 +150,42 @@ def test_review_rechecks_model_input_revisions_before_worker_launch(tmp_path):
     with pytest.raises(Refusal, match="Refit"):
         lab.execute_review(review)
     assert not lab.store.history("projection/")
+
+
+@pytest.mark.parametrize("question,expected", [
+    ("Reopen the previous sheet revision", "restore_sheet"),
+    ("Please compare my model versions", "compare_models"),
+    ("Write an evidence brief", "write_brief"),
+    ("Export my latest report", "export"),
+    ("Calibrate my personal twin", "calibrate"),
+])
+def test_guided_workflows_require_explicit_choices(tmp_path, question, expected):
+    lab = Lab(tmp_path / "ws")
+    plan = lab.look("plan_question", dict(question=question))
+    assert plan["capability"] == expected and plan["missing"]
+    assert "review" not in plan and not plan["request"] and not lab.store.history()
+
+
+def test_twin_selection_is_checked_and_never_substitutes_a_new_dataset(tmp_path):
+    from dynamis_science.lab import synthetic
+    from dynamis_science.lab.response import Refusal
+
+    files = synthetic.generate_squad(tmp_path / "source", positions={"Wing": (3, 72, 41.)})
+    lab = Lab(tmp_path / "ws")
+    request = dict(name="Trial", origin="SYNTHETIC", **{k: str(files[k]) for k in ("tests", "exposures")})
+    digest = lab.call("import_data", request)["digest"]
+    selected = dict(dataset=digest, athlete="P01", metric="CMJ_HEIGHT", dose="session_rpe")
+    q = dict(question="Calibrate a twin", twin=selected)
+    with pytest.raises(Refusal, match="measured together"):
+        lab.look("plan_question", q | dict(twin=selected | dict(athlete="unknown")))
+    review = lab.look("plan_question", q)["review"]
+    assert review["tool"] == "calibrate" and review["inputs"].items() >= selected.items()
+    assert not lab.store.history("twin/")
+    with pytest.raises(Refusal, match="changed"):
+        lab.execute_review(review | dict(inputs=selected | dict(dose="sets")))
+    assert lab.execute_review(review) == lab.call("calibrate", review["inputs"])
+    lab.call("import_data", request | dict(roster=str(files["roster"])))
+    with pytest.raises(Refusal, match="dataset has changed"):
+        lab.execute_review(review)
+    medical = lab.look("plan_question", q | dict(question="Calibrate a twin to predict injury"))
+    assert medical["declined"] and "review" not in medical
