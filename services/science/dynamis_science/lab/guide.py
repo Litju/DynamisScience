@@ -301,16 +301,18 @@ def _calibration(lab, question, text, dataset, team=None):
 def approve(lab: Lab, proposal: Proposal, accept_exploratory: bool = False, tick=lambda fraction: None) -> list[dict]:
     """Run exactly the approved steps; the event log names the assistant as the actor."""
     out = []
-    for step in proposal.steps:
+    for index, step in enumerate(proposal.steps):
+        review = dict(question=proposal.question, interpretation=proposal.understood,
+                      step=index+1, reason=step.why, exploratory=accept_exploratory)
         request = dict(step.request)
         if accept_exploratory and "accept_exploratory" in CAPABILITIES[step.capability][0].model_fields:
             request["accept_exploratory"] = True
         if step.capability == "research":
             reviewed = lab.look("research", request, tick)
             identity = sha256(canonical(reviewed).encode()).hexdigest()
-            out.append(lab.call("research", request, actor=ACTOR, tick=tick, approval=identity))
+            out.append(lab._perform("research", request, ACTOR, tick, approval=identity, review=review))
         else:
-            out.append(lab.call(step.capability, request, actor=ACTOR, tick=tick))
+            out.append(lab._perform(step.capability, request, ACTOR, tick, review=review))
     return out
 
 
