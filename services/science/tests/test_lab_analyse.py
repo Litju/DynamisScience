@@ -227,6 +227,18 @@ def test_describe_quartiles_preserve_type_seven_for_grouped_data(monkeypatch, li
     assert (c["Quarter 1"], c["Quarter 3"]) == (None, None)
 
 
+def test_description_uses_one_mean_per_identified_person_for_uncertainty():
+    frame = pl.DataFrame(dict(who=["a", "a", "b", "c", None, None], value=[10., 12., 14., 16., 100., 200.]))
+    result = go(frame, dict(who="subject"), method="describe", columns=["value"])
+    row = rows(result)[0]
+    assert (row["Rows"], row["Missing"], row["Persons"]) == (6, 0, 3)
+    assert row["Mean"] == pytest.approx(352 / 6)
+    # R t.test(c(11, 14, 16))$conf.int.
+    assert (row["Mean of persons, low 95%"], row["high 95%"]) == pytest.approx((7.41505718729089, 19.91827614604244))
+    assert any("several rows" in caution for caution in result["cautions"])
+    assert any("unknown subject" in caution for caution in result["cautions"])
+
+
 def test_a_result_is_kept_with_its_sheet_and_repeats(tmp_path):
     lab = Lab(tmp_path / "ws")
     sheet = lab.call("add_sheet", dict(path=str(HERE / "plant.csv"), name="Plants"))
