@@ -104,7 +104,7 @@ class Registry:
         if method.runtime:
             require_inference()
         module, name = method.kernel.split(".")
-        if module not in {"descriptive", "reliability", "agreement", "contrasts", "ensemble"} or name.startswith("_"):
+        if module not in {"descriptive", "reliability", "agreement", "contrasts", "ensemble", "research"} or name.startswith("_"):
             raise ValueError("No local binding is registered for this kernel.")
         function = getattr(import_module(f".{module}", __package__), name)
         policy_names = {"descriptive.standing": "mad_policy", "descriptive.coefficient_of_variation": "policy",
