@@ -16,6 +16,49 @@ def test_expected_shortfall_integrates_fractional_draw_mass(share, expected):
     assert search.shortfall(np.array([20.0, 0.0, 10.0]), share) == pytest.approx(expected)
 
 
+def test_fractional_tail_floor_and_empty_constraints():
+    # At x=1 the worst half has mass 1.5 and mean (-10 + 0/2)/1.5.
+    A = np.array([[-10.], [0.], [100.]])
+    bounds = [(0., 1.)]
+    assert search._solve(A, .5, [], bounds) == pytest.approx([0])
+    solve = search._range_problem(A, .5, [], bounds, -1.)
+    assert solve(np.array([-1.])) == pytest.approx([0])
+    assert solve(np.array([1.])) == pytest.approx([.15])
+    assert search._solve(np.c_[A, A], .5, [], bounds * 2, np.array([[1., -1.]])) == pytest.approx([0, 0])
+
+
+@pytest.mark.parametrize('worlds', [.1, 1.0])
+def test_plan_ranges_preserve_the_selected_objective(monkeypatch, worlds):
+    from types import SimpleNamespace as N
+
+    # A unit increase loses 10 in bad worlds and gains 100 in good ones.
+    # The worst tenth therefore permits only a 0.1 increase for a loss of 1.
+    A = np.array([[-10.], [100.], [100.]] * 4)
+    monkeypatch.setattr(search, 'coefficients', lambda *args: A)
+    monkeypatch.setattr(search, 'project', lambda *args: dict(tables=[], cautions=[]))
+    fitted = N(exposures=[N(column='load')], cut=dict(persons=['P']))
+    panel = N(r=N(outcome='test'), end=0)
+    request = search.SearchPlans(model='synthetic', phases=[1], worlds=worlds, smallest=1,
+        limits=[dict(lowest=100, highest=200)], accept_exploratory=True)
+    ticks = []
+    result = search.search(fitted, panel, dict(usable=True, unit='u'), request, tick=ticks.append)
+    assert ticks == sorted(ticks) and .5 in ticks
+    row = result['tables'][0]['rows'][0]
+    selected = A[np.random.default_rng(request.seed).permutation(len(A))[:len(A)//2], 0]
+    if worlds < 1:
+        assert selected.min() == -10 and np.sum(selected == -10) >= worlds * len(selected)
+        assert row[4:] == pytest.approx([100, 110])
+    else:
+        assert row[4:] == pytest.approx([200 - 100 / selected.mean(), 200])
+
+    def cancel(progress):
+        if progress > .3:
+            raise InterruptedError
+
+    with pytest.raises(InterruptedError):
+        search.search(fitted, panel, dict(usable=True, unit='u'), request, tick=cancel)
+
+
 def test_weights_are_the_sum_over_days():
     tau, lengths = np.array([4., 30.]), [3, 5, 2]
     for at in (2, 8, 10):
