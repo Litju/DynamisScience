@@ -59,15 +59,34 @@ def _lab_recovery_smoke(folder: str, response: str) -> int:
     table = result["tables"][0]
     if table["rows"][0][table["head"].index("Mean")] != 20:
         raise RuntimeError("Incorrect synthetic mean")
+    # The same prepared measurements exercise two distinct analysis contracts.
+    windows = root / "prepared.csv"
+    windows.write_text("person,protocol,t,trial,force\nA,v1,0,1,0\nA,v1,1,1,2\nA,v1,3,1,6\n", encoding="ascii")
+    prepared = lab.call("add_sheet", dict(name="Prepared", path=str(windows), origin="SYNTHETIC", columns=dict(
+        person=dict(type="category", role="subject"), protocol=dict(type="category", role="protocol"),
+        t=dict(type="number", role="time", unit="s"), trial=dict(type="integer", role="trial"),
+        force=dict(type="number", role="outcome", unit="N"))))
+    records = {}
+    for question, expected, index in (("Compare visits for strength force", 6, 1),
+                                      ("Processed trace of force maximum gap 2 seconds", 9, 8)):
+        review = lab.look("plan_question", dict(sheet=prepared["digest"], question=question))["review"]
+        answer = lab.execute_review(review)
+        if answer != lab.call("analyse", review["inputs"]) or abs(answer["tables"][0]["rows"][0][index] - expected) > 1e-8:
+            raise RuntimeError("Domain result differs from the analytic reference")
+        records[answer["method"]] = answer["digest"]
     archive = root / "fixture.dsbackup"
     receipt = backup_workspace(root / "lab", archive, "lab")
     (root / "lab").rename(root / "offline")
     source.rename(root / "original.csv")
+    windows.rename(root / "original-windows.csv")
     restore_workspace(archive, root / "restored", "lab")
     replay = Lab(root / "restored").call("replay", dict(digest=result["digest"]))
     if not replay["matches"] or not replay["same_code"]:
         raise RuntimeError("Restored replay failed")
-    Path(response).write_text(json.dumps(dict(provider=result["providers"], replay=replay["matches"],
+    for record in records.values():
+        if not Lab(root / "restored").call("replay", dict(digest=record))["matches"]:
+            raise RuntimeError("Domain replay differs after restore")
+    Path(response).write_text(json.dumps(dict(domains=records, provider=result["providers"], replay=replay["matches"],
                                               result=result["digest"], archive=receipt["sha256"])), encoding="utf-8")
     return 0
 
