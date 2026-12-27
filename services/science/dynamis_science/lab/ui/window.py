@@ -19,16 +19,15 @@ from ..session import Session, label
 from ..squad import SquadScenario, Who, group
 from ..synthetic import generate_squad
 from . import look
-from .research import ResearchPage
 from .pages import DataPage, EvidencePage, QuestionPage, ScenarioPage, SimPage, TwinPage
 from .parts import button, choose, clear, frame, row, stack, text
 
-PAGES = dict(data=DataPage, questions=QuestionPage, twin=TwinPage, scenario=ScenarioPage, sim=SimPage, evidence=EvidencePage, research=ResearchPage)
+PAGES = dict(data=DataPage, questions=QuestionPage, twin=TwinPage, scenario=ScenarioPage, sim=SimPage, evidence=EvidencePage)
 OPENS = dict(squad=("scenario", "plans"), rank=("sim", "match"), sweep=("sim", "taper"), stress=("sim", "miss"), sensitivity=("sim", "matters"), check_data=("data", ""), calibrate=("twin", "models"),
              load_check=("twin", "load"), after_match=("twin", "after"), real_change=("twin", "change"), availability=("sim", "available"), return_plan=("scenario", "back"))
 HOME = dict(twin="models", scenario="plans")   # what a page shows when no tool is asked for
 
-STEPS = dict(research="Freeze the synthetic study", squad="Compare plans", rank="Compare athletes", sweep="Map tapers", stress="Value each session", sensitivity="Find what matters", simulate="Compare plans",
+STEPS = dict(squad="Compare plans", rank="Compare athletes", sweep="Map tapers", stress="Value each session", sensitivity="Find what matters", simulate="Compare plans",
              check_data="Check the data", calibrate="Build a model", pool="Build the squad model", replay="Recompute a result", export="Export a result", load_check="Check the load", after_match="Measure recovery after matches", real_change="Check for real change",
              availability="Simulate availability", return_plan="Lay out the return")
 
@@ -432,20 +431,12 @@ class Window(QMainWindow):
     def run_proposal(self, proposal: guide.Proposal):
         def done(out):
             self.session.reload()
-            if proposal.steps[0].capability == "research":
-                self.card.hide()
-                self.go("research")
-                page = self.pages["research"]
-                page.previous.setCurrentIndex(page.previous.findData(out[0]["digest"]))
-                page.reopen()
-            else:
-                self.adopt(proposal)
+            self.adopt(proposal)
             if found := [x["digest"][:12] for x in out if x.get("digest")]:
                 self.tell(f"The assistant ran this and saved it as {', '.join(found)}.")
 
         def failed(error):
-            if proposal.steps[0].capability != "research":
-                self.adopt(proposal)
+            self.adopt(proposal)   # shows the same limits on the page, where they can be resolved or accepted
             self.tell(str(error))
         self.work("assistant", lambda: guide.approve(self.session.lab, proposal), done, failed)
 

@@ -98,7 +98,7 @@ def test_shared_study_replay_and_export(tmp_path, capsys):
     preview = lab.look("research", {})
     assert not lab.store.history()
     from dynamis_science.lab import guide
-    proposal = guide.propose(lab, "synthetic pulse study", None)
+    proposal = guide.Proposal("Fixture", "Synthetic study", (guide.Step("research", {}, "Test replay"),))
     assert not lab.store.events()
     saved, = guide.approve(lab, proposal)
     assert lab.store.events()[0]["actor"] == guide.ACTOR
@@ -119,34 +119,25 @@ def test_shared_study_replay_and_export(tmp_path, capsys):
         lab.call("research", {"cutoff": 50})
 
 
-def test_native_study_revision(qtbot, tmp_path):
+def test_existing_lab_navigation_with_saved_research(qtbot, tmp_path):
+    from dynamis_science.lab.lab import Lab
     from dynamis_science.lab.ui.window import Window
-    window = Window(str(tmp_path/"ui"))
+
+    folder = tmp_path / "ui"
+    lab = Lab(folder)
+    saved = lab.call("research", {})
+    window = Window(str(folder))
     qtbot.addWidget(window)
     window.resize(1024, 720)
     window.show()
-    window.go("research")
-    page = window.pages["research"]
-    for index in range(7):
-        page.track.setCurrentIndex(index)
-    page.freeze()
-    assert page.lab.store.events()[0]["actor"] == "researcher"
-    saved = page.run["digest"]
-    page.day.setValue(16)
-    assert not page.save.isEnabled()
-    page.preview()
-    page.reopen()
-    assert page.day.value() == 14
-    assert page.run["digest"] == saved
-    from dynamis_science.lab import guide
-    from dynamis_science.lab.ui.window import settle
-    window.ask("synthetic pulse study")
-    assert page.lab.store.events()[0]["actor"] == "researcher"
-    window.run_proposal(guide.propose(page.lab, "synthetic pulse study", None))
-    settle(window)
-    assert page.run["digest"] == saved
-    assert page.lab.store.events()[0]["actor"] == guide.ACTOR
-
+    assert window.here == "data"
+    assert list(window.navigation) == ["data", "questions", "twin", "scenario", "sim", "evidence"]
+    assert [button.text() for button in window.navigation.values()] == [
+        "Data", "Questions", "Twin lab", "Scenario lab", "Simulation lab", "Evidence"
+    ]
+    window.go("evidence")
+    assert window.book.currentWidget() is window.pages["evidence"].view
+    assert lab.store.get(saved["digest"])["result"] == saved["result"]
 
 def test_prespecified_reference_study():
     from scripts.qualify_research import evaluate
