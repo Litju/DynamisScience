@@ -119,6 +119,15 @@ def test_contracts_name_exactly_the_reference_checked_outputs():
         assert stated == {how: sorted(paths) for how, paths in checked.items()}, (identity, checked)
 
 
+def test_handwritten_formulas_are_not_called_separate_implementations():
+    kinds = {(i, p.split(".")[-1] if not p.split(".")[-1].isdigit() else p.split(".")[-2] if "." in p else ""): how for i, p, tol, _, how in rows("r.tsv") if tol != "reml"}
+    for key in [("contrast.paired", "g_rms"), ("contrast.paired", "g_difference"), ("contrast.independent", "g_pooled"), ("simulation.additive_sobol", "variance"),
+                ("reliability.training_share", "between_variance_raw"), ("reliability.rater", "icc"), ("agreement.prescription", "descriptive_limits")]:
+        assert kinds[key] == "formula", key
+    for key in [("contrast.paired", "p"), ("trend.ols", "slope"), ("agreement.deming", "slope")]:
+        assert kinds[key] == "separate", key
+
+
 def test_every_result_matches_its_contract(results):
     for identity, envelope in results.items():
         outputs = contracts.contract(registry.REGISTRY.methods[identity])["outputs"]
