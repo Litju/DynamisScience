@@ -242,7 +242,7 @@ def _plain(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", name.strip().lower()).strip("_")
 
 
-def _values(series: pl.Series, kind: str) -> tuple[pl.Series, pl.Series]:
+def _values(series: pl.Series, kind: str, *, legacy_time: bool = False) -> tuple[pl.Series, pl.Series]:
     """(values in the declared type, which source cells were present but could not be read)."""
     if series.dtype == POLARS[kind]:
         return series, pl.Series([False] * len(series), dtype=pl.Boolean) if kind != "number" else ~(series.is_finite().fill_null(True))
@@ -263,9 +263,23 @@ def _values(series: pl.Series, kind: str) -> tuple[pl.Series, pl.Series]:
         fine = out.is_finite() & ((out % 1 == 0) if kind == "integer" else True)
         out = pl.select(pl.when(fine).then(out)).to_series().cast(POLARS[kind])
     elif kind == "date":
-        out = text.str.slice(0, 10).str.to_date("%Y-%m-%d", strict=False)
+        dates = text.str.slice(0, 10) if legacy_time else text
+        out = dates.str.to_date("%Y-%m-%d", strict=False)
     elif kind == "datetime":
-        out = text.str.replace("T", " ").str.replace(r"^(\d{4}-\d{2}-\d{2})$", "${1} 00:00:00").str.replace(r"^(\S+ \d{2}:\d{2})$", "${1}:00").str.to_datetime("%Y-%m-%d %H:%M:%S%.f", strict=False).cast(pl.Datetime("us"))
+        times = text.str.replace("T", " ")
+        if legacy_time:
+            times = times.str.replace(r"^(\d{4}-\d{2}-\d{2})$", "${1} 00:00:00")
+        else:
+            # Do not merge distinct instants at the stored microsecond precision.
+            times = pl.select(pl.when(~times.str.contains(r"\.\d{6}\d*[1-9]")).then(times)).to_series()
+        times = times.str.replace(r"^(\S+ \d{2}:\d{2})$", "${1}:00")
+        out = times.str.to_datetime("%Y-%m-%d %H:%M:%S%.f", strict=False)
+        if not legacy_time:
+            zoned = times.str.to_datetime("%Y-%m-%d %H:%M:%S%.f%#z", strict=False)
+            if zoned.is_not_null().any():
+                # An offset is required for every instant in a zoned column.
+                # The source blob keeps the original offset and text.
+                out = zoned
     else:
         out = text.str.to_lowercase().replace_strict({"true": True, "yes": True, "1": True, "false": False, "no": False, "0": False}, default=None, return_dtype=pl.Boolean)
     return out, text.is_not_null() & out.is_null()
@@ -289,6 +303,8 @@ def propose(frame: pl.DataFrame) -> dict[str, dict]:
             kind = "boolean"
         unit = next((u for u in QUANTITY if re.search(rf"[\[(]\s*{re.escape(u)}\s*[\])]\s*$", column) or (kind in ("number", "integer") and _plain(u) and plain.endswith(("_" + _plain(u), "_" + _plain(u).replace("_", ""))))), None)
         role = next((r for r, words in HINTS.items() if plain in words and r not in taken), None)
+        if role == "time" and kind == "category":
+            role = None
         if role in ("subject", "group", "condition") and kind in ("integer", "number"):
             kind = "category"       # a numbered person is a name, not a quantity
         if role:
@@ -297,7 +313,7 @@ def propose(frame: pl.DataFrame) -> dict[str, dict]:
     return out
 
 
-def admit(frame: pl.DataFrame, columns: dict[str, Column]) -> tuple[pl.DataFrame, list[dict]]:
+def admit(frame: pl.DataFrame, columns: dict[str, Column], *, legacy_time: bool = False) -> tuple[pl.DataFrame, list[dict]]:
     """Typed columns, plus every cell that could not be read as declared. Those cells become missing and are listed."""
     if not len(frame) or not columns:
         raise Refusal("There are no rows or no columns to bring in.")
@@ -310,7 +326,7 @@ def admit(frame: pl.DataFrame, columns: dict[str, Column]) -> tuple[pl.DataFrame
     out, aside = {}, []
     for name, spec in columns.items():
         _check(name, spec)
-        out[name], bad = _values(frame[name], spec.type)
+        out[name], bad = _values(frame[name], spec.type, legacy_time=legacy_time)
         aside += [dict(row=int(i) + 2, column=name, value=str(frame[name][int(i)])[:80], reason=f"not a {spec.type}") for i in bad.arg_true()[:1000 - min(1000, len(aside))]]
     return pl.DataFrame(out).with_columns(pl.int_range(2, len(frame) + 2, dtype=pl.Int64).alias("_row")), aside
 
@@ -549,6 +565,8 @@ def apply(frame: pl.DataFrame, columns: dict[str, dict], steps: list, fetch) -> 
             values, bad = _values(pl.Series([str(s.value)]), columns[s.column]["type"])
             if bad.any() or values[0] is None:
                 raise Refusal(f"{s.value!r} is not a {columns[s.column]['type']}.")
+            if columns[s.column]["type"] == "datetime" and values.dtype != frame.schema[s.column]:
+                raise Refusal(f"Use the same offset convention as {s.column} when filling its missing values.")
             frame = frame.with_columns(pl.col(s.column).fill_null(values[0]))
         elif isinstance(s, Combine):
             other, theirs = fetch(s.sheet)
@@ -557,6 +575,8 @@ def apply(frame: pl.DataFrame, columns: dict[str, dict], steps: list, fetch) -> 
                     raise Refusal(f"The other sheet has no column {key!r}.")
                 if theirs[key]["type"] != columns[key]["type"] or theirs[key]["unit"] != columns[key]["unit"]:
                     raise Refusal(f"{key} has another type or unit in the other sheet.")
+                if columns[key]["type"] == "datetime" and frame.schema[key] != other.schema[key]:
+                    raise Refusal(f"{key} has a different time zone in the other sheet.")
             other = other.drop("_row", strict=False)
             if other.select(s.on).is_duplicated().any():
                 raise Refusal(f"{', '.join(s.on)} repeats in the other sheet, so rows would multiply. Summarise it first.")
@@ -573,6 +593,8 @@ def apply(frame: pl.DataFrame, columns: dict[str, dict], steps: list, fetch) -> 
             for k in columns:
                 if (theirs[k]["type"], theirs[k]["unit"]) != (columns[k]["type"], columns[k]["unit"]):
                     raise Refusal(f"{k} is {columns[k]['type']} in {columns[k]['unit'] or 'no unit'} here and {theirs[k]['type']} in {theirs[k]['unit'] or 'no unit'} there. Make them equal first.")
+                if columns[k]["type"] == "datetime" and frame.schema[k] != other.schema[k]:
+                    raise Refusal(f"{k} has a different time zone in the other sheet.")
             frame = pl.concat([frame.select(*columns), other.select(*columns)])     # source row numbers would no longer be unique
         elif isinstance(s, Longer):
             for c in s.columns:
@@ -611,7 +633,7 @@ def apply(frame: pl.DataFrame, columns: dict[str, dict], steps: list, fetch) -> 
 
 # SQL -------------------------------------------------------------------------------------------------
 
-def ask(tables: dict[str, tuple[pl.DataFrame, dict]], sql: str, most: int) -> tuple[pl.DataFrame, bool]:
+def ask(tables: dict[str, tuple[pl.DataFrame, dict]], sql: str, most: int, *, utc: bool = True) -> tuple[pl.DataFrame, bool]:
     """One SELECT on these tables and nothing else: no files, no network, no settings, bounded memory and time."""
     import duckdb
     db = duckdb.connect(":memory:", config=dict(memory_limit=SQL_MEMORY, threads=2, enable_external_access=False, autoinstall_known_extensions=False, autoload_known_extensions=False, python_enable_replacements=False, max_temp_directory_size="0MB"))
@@ -619,6 +641,8 @@ def ask(tables: dict[str, tuple[pl.DataFrame, dict]], sql: str, most: int) -> tu
     try:
         for name, (frame, _) in tables.items():
             db.register(name, frame.to_arrow())
+        if utc:
+            db.execute("SET TimeZone='UTC'")
         db.execute("SET lock_configuration=true")
         statements = db.extract_statements(sql)
         if len(statements) != 1 or statements[0].type != duckdb.StatementType.SELECT:
@@ -635,7 +659,7 @@ def ask(tables: dict[str, tuple[pl.DataFrame, dict]], sql: str, most: int) -> tu
     return found.head(most), len(found) > most
 
 
-def typed(frame: pl.DataFrame, sources: list[dict]) -> tuple[pl.DataFrame, dict[str, dict]]:
+def typed(frame: pl.DataFrame, sources: list[dict], *, utc: bool = True) -> tuple[pl.DataFrame, dict[str, dict]]:
     """Columns of an answer. A unit or role is carried over only when the name and its meaning are the same in every source."""
     out, columns = {}, {}
     for name in frame.columns:
@@ -643,7 +667,10 @@ def typed(frame: pl.DataFrame, sources: list[dict]) -> tuple[pl.DataFrame, dict[
         kind = "boolean" if s.dtype == pl.Boolean else "integer" if s.dtype.is_integer() else "number" if s.dtype.is_numeric() else "date" if s.dtype == pl.Date else "datetime" if isinstance(s.dtype, pl.Datetime) else "category"
         if s.dtype.is_nested():
             raise Refusal(f"{name} holds lists. A sheet needs one value in each cell.")
-        out[name] = s.cast(POLARS[kind], strict=False)
+        if utc and isinstance(s.dtype, pl.Datetime) and s.dtype.time_zone:
+            out[name] = s.dt.convert_time_zone("UTC").cast(pl.Datetime("us", "UTC"))
+        else:
+            out[name] = s.cast(POLARS[kind], strict=False)
         known = [c[name] for c in sources if name in c]
         same = known[0] if known and all(k == known[0] for k in known) and known[0]["type"] == kind else None
         columns[name] = dict(same) if same else Column(type=kind).model_dump()
@@ -662,11 +689,13 @@ def write(frame: pl.DataFrame, columns: dict[str, dict], kind: str) -> bytes:
         from openpyxl import Workbook
         if len(table) > 1_048_575:
             raise Refusal("Excel holds at most 1,048,575 rows. Use CSV or Parquet.")
-        book = Workbook(write_only=True)
+        book = Workbook(write_only=True, iso_dates=True)
         page = book.create_sheet("data")
         from openpyxl.cell import WriteOnlyCell
 
         def cell(value):
+            if isinstance(value, datetime) and value.tzinfo is not None:
+                value = value.isoformat()  # Excel has no offset-aware cell type.
             made = WriteOnlyCell(page, value=value)
             if isinstance(value, str):
                 made.data_type = "s"        # never a formula

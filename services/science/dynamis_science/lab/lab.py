@@ -307,7 +307,7 @@ class Lab:
         columns = r.columns or {k: sheets.Column(**v) for k, v in sheets.propose(frame).items()}
         table, aside = sheets.admit(frame, columns)
         return self._put_sheet(r.name, table, {k: v.model_dump() for k, v in columns.items()}, parents=[], origin=r.origin, rights=r.rights or "Not stated", set_aside=aside,
-                               made=dict(how="file", file=Path(r.path).name, part=r.part, sha256=self.store.put_blob(raw), rows=len(frame)))
+                               made=dict(how="file", file=Path(r.path).name, part=r.part, sha256=self.store.put_blob(raw), rows=len(frame), preserve_time=True))
 
     def _view_sheet(self, r: sheets.ViewSheet, tick) -> dict:
         body = self.store.get(r.sheet, "sheet")
@@ -341,9 +341,9 @@ class Lab:
             raise Refusal(f"This is not an earlier revision of {r.name}.")
         return dict(digest=self.store.put("sheet", body, f"sheet/{r.name}"), **body)
 
-    def _ask_sheets(self, sheets_: dict[str, str], sql: str, most: int):
+    def _ask_sheets(self, sheets_: dict[str, str], sql: str, most: int, *, utc: bool = True):
         tables = {name: (frame.drop("_row", strict=False), columns) for name, digest in sheets_.items() for frame, columns in [self.sheet(digest)]}
-        return *sheets.ask(tables, sql, most), [c for _, c in tables.values()]
+        return *sheets.ask(tables, sql, most, utc=utc), [c for _, c in tables.values()]
 
     def _query_sheets(self, r: sheets.QuerySheets, tick) -> dict:
         found, more, _ = self._ask_sheets(r.sheets, r.sql, r.limit)
@@ -358,7 +358,7 @@ class Lab:
         frame, columns = sheets.typed(found, sources)
         parents = list(dict.fromkeys(r.sheets.values()))
         origins = {self.store.get(d, "sheet")["origin"] for d in parents}
-        return self._put_sheet(r.name, frame, columns, parents=parents, origin=origins.pop() if len(origins) == 1 else "UNSTATED", rights=self._rights(parents), set_aside=[], made=dict(how="sql", sql=r.sql, sheets=r.sheets))
+        return self._put_sheet(r.name, frame, columns, parents=parents, origin=origins.pop() if len(origins) == 1 else "UNSTATED", rights=self._rights(parents), set_aside=[], made=dict(how="sql", sql=r.sql, sheets=r.sheets, time_zone="UTC"))
 
     def _export_sheet(self, r: sheets.ExportSheet, tick) -> dict:
         path, body = Path(r.path), self.store.get(r.sheet, "sheet")
@@ -925,13 +925,14 @@ class Lab:
         made, (stored, columns) = body["made"], self.sheet(digest)
         if made["how"] == "file":
             frame, _ = data.read_bytes(self.store.get_blob(made["sha256"]), made["file"], made["part"])
-            again, now = sheets.admit(frame, {k: sheets.Column(**v) for k, v in columns.items()})[0], columns
+            again, now = sheets.admit(frame, {k: sheets.Column(**v) for k, v in columns.items()}, legacy_time=not made.get("preserve_time"))[0], columns
         elif made["how"] == "steps":
             request = sheets.ChangeSheet(sheet=body["parents"][0], steps=made["steps"])
             again, now, _ = sheets.apply(*self.sheet(request.sheet), request.steps, self.sheet)
         else:
-            found, _, sources = self._ask_sheets(made["sheets"], made["sql"], sheets.MAX_ANSWER)
-            again, now = sheets.typed(found, sources)
+            utc = made.get("time_zone") == "UTC"
+            found, _, sources = self._ask_sheets(made["sheets"], made["sql"], sheets.MAX_ANSWER, utc=utc)
+            again, now = sheets.typed(found, sources, utc=utc)
         same = now == columns and stored.equals(again.select(stored.columns)) if set(stored.columns) <= set(again.columns) else False
         return dict(replayed=digest, kind="sheet", withdrawn=[], matches=bool(same), largest_relative_difference=0.0 if same else float("inf"), where="" if same else "cells", same_code=body["environment"]["code"] == environment()["code"], recorded=body["environment"], current=environment())
 
