@@ -1,7 +1,7 @@
 """Synthetic replicated pulse study. No adaptation model or prescription."""
 from math import pi
 from random import Random
-from statistics import fmean, stdev
+from statistics import NormalDist, fmean, stdev
 
 from .observations import finite, trace
 
@@ -20,7 +20,16 @@ def evaluate(mean, sd, seed, n, repetitions, rho):
                 lower_tail_ns=fmean(samples[:n//10]), draws=n)
 
 
-def compare(twin, budget, seed, *, rho=.5, n=500):
+def tail_sensitivity(mean, sd, repetitions, rho):
+    """Exact bottom-decile mean of an exchangeable Gaussian sum, at fixed design."""
+    law = NormalDist()
+    penalty = law.pdf(law.inv_cdf(.1)) / .1
+    return [dict(correlation=r, lower_tail_ns=.4/pi * (
+        repetitions*mean - penalty*sd*(repetitions*(1+(repetitions-1)*r))**.5))
+        for r in sorted({0., rho, 1.})]
+
+
+def compare(twin, budget, seed, *, rho=.5, n=500, sensitivity=False):
     if (twin.get("model") != "synthetic-ou/1" or type(budget) is not int or not 1 <= budget <= 6
             or not finite(rho) or not 0 <= rho <= 1 or type(n) is not int or not 100 <= n <= 10000 or n%10):
         raise ValueError("Require a compatible twin, feasible pulse count, correlation and draw budget.")
@@ -35,7 +44,10 @@ def compare(twin, budget, seed, *, rho=.5, n=500):
         d["pareto"] = not any(o["repetitions"] < d["repetitions"] and
                               o["lower_tail_ns"] >= d["lower_tail_ns"] for o in designs)
     best = max(designs, key=lambda d: d["lower_tail_ns"])["repetitions"]
-    return dict(origin="SIMULATED", model="half-sine/1", pulse=trace(mean), correlation=rho,
+    result = dict(origin="SIMULATED", model="half-sine/1", pulse=trace(mean), correlation=rho,
                 designs=designs, seed=seed, max_tail_count=best, confirmation_seed=seed+1,
                 confirmation=evaluate(mean, sd, seed+1, n, best, rho),
                 limits="Lowest decile of signed impulse under assumed session correlation. No adaptation or training advice.")
+    if sensitivity:
+        result["fixed_design_sensitivity"] = tail_sensitivity(mean, sd, best, rho)
+    return result
