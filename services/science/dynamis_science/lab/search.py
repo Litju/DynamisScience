@@ -24,7 +24,7 @@ from .sheets import Ref
 from .squad import Request
 
 SHORT = 5       # days: the longest start of a fading range that still counts as short tiredness
-VERSION = "search@1.1.0"
+VERSION = "search@1.2.0"
 
 
 class Bound(Request):
@@ -256,12 +256,18 @@ def search(f: Fitted, panel: Panel, body: dict, r: SearchPlans, guards: list = (
     front, spread = [], np.zeros(P * C)
     for j in range(C):
         spread[[at(p, j) for p in range(P)]] = size / C
-    free = [q for name, g in groups.items() if "average" not in name for q in g]
+    free = rows  # the sweep has the same average, guard, step and support limits as the selected plan
     few, most = (_solve(v * spread[None], 1, free, bounds) for v in (-1, 1))
-    for total in np.linspace(few @ spread, most @ spread, 7) if few is not None and (most - few) @ spread > 1e-6 else []:
+    frontier, best_tail = [], -np.inf
+    for total in np.linspace(few @ spread, most @ spread, 7) if few is not None and most is not None and (most - few) @ spread > 1e-6 else []:
         y = _solve(choose, r.worlds, [*free, (spread, total + 1e-9), (-spread, -total + 1e-9)], bounds)
         if y is not None:
             front.append([100 + 100 * float(total), *_interval(sign * check @ y), sign * shortfall(check @ y, r.worlds)])
+            # Increasing exposure costs more. Keep only improvements on selection draws.
+            tail = shortfall(choose @ y, r.worlds)
+            if tail > best_tail + 1e-9:
+                frontier.append([*front[-1], *[100 + 100 * float(v) for v in y]])
+                best_tail = tail
     tick(.6)
 
     plan = lambda name, v: ModelPlan(name=name, phases=[Phase(days=d, each={c: float(np.clip(100 + 100 * v[at(p, j)], 0, 300)) for j, c in enumerate(columns)}) for p, d in enumerate(r.phases)])      # noqa: E731
@@ -301,6 +307,15 @@ def search(f: Fitted, panel: Panel, body: dict, r: SearchPlans, guards: list = (
     tables = [table("The plan found, percent of usual", ["Phase", "Days", "Exposure", "Percent", "Could go down to", "Could go up to"], found), table(f"What it gives on day {days}, {name}{f' ({body["unit"]})' if body['unit'] else ''}", ["Comparison", "Difference", "Low 95%", "High 95%", "Chance it is higher, %"], result)]
     if front:
         tables.append(table("What more or less in total would give", ["Average exposure, % of usual", "Difference", "Low 95%", "High 95%", f"Worst {100 * r.worlds:.0f}% of worlds"], front))
+    if frontier:
+        tags = [f"Phase {p + 1} {c} (%)" for p in range(P) for c in columns]
+        tables.append(table("Sampled Pareto plans by exposure and lower-tail utility",
+                            ["Average exposure, %", "Held-out difference", "Low 95%", "High 95%", "Held-out tail", *tags], frontier))
+    # No resampling of marginal coefficients. A row is one joint posterior draw.
+    sensitivity = [[p + 1, c, *_interval(.01 * sign * check[:, at(p, j)])] for p in range(P) for j, c in enumerate(columns)]
+    tables.append(table("Model sensitivity per percentage point, holding other phases fixed",
+                        ["Phase", "Exposure", "Change", "Low 95%", "High 95%"], sensitivity))
+    cautions.append("These are hypothetical linear model contrasts. Saturation and unmodelled fatigue can reverse the result. The holdout contains model draws, not new observations.")
     if others:
         tables.append(table("The other models under this plan", ["Model", "Change", "Low 95%", "High 95%", "Allowed from", "Allowed to"], [[seen["name"], *_interval(B @ x), g.least, g.most] for g, seen, B in others]))
     return shown | dict(reading=lead, tables=tables + shown["tables"], cautions=cautions, plan=dict(phases=r.phases, percent={c: v.tolist() for c, v in percent.items()}), gain=[middle, low, high])

@@ -139,3 +139,21 @@ def test_no_plan_unless_the_model_was_asked_about_short_tiredness(kept):      # 
         with pytest.raises(Limit, match="never asked whether minutes"):
             search.search(f, panel, body, search.SearchPlans(**ask, **more))
     assert "rests on your statement" in search.search(f, panel, body, search.SearchPlans(**ask, no_short_tiredness=True))["cautions"][0]
+
+
+def test_pareto_sweep_honours_average_limits_and_joint_slopes(monkeypatch):
+    from types import SimpleNamespace as N
+
+    monkeypatch.setattr(search, "coefficients", lambda *args: np.full((20, 1), 4.))
+    monkeypatch.setattr(search, "project", lambda *args: dict(tables=[], cautions=[]))
+    model = N(exposures=[N(column="load")], cut=dict(persons=["P"]))
+    request = search.SearchPlans(model="synthetic", phases=[1], limits=[dict(average_from=90, average_to=110)], **FREE)
+    result = search.search(model, N(r=N(outcome="test"), end=0), dict(usable=True, unit="u"), request)
+    front = next(t for t in result["tables"] if t["title"].startswith("Sampled Pareto"))
+    assert len(front["rows"]) == 7
+    for total, mean, low, high, tail, dose in front["rows"]:
+        assert 89.99999 <= dose <= 110.00001
+        assert dose == pytest.approx(total)
+        assert [mean, low, high, tail] == pytest.approx([4 * (dose / 100 - 1)] * 4, abs=1e-8)
+    slopes = next(t for t in result["tables"] if t["title"].startswith("Model sensitivity"))
+    assert slopes["rows"][0][2:] == pytest.approx([.04] * 3)
