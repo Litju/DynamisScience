@@ -48,6 +48,7 @@ a = Analysis(
         "dynamis_stats.agreement",
         "dynamis_stats.contrasts",
         "dynamis_stats.ensemble",
+        "dynamis_stats.research",
         "dynamis_science.lab.studio.__main__",
         "scripts.res647_walkthrough",
         "dynamis_science.qualification_real",

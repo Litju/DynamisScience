@@ -37,7 +37,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 DisableProgramGroupPage=yes
 OutputDir={#OutputDir}
 OutputBaseFilename={#SetupName}
-Compression=lzma2/ultra64
+Compression=lzma2/max
+LZMANumBlockThreads=1
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\DynamisScience.exe
@@ -53,6 +54,7 @@ Source: "{#DistDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs cr
 [Icons]
 Name: "{autoprograms}\{#AppNameValue}"; Filename: "{app}\DynamisScience.exe"
 Name: "{autoprograms}\{#AppNameValue} Lab"; Filename: "{app}\DynamisScience.exe"; Parameters: "--studio"
+Name: "{autoprograms}\{#AppNameValue} Desktop"; Filename: "{app}\DynamisScience.exe"; Parameters: "--desktop"
 Name: "{autodesktop}\{#AppNameValue}"; Filename: "{app}\DynamisScience.exe"; Tasks: desktopicon
 
 [Run]

@@ -243,6 +243,10 @@ def main(argv: list[str]) -> int:
     server, address = serve(studio)
     if not studio.dataset and not studio.lab.store.history("sheet/"):
         address += "research.html#pulse"
+    if "--quiet" in argv and "--write-ready" in argv:
+        # A windowless qualification run cannot print the temporary loopback address.
+        with (Path(folders[0]) / "studio-ready.txt").open("x", encoding="ascii") as ready:
+            ready.write(address)
     if sys.stdout is not None:
         print(address, flush=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()

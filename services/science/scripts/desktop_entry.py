@@ -92,6 +92,10 @@ def _lab_recovery_smoke(folder: str, response: str) -> int:
 
 
 def main() -> int:
+    if len(sys.argv) == 1:
+        sys.argv.append("--studio")
+    if sys.argv[1] == "--desktop":
+        del sys.argv[1]
     if len(sys.argv) == 4 and sys.argv[1] == "--lab-recovery-smoke":
         return _lab_recovery_smoke(sys.argv[2], sys.argv[3])
     if len(sys.argv) == 5 and sys.argv[1] in ("--lab-backup", "--lab-restore"):
