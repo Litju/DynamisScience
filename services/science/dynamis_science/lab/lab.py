@@ -960,6 +960,8 @@ class Lab:
 
     def preview(self, capability: str, request: Request, tick=lambda fraction: None) -> dict:
         """The same computation and refusals as ``call``, without writing a result or an event."""
+        if capability in ("export", "export_sheet"):
+            raise Refusal("Exports write files. Use call to export and record the action.")
         return self._without_storing(f"_{capability}", request, tick)
 
     def _without_storing(self, method, request, tick):
