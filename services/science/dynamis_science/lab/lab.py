@@ -238,6 +238,27 @@ class Lab:
         except KeyError as error:
             raise Refusal(str(error.args[0]) if error.args else str(error)) from error
 
+    @staticmethod
+    def preview_id(capability, result):
+        binding = result | {"digest": None}
+        # Runtime and peak memory vary between executions. Keep engine, script,
+        # input hashes, policy and the entire numerical output in the binding.
+        if isinstance(binding.get("worker"), dict):
+            binding["worker"] = {k: v for k, v in binding["worker"].items() if k != "measured"}
+        return hashlib.sha256((capability + "\n" + canonical(binding)).encode()).hexdigest()
+
+    def publish_preview(self, capability, request, identity, tick):
+        """Recalculate the reviewed result and roll back every write on drift."""
+        if capability not in ("analyse", "project_model", "search_plans", "squad", "rank",
+                              "forecast", "squad_sweep", "session_value") or not identity:
+            raise Refusal("Inspect a preview before saving.")
+        with self.store.publication():
+            result = self.call(capability, request, actor="studio", tick=tick)
+            if self.preview_id(capability, result) != identity:
+                raise Refusal("The calculation changed. Review a fresh preview.")
+            tick(1.)
+            return result
+
     def call(self, capability: str, request: dict | Request, actor: str = "researcher", tick=lambda fraction: None, *, approval=None) -> dict:
         """Validate, run and log one capability. Raises Refusal with a readable reason."""
         request = self._checked(capability, request)
@@ -1084,6 +1105,11 @@ class Lab:
                                  "sweep": ("_sweep", Sweep), "stress": ("_stress", Stress)}[kind]
             again = self._without_storing(capability, model(twin=stored["twin"], **stored["request"]), tick)
         ignore = {"digest", "environment", "draws_file", "worker", "earlier_looks", "changed"}
+        if kind == "research":
+            # The initial synthetic fixture had one participant and no sensitivity option.
+            for key, original in (("person", "P00"), ("sensitivity", False)):
+                if key not in stored["request"] and again["request"].get(key) == original:
+                    del again["request"][key]
         if kind == "analyse" and "providers" not in stored:
             ignore.add("providers")  # compare historical numbers without attributing new providers
         withdrawn = withdrawn_from(stored)

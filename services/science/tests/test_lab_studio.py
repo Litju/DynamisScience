@@ -96,7 +96,12 @@ def test_a_squad_comes_in_is_modelled_and_a_plan_is_saved(served, tmp_path_facto
     metric = next(iter(data["models"]))
     twins, on = [r["digest"] for r in data["models"][metric]], "2026-07-25"
     request = dict(twins=twins, scenarios=[dict(name="Usual week"), dict(name="Lighter", plan=dict(volume=0.9))], reference="Usual week", on=on, accept_exploratory=True)
-    out = json.loads(ask("POST", "save", dict(capability="squad", request=request))[1])
+    seen = json.loads(ask("POST", "look", dict(kind="squad", request=request))[1])
+    before = studio.lab.store.history(), studio.lab.store.events()
+    for invalid in (None, "stale"):
+        assert json.loads(ask("POST", "save", dict(capability="squad", request=request, preview=invalid))[1])["refused"]
+        assert (studio.lab.store.history(), studio.lab.store.events()) == before
+    out = json.loads(ask("POST", "save", dict(capability="squad", request=request, preview=seen["preview"]))[1])
     assert studio.lab.store.get(out["digest"])["request"]["on"] == on
     assert studio.lab.store.events()[0]["actor"] == "studio" or studio.lab.store.events()[-1]["actor"] == "studio"
     for body in (dict(capability="export", request=dict(digest=out["digest"], path="x.zip")), dict(capability="import_data", request={}), {}):
@@ -120,7 +125,7 @@ def test_what_the_page_shows_is_exactly_what_saving_stores(served):
         before = len(studio.lab.store.events())
         seen = json.loads(ask("POST", "look", dict(kind=kind, request=shared | request))[1])
         assert len(studio.lab.store.events()) == before     # looking records nothing
-        saved = json.loads(ask("POST", "save", dict(capability=kind, request=shared | request))[1])
+        saved = json.loads(ask("POST", "save", dict(capability=kind, request=shared | request, preview=seen["preview"]))[1])
         assert numbers(seen) == numbers(studio.lab.store.get(saved["digest"])) == numbers(saved), kind
         assert studio.lab.call("replay", dict(digest=saved["digest"]))["matches"]
         if "draws" in seen and kind == "squad":     # the drawn sample belongs to the stated numbers
@@ -163,7 +168,7 @@ def test_a_table_comes_in_is_changed_analysed_kept_and_taken_out(served):
     request = dict(sheet=kept["digest"], run=dict(method="describe", columns=["grip"]))
     looked = research(ask, do="ask", capability="analyse", request=request)
     assert len(studio.lab.store.events()) == events and not looked["digest"]      # looking records nothing
-    saved = research(ask, do="ask", keep=True, capability="analyse", request=request)
+    saved = research(ask, do="ask", keep=True, capability="analyse", request=request, preview=looked["preview"])
     assert saved["tables"] == looked["tables"] == research(ask, do="result", digest=saved["digest"])["tables"]
     assert saved["digest"] in [r["digest"] for r in research(ask, do="start")["results"]]
 
@@ -197,5 +202,7 @@ def test_a_model_is_fitted_kept_asked_and_checked_from_the_page(served):
     assert start["models"]["Jumps and load"][0]["digest"] == model["digest"] and research(ask, do="ask", capability="check_model", request=dict(model=model["digest"]))["current"]
     assert research(ask, do="result", kind="fit_model", digest=model["digest"])["tables"] == model["tables"]
     plans = [dict(name="As usual", phases=[dict(days=14)]), dict(name="Less", phases=[dict(days=14, percent=80)])]
-    out = research(ask, do="ask", keep=True, capability="project_model", request=dict(model=model["digest"], days=14, plans=plans, accept_exploratory=True))
+    request = dict(model=model["digest"], days=14, plans=plans, accept_exploratory=True)
+    preview = research(ask, do="ask", capability="project_model", request=request)
+    out = research(ask, do="ask", keep=True, capability="project_model", request=request, preview=preview["preview"])
     assert out["tables"][2]["title"].startswith("What the uncertainty") and [c["plan"] for c in out["curves"]] == ["As usual", "Less"] and research(ask, do="start")["plans"][0]["digest"] == out["digest"]

@@ -101,3 +101,24 @@ def test_default_browser_lifetime(tmp_path, monkeypatch, failed):
     assert launcher.main([str(tmp_path / "study")]) == int(failed)
     assert sockets[0].fileno() == -1
     assert bool(waits) is not failed
+
+
+def test_historical_study_replays_without_new_options(tmp_path):
+    lab = Studio(tmp_path / "study").lab
+    saved = lab.call("research", {})
+    body = lab.store.get(saved["digest"])
+    del body["request"]["person"], body["request"]["sensitivity"]
+    digest = lab.store.put("research", body, "Pulse study")
+    assert lab.call("replay", dict(digest=digest))["matches"]
+    assert "person" not in lab.store.get(digest)["request"]
+
+
+def test_preview_binds_worker_code_and_numbers_independently_of_runtime():
+    from dynamis_science.lab.lab import Lab
+    result = dict(worker=dict(script="one", measured=dict(seconds=1)), tables=[[1.]])
+    identity = Lab.preview_id("analyse", result)
+    result["worker"]["measured"]["seconds"] = 2
+    assert Lab.preview_id("analyse", result) == identity
+    assert Lab.preview_id("analyse", result | dict(tables=[[2.]])) != identity
+    result["worker"]["script"] = "two"
+    assert Lab.preview_id("analyse", result) != identity
