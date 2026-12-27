@@ -10,9 +10,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from functools import wraps
+from inspect import signature
 from itertools import combinations
 from json import dumps
-from math import isfinite, isnan
+from math import isnan
+from numbers import Real
+
+from ._checks import Refusal, kernel, ordered, real, resolution, squarable
 
 MAX_ROWS = 200_000
 MAX_CELLS = 1_000_000
@@ -31,39 +35,39 @@ def _science():
 
 
 def _inference(fn):
-    """Convert numerical failures into refusals and never return nonfinite results."""
-    @wraps(fn)
+    """Run on the pinned runtime with floating-point errors raised instead of propagated."""
+    parameters = signature(fn)
+
+    @kernel
     def checked(*args, **kwargs):
         np, _ = _science()
-        try:
-            with np.errstate(over="raise", invalid="raise", divide="raise", under="ignore"):
-                result = fn(*args, **kwargs)
-            def finite(value):
-                if isinstance(value, dict):
-                    return all(finite(v) for v in value.values())
-                if isinstance(value, (list, tuple)):
-                    return all(finite(v) for v in value)
-                return not isinstance(value, (float, np.floating)) or isfinite(value)
-            if not finite(result):
-                raise ValueError("The data do not support a finite contrast.")
-            return result
-        except (FloatingPointError, OverflowError, ZeroDivisionError):
-            raise ValueError("The data do not support a numerically stable contrast.") from None
-    return checked
+        with np.errstate(over="raise", invalid="raise", divide="raise", under="ignore"):
+            return fn(*args, **kwargs)
+
+    @wraps(fn)
+    def call(*args, **kwargs):
+        parameters.bind(*args, **kwargs)  # A wrong signature stays a TypeError, as in every other kernel.
+        return checked(*args, **kwargs)
+    return call
 
 
+def _constant(values, scale):
+    """Whether variation is absent or only binary64 rounding of the measurements."""
+    return max(values) - min(values) <= resolution(scale)
+
+
+@kernel
 def holm(p_values: Sequence[float], *, family: Sequence[str]) -> list[float]:
     """Holm-adjust a declared family, returning values in the original order."""
+    ordered(p_values, "P values")
+    ordered(family, "The family")
     if len(p_values) > MAX_FAMILY or len(family) > MAX_FAMILY:
-        raise ValueError(f"A Holm family may contain at most {MAX_FAMILY} tests.")
-    try:
-        p = [float(x) for x in p_values]
-    except (TypeError, ValueError, OverflowError):
-        raise ValueError("P values must be finite and between zero and one.") from None
+        raise Refusal("LIMIT_EXCEEDED", f"A Holm family may contain at most {MAX_FAMILY} tests.")
+    p = [real(x, "P value") for x in p_values]
     if len(p) != len(family) or any(not isinstance(x, str) or not x for x in family) or len(set(family)) != len(family):
-        raise ValueError("Declare one distinct name for every test in the family.")
-    if any(not isfinite(x) or not 0 <= x <= 1 for x in p):
-        raise ValueError("P values must be finite and between zero and one.")
+        raise Refusal("INVALID_INPUT", "Declare one distinct name for every test in the family.")
+    if any(not 0 <= x <= 1 for x in p):
+        raise Refusal("INVALID_INPUT", "P values must be finite and between zero and one.")
     adjusted, previous = [0.0] * len(p), 0.0
     for i, index in enumerate(sorted(range(len(p)), key=p.__getitem__)):
         previous = max(previous, min(1.0, (len(p) - i) * p[index]))
@@ -74,35 +78,31 @@ def holm(p_values: Sequence[float], *, family: Sequence[str]) -> list[float]:
 def _value(x):
     if x is None:
         return None
-    if isinstance(x, (str, bytes, bool)):
-        raise ValueError("Measurements must be finite numbers or missing.")
-    try:
-        value = float(x)
-    except (TypeError, ValueError, OverflowError):
-        raise ValueError("Measurements must be finite numbers or missing.") from None
-    if isnan(value):
+    if isinstance(x, Real) and isnan(x):
         return None
-    if not isfinite(value):
-        raise ValueError("Measurements must be finite numbers or missing.")
+    value = real(x)
     if abs(value) > 1e100:
-        raise ValueError("Measurement magnitude exceeds the supported numerical range.")
+        raise Refusal("NUMERIC_RANGE", "Measurement magnitude exceeds the supported numerical range.")
     return value
 
 
 def _subjects(subjects, n):
+    ordered(subjects, "Subjects")
     if len(subjects) != n or any(not isinstance(s, (str, int)) or isinstance(s, bool) or s == "" for s in subjects):
-        raise ValueError("Every row needs an identified independent subject.")
+        raise Refusal("INVALID_INPUT", "Every row needs an identified independent subject.")
 
 
 def _cells(values, subjects, conditions):
     """Average repeated observations per person and condition."""
+    ordered(values)
+    ordered(conditions, "Conditions")
     if len(values) != len(subjects) or len(values) != len(conditions):
-        raise ValueError("Values, subjects and conditions must have the same length.")
+        raise Refusal("INVALID_INPUT", "Values, subjects and conditions must have the same length.")
     _subjects(subjects, len(values))
     cells = {}
     for row, subject, condition in zip(values, subjects, conditions):
         if not isinstance(condition, str) or not condition:
-            raise ValueError("Each condition needs a name.")
+            raise Refusal("INVALID_INPUT", "Each condition needs a name.")
         cell = cells.setdefault(subject, {}).setdefault(condition, [])
         if (v := _value(row)) is not None:
             cell.append(v)
@@ -113,8 +113,11 @@ def _pair(a, b, np, stats):
     """Paired b−a, with both difference-SD and average-variance-SD effects."""
     a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
     d, n = b - a, len(a)
-    if n < 3 or np.ptp(d) == 0:
-        raise ValueError("At least three complete pairs with nonconstant differences are required.")
+    if n < 3:
+        raise Refusal("INSUFFICIENT_DATA", "At least three complete pairs are required.")
+    if _constant(d.tolist(), [*a.tolist(), *b.tolist()]):
+        raise Refusal("DEGENERATE_DATA", "Paired differences must vary beyond rounding.")
+    squarable(d.tolist())
     mean, sd = float(d.mean()), float(d.std(ddof=1))
     df, correction = n - 1, 1 - 3 / (4 * n - 5)
     half = float(stats.t.ppf(.975, df) * sd / np.sqrt(n))
@@ -130,10 +133,12 @@ def _pair(a, b, np, stats):
         v = (va + vb) / 2
         # Delta method under bivariate normality, retaining within-person covariance.
         av_se = float(correction * np.sqrt(sd**2 / (n * v) + mean**2 * (va**2 + vb**2 + 2 * cov**2) / (8 * (n - 1) * v**3)))
-    rank_method = "exact" if n <= 50 and np.all(d != 0) and len(np.unique(abs(d))) == n else "approx"
+    # The signed-rank test drops zero differences, so a rounding-only difference must be zero.
+    ranked = np.where(abs(d) <= resolution([*a.tolist(), *b.tolist()]), 0, d)
+    rank_method = "exact" if n <= 50 and np.all(ranked != 0) and len(np.unique(abs(ranked))) == n else "approx"
     return dict(n=n, df=df, difference=mean, ci=[mean - half, mean + half],
                 p=float(stats.ttest_1samp(d, 0).pvalue),
-                signed_rank_p=float(stats.wilcoxon(d, zero_method="wilcox", method=rank_method, correction=True).pvalue),
+                signed_rank_p=float(stats.wilcoxon(ranked, zero_method="wilcox", method=rank_method, correction=True).pvalue),
                 difference_sd=sd, rms_sd=rms, correction=correction,
                 g_difference=dz, g_difference_ci=[dz - 1.96 * se, dz + 1.96 * se],
                 g_rms=dav, g_rms_ci=[dav - 1.96 * av_se, dav + 1.96 * av_se] if dav is not None else None)
@@ -142,16 +147,20 @@ def _pair(a, b, np, stats):
 @_inference
 def paired_change(before: Sequence[float | None], after: Sequence[float | None], *, subjects: Sequence[str]) -> dict:
     """After minus before. Repeated rows are averaged within person and condition."""
+    ordered(before)
+    ordered(after)
     if len(before) > MAX_ROWS:
-        raise ValueError(f"At most {MAX_ROWS} paired rows are supported.")
+        raise Refusal("LIMIT_EXCEEDED", f"At most {MAX_ROWS} paired rows are supported.")
+    ordered(subjects, "Subjects")
     if len(before) != len(after) or len(before) != len(subjects):
-        raise ValueError("Before, after and subjects must have the same length.")
+        raise Refusal("INVALID_INPUT", "Before, after and subjects must have the same length.")
     cells = _cells([*before, *after], [*subjects, *subjects],
                    ["before"] * len(before) + ["after"] * len(after))
     complete = [s for s, row in cells.items() if "before" in row and "after" in row]
+    kept = set(complete)
     np, stats = _science()
     result = _pair([cells[s]["before"] for s in complete], [cells[s]["after"] for s in complete], np, stats)
-    return result | dict(subjects=complete, excluded=[s for s in cells if s not in complete],
+    return result | dict(subjects=complete, excluded=[s for s in cells if s not in kept],
                          direction="after minus before", effect_intervals="approximate normal, pointwise 95%")
 
 
@@ -196,19 +205,19 @@ def _independent(a, b, k, np, stats):
 def compare_groups(values: Sequence[float | None], groups: Sequence[str], *, subjects: Sequence[str]) -> dict:
     """Compare independent groups after averaging repeated person/group cells."""
     if len(values) > MAX_ROWS:
-        raise ValueError(f"At most {MAX_ROWS} group rows are supported.")
+        raise Refusal("LIMIT_EXCEEDED", f"At most {MAX_ROWS} group rows are supported.")
     cells = _cells(values, subjects, groups)
     if not 2 <= len(set(groups)) <= MAX_LEVELS:
-        raise ValueError(f"Provide between 2 and {MAX_LEVELS} groups.")
+        raise Refusal("INVALID_INPUT", f"Provide between 2 and {MAX_LEVELS} groups.")
     membership = {}
     for subject, group in zip(subjects, groups):
         if subject in membership and membership[subject] != group:
-            raise ValueError("Independent groups must not share subjects. Use repeated measures.")
+            raise Refusal("PAIRING_MISMATCH", "Independent groups must not share subjects. Use repeated measures.")
         membership[subject] = group
     levels, excluded = {}, []
     for subject, row in cells.items():
         if len(row) > 1:
-            raise ValueError("Independent groups must not share subjects. Use repeated measures.")
+            raise Refusal("PAIRING_MISMATCH", "Independent groups must not share subjects. Use repeated measures.")
         if not row:
             excluded.append(subject)
         else:
@@ -217,10 +226,14 @@ def compare_groups(values: Sequence[float | None], groups: Sequence[str], *, sub
     np, stats = _science()
     names = sorted(levels)
     if set(names) != set(groups):
-        raise ValueError("Every declared group needs observed measurements.")
+        raise Refusal("INSUFFICIENT_DATA", "Every declared group needs observed measurements.")
     samples = [np.asarray(levels[g], dtype=float) for g in names]
-    if not 2 <= len(samples) <= 12 or any(len(g) < 3 or np.ptp(g) == 0 for g in samples):
-        raise ValueError("Each of at least two independent groups needs three subjects and nonconstant spread.")
+    if any(len(g) < 3 for g in samples):
+        raise Refusal("INSUFFICIENT_DATA", "Each independent group needs three subjects.")
+    if any(_constant(g.tolist(), g.tolist()) for g in samples):
+        raise Refusal("DEGENERATE_DATA", "Each independent group needs spread beyond rounding.")
+    for g in samples:
+        squarable(g.tolist())
     pairs = [dict(groups=[names[i], names[j]], **_independent(samples[i], samples[j], len(names), np, stats))
              for i, j in combinations(range(len(names)), 2)]
     omnibus = None
@@ -238,17 +251,21 @@ def compare_groups(values: Sequence[float | None], groups: Sequence[str], *, sub
 def repeated_measures(values: Sequence[Sequence[float | None]], *, subjects: Sequence[str],
                       conditions: Sequence[str]) -> dict:
     """Complete person-by-condition analysis with Greenhouse–Geisser and Friedman tests."""
+    ordered(values)
+    ordered(conditions, "Conditions")
     if len(values) > MAX_ROWS or len(values) * len(conditions) > MAX_CELLS:
-        raise ValueError(f"At most {MAX_ROWS} rows and {MAX_CELLS} cells are supported.")
+        raise Refusal("LIMIT_EXCEEDED", f"At most {MAX_ROWS} rows and {MAX_CELLS} cells are supported.")
+    ordered(subjects, "Subjects")
     if len(values) != len(subjects) or not 2 <= len(conditions) <= MAX_LEVELS:
-        raise ValueError("Provide identified rows and at least two distinct conditions.")
+        raise Refusal("INSUFFICIENT_DATA", "Provide identified rows and at least two distinct conditions.")
     if any(not isinstance(c, str) or not c for c in conditions) or len(set(conditions)) != len(conditions) or any(len(row) != len(conditions) for row in values):
-        raise ValueError("Every row must match the named conditions.")
+        raise Refusal("INVALID_INPUT", "Every row must match the named conditions.")
     cells = _cells([v for row in values for v in row], [s for s in subjects for _ in conditions],
                    list(conditions) * len(subjects))
     complete = [s for s, row in cells.items() if all(c in row for c in conditions)]
+    kept = set(complete)
     if len(complete) < 3:
-        raise ValueError("At least three subjects must have all conditions.")
+        raise Refusal("INSUFFICIENT_DATA", "At least three subjects must have all conditions.")
     np, stats = _science()
     matrix = np.array([[cells[s][c] for c in conditions] for s in complete])
     n, k = matrix.shape
@@ -261,8 +278,8 @@ def repeated_measures(values: Sequence[Sequence[float | None]], *, subjects: Seq
     if k > 2:
         col, row, grand = matrix.mean(0), matrix.mean(1, keepdims=True), matrix.mean()
         error = ((matrix - row - col + grand) ** 2).sum()
-        if error <= 0:
-            raise ValueError("Repeated-measures residual spread is zero.")
+        if error <= matrix.size * resolution(matrix.ravel().tolist())**2:
+            raise Refusal("DEGENERATE_DATA", "Repeated-measures residual spread is zero.")
         f = (n * ((col - grand) ** 2).sum() / (k - 1)) / (error / ((n - 1) * (k - 1)))
         covariance = np.cov(matrix.T)
         centered = covariance - covariance.mean(0) - covariance.mean(1)[:, None] + covariance.mean()
@@ -271,6 +288,6 @@ def repeated_measures(values: Sequence[Sequence[float | None]], *, subjects: Seq
         rank = stats.friedmanchisquare(*matrix.T)
         omnibus = dict(gg=dict(statistic=float(f), epsilon=epsilon, df=[df1, df2], p=float(stats.f.sf(f, df1, df2))),
                        friedman=dict(statistic=float(rank.statistic), df=k - 1, p=float(rank.pvalue)))
-    return dict(n=n, subjects=complete, excluded=[s for s in cells if s not in complete],
+    return dict(n=n, subjects=complete, excluded=[s for s in cells if s not in kept],
                 conditions=list(conditions), pairs=pairs, omnibus=omnibus,
                 family=family, p_holm=p_holm, rank_holm=rank_holm, intervals="pointwise 95%")
