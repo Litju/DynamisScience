@@ -6,11 +6,14 @@ import hashlib
 import json
 import math
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 CATALOGUE_VERSION = "1.4.0"
 MIN_TREND_REPEATED_ATHLETES = 3
+ANALYSIS_SOURCES = ('method_catalogue.py', 'analysis.py', 'realanalysis.py', 'researchanalysis.py', 'longitudinal.py', 'researchstore.py', 'experiments.py', 'randomized_onset.py')
+TRUST_SOURCES = ('measurement_trust.py', 'admission.py', 'importer.py', 'reconciliation.py')
 
 # Estimands and limits follow the RES-619 matrix, not menu labels.
 DETAILS = {
@@ -228,17 +231,23 @@ def execution_binding(identity: str, metric: dict, parameters: dict, snapshot: d
                       revision: str | None, subjects: list[str], excluded: list[str]) -> dict:
     """Capture contract and implementation bytes, including uncommitted source changes."""
     root = Path(__file__).resolve().parent
-    sources = [root / name for name in ("method_catalogue.py", "analysis.py", "realanalysis.py", "researchanalysis.py", "longitudinal.py", "researchstore.py", "experiments.py", "randomized_onset.py")]
+    sources = [root / name for name in ANALYSIS_SOURCES]
     if identity == "METH-U-MEASUREMENT-TRUST":
-        sources.extend(root / name for name in ("measurement_trust.py", "admission.py", "importer.py", "reconciliation.py"))
+        sources.extend(root / name for name in TRUST_SOURCES)
     digest = hashlib.sha256()
     for path in sources:
         digest.update(path.name.encode())
         digest.update(path.read_bytes())
-    try:
-        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, timeout=3, check=True).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        head = None
+    if getattr(sys, "frozen", False):
+        head = (root / "source-revision.txt").read_text(encoding="ascii").strip()
+        if len(head) != 40 or any(c not in "0123456789abcdef" for c in head):
+            raise ValueError("Invalid installed source revision.")
+    else:
+        try:
+            head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True,
+                                  timeout=3, check=True).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            head = None
     return copy.deepcopy(dict(catalogue_version=CATALOGUE_VERSION, method_spec=method_spec(identity),
                               method_id=identity, method_version=method_spec(identity)["version"], parameters=parameters,
                               outcome=metric, snapshot_id=snapshot["id"], snapshot_checksums=snapshot.get("checksums", {}),

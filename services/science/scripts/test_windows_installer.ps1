@@ -174,7 +174,10 @@ try {
         }
         $benchmarks.repaired_asset_sha256 = $expected
     }
+    $installedRevision = Get-Content -LiteralPath "$installRoot/_internal/dynamis_science/source-revision.txt" -Raw
+    if ($installedRevision.Trim() -ne $packagingMeasurements.source_commit) { throw "Installed revision differs." }
     $requiredInstalledPaths = @(
+        "_internal\dynamis_science\method_catalogue.py",
         "_internal\PySide6\QtWidgets.pyd",
         "_internal\PySide6\QtOpenGL.pyd",
         "_internal\PySide6\QtOpenGLWidgets.pyd",
@@ -318,7 +321,12 @@ for activity, prefix in {"Walking": "walk", "Running": "run", "Heel drop": "heel
         -ArgumentList @("--worker", $workerRequestPath, $workerResponsePath) `
         -PassThru -Wait -WindowStyle Hidden
     $workerClock.Stop()
-    if ($workerProcess.ExitCode -ne 0) { throw "The packaged scientific worker failed ($($workerProcess.ExitCode))." }
+    if ($workerProcess.ExitCode -ne 0) {
+        if (Test-Path -LiteralPath $workerResponsePath) {
+            Copy-Item -LiteralPath $workerResponsePath -Destination "$qaRunRoot/synthetic-worker-failure.json"
+        }
+        throw "The packaged scientific worker failed ($($workerProcess.ExitCode))."
+    }
     $workerResult = Get-Content -LiteralPath $workerResponsePath -Raw | ConvertFrom-Json
     $workerExpected = Get-Content -LiteralPath $workerExpectedPath -Raw | ConvertFrom-Json
     if ($workerResult.status -ne "COMPLETED" -or $workerResult.result_digest -ne $workerExpected.result_digest) {

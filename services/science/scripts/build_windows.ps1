@@ -75,6 +75,7 @@ try {
     Invoke-Native "Collecting third-party license notices" {
         uv run --locked python scripts\build_third_party_notices.py --output $thirdPartyNotices } | Out-Host
 
+    $env:DYNAMISSCIENCE_SOURCE_REVISION = $sourceBefore.state.head
     $originalPath = $env:PATH
     $uvDirectory = Split-Path -Parent (Get-Command uv.exe).Source
     $venvScripts = if ($env:UV_PROJECT_ENVIRONMENT) { Join-Path $env:UV_PROJECT_ENVIRONMENT "Scripts" } else { Join-Path $serviceRoot ".venv\Scripts" }
@@ -167,6 +168,7 @@ try {
 }
 finally {
     Pop-Location
+    Remove-Item Env:\DYNAMISSCIENCE_SOURCE_REVISION -ErrorAction SilentlyContinue
     Remove-Item Env:\DYNAMISSCIENCE_FIXTURE_DIR -ErrorAction SilentlyContinue
     Remove-Item Env:\DYNAMISSCIENCE_THIRD_PARTY_NOTICES -ErrorAction SilentlyContinue
 }
