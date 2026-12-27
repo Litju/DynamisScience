@@ -2,6 +2,15 @@
 
 **Exploratory source build.** The first study links an asynchronous synthetic measurement stream to a latent process and then to a model-conditional pulse comparison. A separate simulated crossover estimates a randomized contrast. It does not train the twin or establish that mechanical impulse changes long-term performance. No private data or live peers are involved.
 
+## Local development checkpoint · 2.0.0.dev1
+
+The latest tested application code is `1f311414c10e54af9c19b42b154f83c2ca8318cb`, tree `1b184208b3bc4b4d32b65163f61626a26b0ca0be`. The owner-modified generator manifest stayed outside the commits. Use the [predecessor receipts](v2-stack.tsv) for local branch ancestry. Remote CI on the previous drafts does not cover these local changes.
+
+* **Verified in focused tests.** 18 cases in test_research_v2, test_studio_entry and test_studio_study passed, including the prespecified reference study, CLI and reviewed proposal identity, historical replay, failed event rollback and launcher mocks. A separate 12-case Lab recovery and export selection passed. A ten-case preview selection including the HTTP sheet journey overlaps these suites.
+* **Synthetic evidence.** P07, seed 7031, day 17, both channels, four-pulse limit and fixed-design correlation sensitivity produced `964ef7cca46e5847d15d01122e548beca97d60381c34553fcbe3e1ba5d38aaf0`. The Studio service preview matched the frozen result. Every ZIP member listed in the manifest matched its SHA-256. A separate private Lab backup restored with the original workspace moved aside and replay matched. Use the backup for restoration. Treat the ZIP as evidence. Measured source files require separate access.
+* **Partial earlier regression.** At `0701537a175c7dbb5af22d0cf1a69f3be18722bf`, five serial groups of six test files passed 70, 68, 111, 83 and 207 cases. The sixth was interrupted when free space on C fell below 15 GiB. Exclude the partial batch. D held over 37 GiB free. Both pinned workers were present. The previous 539 passes predate the extended preview checks. Rerun the entire suite, including Julia projections and squad saves, before promotion.
+* **Still open.** Heavy regression and installer generation require restored disk headroom. Cooperative cancellation depends on computation checkpoints. Native DPI, motion, graphics fallback, the installed lifecycle, exact-head CI, private coverage, full workflow editing, disjoint empirical validation, independent review and owner acceptance remain open. No Windows release candidate or distribution approval is attached to this checkpoint.
+
 ## Desktop and scientific tools
 
 Launch the restored interactive Studio. Open **Twin study** or type “synthetic twin study” in **Ask**. Select a synthetic participant, time cutoff and channels. Compare the forecast with the observed tracks, inspect the separate crossover and check correlation sensitivity in **Scenarios**. Freeze, reopen and replay the exact revision. A change creates a new preview. The synthetic participant streams and crossover are independent simulations even when labels match.
