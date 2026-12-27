@@ -33,3 +33,20 @@ def test_randomized_crossover_posterior():
     with pytest.raises(ValueError):
         fit(rows, tau=1, prior_sd=1)
     assert conduct(register(2), 3) == conduct(register(2), 3)
+
+
+def test_observation_cutoffs_and_impulse():
+    from dataclasses import replace
+    from dynamis_science.lab.observations import as_of, fixture, impulse
+    rows = fixture(8)
+    assert as_of(rows, "P00", 1) == rows[:1]
+    assert as_of(rows, "P00", 1.25) == rows[:2]
+    assert as_of(rows, "P01", 10) == []
+    for change in [dict(unit="kg"), dict(known=-1), dict(origin="EMPIRICAL"), dict(value=math.nan)]:
+        with pytest.raises(ValueError):
+            as_of([replace(rows[0], **change)], "P00", 2)
+    with pytest.raises(ValueError):
+        as_of(rows*2, "P00", 3)
+    assert impulse([0, .001, .003], [0, 1, 3]) == pytest.approx(.0045)
+    with pytest.raises(ValueError):
+        impulse([0, .011], [1, 2])
