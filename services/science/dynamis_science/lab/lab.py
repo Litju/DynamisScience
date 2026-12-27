@@ -29,7 +29,7 @@ from .comeback import Comeback
 from .monitor import AfterMatch, Loads, Programme, RealChange
 from .response import LOAD_FREE, Limit, Priors, Refusal
 from .squad import Forecast, Rank, Request, SessionValue, SquadSimulate, SquadSweep
-from .store import Workspace, canonical, rounded
+from .store import IntegrityError, Workspace, canonical, references, rounded
 
 RANGE_MARGIN = 0.15   # tolerated departure from the athlete's observed 7- and 28-day dose range
 MAX_HORIZON = 84
@@ -1058,9 +1058,10 @@ class Lab:
                 raise Refusal("Unstated origin is quarantined. Re-admit with permission.")
             if kinds[digest] in ("sheet", "dataset"):
                 self._check_source(chain[digest], exporting=exporting)
-            queue += [chain[digest][k] for k in ("twin", "dataset", "sheet", "model", "experiment") if k in chain[digest]] + chain[digest].get("twins", []) + chain[digest].get("parents", [])
-            asked = chain[digest].get("request", {})
-            queue += [asked["pool"]] if asked.get("pool") else asked.get("pools", [])
+            try:
+                queue.extend(references(kinds[digest], chain[digest], kinds))
+            except IntegrityError as error:
+                raise Refusal(str(error)) from error
         return chain
 
     def _export(self, r: Export, tick) -> dict:

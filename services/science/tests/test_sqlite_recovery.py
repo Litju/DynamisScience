@@ -184,3 +184,16 @@ def test_lab_backup_requires_complete_append_only_schema(tmp_path, damage):
     with pytest.raises(sqlite_recovery.RecoveryError, match="schema"):
         sqlite_recovery.backup_workspace(root, package, "lab")
     assert not package.exists()
+
+@pytest.mark.parametrize("wrong_kind", [False, True])
+def test_lab_backup_checks_scientific_parent(tmp_path, wrong_kind):
+    from dynamis_science.lab.store import Workspace
+
+    root = tmp_path / "lab"
+    store = Workspace(root)
+    parent = store.put("note", {"title": "Not a sheet"}, "note") if wrong_kind else "e" * 64
+    store.put("analyse", {"sheet": parent}, "analyse/mass")
+    package = tmp_path / "private.dsbackup"
+    with pytest.raises(sqlite_recovery.RecoveryError, match="integrity"):
+        sqlite_recovery.backup_workspace(root, package, "lab")
+    assert not package.exists()
