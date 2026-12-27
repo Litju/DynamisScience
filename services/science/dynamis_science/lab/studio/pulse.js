@@ -117,17 +117,21 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
       title = 'Lower tail for '+c.max_tail_count+(c.max_tail_count===1?' pulse':' pulses');
       value = c.confirmation.lower_tail_ns; unit = 'N·s';
       note = `Mean of the lowest 10% on ${c.confirmation.draws} fresh draws. Assumed correlation ${show(c.correlation)}. No training recommendation.`;
-      if (c.fixed_design_sensitivity) extra = '<p>Exact lowest-decile mean at the selected count</p>' +
+      if (c.fixed_design_sensitivity) extra = `<p>Exact lowest-decile mean without a cap · ${c.max_tail_count} ×</p>` +
         c.fixed_design_sensitivity.map(d => `<p>ρ ${show(d.correlation)} · ${show(d.lower_tail_ns)} N·s</p>`).join('');
       if (c.robust) {
-        title = 'Robust lower tail · ' + c.robust.count + ' pulses';
+        title = 'Robust lower tail · ' + c.robust.count + (c.robust.count===1?' pulse':' pulses');
         value = c.robust.confirmation.lower_tail_ns;
-        note = 'Independent confirmation at correlation 1. The cap applies to the modelled 95th percentile across correlations 0 to 1.';
+        note = `Independent confirmation at correlation 1. The ${show(c.robust.cap_ns)} N·s cap applies to the modelled 95th percentile across correlations 0 to 1. Larger impulses remain possible.`;
         extra += c.robust.options.map(o => `<p>${o.count} × · 95th percentile ${show(o.upper95_ns)} N·s · ${o.feasible?'feasible':'over cap'}</p>`).join('');
       }
       head = ['Pulses','Mean (N·s)','Lowest 10% mean (N·s)','MCSE (N·s)','Pareto','Draws'];
       rows = c.designs.map(d=>[d.repetitions,d.mean_ns,d.lower_tail_ns,d.mcse_ns,d.pareto,d.draws]);
-      chart = () => series(rows.map(r=>r.slice(0,3)),'Simulated impulse · N·s','Pulses','Lowest 10% mean',true);
+      if (c.robust) {
+        head = ['Pulses','Worst upper 95th (N·s)','Worst lowest 10% mean (N·s)','Feasible','Selected'];
+        rows = c.robust.options.map(o=>[o.count,o.upper95_ns,o.worst_lower_tail_ns,o.feasible,o.count===c.robust.count]);
+      }
+      chart = () => series(rows.map(r=>r.slice(0,3)),c.robust?'Worst case · N·s':'Simulated impulse · N·s','Pulses','Lowest 10% mean',true);
     } else if (view === 'trial') {
       title = 'B minus A'; value = t.fit.posterior_mean; unit = 'N';
       note = `Posterior SD ${show(t.fit.posterior_sd)} N. A separate randomized crossover with ${profiles.length} synthetic participants and ${p.washout_days} days of washout. Assumes no carryover or period effect.`;

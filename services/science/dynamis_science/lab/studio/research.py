@@ -78,7 +78,10 @@ def pulse(lab, body: dict, tick=lambda _: None, *, reviewed=False) -> dict:
         return dict(preview=sha256(canonical(result).encode()).hexdigest(), **result)
     if not body.get("preview"):
         raise Refusal("Review the study before freezing.")
-    return lab.call("research", request, actor="local-agent" if reviewed else "studio",
+    if reviewed:
+        return lab._perform("research", request, "local-agent", tick, approval=body["preview"],
+                            review=dict(tool="research", proposal="synthetic-default/1", preview=body["preview"]))
+    return lab.call("research", request, actor="studio",
                     tick=tick, approval=body["preview"])
 
 

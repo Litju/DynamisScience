@@ -256,6 +256,43 @@ class Lab:
             binding["worker"] = {k: v for k, v in binding["worker"].items() if k != "measured"}
         return hashlib.sha256((capability + "\n" + canonical(binding)).encode()).hexdigest()
 
+    def review_workflow(self, request, tick=lambda _: None):
+        """Independent local roles inspect data scope and model assumptions on a read-only run."""
+        preview = self.look("workflow", request, tick)
+        revisions, methods = {}, []
+        for step, node in zip(preview["request"]["steps"], preview["nodes"], strict=True):
+            digest = step["sheet"]
+            source = self.store.get(digest, "sheet")
+            latest = self.store.latest(f"sheet/{source['name']}")
+            if latest != digest:
+                raise Refusal("A workflow sheet changed. Review the current revision.")
+            revisions[digest] = dict(name=source["name"], origin=source["origin"])
+            methods.append(dict(method=node["method"], omitted=node["left_out"],
+                                providers=node.get("providers", [])))
+        alerts = list(preview["cautions"])
+        if len({v["origin"] for v in revisions.values()}) > 1:
+            alerts.append("Mixed origins. Keep simulated and measured evidence separate.")
+        if len(methods)>1:
+            alerts.append("Multiple analyses. Review multiplicity and shared observations before interpretation.")
+        if any(m["omitted"] for m in methods):
+            alerts.append("Review exclusions and their effect on representativeness.")
+        return dict(tool="workflow", inputs=preview["request"], preview=self.preview_id("workflow", preview),
+                    data_review=revisions, methods_review=methods, cautions=alerts, reading=preview["reading"])
+
+    def execute_workflow_review(self, review, tick=lambda _: None):
+        if not isinstance(review,dict) or not isinstance(review.get("inputs"),dict):
+            raise Refusal("Inspect a workflow review first.")
+        with self.store.publication():
+            current = self.review_workflow(review["inputs"], tick)
+            if canonical(review) != canonical(current):
+                raise Refusal("Workflow review changed. Review the plan again.")
+            result = self._perform("workflow", current["inputs"], "local-agent", tick,
+                                   approval=current["preview"], review=current)
+            if self.preview_id("workflow",result) != current["preview"]:
+                raise Refusal("The workflow calculation changed.")
+            tick(1.)
+            return result
+
     def publish_preview(self, capability, request, identity, tick):
         """Recalculate the reviewed result and roll back every write on drift."""
         if capability not in ("workflow", "analyse", "project_model", "search_plans", "squad", "rank",
@@ -274,10 +311,22 @@ class Lab:
             return result
 
     def call(self, capability: str, request: dict | Request, actor: str = "researcher", tick=lambda fraction: None, *, approval=None) -> dict:
-        """Validate, run and log one capability. Raises Refusal with a readable reason."""
+        """Direct calls cannot confer reviewed execution identity."""
+        if actor not in ("researcher", "studio", "command line"):
+            actor = "researcher"
+        return self._perform(capability, request, actor, tick, approval=approval)
+
+    def _perform(self, capability, request, actor, tick, *, approval=None, review=None):
         request = self._checked(capability, request)
         asked = request.model_dump(mode="json")
         try:
+            evidence = {}
+            if actor in ("assistant", "local-agent"):
+                if not review:
+                    raise Refusal("A reviewed execution needs a proposal.")
+                payload = dict(proposal=review, tool=capability, inputs=asked, approval=approval)
+                evidence = dict(review_json=canonical(payload),
+                                review_sha256=hashlib.sha256(canonical(payload).encode()).hexdigest())
             if actor == "local-agent":
                 tick(0.)
             if capability == "research":
@@ -296,7 +345,7 @@ class Lab:
                     result["digest"] = self.store.put("research", body, "Pulse study")
                     tick(1.)
                     self.store.log(actor, capability, "done", dict(request=asked, result=result["digest"],
-                                                                   approval=approval, protocol=parent))
+                                                                   approval=approval, protocol=parent, **evidence))
                 return result
             result = getattr(self, f"_{capability}")(request, tick)
         except (Refusal, KeyError) as error:
@@ -306,7 +355,7 @@ class Lab:
         except Cancelled:
             self.store.log(actor, capability, "cancelled", dict(request=asked))
             raise
-        detail = dict(request=asked, result=result.get("digest"))
+        detail = dict(request=asked, result=result.get("digest"), **evidence)
         if capability in ("export", "export_sheet"):
             detail["receipt"] = self.export_receipt(Path(asked["path"]))
         self.store.log(actor, capability, "done", detail)
@@ -582,6 +631,10 @@ class Lab:
         """Rebuild the proposal so edited or stale requests need another review."""
         if not isinstance(review, dict) or not isinstance(review.get("question"), dict):
             raise Refusal("Review a complete proposal first.")
+        with self.store.publication():
+            return self._execute_current(review, tick)
+
+    def _execute_current(self, review, tick):
         current = self.look("plan_question", review["question"]).get("review")
         if current is None or canonical(current) != canonical(review):
             raise Refusal("The proposal changed. Review it again.")
@@ -593,7 +646,9 @@ class Lab:
                     raise Refusal(f"The {key} has changed. Review its latest revision.")
         if "model" in inputs and not self.look("check_model", {"model": inputs["model"]})["current"]:
             raise Refusal("The model inputs or program have changed. Refit before reviewing another projection.")
-        return self.call(current["tool"], inputs, actor="local-agent", tick=tick)
+        result = self._perform(current["tool"], inputs, "local-agent", tick, review=current)
+        tick(1.)
+        return result
 
     def _write_brief(self, r: brief.WriteBrief, tick) -> dict:
         kinds = {o["digest"]: o["kind"] for o in self.store.history()}

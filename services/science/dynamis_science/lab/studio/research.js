@@ -10,7 +10,7 @@ const reload = async () => { START = await post({do: 'start'}); };
 
 // forms -----------------------------------------------------------------------------------------------
 const NAMES = {population_prior_sd:'Population prior SD (optional balanced crossover)', independent_studies:'I checked for overlapping participants and dependent studies', bias_bound:'Absolute bias bound in outcome units', known_day:'Day the observation became available', daily_dose:'Daily dose (ratio)', body_mass: 'Measured mass at each visit (kg)', observed_exposure: 'Recorded exposure at each visit', maximum_gap_seconds: 'Largest allowed gap (seconds)', outcomes: 'What was measured', moderators: 'What may change the response', smallest: 'Smallest difference that matters', do: 'Step', on: 'Match rows by', by: 'For each', keep: 'Keep rows where', where: 'Remove rows where', to: 'New name or unit', how: 'How', log: 'Work with logarithms (percentages, power relations)', ranks: 'Use ranks instead of values', own_slopes: 'Each person may respond differently', serial: 'Tests close in time resemble each other', ahead: 'Forecast after the last test, separated by commas', terms: 'Explained by', equal: 'Held equal', within: 'Same', rows: 'Rows in a running mean', formula: 'Formula, such as force / body_mass', values: 'Values', reason: 'Why', op: 'Test', exposures: 'What persons were exposed to', exposure_sheet: 'Where exposure is recorded', no_short_tiredness: 'I know that this exposure leaves no short tiredness', question: 'Question', results: 'Results', conclusion: 'Your conclusion', alternatives: 'What else could explain it', next_step: 'Next step', design: 'Design', conditions: 'Two conditions, the comparison first', persons: 'Persons, separated by commas', pairs: 'Sessions with each condition, per person', noise: 'Scatter of one test (typical error)', between: 'SD between persons, or of their own responses', measurement_dates: 'Measurement dates in session order (YYYY-MM-DD, comma separated)', washout_days: 'Minimum gap between sessions in days', masking_confirmed: 'The registered masking was maintained', masking: 'Who was blinded', rest: 'How carry-over is controlled', session: 'Column with the session number', received: 'Column with the condition really given', goal: 'The outcome should be', phases: 'Phases', limits: 'Limits, percent of usual', worlds: 'Plan for this worst share of possible worlds (1 is all)', guards: 'Other models that must not suffer', exposure: 'Exposure (empty: all)', lowest: 'Lowest', highest: 'Highest', average_from: 'Average at least', average_to: 'Average at most', step: 'Largest step between phases', least: 'Change at least', most: 'Change at most', each: 'Percent for each exposure, one per line: name = percent', fades_from: 'Shortest fading time, days', fades_to: 'Longest fading time, days', own_response: 'Each person may respond differently', shared: 'Same effect for everybody', trend: 'A steady trend over the whole time', drift: 'Slow drift that nothing explains', hold_out: 'Latest tests kept aside to judge it (share)', days: 'Days', percent: 'Percent of usual', at: 'Best intensity for these durations, separated by commas', only: 'Only this exposure', who: 'Persons, separated by commas', plans: 'Plans. The first is the comparison.', accept_exploratory: 'Allow plans outside the recorded range (exploratory)'}, WORDS = {is: 'is', is_not: 'is not', less: 'is less than', at_most: 'is at most', more: 'is more than', at_least: 'is at least', in: 'is one of', not_in: 'is none of', missing: 'is missing', present: 'is present'};
-const ADVANCED = {synthesis:'Evidence synthesis', paired_agreement:'Repeated paired agreement', standardize:'Standardized exposure contrast', functional:'Functional PCA', exposure_twin:'Exposure and latent state'};
+const ADVANCED = {alignment:'Align sampled signals', synthesis:'Evidence synthesis', paired_agreement:'Repeated paired agreement', standardize:'Standardized exposure contrast', functional:'Functional PCA', exposure_twin:'Exposure and latent state'};
 const TITLES = {...ADVANCED, describe: 'Describe', count: 'Count', relate: 'Relate two or more', compare: 'Compare groups or conditions', adjust: 'Compare groups, others held equal', place: 'One person against others alike', regress: 'Regression', mixed: 'Mixed model, repeated tests', reliability: 'Test-retest reliability', reduce: 'Principal components', trend: 'One person over time', capacity: 'Critical power or speed', respond: 'Who responds more', visits: 'Change across visits', trace: 'Processed force or velocity trace'};
 const STEP = {rename: 'Rename a column', describe: 'Set type, role or unit', convert: 'Convert a unit', filter: 'Keep some rows', exclude: 'Leave rows out, with a reason', derive: 'New column from a formula', across: 'New column along time', recode: 'Replace values', fill: 'Fill missing values', combine: 'Add columns of another sheet', stack: 'Add rows of another sheet', longer: 'Columns to rows', summarise: 'Summarise', sort: 'Sort', keep: 'Keep some columns'};
 const flat = (s, root) => { while (s.$ref) s = {...root.$defs[s.$ref.split('/').at(-1)], ...s, $ref: undefined}; if (s.anyOf) { const real = s.anyOf.filter(x => x.type !== 'null'); if (real.length === 1) return {...flat(real[0], root), optional: true}; if (real.some(x => x.enum)) return {type: 'string', enum: real.flatMap(x => x.enum || [x.const]), optional: true}; return {type: 'value', optional: s.anyOf.length > real.length}; } return s; };
@@ -184,11 +184,11 @@ function workflowControls() {
       eligible && planDraft.steps.length<6 ? '<button class="quiet" data-wf="add">Add this analysis</button>':''}
     ${steps ? `<label>Question<textarea data-wf-text="question" maxlength="500">${esc(planDraft.question)}</textarea></label>
       ${steps}<label>Handoff notes<textarea data-wf-text="handoff" maxlength="1500">${esc(planDraft.handoff)}</textarea></label>
-      ${editing===null ? '<button class="quiet" data-wf="preview">Run preview</button>':''}
+      ${editing===null ? '<button class="quiet" data-wf="preview">Run preview</button><button class="quiet" data-wf="review">Local data and methods review</button>':''}
       ${planPreview?`<p>${esc(planPreview.reading)}</p><details><summary>Review inputs and assumptions</summary>
-      <pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(planPreview.request,null,2))}</pre>
+      <pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(planPreview.inputs ? planPreview : planPreview.request,null,2))}</pre>
       ${planPreview.cautions.map(text=>`<p>${esc(text)}</p>`).join('')}</details>
-      <button class="go" data-wf="freeze">Freeze workflow</button>`:''}`:''}</div>`;
+      <button class="go" data-wf="freeze">${planPreview.inputs?'Approve reviewed workflow':'Freeze workflow'}</button>`:''}`:''}</div>`;
 }
 document.addEventListener('input', e=>{
   if (e.target.closest('#method')) {
@@ -208,13 +208,14 @@ document.addEventListener('click', e=>{
   work(async()=>{
     if (action==='freeze') {
       if (!planPreview) throw Error('Preview the current workflow first.');
-      const saved=await post({do:'ask',capability:'workflow',keep:true,request:planDraft,preview:planPreview.preview});
+      const saved=planPreview.inputs ? await post({do:'execute_workflow_review',review:planPreview}) :
+        await post({do:'ask',capability:'workflow',keep:true,request:planDraft,preview:planPreview.preview});
       planPreview=null; await ledger(saved.digest); at='records'; return;
     }
     planPreview=null;
-    if (action==='preview') {
+    if (action==='preview' || action==='review') {
       const request=structuredClone(planDraft);
-      const result=await post({do:'ask',capability:'workflow',request});
+      const result=await post(action==='review'?{do:'review_workflow',request}:{do:'ask',capability:'workflow',request});
       if (JSON.stringify(request)===JSON.stringify(planDraft)) planPreview=result;
     }
     if (action==='add') planDraft.steps.push(structuredClone(answer.request));
