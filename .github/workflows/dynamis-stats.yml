@@ -1,0 +1,49 @@
+name: DynamisStats package verification
+on:
+  pull_request:
+    paths:
+      - 'packages/dynamis-stats/**'
+      - '.github/workflows/dynamis-stats.yml'
+  workflow_dispatch:
+jobs:
+  package:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v6
+      - name: Prepare the pinned optional inference runtime
+        run: |
+          python -m pip install setuptools==84.2.1 pytest==8.4.2
+          python -m pip install --only-binary=:all: --require-hashes -r packages/dynamis-stats/inference.lock.txt
+      - name: Verify registered kernels and numerical oracles
+        run: python -m pytest -q packages/dynamis-stats/tests
+      - name: Build offline twice and probe isolated imports
+        run: |
+          $first = Join-Path $env:RUNNER_TEMP 'stats-first'
+          $second = Join-Path $env:RUNNER_TEMP 'stats-second'
+          New-Item -ItemType Directory -Path $first, $second | Out-Null
+          python packages/dynamis-stats/build_offline.py $first
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python packages/dynamis-stats/build_offline.py $second
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $a = Get-ChildItem -LiteralPath $first -Filter '*.whl' | Get-FileHash
+          $b = Get-ChildItem -LiteralPath $second -Filter '*.whl' | Get-FileHash
+          if (!$a.Hash -or $a.Hash -ne $b.Hash) { throw 'Offline wheel bytes differ.' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dynamis-stats-${{ matrix.os }}-receipt
+          path: ${{ runner.temp }}/stats-first/build-receipt.json

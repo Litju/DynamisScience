@@ -13,11 +13,14 @@ import platform
 import zipfile
 from dataclasses import asdict
 from datetime import date
+from functools import lru_cache
+from importlib.resources import files
 from pathlib import Path
 from typing import Annotated, Literal
 
 import numpy as np
 import polars as pl
+from dynamis_stats.registry import REGISTRY as STATS_REGISTRY, REVISION as STATS_VERSION
 from pydantic import Field, ValidationError, field_validator
 
 from . import analyse, availability, brief, comeback, data, experiment, models, monitor, pool, question, response, search, sheets, simulate, squad
@@ -175,12 +178,24 @@ def tool_schemas() -> list[dict]:
             for n, (t, w) in CAPABILITIES.items()]
 
 
+@lru_cache(maxsize=1)
+def _statistics_identity() -> tuple[str, str]:
+    package = files("dynamis_stats")
+    sources = sorted((path for path in package.iterdir() if path.name.endswith(".py")), key=lambda path: path.name)
+    code = hashlib.sha256()
+    for path in sources:
+        code.update(path.name.encode() + b"\0" + path.read_bytes().replace(b"\r\n", b"\n"))
+    return STATS_REGISTRY.catalogue()["catalogue_sha256"], code.hexdigest()
+
+
 def environment() -> dict:
     here = Path(__file__).parent
     code = hashlib.sha256(b"".join((here / n).read_bytes().replace(b"\r\n", b"\n") for n in SOURCES)).hexdigest()
     import scipy
+    catalogue_sha, stats_sha = _statistics_identity()
     return dict(code=code, response=response.VERSION, simulate=simulate.VERSION, python=platform.python_version(),
-                numpy=np.__version__, scipy=scipy.__version__)
+                numpy=np.__version__, scipy=scipy.__version__,
+                dynamis_stats=dict(version=STATS_VERSION, catalogue_sha256=catalogue_sha, source_sha256=stats_sha))
 
 
 class Lab:
