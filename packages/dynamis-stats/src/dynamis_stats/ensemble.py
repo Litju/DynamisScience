@@ -48,7 +48,10 @@ def _matrix(values, label):
 
 
 def _pivoted_factor(a, sd):
-    """Factor a singular semidefinite matrix, largest remaining pivot first, or refuse it."""
+    """Factor a singular semidefinite matrix, largest remaining pivot first, or refuse it.
+
+    The factor L satisfies L Lᵀ = a, but it is not lower triangular.
+    """
     n = len(a)
     scale = [s or 1.0 for s in sd]
     rest = [[a[i][j] / scale[i] / scale[j] for j in range(n)] for i in range(n)]
@@ -83,6 +86,8 @@ def _covariance(values):
     tol = [[1e-12 * u * v for v in sd] for u in sd]
     if any(abs(a[i][j] - a[j][i]) > tol[i][j] for i in range(n) for j in range(i)):
         raise Refusal("INVALID_INPUT", 'covariance must be symmetric')
+    if any(sd[i] == 0 and a[i][j] for i in range(n) for j in range(n)):
+        raise Refusal("DEGENERATE_DATA", 'an input without variance cannot covary')
     a = tuple(tuple(a[i][j] / 2 + a[j][i] / 2 for j in range(n)) for i in range(n))
     lower = [[0.0] * n for _ in range(n)]
     for i in range(n):
@@ -121,7 +126,10 @@ def linear_covariance(jacobian, covariance):
     projected = [tuple(total(x * y for x, y in zip(row, column)) for column in zip(*cov)) for row in j]
     products = [[result(total(x * y for x, y in zip(row, right))) for right in j] for row in projected]
     for i, row in enumerate(products):  # Cancellation can leave a zero variance a few ulps below zero.
-        row[i] = max(0.0, row[i])
+        if row[i] < 0:
+            products[i] = [0.0] * len(row)
+            for other in products:
+                other[i] = 0.0
     return tuple(map(tuple, products))
 
 
@@ -326,7 +334,7 @@ def propagate_normal(function, means, covariance, *, seed, draws=10000, quantile
     columns = []
     for _ in range(draws):
         z = [rng.gauss(0, 1) for _ in mu]
-        point = tuple(mu[i] + math.fsum(lower[i][k]*z[k] for k in range(i+1)) for i in range(len(mu)))
+        point = tuple(mu[i] + math.fsum(lower[i][k]*z[k] for k in range(len(mu))) for i in range(len(mu)))
         value = function(point)
         result = (real(value, 'function output'),) if isinstance(value, Real) else _vector(value, 'function output')
         if not columns:

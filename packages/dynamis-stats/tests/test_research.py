@@ -55,3 +55,23 @@ def test_stratified_estimates_recover_a_known_effect():
     assert direct["se"] == pytest.approx(sqrt(sum((d / t.statistic) ** 2 for d, t in zip(differences, tests))) / 2)
     robust = research.aipw(rows, bias_bound=0, seed=1)
     assert robust["interval"][0] < 2 < robust["interval"][1] and abs(robust["estimate"] - direct["estimate"]) < .1
+
+
+def test_paired_curve_matches_bonferroni_t_intervals():
+    stats = pytest.importorskip("scipy.stats")
+    rng = random.Random(5)
+    change = [[t + rng.gauss(0, 1) for t in range(3)] for _ in range(12)]
+    band = research.paired_curve([(f"p{i}", t, 0, d) for i, row in enumerate(change) for t, d in enumerate(row)], maximum_gap=1)["band"]
+    for t, (_, mean, _, low, high) in enumerate(band):
+        expected = stats.ttest_1samp([row[t] for row in change], 0).confidence_interval(1 - .05 / 3)
+        assert (low, high) == pytest.approx((expected.low, expected.high)) and mean == pytest.approx((low + high) / 2)
+
+
+def test_fpca_recovers_a_planted_mode():
+    numpy = pytest.importorskip("numpy")
+    rng, grid = random.Random(6), [i / 10 for i in range(11)]
+    scores = [rng.gauss(0, 3) for _ in range(20)]
+    result = research.fpca([(f"p{i:02}", t, 5 + s * numpy.sin(numpy.pi * t).item() * 2 ** .5 + rng.gauss(0, .01)) for i, s in enumerate(scores) for t in grid], maximum_gap=.2)
+    assert result["fraction"] > .999
+    assert result["mode"] == pytest.approx([2 ** .5 * numpy.sin(numpy.pi * t).item() for t in grid], abs=.01)
+    assert numpy.trapezoid(numpy.square(result["mode"]), grid) == pytest.approx(1)
