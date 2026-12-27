@@ -56,6 +56,17 @@ def study(seed: int, c: dict) -> tuple[pl.DataFrame, pl.DataFrame, np.ndarray]:
 JUDGE = models.judge
 
 
+def personal_coverage(tables: list[dict], truth: np.ndarray) -> float:
+    """Match the frozen plan to each simulated subject independently of presentation order."""
+    [table] = [t for t in tables if t["head"][:2] == ["Person", "Plan"]]
+    low, high = (table["head"].index(h) for h in ("Low 95%", "High 95%"))
+    expected = {f"P{i:02}": value for i, value in enumerate(truth)}
+    rows = [r for r in table["rows"] if r[1] == "b"]
+    if len(rows) != len(expected) or {r[0] for r in rows} != set(expected):
+        raise ValueError("Expected exactly one contrast per simulated person")
+    return float(np.mean([r[low] <= expected[r[0]] <= r[high] for r in rows]))
+
+
 def once(seed: int, c: dict, judged: bool = True) -> dict:
     models.judge = JUDGE if judged else lambda *_: dict(done=False, why="left out of this study")      # judging takes four fits; the first ten studies of a case have it
     a, b, truth = study(seed, c)
@@ -65,14 +76,16 @@ def once(seed: int, c: dict, judged: bool = True) -> dict:
         body, arrays = models.run((a, form("y")), (b, form("x")), r)
     except models.Refusal as why:
         return dict(refused=str(why))
+    finally:
+        models.judge = JUDGE
     panel = models.Panel((a, form("y")), (b, form("x")), r)
     f = models.Fitted(panel.cut(), r.exposures, r.trend, r.drift, arrays)
     plan = lambda n, p: models.ModelPlan(name=n, phases=[models.Phase(days=42, percent=p)])      # noqa: E731
     out = models.project(f, panel, body | dict(usable=True), models.ProjectModel(model="", days=42, accept_exploratory=True, plans=[plan("a", 100), plan("b", 120)]))
-    group, people, est = out["tables"][0]["rows"][0], out["tables"][2]["rows"], {q[0]: q[1:] for q in body["tables"][0]["rows"]}
+    group, est = out["tables"][0]["rows"][0], {q[0]: q[1:] for q in body["tables"][0]["rows"]}
     effect, noise, e = est["x, 10% above usual for a long time"], est["Scatter of one test (SD)"], body["evaluation"]
-    return dict(group=group[2] <= truth.mean() <= group[3], bias=group[1] - truth.mean(), width=group[3] - group[2], persons=float(np.mean([q[3] <= t <= q[4] for q, t in zip(people, truth)])), claimed=effect[1] > 0 or effect[2] < 0,
-                fade=est["x, fading time in days"][1] <= c["fade"] <= est["x, fading time in days"][2], noise=noise[1] <= c["noise"] <= noise[2], later=body["tables"][1]["rows"][0][5] / 100 if judged else None, verdict=e.get("verdict"))
+    return dict(group=group[2] <= truth.mean() <= group[3], bias=group[1] - truth.mean(), width=group[3] - group[2], persons=personal_coverage(out["tables"], truth), claimed=effect[1] > 0 or effect[2] < 0,
+                fade=est["x, fading time in days"][1] <= c["fade"] <= est["x, fading time in days"][2], noise=noise[1] <= c["noise"] <= noise[2], later=body["tables"][1]["rows"][0][5] / 100 if judged and e["done"] else None, verdict=e.get("verdict"))
 
 
 def main() -> None:
