@@ -52,3 +52,20 @@ def test_visits_refuse_unlinked_or_noncomparable_rows():
                         (sample().with_columns(protocol=pl.lit(None)), "N")]:
         with pytest.raises(Refusal):
             calculate(frame, specs(unit), **args)
+
+
+@pytest.mark.parametrize("unit", ["N", "m/s"])
+def test_irregular_linear_ramp_uses_elapsed_time(unit):
+    # y = 2t from 0 to 3, plus an unrelated shorter window.
+    data = pl.DataFrame(dict(person=["A"] * 5, trial=[1, 1, 1, 2, 2], t=[0, 1000, 3000, 0, 1000],
+                             protocol=["v1"] * 5, value=[0, 2, 6, 1, 1]))
+    args = dict(method="trace", maximum_gap_seconds=2)
+    out = calculate(data, specs(unit, "ms"), **args)
+    assert out["tables"][0]["rows"][0][2:] == pytest.approx([3, 0, 3, 8/3, 3, 12**.5, 9])
+    assert not out["aligned_endpoints"]
+    assert out["providers"][0]["reference"]["method"] == "simulation.window"
+    for bad in [data.reverse(), data.with_columns(t=pl.lit(1)), data.head(4)]:
+        with pytest.raises(Refusal):
+            calculate(bad, specs(unit, "ms"), **args)
+    with pytest.raises(Refusal, match="gap"):
+        calculate(data, specs(unit, "ms"), method="trace", maximum_gap_seconds=1)

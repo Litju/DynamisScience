@@ -119,3 +119,49 @@ def visits(s, r: Visits, tick):
                  [table(f"Change ({label})", ["People", "Mean", "SD", "Low 95%", "High 95%"],
                         [[count, result["mean"], result["sd"], *interval]]),
                   table(s.label(r.outcome), head, rows)], 0, caution, policy="visits/equal-person-v1", persons=count)
+
+
+class Trace(Request):
+    """Summarize processed force or velocity windows. Set subject, trial, time and protocol. State the maximum permissible sample gap in seconds."""
+    method: Literal["trace"] = "trace"
+    outcome: Ref
+    maximum_gap_seconds: float
+
+
+def trace(s, r: Trace, tick):
+    from .analyse import _done, table
+
+    trial = role(s.columns, "trial")
+    if not trial:
+        raise Refusal("Identify each processed window with a trial column.")
+    who, when = _aligned(s, r.outcome, trial)
+    unit, clock = s.columns[r.outcome]["unit"], s.columns[s.number(when)]["unit"]
+    if clock not in ("s", "ms") or unit not in ("N", "m/s"):
+        raise Refusal("Use seconds or milliseconds with force in N or velocity in m/s.")
+    if r.maximum_gap_seconds <= 0:
+        raise Refusal("Set a positive maximum gap in seconds.")
+    if s.frame.select(who, trial).n_unique() > 1000:
+        raise Refusal("Summarize at most 1,000 processed windows at once.")
+    windows = s.frame.partition_by(who, trial, maintain_order=True)
+    rows, bounds = [], set()
+    for i, g in enumerate(windows):
+        # Input order is acquisition order. Do not sort away clock resets.
+        seconds = g[when].cast(pl.Float64).to_numpy() / (1000 if clock == "ms" else 1)
+        series = g[r.outcome].to_numpy()
+        result = s.statistic("simulation.window", ["s", unit], seconds, series,
+                             maximum_gap=np.nextafter(r.maximum_gap_seconds, np.inf))
+        person, key = str(g[who][0]), str(g[trial][0])
+        s.providers[-1].update(person=person, trial=key)
+        bounds.add((seconds[0], seconds[-1]))
+        rows.append([person, key, result["n"], float(seconds[0]), float(seconds[-1]),
+                     result["sample_mean"], result["time_mean"], result["time_rms"], result["time_integral"]])
+        tick((i + 1) / len(windows))
+    integral = "Impulse (N s)" if unit == "N" else "Signed displacement (m)"
+    result = table(s.label(r.outcome), ["Person", "Trial", "Samples", "Start (s)", "End (s)", "Sample mean",
+                                        "Time mean", "Time RMS", integral], rows)
+    cautions = ["Piecewise-linear interpolation within each window. No filtering, baseline correction or extrapolation.",
+                "Samples within a trace are dependent. No independent-person interval is inferred."]
+    if len(bounds) > 1:
+        cautions.append("Window endpoints differ. Do not compare totals across unequal windows.")
+    return _done(f"Summarized {len(rows)} observed windows of {r.outcome} in {unit}.", [result], 0, cautions,
+                 policy="processed-window/linear-v1", aligned_endpoints=len(bounds) == 1)
