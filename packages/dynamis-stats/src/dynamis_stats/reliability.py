@@ -287,6 +287,7 @@ def log_error(values):
     midpoint = [(log(a) + log(b)) / 2 for a, b in rows]
     bias, sd = mean(delta), stdev(delta)
     z = NormalDist().inv_cdf(.975)
-    association = correlation(midpoint, [abs(d - bias) for d in delta]) if len(set(midpoint)) > 1 and len(set(delta)) > 1 else None
+    absolute_residuals = [abs(d - bias) for d in delta]
+    association = correlation(midpoint, absolute_residuals) if len(set(midpoint)) > 1 and len(set(absolute_residuals)) > 1 else None
     return dict(log_bias=bias, log_sd=sd, log_te=sd/sqrt(2), error_cv=100*expm1(sd/sqrt(2)),
                 ratio_limits=(exp(bias-z*sd), exp(bias+z*sd)), magnitude_error_correlation=association)

@@ -95,6 +95,12 @@ def test_log_and_personal_scoped_estimates():
     assert [r["shrunk"] for r in eb["estimates"]] == pytest.approx([.5, 2, 3.5])
 
 
+def test_log_error_constant_absolute_residuals_have_no_correlation():
+    result = log_error([[1, 2], [2, 1], [2, 4], [4, 2]])
+    assert result["log_bias"] == pytest.approx(0)
+    assert result["magnitude_error_correlation"] is None
+
+
 def test_unbalanced_between_person_share():
     result = between_person_share([[0, 1, 2], [2, 3, 4, 5], [5, 6, 7], [8, 9, 10, 11, 12]])
     assert result["k0"] == pytest.approx(166/45)

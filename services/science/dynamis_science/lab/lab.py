@@ -198,6 +198,11 @@ def environment() -> dict:
                 dynamis_stats=dict(version=STATS_VERSION, catalogue_sha256=catalogue_sha, source_sha256=stats_sha))
 
 
+def _same_code(recorded: dict, current: dict) -> bool:
+    return (recorded["code"] == current["code"]
+            and recorded.get("dynamis_stats") == current["dynamis_stats"])
+
+
 class Lab:
     def __init__(self, folder: str | Path):
         self.store = Workspace(folder)
@@ -476,7 +481,7 @@ class Lab:
             name = self.store.get(digest, "sheet")["name"]
             if (newest := self.store.latest(f"sheet/{name}")) != digest:
                 why.append(dict(reason="data", text=f"{name} has a newer revision.", sheet=digest, newest=newest))
-        if body["environment"]["code"] != environment()["code"]:
+        if not _same_code(body["environment"], environment()):
             why.append(dict(reason="program", text="The program has changed since. Recompute it to see whether the numbers do."))
         if (newest := self.store.latest(f"model/{body['name']}")) != r.model:
             why.append(dict(reason="revision", text="A newer revision of this model exists.", newest=newest))
@@ -932,8 +937,9 @@ class Lab:
             ignore |= {"withheld"}
             stored = _without_withdrawn_probabilities(stored)
         worst, path = _difference({k: v for k, v in stored.items() if k not in ignore}, {k: v for k, v in again.items() if k not in ignore})
+        current = environment()
         return dict(replayed=r.digest, kind=kind, withdrawn=withdrawn, matches=worst <= 1e-6, largest_relative_difference=worst, where=path,
-                    same_code=stored["environment"]["code"] == environment()["code"], recorded=stored["environment"], current=environment())
+                    same_code=_same_code(stored["environment"], current), recorded=stored["environment"], current=current)
 
     def _replay_sheet(self, digest: str) -> dict:
         """Make the sheet again from its original file or its parents and compare every cell."""
@@ -951,7 +957,8 @@ class Lab:
             found, _, sources = self._ask_sheets(made["sheets"], made["sql"], sheets.MAX_ANSWER, utc=utc)
             again, now = sheets.typed(found, sources, utc=utc)
         same = now == columns and stored.equals(again.select(stored.columns)) if set(stored.columns) <= set(again.columns) else False
-        return dict(replayed=digest, kind="sheet", withdrawn=[], matches=bool(same), largest_relative_difference=0.0 if same else float("inf"), where="" if same else "cells", same_code=body["environment"]["code"] == environment()["code"], recorded=body["environment"], current=environment())
+        current = environment()
+        return dict(replayed=digest, kind="sheet", withdrawn=[], matches=bool(same), largest_relative_difference=0.0 if same else float("inf"), where="" if same else "cells", same_code=_same_code(body["environment"], current), recorded=body["environment"], current=current)
 
     def preview(self, capability: str, request: Request, tick=lambda fraction: None) -> dict:
         """The same computation and refusals as ``call``, without writing a result or an event."""
