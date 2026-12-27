@@ -20,6 +20,8 @@ DECLINED = [
     (r"\b(acute.?chronic|acwr|safe load|danger zone|readiness score)\b", "There is no safe load ratio or readiness score that holds. The Load lab shows a person's load against their own past weeks."),
 ]
 INTENTS = [  # first match wins: the narrow ones stand first
+    ("visits", r"\b(visit change|compare visits|changes? across visits|visits for)\b"),
+    ("trace", r"\b(processed trace|force trace|velocity trace|trace summary)\b"),
     ("capacity", r"\b(critical (power|speed)|w ?prime|w['′]|d['′]|anaerobic work capacity)"),
     ("reliability", r"\b(reliab\w*|typical error|repeatab\w*|test.?retest|icc|smallest detectable|noise of)\b"),
     ("search", r"\b(best plan|find (a|the) plan|optim\w*|best way to train|plan that)\b"),
@@ -151,7 +153,31 @@ def plan(r: PlanQuestion, sheets: list[dict], models: list[dict]) -> dict:
         missing = [w for w, v in (("what is measured", out), ("what the persons were exposed to", load), ("a subject column", who), ("a time column", when)) if not v]
         return dict(understood=True, declined=False, screen="models", capability="fit_model", missing=missing, sheet=s["digest"], request=dict(name=f"{out or s['name']} and {', '.join(load) or 'time'}", outcome=out, exposures=[dict(column=x) for x in load[:3]]),
                     say=f"Fit a model of {out or 'a measurement'} in {s['name']}{f' with {chr(44).join(load)} as exposure' if load else ''}, and judge it on later tests.")
-    if intent == "describe":
+    if intent in ("visits", "trace"):
+        from .domains import UNITS
+        if len(number) == 1:
+            request["outcome"] = number[0]
+        else:
+            missing.append("one numeric outcome")
+        if not who or not when or not role(c, "protocol"):
+            missing.append("subject, time and protocol roles")
+        if intent == "visits":
+            domains = mentioned(r.question, list(UNITS))
+            if len(domains) == 1:
+                request["domain"] = domains[0]
+            else:
+                missing.append("one performance domain")
+            say = "Compare the first and last observed visits for each person"
+        else:
+            gaps = re.findall(r"\b(?:maximum|max) gap (\d+(?:\.\d+)?) (s|seconds?|ms|milliseconds?)\b", r.question.lower())
+            if len(gaps) == 1 and 0 < float(gaps[0][0]) <= 86400:
+                request["maximum_gap_seconds"] = float(gaps[0][0]) / (1000 if gaps[0][1].startswith("m") else 1)
+            else:
+                missing.append("one maximum gap in seconds or milliseconds")
+            if not role(c, "trial"):
+                missing.append("trial column")
+            say = "Summarize the observed trace within each trial"
+    elif intent == "describe":
         request["columns"] = number or [x for x in c if c[x]["role"] == "outcome"][:3]
         if group and group[0] in named:
             request["by"] = group[0]
