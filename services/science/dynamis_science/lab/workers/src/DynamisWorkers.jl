@@ -11,8 +11,10 @@ progress(share) = write(joinpath(JOB[], "progress.txt"), string(round(share; dig
 
 function read_job()
     given = Dict{String,Any}()
-    for line in eachline(joinpath(JOB[], "job.txt"))
-        x = split(line, '\t')
+    rows = readlines(joinpath(JOB[], "job.jsonl"))
+    first(rows) == "[\"schema\",2]" || error("Unsupported job")
+    for line in rows[2:end]
+        x = split(replace(line[2:end-1], "\"" => ""), ',')
         if x[1] == "method"
             given["method"] = String(x[2])
         elseif x[1] == "seed"
@@ -20,20 +22,23 @@ function read_job()
         elseif x[1] == "number"
             given[String(x[2])] = parse(Float64, x[3])
         else
-            shape = parse.(Int, x[3:end])
+            shape = parse.(Int, x[4:end])
             value = Vector{Float64}(undef, prod(shape))
-            read!(joinpath(JOB[], x[2] * ".f64"), value)
+            open(joinpath(JOB[], x[2] * ".arrow")) do io
+                seek(io, parse(Int, x[3]))
+                read!(io, value)
+            end
             given[String(x[2])] = length(shape) == 2 ? reshape(value, shape...) : value
         end
     end
     given
 end
 function write_result(result)
-    open(joinpath(JOB[], "done.txt"), "w") do done
+    open(joinpath(JOB[], "done.jsonl"), "w") do done
         for (name, value) in pairs(result)
             array = value isa AbstractArray ? collect(Float64, value) : [Float64(value)]
-            write(joinpath(JOB[], "$name.f64"), array)
-            println(done, join([string(name), size(array)...], '\t'))
+            write(joinpath(JOB[], "$name.buffer"), array)
+            println(done, "[\"", name, "\",", join(size(array), ","), "]")
         end
     end
 end
