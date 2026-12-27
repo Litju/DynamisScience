@@ -93,6 +93,18 @@ $old = @(Get-ChildItem -LiteralPath "$root/build" -Filter "packaging-measurement
 if ($old.Count -ne 1 -or $old[0].source_commit -ne $previous -or $old[0].source_status.Count) { throw "Invalid baseline build" }
 $previousHash = (Get-FileHash -LiteralPath $old[0].executable).Hash
 $legacy = Join-Path $root "legacy"
+# Seed via the prior version's own project API. The installed executables
+# must subsequently reopen and recover the same non-empty database.
+$env:DYNAMISSCIENCE_DATA_ROOT = $legacy
+Push-Location "$prior/services/science"
+try {
+    & "$env:UV_PROJECT_ENVIRONMENT/Scripts/python.exe" -c 'from dynamis_science import researchstore; researchstore.create_project("Synthetic upgrade", "Version transition fixture")'
+    if ($LASTEXITCODE -ne 0) { throw "Could not seed baseline project" }
+}
+finally {
+    Pop-Location
+    Remove-Item Env:DYNAMISSCIENCE_DATA_ROOT
+}
 $logical = @()
 foreach ($phase in @("baseline", "upgrade", "rollback")) {
     $target = if ($phase -eq "upgrade") { $package.installer } else { $old[0].installer }
@@ -101,7 +113,8 @@ foreach ($phase in @("baseline", "upgrade", "rollback")) {
     if ((Get-FileHash -LiteralPath $exe).Hash -ne $expected) { throw "Unexpected installed executable after $phase" }
     Invoke-CandidateProcess "$phase-reopen" $exe @("--database-smoke", $legacy, "$root/$phase.json")
     $test = Get-Content -LiteralPath "$root/$phase.json" -Raw | ConvertFrom-Json
-    if (!$test.verification.logical_sha256 -or $test.restore.restored.logical_sha256 -ne $test.verification.logical_sha256) {
+    if ($test.verification.record_counts.projects -ne 1 -or $test.restore.restored.record_counts.projects -ne 1 -or
+        !$test.verification.logical_sha256 -or $test.restore.restored.logical_sha256 -ne $test.verification.logical_sha256) {
         throw "Reopen or recovery differed after $phase"
     }
     $logical += $test.verification.logical_sha256
