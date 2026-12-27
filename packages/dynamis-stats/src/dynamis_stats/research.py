@@ -42,6 +42,9 @@ def normal_score(y, mean, variance):
 
 
 RESEARCH = Registry((*REGISTRY.methods.values(),
+    Method("research.crossover", 47, "B minus A paired effect", "same",
+           "Balanced randomized AB/BA, known contrast SE, no period or carryover effect",
+           "research.crossover", "normal-hierarchy/v1"),
     Method("research.synthesis", 45, "Mean true effect", "same",
            "Independent normal estimates, known SE and fixed tau", "research.synthesis", "known-tau/v1"),
     Method("research.logscore", 46, "Gaussian negative log predictive density", "same",
@@ -53,3 +56,31 @@ def provider(identity, policy, unit):
     request = dict(schema_version=SCHEMA_VERSION, method=identity, method_version="1.0.0",
                    policy=policy, units=[unit])
     return RESEARCH.bind(request)
+
+
+def crossover(rows, *, tau, prior_sd):
+    """Normal paired contrasts with known SE and random-effect SD, common N(0,s²) prior.
+    Rows contain person, assigned order, actual order, period outcomes and contrast SE.
+    Requires full adherence, washout, no interference and no period effects.
+    """
+    if not finite(prior_sd) or prior_sd <= 1e-9 or not finite(tau) or tau <= 1e-9:
+        raise ValueError("Specify positive prior and heterogeneity scales.")
+    if not 4 <= len(rows) <= 4096:
+        raise ValueError("At least four people are required.")
+    contrasts = []
+    for person, plan, actual, first, second, se in rows:
+        if plan not in ("AB", "BA") or actual != plan or not all(map(finite, (first, second))):
+            raise ValueError("Require complete outcomes and adherence to randomized order.")
+        contrasts.append((person, (second-first) if plan == "AB" else (first-second), se))
+    if sum(row[1] == "AB" for row in rows)*2 != len(rows):
+        raise ValueError("Require balanced AB and BA sequences.")
+    result = synthesis(contrasts, heterogeneity=tau)
+    v = result["se"]**2
+    post = 1/(1/v + 1/prior_sd**2)
+    mu = post/v * result["estimate"]
+    individuals = {}
+    for person, y, se in contrasts:
+        weight = tau**2/(tau**2 + se**2)
+        individuals[person] = dict(observed=y, mean=weight*y + (1-weight)*mu,
+                                   sd=(weight*se**2 + (1-weight)**2*post)**.5)
+    return dict(marginal=result, posterior_mean=mu, posterior_sd=post**.5, people=individuals)
