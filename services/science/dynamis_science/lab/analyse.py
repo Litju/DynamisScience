@@ -12,6 +12,7 @@ from typing import Annotated, Literal
 import numpy as np
 import polars as pl
 from dynamis_stats.contrasts import holm as adjust_holm
+from dynamis_stats.descriptive import MAX_VALUES as STATS_SAMPLE_LIMIT, quantile as sample_quantile
 from pydantic import Field
 from scipy import optimize, special, stats
 
@@ -235,17 +236,32 @@ def _done(reading: str, tables: list[dict], left_out: int, cautions: list[str], 
 
 def describe(s: Sheet, r: Describe, **_) -> dict:
     by, rows, cautions = r.by and s.category(r.by), [], []
+    repeated_people = missing_subject = False
     levels = s.frame[by].drop_nulls().unique().sort().to_list() if by else [None]
     for c in r.columns:
         s.number(c)
         for level in levels:
             part = s.frame if level is None else s.frame.filter(pl.col(by) == level)
             x = part[c].drop_nulls().cast(pl.Float64)
-            persons = part.filter(pl.col(c).is_not_null()).group_by(s.subject).agg(pl.col(c).mean())[c].to_numpy() if s.subject else None
-            low, high = _mean_ci(persons) if persons is not None else (None, None)
-            rows.append([s.label(c), *([str(level)] if by else []), len(x), part[c].null_count(), len(persons) if persons is not None else None, *([None] * 7 if not len(x) else [x.mean(), x.std(), x.median(), x.quantile(.25, "linear"), x.quantile(.75, "linear"), x.min(), x.max()]), low, high])
-    if s.subject and any(row[2 + bool(by)] - 0 > 0 and row[1 + bool(by)] > row[3 + bool(by)] for row in rows):
+            persons, low, high = None, None, None
+            if s.subject:
+                identified = part.select(pl.col(s.subject).alias("subject"), pl.col(c).alias("value")).drop_nulls()
+                persons = identified.group_by("subject").agg(pl.col("value").mean())["value"].to_numpy()
+                missing_subject |= len(identified) < len(x)
+                repeated_people |= len(persons) < len(identified)
+                low, high = _mean_ci(persons)
+            stats_row = [None] * 7
+            if len(x):
+                # Polars uses the same linear convention for sheets above the library's bounded sample size.
+                quartiles = ([sample_quantile(x, p) for p in (.25, .75)] if len(x) <= STATS_SAMPLE_LIMIT
+                             else [x.quantile(p, "linear") for p in (.25, .75)])
+                stats_row = [x.mean(), x.std(), x.median(), *quartiles, x.min(), x.max()]
+            rows.append([s.label(c), *([str(level)] if by else []), len(x), part[c].null_count(),
+                         len(persons) if persons is not None else None, *stats_row, low, high])
+    if repeated_people:
         cautions.append("Some persons have several rows. Mean and SD use every row; the interval uses one mean per person.")
+    if missing_subject:
+        cautions.append("Rows with an unknown subject contribute to the row summaries. The interval uses only identified persons.")
     if not s.subject:
         cautions.append("No subject column is set, so no interval is given: it is unknown which rows are independent.")
     head = ["Measurement", *([by] if by else []), "Rows", "Missing", "Persons", "Mean", "SD", "Median", "Quarter 1", "Quarter 3", "Lowest", "Highest", "Mean of persons, low 95%", "high 95%"]
