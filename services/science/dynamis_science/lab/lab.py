@@ -224,6 +224,7 @@ class Lab:
     # data -------------------------------------------------------------------------------------
 
     def _import_data(self, r: ImportData, tick) -> dict:
+        rights = _source_rights(r.origin, r.rights)
         tables, sources, aside = {}, {}, {}
         for role, path, columns in (("exposures", r.exposures, r.exposure_columns), ("tests", r.tests, r.test_columns)):
             frame, raw = data.read(path)
@@ -250,7 +251,7 @@ class Lab:
             table.write_parquet(buffer)
             tables["injuries"], aside["injuries"] = self.store.put_blob(buffer.getvalue()), problems[:1000]
             sources["injuries"] = dict(file=Path(r.injuries).name, sha256=self.store.put_blob(raw), columns=mapping, rows=len(frame), used=len(table), set_aside=len(problems))
-        body = dict(name=r.name, origin=r.origin, rights=r.rights or "Not stated", tables=tables, sources=sources, set_aside=aside)
+        body = dict(name=r.name, origin=r.origin, rights=rights, tables=tables, sources=sources, set_aside=aside)
         digest = self.store.put("dataset", body, f"dataset/{r.name}")
         return dict(digest=digest, **body)
 
@@ -303,10 +304,11 @@ class Lab:
         return dict(rows=len(frame), columns=proposal, parts=parts, head=[[None if v is None else str(v) for v in row] for row in frame.head(20).iter_rows()])
 
     def _add_sheet(self, r: sheets.AddSheet, tick) -> dict:
+        rights = _source_rights(r.origin, r.rights)
         frame, raw = data.read(r.path, r.part)
         columns = r.columns or {k: sheets.Column(**v) for k, v in sheets.propose(frame).items()}
         table, aside = sheets.admit(frame, columns)
-        return self._put_sheet(r.name, table, {k: v.model_dump() for k, v in columns.items()}, parents=[], origin=r.origin, rights=r.rights or "Not stated", set_aside=aside,
+        return self._put_sheet(r.name, table, {k: v.model_dump() for k, v in columns.items()}, parents=[], origin=r.origin, rights=rights, set_aside=aside,
                                made=dict(how="file", file=Path(r.path).name, part=r.part, sha256=self.store.put_blob(raw), rows=len(frame), preserve_time=True))
 
     def _view_sheet(self, r: sheets.ViewSheet, tick) -> dict:
@@ -1000,6 +1002,13 @@ class _ReadOnly:
 
     def put_blob(self, value):
         return hashlib.sha256(value).hexdigest()
+
+
+def _source_rights(origin: str, supplied: str) -> str:
+    rights = supplied.strip()
+    if origin == "EMPIRICAL" and (not rights or rights.casefold() == "not stated"):
+        raise Refusal("Describe the permission, agreement, or licence for using this measured data.")
+    return rights or "Not stated"
 
 
 def withdrawn_from(body: dict) -> list[str]:

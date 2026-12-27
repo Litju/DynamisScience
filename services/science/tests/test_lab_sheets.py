@@ -64,6 +64,15 @@ def test_a_file_is_proposed_then_admitted_and_nothing_is_silently_repaired(lab, 
     assert lab.store.get_blob(out["made"]["sha256"]) == grip.read_bytes()
 
 
+@pytest.mark.parametrize("rights", ["", "  ", "Not stated"])
+def test_measured_admission_requires_a_rights_declaration(lab, grip, rights):
+    with pytest.raises(Refusal, match="permission, agreement, or licence"):
+        lab.call("add_sheet", dict(path=str(grip), name="Grip", origin="EMPIRICAL", rights=rights))
+    with pytest.raises(Refusal, match="permission, agreement, or licence"):
+        lab.call("import_data", dict(exposures=str(grip), tests=str(grip), name="Grip", origin="EMPIRICAL", rights=rights))
+    assert not lab.store.history()
+
+
 def test_steps_make_revisions_that_replay_and_can_be_undone(lab, grip):
     first = lab.call("add_sheet", dict(path=str(grip), name="Grip"))
     second = change(lab, first["digest"], dict(do="recode", column="site", values=dict(south="South")), dict(do="convert", column="force_n", to="kgf"),
