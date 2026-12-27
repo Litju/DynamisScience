@@ -30,9 +30,7 @@ from .response import Refusal
 
 HERE = Path(__file__).parent / "workers"
 VERSION = "worker@2.0.0"
-# Keep the existing Windows regression runtime in the tested matrix. Evidence
-# identifies the actual version. Never treat one runtime as proof of the other.
-PIN = {"r": ("4.6.2",), "julia": ("1.13.5", "1.12.0")}
+PIN = {"r": "4.6.2", "julia": "1.13.5"}
 MAX_CONTROL = 16384
 MAX_VALUES = 5_000_000      # doubles in or out of one job: 40 MB
 ENGINES = {
@@ -88,8 +86,8 @@ def find(engine: str) -> Runtime:
         try:
             if path.is_file():
                 version = _version(str(path), engine, path.stat().st_mtime)
-                if version not in PIN[engine]:
-                    raise Refusal(f"This method requires {ENGINES[engine]['name']} {' or '.join(PIN[engine])}. Found {version}.")
+                if version != PIN[engine]:
+                    raise Refusal(f"This method requires {ENGINES[engine]['name']} {PIN[engine]}. Found {version}.")
                 return Runtime(engine, path, version)
         except (OSError, subprocess.SubprocessError):
             continue
