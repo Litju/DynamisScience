@@ -136,8 +136,30 @@ const headline = t => { const i = t.length > 110 ? t.indexOf('. ') : -1; return 
 const exits = (d, kinds) => `<div class="rule"><h2>Take it with you</h2><div class="row">${kinds.map(([k, t]) => `<button class="quiet" data-export="${k}" data-digest="${d}">${t}</button>`).join('')}</div></div>`;
 const bring = () => `<form id="bring"><label><span>${V ? 'Bring in another file' : 'File'}<output>CSV, Excel or Parquet. One row per measurement works best.</output></span><input type="file" name="file" accept=".csv,.tsv,.txt,.xlsx,.parquet" required></label></form>`;
 let paper = null, asked = null, draft = null, trial = null, found = null, hunt = false, model = null, other = null, making = null, planned = null, told = null, numbers = false, step = 'filter', method = 'describe', given = {};
+function workflow(a) {
+  if (a.capability === 'calibrate') {
+    if (a.review) return '';
+    const datasets = Object.entries(a.datasets);
+    if (!datasets.length) return '<p>Import a training and testing dataset in the native Lab first.</p>';
+    return `<form id="choose-twin"><label>Dataset<select name="dataset" required>${pick(datasets, '', 'Choose a dataset')}</select></label>
+      <label>Person ID<input name="athlete" required maxlength="128"></label><label>Test metric<input name="metric" required maxlength="128"></label>
+      <label>Exposure<select name="dose" required><option value="">Choose an exposure</option><option value="volume_load">Volume load</option><option value="session_rpe">Session RPE</option><option value="sets">Sets</option></select></label>
+      <button class="go">Review calibration</button></form>`;
+  }
+  if (a.capability === 'export') {
+    const items = [...START.briefs, ...START.results, ...START.outcomes, ...START.plans].sort((x, y) => y.at.localeCompare(x.at));
+    return items.length ? `<div class="shelf">${items.map(x => `<button data-export=".zip" data-digest="${x.digest}">Export ${esc(x.name)}<small>${when(x.at)} / ${x.digest.slice(0,12)}</small></button>`).join('')}</div>` : '<p>Save a result or brief first.</p>';
+  }
+  if (a.capability === 'compare_models' || a.capability === 'restore_sheet') {
+    const compare = a.capability === 'compare_models';
+    const options = Object.entries(compare ? START.models : START.sheets).flatMap(([title, versions]) =>
+      versions.slice(1).map((old, i) => `<button data-inspect="${old.digest}" ${compare ? `data-newer="${versions[i].digest}"` : ''}>${esc(title)} / ${when(old.at)}<small>${compare ? 'Compare with ' + when(versions[i].at) : 'View revision'} / ${old.digest.slice(0,12)}</small></button>`));
+    return options.length ? `<div class="shelf">${options.join('')}</div>` : '<p>Save at least two revisions under the same name first.</p>';
+  }
+  return a.understood ? '<div class="row"><button class="go" data-review>Open it to check and run</button></div>' : '';
+}
 const SCREENS = {
-  ask() { return {say: `<h1 class="big">What do you want to know?</h1><form id="wonder"><textarea name="q" rows="3" maxlength="500" required aria-label="Your question" placeholder="${Object.keys(START.models).length ? 'What would happen if they did 20% more for 6 weeks?' : 'Compare peak power between squads'}">${esc(asked?.q || '')}</textarea><button class="go"${busy ? ' disabled' : ''}>Turn it into a request</button></form>${asked ? `<h2>${asked.understood ? 'This is what would run' : asked.declined ? 'The lab does not answer this' : 'Not understood'}</h2><p>${esc(asked.say)}</p>${asked.missing.length ? `<p><b>Still to choose:</b> ${esc(asked.missing.join(', '))}.</p>` : ''}${asked.model_choices?.length ? `<label><span>Choose a model</span><select data-ask-model><option value="">Select a model</option>${pick(asked.model_choices.map(m => [m.digest, m.name]))}</select></label>` : asked.understood ? '<div class="row"><button class="go" data-review>Open it to check and run</button></div>' : ''}` : ''}${asked?.review ? `<details open><summary>Review ${esc(asked.review.tool)}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(asked.review.inputs, null, 2))}</pre><button class="go" data-execute>Run and save evidence</button></details>` : ''}<p class="fine">Your words only fill in a form. Nothing runs before you have seen it, and nothing leaves this computer.</p>`, panel: ''}; },
+  ask() { return {say: `<h1 class="big">What do you want to know?</h1><form id="wonder"><textarea name="q" rows="3" maxlength="500" required aria-label="Your question" placeholder="${Object.keys(START.models).length ? 'What would happen if they did 20% more for 6 weeks?' : 'Compare peak power between squads'}">${esc(asked?.q || '')}</textarea><button class="go"${busy ? ' disabled' : ''}>Turn it into a request</button></form>${asked ? `<h2>${asked.completed ? 'Calibration saved' : asked.understood ? 'This is what would run' : asked.declined ? 'The lab does not answer this' : 'Not understood'}</h2><p>${esc(asked.say)}</p>${asked.missing.length ? `<p><b>Still to choose:</b> ${esc(asked.missing.join(', '))}.</p>` : ''}${asked.model_choices?.length ? `<label><span>Choose a model</span><select data-ask-model><option value="">Select a model</option>${pick(asked.model_choices.map(m => [m.digest, m.name]))}</select></label>` : workflow(asked)}` : ''}${asked?.review ? `<details open><summary>Review ${esc(asked.review.tool)}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(asked.review.inputs, null, 2))}</pre><button class="go" data-execute>Run and save evidence</button></details>` : ''}<p class="fine">Your words only fill in a form. Nothing runs before you have seen it, and nothing leaves this computer.</p>`, panel: ''}; },
   sheet() { if (file) return admission(); if (!V) return {say: `<h1 class="big">Bring in a table</h1><p>Any subjects, any measurements, at any times. You see what was understood before anything is stored, and the file itself is kept unchanged.</p>${bring()}`, panel: ''};
     const q = V.quality.columns.find(c => c.name === col), revs = START.sheets[name] || [], made = V.made;
     return {say: `<div class="scope"><select data-open aria-label="Sheet">${pick(Object.entries(START.sheets).map(([n, r]) => [r[0].digest, n]), digest)}${revs[0]?.digest !== digest ? `<option selected value="${digest}">${esc(name)}, earlier revision</option>` : ''}</select></div><h1 class="h1b">${many(V.rows, 'row')}, ${many(columns().length, 'column')}</h1><p>${V.origin === 'SYNTHETIC' ? 'Synthetic data.' : V.origin === 'EMPIRICAL' ? 'Measured data.' : 'Where the data comes from is not stated.'} ${made.how === 'file' ? `From ${esc(made.file)}.` : made.how === 'sql' ? 'From an SQL question.' : `From an earlier revision, ${many(made.steps.length, 'step')}.`}</p>
@@ -201,13 +223,23 @@ document.addEventListener('click', e => { const cellAt = e.target.closest?.('[da
   else if ('refit' in d) work(() => { const now = x => x && Object.values(START.sheets).find(r => r.some(q => q.digest === x))?.[0].digest || x, q = model.body.request; return fit({...q, sheet: now(q.sheet), exposure_sheet: now(q.exposure_sheet)}); });
   else if (d.trial) work(async () => { trial = await post({do: 'result', kind: 'register_experiment', digest: d.trial}); found = null; }); else if ('untrial' in d) { trial = found = making = null; draw(); } else if (d.found) work(async () => { found = await post({do: 'result', kind: 'analyse_experiment', digest: d.found}); trial = await post({do: 'result', kind: 'register_experiment', digest: found.experiment}); });
   else if (d.paper) work(async () => { paper = await post({do: 'result', kind: 'write_brief', digest: d.paper}); }); else if ('unpaper' in d) { paper = null; draw(); }
+  else if (d.inspect) work(async () => {
+    if (d.newer) {
+      await show_model(d.newer);
+      told = await post({do: 'ask', capability: 'compare_models', request: {older: d.inspect, newer: d.newer}});
+      at = 'models';
+    } else { await open(d.inspect); at = 'sheet'; }
+  });
   else if ('execute' in d) work(async () => {
     const review = asked.review, cancel = document.getElementById('stop-review');
     cancel.hidden = false;
     try {
       const saved = await post({do: 'execute_review', review});
       await reload();
-      if (review.tool === 'analyse') {
+      if (review.tool === 'calibrate') {
+        asked = {q: asked.q, understood: false, declined: false, missing: [], completed: true,
+          say: 'Saved twin ' + saved.digest.slice(0, 12) + '. Validation status ' + saved.status + '. Inspect the full record in the native Lab.'};
+      } else if (review.tool === 'analyse') {
         await open(saved.sheet); at = 'stats'; method = saved.method; given = {...saved.request.run}; delete given.method;
         answer = await post({do: 'result', digest: saved.digest});
       } else {
@@ -219,7 +251,7 @@ document.addEventListener('click', e => { const cellAt = e.target.closest?.('[da
   });
   else if ('stopReview' in d) post({do: 'cancel_review'}).catch(e => tell(e.message));
   else if ('review' in d) work(async () => { const a = asked, r = a.request; if (a.sheet && a.sheet !== digest) await open(a.sheet);
-    if (a.screen === 'stats') { method = r.method; given = {...r}; delete given.method; answer = null; } else if (a.screen === 'trials') trial = found = making = null; else if (a.screen === 'models') { if (r.model) { await show_model(r.model); hunt = a.capability === 'search_plans'; draft = r; } else making = {name, ...r}; } at = a.screen; });
+    if (a.screen === 'briefs') paper = null; else if (a.screen === 'stats') { method = r.method; given = {...r}; delete given.method; answer = null; } else if (a.screen === 'trials') trial = found = making = null; else if (a.screen === 'models') { if (r.model) { await show_model(r.model); hunt = a.capability === 'search_plans'; draft = r; } else making = {name, ...r}; } at = a.screen; });
   else if ('hunt' in d) { hunt = !!d.hunt; draw(); } else if (d.plan) work(async () => { const o = await post({do: 'result', kind: d.kind, digest: d.plan}); hunt = !!o.plan; if (model?.digest !== o.model) await show_model(o.model); planned = o; told = null; }); else if ('keepplan' in d) work(async () => { planned = await post({do: 'ask', keep: true, capability: planned.plan ? 'search_plans' : 'project_model', request: planned.request}); await reload(); tell('Saved with the model it came from.'); });
   else if (d.export) work(async () => { const o = await post({do: 'export', digest: d.digest, kind: d.export}); tell(`${o.already ? 'Already there' : 'Written'}: ${o.path}`); }, true); });
 const askQuestion = (q, selected) => work(async () => {
@@ -227,6 +259,10 @@ const askQuestion = (q, selected) => work(async () => {
 });
 document.addEventListener('change', e => { const t = e.target, d = t.dataset; if ('askModel' in d) { if (t.value) askQuestion(asked.q, t.value); } else if ('open' in d) work(async () => { await open(t.value); if (at === 'models') { making = {name}; other = null; } }); else if ('step' in d) { step = t.value; draw(); } else if ('model' in d) work(() => show_model(t.value)); else if (t.closest('[data-f=exposure_sheet]')) work(async () => { making = read(t.closest('form').querySelector('[data-group]')); other = t.value ? (await post({do: 'ask', capability: 'view_sheet', request: {sheet: t.value, limit: 1}})).columns : null; }, true); else if ('method' in d) { method = t.value; given = {}; draw(); } else if ('part' in d) work(() => look(t.value)); else if (t.type === 'file' && t.files[0]) work(async () => { const f = t.files[0]; file = {name: f.name, data: await base64(f)}; at = 'sheet'; try { await look(); } catch (x) { file = null; throw x; } }); });
 document.addEventListener('submit', e => { e.preventDefault(); const t = e.target; if (t.id === 'step') { const s = {do: step, ...read(t.querySelector('[data-group]'))}; if (step === 'describe' && !s.role) s.role = 'none'; work(async () => { const o = await post({do: 'ask', keep: true, capability: 'change_sheet', request: {sheet: digest, steps: [s]}}); await reload(); await open(o.digest, true); const r = o.made.report[0]; tell(`${STEP[step]}: ${r.rows_before.toLocaleString('en-GB')} to ${r.rows_after.toLocaleString('en-GB')} rows.${r.note ? ' ' + r.note : ''}`); }); }
+  else if (t.id === 'choose-twin') {
+    const twin = Object.fromEntries(new FormData(t)), q = asked.q;
+    work(async () => { asked = {q, ...await post({do: 'ask', capability: 'plan_question', request: {question: q, twin}})}; });
+  }
   else if (t.id === 'method') { given = read(t.querySelector('[data-group]')); work(async () => { answer = await post({do: 'ask', capability: 'analyse', request: {sheet: digest, run: {method, ...given}}}); }); }
   else if (t.id === 'brief') { const request = {...read(t.querySelector('[data-group]')), results: [...t.querySelectorAll('[name=rests]:checked')].map(x => x.value)}; work(async () => { paper = await post({do: 'ask', keep: true, capability: 'write_brief', request}); await reload(); }); }
   else if (t.id === 'wonder') askQuestion(t.elements.q.value.trim(), model?.digest);

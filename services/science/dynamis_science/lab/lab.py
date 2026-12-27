@@ -468,6 +468,15 @@ class Lab:
         tables = [q | {k: self.store.get(q["digest"], "sheet")[k] for k in ("name", "columns")} for q in newest("sheet/", r.sheet)]
         fits = [q | dict(name=b["name"], outcome=b["request"]["outcome"], exposures=[e["column"] for e in b["request"]["exposures"]]) for q in newest("model/", r.model) for b in [self.store.get(q["digest"], "fit_model")] if b["request"]["exposures"]]
         plan = question.plan(r, tables, fits)
+        if plan.get("capability") == "calibrate":
+            choices = {d["digest"]: self.store.get(d["digest"], "dataset")["name"] for d in newest("dataset/", None)}
+            plan["datasets"] = choices
+            if r.twin:
+                if r.twin.dataset not in choices:
+                    raise Refusal("The dataset has changed. Review its latest revision.")
+                tests, _ = self.tables(r.twin.dataset)
+                if not tests.filter((pl.col("athlete") == r.twin.athlete) & (pl.col("metric") == r.twin.metric)).height:
+                    raise Refusal("Choose a person and metric measured together in this dataset.")
         if not plan.get("understood") or plan["missing"]:
             return plan
         tool, args = plan["capability"], plan["request"]
@@ -475,7 +484,7 @@ class Lab:
             args = dict(sheet=plan["sheet"], run=args)
         elif tool == "fit_model":
             args = dict(sheet=plan["sheet"], **args)
-        elif tool not in ("search_plans", "project_model"):
+        elif tool not in ("search_plans", "project_model", "calibrate"):
             return plan
         checked = self._checked(tool, args).model_dump(mode="json")
         return plan | dict(review=dict(question=r.model_dump(mode="json"), tool=tool, inputs=checked))
