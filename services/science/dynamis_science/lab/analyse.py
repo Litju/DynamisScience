@@ -16,7 +16,7 @@ from dynamis_stats.descriptive import MAX_VALUES as STATS_SAMPLE_LIMIT
 from pydantic import Field
 from scipy import optimize, special, stats
 
-from . import domains, methods
+from . import advanced, domains, methods
 from .response import Refusal
 from .sheets import QUANTITY, UNITS, Ref, one_protocol, role
 from .squad import Request
@@ -135,7 +135,7 @@ class Respond(Request):
 class Analyse(Request):
     """Run one statistical method on a sheet and keep the result with the sheet revision it came from."""
     sheet: str
-    run: Annotated[Describe | Count | Relate | Compare | Adjust | Place | Regress | Mixed | Reliability | Reduce | Trend | Capacity | Respond | domains.Visits | domains.Trace, Field(discriminator="method")]
+    run: Annotated[advanced.Agreement | advanced.Synthesis | Describe | Count | Relate | Compare | Adjust | Place | Regress | Mixed | Reliability | Reduce | Trend | Capacity | Respond | domains.Visits | domains.Trace, Field(discriminator="method")]
 
 
 # shared ----------------------------------------------------------------------------------------------
@@ -150,11 +150,15 @@ class Sheet:
         reference = dict(schema_version=SCHEMA_VERSION, method=method, method_version="1.0.0",
                          policy=policy, units=units)
         try:
-            value = REGISTRY.bind(reference)(*args, **options)
+            registry = REGISTRY
+            if method.startswith("research."):
+                from dynamis_stats.research import RESEARCH
+                registry = RESEARCH
+            value = registry.bind(reference)(*args, **options)
         except (ValueError, ImportError, OverflowError) as error:
             raise Refusal(f"{method}: {error}") from error
         self.providers.append(dict(provider="dynamis-stats", version=REVISION, reference=reference,
-                                   kernel=REGISTRY.resolve(reference).kernel, inputs=len(args[0])))
+                                   kernel=registry.resolve(reference).kernel, inputs=len(args[0])))
         return value
 
     def number(self, name: str) -> str:
@@ -924,7 +928,7 @@ def respond(s: Sheet, r: Respond, tick=lambda f: None) -> dict:
     return joint.run(s, r, tick)
 
 
-RUN = dict(trace=domains.trace, visits=domains.visits, respond=respond, capacity=capacity, describe=describe, count=count, relate=relate, compare=compare, adjust=adjust, place=place, regress=regress, mixed=mixed, reliability=reliability, reduce=reduce, trend=trend)
+RUN = dict(**advanced.METHODS, trace=domains.trace, visits=domains.visits, respond=respond, capacity=capacity, describe=describe, count=count, relate=relate, compare=compare, adjust=adjust, place=place, regress=regress, mixed=mixed, reliability=reliability, reduce=reduce, trend=trend)
 
 
 def run(frame: pl.DataFrame, columns: dict[str, dict], request, tick=lambda f: None) -> dict:
