@@ -319,6 +319,11 @@ class ExposureTwin(Request):
     calibration_record: str = Field(min_length=8,max_length=400)
 
 
+class CheckedExposure(ExposureTwin):
+    """Screen normalized innovations under the supplied Gaussian calibration before interpretation."""
+    method: Literal["checked_exposure"] = "checked_exposure"
+
+
 def exposure_twin(s, r, tick):
     import polars as pl
     from .dynamic import exposure_filter
@@ -350,6 +355,23 @@ def exposure_twin(s, r, tick):
         fit = exposure_filter(records,r.cutoff_day,r.decay_days,r.coefficient_prior_sd,tick)
     except ValueError as error:
         raise Refusal(str(error)) from error
+    if isinstance(r, CheckedExposure):
+        from .dynamic import innovation_check
+        diagnostics = innovation_check(fit["history"])
+        ok = diagnostics["compatible"]
+        tables = [("Prior predictive check", ["Readings","Sum of squared innovations","Low 99%","High 99%","Lag one"],
+                   [[diagnostics[k] for k in ("n","nis","low","high","lag_one")]]),
+                  ("One-step predictions", ["Event","Known","Channel","Innovation z","PIT"],
+                   [[*row[:3],row[4],pit] for row,pit in zip(fit["history"],diagnostics["pit"])])]
+        if ok:
+            tables.append(("Conditional estimates", ["Quantity","Mean","Low 95%","High 95%"],
+                           [[key,*[fit[key][k] for k in ("mean","low","high")]] for key in ("latent","coefficient")]))
+        return report("Within the prior predictive screen. Conditional estimates only." if ok else
+                      "Calibration mismatch. State and exposure estimates withheld.", tables,
+                      ["Fixed observation schedule, Gaussian prior, known decay and independent channel errors.",
+                       "A 99% chi-square screen cannot validate calibration or identify the source of a mismatch.",
+                       "Event order uses data known at cutoff. No causal interpretation or training advice."],
+                      model_version="dose-ou/1+innovation/1", estimates_withheld=not ok)
     def interval(key):
         return [fit[key][name] for name in ("mean","low","high")]
     return report(f"Day {r.cutoff_day}. Estimated latent deviation {fit['latent']['mean']:.3g} for {r.participant}.",
@@ -365,4 +387,4 @@ def exposure_twin(s, r, tick):
                   model_version="dose-ou/1")
 
 
-METHODS = dict(aipw=standardize, paired_curve=functional, growth=growth, alignment=alignment, exposure_twin=exposure_twin, functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
+METHODS = dict(checked_exposure=exposure_twin, aipw=standardize, paired_curve=functional, growth=growth, alignment=alignment, exposure_twin=exposure_twin, functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
