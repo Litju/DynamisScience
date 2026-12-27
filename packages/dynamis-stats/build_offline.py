@@ -45,15 +45,16 @@ def build(output: Path) -> None:
     epoch = subprocess.check_output(["git", "show", "-s", "--format=%ct", source], cwd=ROOT, text=True).strip()
     env = os.environ | {"SOURCE_DATE_EPOCH": epoch, "PYTHONDONTWRITEBYTECODE": "1"}
     inputs = [ROOT / "pyproject.toml", ROOT / "inference.lock.txt", *sorted((ROOT / "src").rglob("*.py"))]
+    canonical_inputs = {p.relative_to(ROOT): p.read_bytes().replace(b"\r\n", b"\n") for p in inputs}
     with tempfile.TemporaryDirectory(prefix="stats-build-", dir=output) as temporary:
         scratch = Path(temporary)
         stage, wheels = scratch / "source", scratch / "wheels"
         stage.mkdir()
         wheels.mkdir()
-        for path in inputs:
-            target = stage / path.relative_to(ROOT)
+        for path, contents in canonical_inputs.items():
+            target = stage / path
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, target)
+            target.write_bytes(contents)
         if not shutil.which("uv"):
             raise SystemExit("The existing uv CLI is required to build this wheel offline.")
         env |= {"TMP": str(scratch), "TEMP": str(scratch), "TMPDIR": str(scratch), "UV_CACHE_DIR": str(scratch / "uv-cache")}
@@ -65,7 +66,7 @@ def build(output: Path) -> None:
         receipt = {
             "source_commit": source,
             "source_date_epoch": int(epoch),
-            "inputs": {p.relative_to(ROOT).as_posix(): _digest(p) for p in inputs},
+            "inputs": {p.as_posix(): hashlib.sha256(contents).hexdigest() for p, contents in canonical_inputs.items()},
             "wheel": {"name": wheel.name, "sha256": _digest(wheel)},
             "platform": platform.platform(),
             "python": platform.python_version(),
