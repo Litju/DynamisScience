@@ -1,0 +1,2619 @@
+{
+ "schema_version": "dynamis-stats/contract-1",
+ "revision": "0.2.0",
+ "inference": {
+  "numpy": "2.5.3",
+  "scipy": "1.18.1"
+ },
+ "refusals": {
+  "MALFORMED_REQUEST": "The request or method reference does not have the registered shape.",
+  "UNSUPPORTED_SCHEMA": "The schema version is not supported by this package.",
+  "UNKNOWN_METHOD": "No provider is registered for this method.",
+  "INCOMPATIBLE_VERSION": "The method exists, but not with this version and policy.",
+  "UNIT_MISMATCH": "The declared units do not satisfy the method's unit policy.",
+  "IN_PROCESS_ONLY": "The method needs a local callable and has no serialized form.",
+  "RUNTIME_UNAVAILABLE": "The pinned optional inference runtime is absent or different.",
+  "INVALID_INPUT": "An argument has the wrong type, shape, identity or range.",
+  "LIMIT_EXCEEDED": "The input exceeds a declared resource bound.",
+  "PAIRING_MISMATCH": "Pairs, seeds, people or scopes do not match.",
+  "INSUFFICIENT_DATA": "There are fewer eligible independent units than the method needs.",
+  "DEGENERATE_DATA": "Spread, association or covariance does not identify the estimand.",
+  "INTERVAL_UNDEFINED": "The point estimate may exist, but its interval does not.",
+  "NUMERIC_RANGE": "A result cannot be represented as a finite, resolved binary64 number."
+ },
+ "catalogue_sha256": "be448b8def4768847608269943cf6de1e2bed93461c6765c15fd10465edea2a7",
+ "methods": [
+  {
+   "id": "agreement.deming",
+   "row": 21,
+   "estimand": "Candidate-on-reference errors-in-variables slope",
+   "unit_policy": "paired",
+   "design": "Aligned pairs and declared candidate/reference error variance ratio",
+   "kernel": "agreement.deming",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "one uniquely identified reference/candidate pair",
+   "minimum": "3 pairs with resolved covariance",
+   "assumptions": "Linear relation with a known constant error variance ratio, candidate over reference.",
+   "uncertainty": "none; unavailable here",
+   "diagnostics": "none",
+   "arguments": {
+    "reference": {
+     "required": true
+    },
+    "candidate": {
+     "required": true
+    },
+    "pair_ids": {
+     "required": true
+    },
+    "candidate_ids": {
+     "required": true
+    },
+    "reference_unit": {
+     "required": true
+    },
+    "candidate_unit": {
+     "required": true
+    },
+    "variance_ratio": {
+     "required": true
+    }
+   },
+   "outputs": [
+    "version",
+    "slope",
+    "intercept",
+    "variance_ratio",
+    "reference_unit",
+    "candidate_unit"
+   ],
+   "reference": "Deming (1943); Linnet (1993)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "agreement.errors",
+   "row": 22,
+   "estimand": "Candidate minus reference errors, bias, MAE and RMSE",
+   "unit_policy": "same",
+   "design": "Uniquely paired and aligned measurements",
+   "kernel": "agreement.ordered_errors",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "one uniquely identified reference/candidate pair",
+   "minimum": "3 pairs",
+   "assumptions": "Difference is candidate minus reference in one unit.",
+   "uncertainty": "none",
+   "diagnostics": "errors",
+   "arguments": {
+    "reference": {
+     "required": true
+    },
+    "candidate": {
+     "required": true
+    },
+    "pair_ids": {
+     "required": true
+    },
+    "candidate_ids": {
+     "required": true
+    },
+    "reference_unit": {
+     "required": true
+    },
+    "candidate_unit": {
+     "required": true
+    }
+   },
+   "outputs": [
+    "version",
+    "errors",
+    "bias",
+    "mae",
+    "rmse",
+    "unit"
+   ],
+   "reference": "Mean, mean absolute and root mean square error",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "agreement.heteroscedasticity",
+   "row": 16,
+   "estimand": "Dependence of difference and residual size on the pair mean",
+   "unit_policy": "same",
+   "design": "One stable pair per independent unit",
+   "kernel": "agreement.heteroscedasticity",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "description",
+   "independent_unit": "one uniquely identified reference/candidate pair",
+   "minimum": "4 pairs with varying means",
+   "assumptions": "Slope and rank association are descriptive and share the same pairs.",
+   "uncertainty": "none",
+   "diagnostics": "null association when residual size does not vary",
+   "arguments": {
+    "reference": {
+     "required": true
+    },
+    "candidate": {
+     "required": true
+    },
+    "pair_ids": {
+     "required": true
+    },
+    "candidate_ids": {
+     "required": true
+    },
+    "reference_unit": {
+     "required": true
+    },
+    "candidate_unit": {
+     "required": true
+    }
+   },
+   "outputs": [
+    "n",
+    "slope",
+    "intercept",
+    "rank_association",
+    "unit"
+   ],
+   "reference": "Bland and Altman (1999), section 3.2",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "agreement.limits.repeated",
+   "row": 20,
+   "estimand": "Limits for repeated paired measurements",
+   "unit_policy": "same",
+   "design": "At least three clusters with within-cluster repetition",
+   "kernel": "agreement.repeated_limits",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "person",
+   "minimum": "3 people with repeated pairs; at most 1000 pairs",
+   "assumptions": "Random person effect in the differences, with the true value allowed to vary.",
+   "uncertainty": "none for the limits; unavailable here",
+   "diagnostics": "between_variance_raw, negative_component",
+   "arguments": {
+    "reference": {
+     "required": true
+    },
+    "candidate": {
+     "required": true
+    },
+    "pair_ids": {
+     "required": true
+    },
+    "candidate_ids": {
+     "required": true
+    },
+    "reference_unit": {
+     "required": true
+    },
+    "candidate_unit": {
+     "required": true
+    },
+    "subjects": {
+     "required": true
+    },
+    "weighting": {
+     "required": false,
+     "default": "pair"
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    }
+   },
+   "outputs": [
+    "version",
+    "n",
+    "subjects",
+    "weighting",
+    "bias",
+    "within_variance",
+    "between_variance_raw",
+    "negative_component",
+    "difference_sd",
+    "confidence",
+    "limits",
+    "unit"
+   ],
+   "reference": "Bland and Altman (2007)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "agreement.limits.single",
+   "row": 19,
+   "estimand": "Normal limits of agreement with separately named SE variants",
+   "unit_policy": "same",
+   "design": "One stable pair per independent unit",
+   "kernel": "agreement.limits_of_agreement",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "one uniquely identified reference/candidate pair per independent unit",
+   "minimum": "3 pairs",
+   "assumptions": "Differences are approximately normal with constant bias and spread. Limits do not establish interchangeability.",
+   "uncertainty": "two named approximate standard errors for each limit",
+   "diagnostics": "bias_se, limit_se_core, limit_se_normal",
+   "arguments": {
+    "reference": {
+     "required": true
+    },
+    "candidate": {
+     "required": true
+    },
+    "pair_ids": {
+     "required": true
+    },
+    "candidate_ids": {
+     "required": true
+    },
+    "reference_unit": {
+     "required": true
+    },
+    "candidate_unit": {
+     "required": true
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    }
+   },
+   "outputs": [
+    "version",
+    "errors",
+    "bias",
+    "mae",
+    "rmse",
+    "unit",
+    "n",
+    "difference_sd",
+    "confidence",
+    "limits",
+    "bias_se",
+    "limit_se_core",
+    "limit_se_normal"
+   ],
+   "reference": "Bland and Altman (1986, 1999)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "agreement.passing_bablok",
+   "row": 21,
+   "estimand": "Shifted median slope on aligned method pairs",
+   "unit_policy": "paired",
+   "design": "Positive association and identifiable slope",
+   "kernel": "agreement.passing_bablok",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "one uniquely identified reference/candidate pair",
+   "minimum": "3 pairs, positive association; at most 1000",
+   "assumptions": "Linear relation with positive slope and similar error distributions.",
+   "uncertainty": "normal-approximation rank interval; null with ties or out-of-range ranks",
+   "diagnostics": "slope_count, shift, ties",
+   "arguments": {
+    "reference": {
+     "required": true
+    },
+    "candidate": {
+     "required": true
+    },
+    "pair_ids": {
+     "required": true
+    },
+    "candidate_ids": {
+     "required": true
+    },
+    "reference_unit": {
+     "required": true
+    },
+    "candidate_unit": {
+     "required": true
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    }
+   },
+   "outputs": [
+    "version",
+    "slope",
+    "intercept",
+    "slope_interval",
+    "confidence",
+    "slope_count",
+    "shift",
+    "ties",
+    "reference_unit",
+    "candidate_unit"
+   ],
+   "reference": "Passing and Bablok (1983)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "agreement.prescription",
+   "row": 8,
+   "estimand": "Performed minus prescribed error in the declared window",
+   "unit_policy": "same",
+   "design": "At least five uniquely linked eligible sessions",
+   "kernel": "agreement.prescription_errors",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "training_variability",
+   "independent_unit": "one linked session",
+   "minimum": "5 linked sessions",
+   "assumptions": "Performed minus prescribed. Compliance is not measurement error.",
+   "uncertainty": "descriptive mean ± 1.96 SD for this window",
+   "diagnostics": "n, errors",
+   "arguments": {
+    "target": {
+     "required": true
+    },
+    "performed": {
+     "required": true
+    },
+    "pair_ids": {
+     "required": true
+    },
+    "candidate_ids": {
+     "required": true
+    },
+    "reference_unit": {
+     "required": true
+    },
+    "candidate_unit": {
+     "required": true
+    }
+   },
+   "outputs": [
+    "version",
+    "errors",
+    "bias",
+    "mae",
+    "rmse",
+    "unit",
+    "n",
+    "descriptive_limits"
+   ],
+   "reference": "Mean and SD of linked differences",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "association.pearson_interval",
+   "row": 12,
+   "estimand": "Approximate Fisher interval for Pearson r",
+   "unit_policy": "dimensionless",
+   "design": "At least five independent pairs",
+   "kernel": "descriptive.correlation_interval",
+   "policy": "pearson-fisher/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "experimental_inference",
+   "independent_unit": "independent pair",
+   "minimum": "5 pairs (Pearson); 8 pairs (Spearman)",
+   "assumptions": "Pairs are independent. Pearson assumes bivariate normality. Repeated pairs from one person overstate n.",
+   "uncertainty": "approximate Fisher z interval; null at a coefficient of exactly 1 or -1",
+   "diagnostics": "none",
+   "arguments": {
+    "coefficient": {
+     "required": true
+    },
+    "n": {
+     "required": true
+    },
+    "level": {
+     "required": false,
+     "default": 0.95
+    }
+   },
+   "outputs": "single value or list",
+   "reference": "Fisher (1921); Bonett and Wright (2000) variance for Spearman",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "association.pearson_spearman",
+   "row": 12,
+   "estimand": "Pearson, midrank Spearman and second-on-first line",
+   "unit_policy": "paired",
+   "design": "Aligned finite pairs with variation in both quantities",
+   "kernel": "descriptive.paired_correlation",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "description",
+   "independent_unit": "pair",
+   "minimum": "2 pairs with variation in both series",
+   "assumptions": "Pairs are aligned. The line is second on first and is not a measurement-error model.",
+   "uncertainty": "none; use the registered interval methods",
+   "diagnostics": "n",
+   "arguments": {
+    "first": {
+     "required": true
+    },
+    "second": {
+     "required": true
+    }
+   },
+   "outputs": [
+    "n",
+    "pearson",
+    "spearman",
+    "r_squared",
+    "slope",
+    "intercept"
+   ],
+   "reference": "Pearson product moment; Spearman on midranks",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "association.spearman_interval",
+   "row": 12,
+   "estimand": "Approximate WorkoutPal interval for Spearman rho",
+   "unit_policy": "dimensionless",
+   "design": "At least eight independent pairs",
+   "kernel": "descriptive.correlation_interval",
+   "policy": "spearman-workoutpal/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "experimental_inference",
+   "independent_unit": "independent pair",
+   "minimum": "5 pairs (Pearson); 8 pairs (Spearman)",
+   "assumptions": "Pairs are independent. Pearson assumes bivariate normality. Repeated pairs from one person overstate n.",
+   "uncertainty": "approximate Fisher z interval; null at a coefficient of exactly 1 or -1",
+   "diagnostics": "none",
+   "arguments": {
+    "coefficient": {
+     "required": true
+    },
+    "n": {
+     "required": true
+    },
+    "level": {
+     "required": false,
+     "default": 0.95
+    }
+   },
+   "outputs": "single value or list",
+   "reference": "Fisher (1921); Bonett and Wright (2000) variance for Spearman",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "change.detectable",
+   "row": 17,
+   "estimand": "Detectable change for independent measurement errors",
+   "unit_policy": "same",
+   "design": "Comparable measurement errors with known SEM",
+   "kernel": "reliability.detectable_change",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "caller-supplied estimate",
+   "minimum": "1 SEM",
+   "assumptions": "The two errors are independent and normal, and SEM is treated as known.",
+   "uncertainty": "normal bound; SEM uncertainty is not included",
+   "diagnostics": "none",
+   "arguments": {
+    "sem": {
+     "required": true
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    },
+    "second_sem": {
+     "required": false,
+     "default": null
+    }
+   },
+   "outputs": "single value or list",
+   "reference": "Weir (2005)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "change.meaningful",
+   "row": 17,
+   "estimand": "Declared SESOI or descriptive cohort SWC",
+   "unit_policy": "same",
+   "design": "Declared reference population or threshold",
+   "kernel": "reliability.meaningful_change",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "description",
+   "independent_unit": "caller-supplied estimate",
+   "minimum": "1 threshold input",
+   "assumptions": "SWC is 0.2 between-person SD, a convention. SESOI is a separate declared practical threshold.",
+   "uncertainty": "none",
+   "diagnostics": "none",
+   "arguments": {
+    "between_sd": {
+     "required": false,
+     "default": null
+    },
+    "sesoi": {
+     "required": false,
+     "default": null
+    }
+   },
+   "outputs": [
+    "swc",
+    "sesoi"
+   ],
+   "reference": "Hopkins (2004) for SWC; Lakens (2018) for SESOI",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "change.personal_variation",
+   "row": 18,
+   "estimand": "Half the mean squared successive difference in one ordered series",
+   "unit_policy": "same",
+   "design": "One person under one declared scope; true change stays in the estimate",
+   "kernel": "reliability.personal_variation",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "training_variability",
+   "independent_unit": "successive difference in one person",
+   "minimum": "3 ordered values",
+   "assumptions": "Estimates pure error only if the true value is stable and errors are independent.",
+   "uncertainty": "none; effective_df supports a later interval",
+   "diagnostics": "effective_df",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "scope": {
+     "required": true
+    }
+   },
+   "outputs": [
+    "scope",
+    "n",
+    "differences",
+    "effective_df",
+    "half_mean_squared_difference"
+   ],
+   "reference": "von Neumann (1941)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "change.scoped",
+   "row": 17,
+   "estimand": "Observed change versus measurement error and practical threshold",
+   "unit_policy": "same",
+   "design": "The same reference and comparison scope",
+   "kernel": "reliability.scoped_change",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "one person's change",
+   "minimum": "1 change and SEM",
+   "assumptions": "SEM comes from the same outcome, unit, protocol, population and schedule. Exceeding noise is not exceeding a practical threshold.",
+   "uncertainty": "MDC-based change interval with SEM treated as known",
+   "diagnostics": "exceeds_noise, exceeds_practical",
+   "arguments": {
+    "change": {
+     "required": true
+    },
+    "sem": {
+     "required": true
+    },
+    "reference_scope": {
+     "required": true
+    },
+    "comparison_scope": {
+     "required": true
+    },
+    "sesoi": {
+     "required": false,
+     "default": null
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    },
+    "second_sem": {
+     "required": false,
+     "default": null
+    }
+   },
+   "outputs": [
+    "change",
+    "mdc",
+    "exceeds_noise",
+    "change_interval",
+    "sesoi",
+    "exceeds_practical"
+   ],
+   "reference": "Weir (2005)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "change.shrink",
+   "row": 18,
+   "estimand": "Normal posterior mean of a change under a supplied prior",
+   "unit_policy": "declared",
+   "design": "Independent normal error with supplied measurement and prior variances",
+   "kernel": "reliability.shrink_change",
+   "policy": "supplied-prior/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "one person's change",
+   "minimum": "1 change with its variance",
+   "assumptions": "The caller justifies a normal prior and known variances for this scope.",
+   "uncertainty": "none; the point is a posterior mean",
+   "diagnostics": "weight, unshrunk",
+   "arguments": {
+    "change": {
+     "required": true
+    },
+    "measurement_variance": {
+     "required": true
+    },
+    "prior_mean": {
+     "required": true
+    },
+    "prior_variance": {
+     "required": true
+    },
+    "scope": {
+     "required": true
+    }
+   },
+   "outputs": [
+    "scope",
+    "unshrunk",
+    "shrunk",
+    "weight",
+    "measurement_variance",
+    "prior_mean",
+    "prior_variance"
+   ],
+   "reference": "Normal-normal conjugate posterior",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "change.shrink_empirical",
+   "row": 18,
+   "estimand": "Changes shrunk toward their mean with a moment-estimated prior",
+   "unit_policy": "declared",
+   "design": "Independent comparable people with known measurement variances",
+   "kernel": "reliability.empirical_shrink_changes",
+   "policy": "moment-prior/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "person",
+   "minimum": "3 independent changes",
+   "assumptions": "People are exchangeable with known measurement variances. Prior uncertainty is ignored.",
+   "uncertainty": "none",
+   "diagnostics": "prior_variance truncated at zero, weight, unshrunk",
+   "arguments": {
+    "changes": {
+     "required": true
+    },
+    "measurement_variances": {
+     "required": true
+    },
+    "scope": {
+     "required": true
+    }
+   },
+   "outputs": [
+    "scope",
+    "prior_mean",
+    "prior_variance",
+    "estimates"
+   ],
+   "reference": "Efron and Morris (1975), moment prior",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "contrast.independent",
+   "row": 24,
+   "estimand": "Welch and rank comparisons of distinct groups",
+   "unit_policy": "same",
+   "design": "Declared independent people and nonconstant group spread",
+   "kernel": "contrasts.compare_groups",
+   "policy": "default/v1",
+   "runtime": "scipy",
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "experimental_inference",
+   "independent_unit": "person",
+   "minimum": "3 people in each of 2 to 12 groups",
+   "assumptions": "People are independent and appear in one group. Rank tests concern distributions, not means.",
+   "uncertainty": "95% Welch interval; Games-Howell simultaneous interval for 3 or more groups",
+   "diagnostics": "excluded, omnibus, df",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "groups": {
+     "required": true
+    },
+    "subjects": {
+     "required": true
+    }
+   },
+   "outputs": [
+    "groups",
+    "pairs",
+    "omnibus",
+    "excluded",
+    "rank_family",
+    "rank_holm",
+    "direction",
+    "intervals"
+   ],
+   "reference": "Welch (1947, 1951); Games and Howell (1976); Mann and Whitney (1947)",
+   "serialized": true,
+   "missing": "null rows are excluded and reported",
+   "states": {
+    "runtime": "inference",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "contrast.paired",
+   "row": 23,
+   "estimand": "After minus before with separately named standardized effects",
+   "unit_policy": "same",
+   "design": "Independent complete person pairs",
+   "kernel": "contrasts.paired_change",
+   "policy": "default/v1",
+   "runtime": "scipy",
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "experimental_inference",
+   "independent_unit": "person",
+   "minimum": "3 complete people; 5 for the average-variance effect",
+   "assumptions": "People are independent and differences approximately normal. Incomplete people are excluded and listed.",
+   "uncertainty": "95% t interval; approximate normal intervals for effects",
+   "diagnostics": "excluded, df",
+   "arguments": {
+    "before": {
+     "required": true
+    },
+    "after": {
+     "required": true
+    },
+    "subjects": {
+     "required": true
+    }
+   },
+   "outputs": [
+    "n",
+    "df",
+    "difference",
+    "ci",
+    "p",
+    "signed_rank_p",
+    "difference_sd",
+    "rms_sd",
+    "correction",
+    "g_difference",
+    "g_difference_ci",
+    "g_rms",
+    "g_rms_ci",
+    "subjects",
+    "excluded",
+    "direction",
+    "effect_intervals"
+   ],
+   "reference": "Student t; Wilcoxon (1945); Hedges (1981); Cumming (2012) for the average-variance effect",
+   "serialized": true,
+   "missing": "null rows are excluded and reported",
+   "states": {
+    "runtime": "inference",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "contrast.repeated",
+   "row": 25,
+   "estimand": "Complete-case within-person condition comparisons",
+   "unit_policy": "same",
+   "design": "Complete independent people by crossed conditions",
+   "kernel": "contrasts.repeated_measures",
+   "policy": "default/v1",
+   "runtime": "scipy",
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "experimental_inference",
+   "independent_unit": "person",
+   "minimum": "3 people complete in 2 to 12 conditions",
+   "assumptions": "People are independent. Complete-case analysis assumes missingness is unrelated to outcome.",
+   "uncertainty": "pointwise 95% t intervals with Holm-adjusted p values",
+   "diagnostics": "epsilon, excluded",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "subjects": {
+     "required": true
+    },
+    "conditions": {
+     "required": true
+    }
+   },
+   "outputs": [
+    "n",
+    "subjects",
+    "excluded",
+    "conditions",
+    "pairs",
+    "omnibus",
+    "family",
+    "p_holm",
+    "rank_holm",
+    "intervals"
+   ],
+   "reference": "Greenhouse and Geisser (1959); Friedman (1937); Holm (1979)",
+   "serialized": true,
+   "missing": "null rows are excluded and reported",
+   "states": {
+    "runtime": "inference",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "descriptive.cv.absolute_mean",
+   "row": 6,
+   "estimand": "Sample SD relative to the absolute mean",
+   "unit_policy": "same",
+   "design": "Declared ratio scale and nonzero mean",
+   "kernel": "descriptive.coefficient_of_variation",
+   "policy": "absolute-mean/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "description",
+   "independent_unit": "observation",
+   "minimum": "2 values",
+   "assumptions": "Ratio scale with the named denominator policy.",
+   "uncertainty": "none",
+   "diagnostics": "none",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "ratio_scale": {
+     "required": true
+    }
+   },
+   "outputs": "single value or list",
+   "reference": "Sample SD over the declared denominator",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "descriptive.cv.positive_mean",
+   "row": 6,
+   "estimand": "Sample SD relative to a positive mean",
+   "unit_policy": "same",
+   "design": "Ratio scale; approved positive denominator",
+   "kernel": "descriptive.coefficient_of_variation",
+   "policy": "positive-mean/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "description",
+   "independent_unit": "observation",
+   "minimum": "2 values",
+   "assumptions": "Ratio scale with the named denominator policy.",
+   "uncertainty": "none",
+   "diagnostics": "none",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "ratio_scale": {
+     "required": true
+    }
+   },
+   "outputs": "single value or list",
+   "reference": "Sample SD over the declared denominator",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "descriptive.cv.positive_values",
+   "row": 6,
+   "estimand": "Sample SD relative to a mean of positive values",
+   "unit_policy": "same",
+   "design": "Strictly positive ratio-scale sample",
+   "kernel": "descriptive.coefficient_of_variation",
+   "policy": "positive-values/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "description",
+   "independent_unit": "observation",
+   "minimum": "2 values",
+   "assumptions": "Ratio scale with the named denominator policy.",
+   "uncertainty": "none",
+   "diagnostics": "none",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "ratio_scale": {
+     "required": true
+    }
+   },
+   "outputs": "single value or list",
+   "reference": "Sample SD over the declared denominator",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "descriptive.mean_interval",
+   "row": 1,
+   "estimand": "Mean of independent observations with a Student t interval",
+   "unit_policy": "same",
+   "design": "Independent, approximately normal observations of one quantity",
+   "kernel": "descriptive.mean_interval",
+   "policy": "student-t/v1",
+   "runtime": "scipy",
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "experimental_inference",
+   "independent_unit": "independent observation",
+   "minimum": "3 values",
+   "assumptions": "Observations are independent and approximately normal. Serial data from one person are not independent.",
+   "uncertainty": "Student t interval for the mean, not for a new observation",
+   "diagnostics": "n, df, se",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    }
+   },
+   "outputs": [
+    "n",
+    "mean",
+    "se",
+    "df",
+    "confidence",
+    "interval"
+   ],
+   "reference": "Student (1908)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "inference",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "descriptive.quantile.type7",
+   "row": 2,
+   "estimand": "Linearly interpolated empirical quantile",
+   "unit_policy": "same",
+   "design": "A declared eligible univariate sample",
+   "kernel": "descriptive.quantile",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "description",
+   "independent_unit": "observation",
+   "minimum": "1 value",
+   "assumptions": "The empirical type 7 definition is wanted.",
+   "uncertainty": "none",
+   "diagnostics": "none",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "probability": {
+     "required": true
+    }
+   },
+   "outputs": "single value or list",
+   "reference": "Hyndman and Fan (1996) type 7",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "descriptive.sample",
+   "row": 1,
+   "estimand": "Sample summaries and type 7 quartiles",
+   "unit_policy": "same",
+   "design": "A declared eligible univariate sample",
+   "kernel": "descriptive.describe",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "description",
+   "independent_unit": "observation",
+   "minimum": "1 value; 2 for spread",
+   "assumptions": "The caller declares the eligible sample. A total is reported only for additive quantities.",
+   "uncertainty": "none",
+   "diagnostics": "n, excluded",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "additive": {
+     "required": false,
+     "default": false
+    },
+    "omit_missing": {
+     "required": false,
+     "default": false
+    }
+   },
+   "outputs": [
+    "n",
+    "excluded",
+    "total",
+    "minimum",
+    "maximum",
+    "mean",
+    "median",
+    "variance",
+    "sd",
+    "quartiles",
+    "iqr",
+    "mad"
+   ],
+   "reference": "Sample moments; Hyndman and Fan (1996) type 7",
+   "serialized": true,
+   "missing": "null cells are excluded only with omit_missing",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "multiplicity.holm",
+   "row": 36,
+   "estimand": "Holm step-down adjusted probabilities",
+   "unit_policy": "dimensionless",
+   "design": "Explicit complete family of test IDs",
+   "kernel": "contrasts.holm",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "experimental_inference",
+   "independent_unit": "test in one declared family",
+   "minimum": "0 to 10000 tests",
+   "assumptions": "The family is complete and declared before looking at results. Any dependence is allowed.",
+   "uncertainty": "familywise error control",
+   "diagnostics": "none",
+   "arguments": {
+    "p_values": {
+     "required": true
+    },
+    "family": {
+     "required": true
+    }
+   },
+   "outputs": "single value or list",
+   "reference": "Holm (1979)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "reliability.error_cv",
+   "row": 6,
+   "estimand": "SEM as a percentage of the grand mean",
+   "unit_policy": "same",
+   "design": "Ratio-scale outcome and positive denominator",
+   "kernel": "reliability.error_cv",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "caller-supplied estimate",
+   "minimum": "1 SEM and mean",
+   "assumptions": "Ratio scale, with SEM and mean from the same study.",
+   "uncertainty": "none",
+   "diagnostics": "none",
+   "arguments": {
+    "sem": {
+     "required": true
+    },
+    "grand_mean": {
+     "required": true
+    },
+    "ratio_scale": {
+     "required": true
+    }
+   },
+   "outputs": "single value or list",
+   "reference": "SEM over the grand mean",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "reliability.icc.agreement",
+   "row": 14,
+   "estimand": "Single-measure two-way random absolute agreement ICC",
+   "unit_policy": "same",
+   "design": "Complete crossed people by random occasion",
+   "kernel": "reliability.repeatability",
+   "policy": "agreement",
+   "runtime": "scipy",
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "person",
+   "minimum": "3 people by 2 complete occasions",
+   "assumptions": "Balanced, stable people under one protocol, with normal effects for intervals.",
+   "uncertainty": "F interval for ICC (Satterthwaite df for agreement, not truncated at the parameter bound); chi-square interval for the error SD",
+   "diagnostics": "mean squares, df",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    },
+    "interval": {
+     "required": false,
+     "default": true
+    }
+   },
+   "outputs": [
+    "version",
+    "model",
+    "n",
+    "k",
+    "icc",
+    "interval",
+    "df",
+    "confidence",
+    "ms_subject",
+    "ms_occasion",
+    "ms_error",
+    "sem",
+    "typical_error",
+    "error_interval",
+    "error_interval_measure"
+   ],
+   "reference": "Shrout and Fleiss (1979); McGraw and Wong (1996)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core point estimate, optional interval",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "reliability.icc.agreement.point",
+   "row": 14,
+   "estimand": "Single-measure two-way random absolute agreement ICC",
+   "unit_policy": "same",
+   "design": "Complete crossed people by random occasion",
+   "kernel": "reliability.repeatability",
+   "policy": "agreement",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "person",
+   "minimum": "3 people by 2 complete occasions",
+   "assumptions": "Balanced, stable people under one protocol, with normal effects for intervals.",
+   "uncertainty": "none; this reference returns the point estimate only",
+   "diagnostics": "mean squares, df",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    }
+   },
+   "outputs": [
+    "version",
+    "model",
+    "n",
+    "k",
+    "icc",
+    "interval",
+    "df",
+    "confidence",
+    "ms_subject",
+    "ms_occasion",
+    "ms_error",
+    "sem",
+    "typical_error",
+    "error_interval",
+    "error_interval_measure"
+   ],
+   "reference": "Shrout and Fleiss (1979); McGraw and Wong (1996)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "reliability.icc.consistency",
+   "row": 14,
+   "estimand": "Single-measure two-way mixed consistency ICC",
+   "unit_policy": "same",
+   "design": "Complete crossed people by fixed occasion",
+   "kernel": "reliability.repeatability",
+   "policy": "consistency",
+   "runtime": "scipy",
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "person",
+   "minimum": "3 people by 2 complete occasions",
+   "assumptions": "Balanced, stable people under one protocol, with normal effects for intervals.",
+   "uncertainty": "F interval for ICC (Satterthwaite df for agreement, not truncated at the parameter bound); chi-square interval for the error SD",
+   "diagnostics": "mean squares, df",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    },
+    "interval": {
+     "required": false,
+     "default": true
+    }
+   },
+   "outputs": [
+    "version",
+    "model",
+    "n",
+    "k",
+    "icc",
+    "interval",
+    "df",
+    "confidence",
+    "ms_subject",
+    "ms_occasion",
+    "ms_error",
+    "sem",
+    "typical_error",
+    "error_interval",
+    "error_interval_measure"
+   ],
+   "reference": "Shrout and Fleiss (1979); McGraw and Wong (1996)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core point estimate, optional interval",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "reliability.icc.consistency.point",
+   "row": 14,
+   "estimand": "Single-measure two-way mixed consistency ICC",
+   "unit_policy": "same",
+   "design": "Complete crossed people by fixed occasion",
+   "kernel": "reliability.repeatability",
+   "policy": "consistency",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "person",
+   "minimum": "3 people by 2 complete occasions",
+   "assumptions": "Balanced, stable people under one protocol, with normal effects for intervals.",
+   "uncertainty": "none; this reference returns the point estimate only",
+   "diagnostics": "mean squares, df",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    }
+   },
+   "outputs": [
+    "version",
+    "model",
+    "n",
+    "k",
+    "icc",
+    "interval",
+    "df",
+    "confidence",
+    "ms_subject",
+    "ms_occasion",
+    "ms_error",
+    "sem",
+    "typical_error",
+    "error_interval",
+    "error_interval_measure"
+   ],
+   "reference": "Shrout and Fleiss (1979); McGraw and Wong (1996)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "reliability.icc.one_way",
+   "row": 14,
+   "estimand": "Single-measure one-way random ICC",
+   "unit_policy": "same",
+   "design": "Balanced interchangeable occasions",
+   "kernel": "reliability.repeatability",
+   "policy": "one_way",
+   "runtime": "scipy",
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "person",
+   "minimum": "3 people by 2 complete occasions",
+   "assumptions": "Balanced, stable people under one protocol, with normal effects for intervals.",
+   "uncertainty": "F interval for ICC (Satterthwaite df for agreement, not truncated at the parameter bound); chi-square interval for the error SD",
+   "diagnostics": "mean squares, df",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    },
+    "interval": {
+     "required": false,
+     "default": true
+    }
+   },
+   "outputs": [
+    "version",
+    "model",
+    "n",
+    "k",
+    "icc",
+    "interval",
+    "df",
+    "confidence",
+    "ms_subject",
+    "ms_occasion",
+    "ms_error",
+    "sem",
+    "typical_error",
+    "error_interval",
+    "error_interval_measure"
+   ],
+   "reference": "Shrout and Fleiss (1979); McGraw and Wong (1996)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core point estimate, optional interval",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "reliability.icc.one_way.point",
+   "row": 14,
+   "estimand": "Single-measure one-way random ICC",
+   "unit_policy": "same",
+   "design": "Balanced interchangeable occasions",
+   "kernel": "reliability.repeatability",
+   "policy": "one_way",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "person",
+   "minimum": "3 people by 2 complete occasions",
+   "assumptions": "Balanced, stable people under one protocol, with normal effects for intervals.",
+   "uncertainty": "none; this reference returns the point estimate only",
+   "diagnostics": "mean squares, df",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    }
+   },
+   "outputs": [
+    "version",
+    "model",
+    "n",
+    "k",
+    "icc",
+    "interval",
+    "df",
+    "confidence",
+    "ms_subject",
+    "ms_occasion",
+    "ms_error",
+    "sem",
+    "typical_error",
+    "error_interval",
+    "error_interval_measure"
+   ],
+   "reference": "Shrout and Fleiss (1979); McGraw and Wong (1996)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "reliability.log_error",
+   "row": 16,
+   "estimand": "Multiplicative error of positive paired outcomes",
+   "unit_policy": "same",
+   "design": "Strictly positive comparable pairs",
+   "kernel": "reliability.log_error",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "person",
+   "minimum": "3 people with 2 positive measurements",
+   "assumptions": "Error is multiplicative and approximately normal on the log scale.",
+   "uncertainty": "descriptive 95% ratio limits, without an interval for the limits",
+   "diagnostics": "magnitude_error_correlation",
+   "arguments": {
+    "values": {
+     "required": true
+    }
+   },
+   "outputs": [
+    "log_bias",
+    "log_sd",
+    "log_te",
+    "error_cv",
+    "ratio_limits",
+    "magnitude_error_correlation"
+   ],
+   "reference": "Bland and Altman (1986, 1999); Hopkins (2000)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "reliability.rater",
+   "row": 15,
+   "estimand": "Balanced single-measure rater reliability",
+   "unit_policy": "same",
+   "design": "Explicit crossed inter-rater or repeated intra-rater design",
+   "kernel": "reliability.rater_reliability",
+   "policy": "default/v1",
+   "runtime": "scipy",
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "person",
+   "minimum": "3 people by 2 identified columns",
+   "assumptions": "Fully crossed inter-rater columns at one occasion, or one rater at distinct occasions.",
+   "uncertainty": "as reliability.repeatability",
+   "diagnostics": "mean squares, df",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "rater_ids": {
+     "required": true
+    },
+    "occasion_ids": {
+     "required": true
+    },
+    "design": {
+     "required": true
+    },
+    "model": {
+     "required": false,
+     "default": "agreement"
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    },
+    "interval": {
+     "required": false,
+     "default": true
+    }
+   },
+   "outputs": [
+    "version",
+    "model",
+    "n",
+    "k",
+    "icc",
+    "interval",
+    "df",
+    "confidence",
+    "ms_subject",
+    "ms_occasion",
+    "ms_error",
+    "sem",
+    "typical_error",
+    "error_interval",
+    "error_interval_measure",
+    "design",
+    "rater_ids",
+    "occasion_ids"
+   ],
+   "reference": "Shrout and Fleiss (1979); McGraw and Wong (1996)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core point estimate, optional interval",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "reliability.rater.point",
+   "row": 15,
+   "estimand": "Balanced single-measure rater reliability",
+   "unit_policy": "same",
+   "design": "Explicit crossed inter-rater or repeated intra-rater design",
+   "kernel": "reliability.rater_reliability",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "person",
+   "minimum": "3 people by 2 identified columns",
+   "assumptions": "Fully crossed inter-rater columns at one occasion, or one rater at distinct occasions.",
+   "uncertainty": "none; this reference returns the point estimate only",
+   "diagnostics": "mean squares, df",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "rater_ids": {
+     "required": true
+    },
+    "occasion_ids": {
+     "required": true
+    },
+    "design": {
+     "required": true
+    },
+    "model": {
+     "required": false,
+     "default": "agreement"
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    }
+   },
+   "outputs": [
+    "version",
+    "model",
+    "n",
+    "k",
+    "icc",
+    "interval",
+    "df",
+    "confidence",
+    "ms_subject",
+    "ms_occasion",
+    "ms_error",
+    "sem",
+    "typical_error",
+    "error_interval",
+    "error_interval_measure",
+    "design",
+    "rater_ids",
+    "occasion_ids"
+   ],
+   "reference": "Shrout and Fleiss (1979); McGraw and Wong (1996)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "reliability.repeatability",
+   "row": 13,
+   "estimand": "Residual SEM and paired typical error",
+   "unit_policy": "same",
+   "design": "Complete balanced people by occasion",
+   "kernel": "reliability.repeatability",
+   "policy": "default/v1",
+   "runtime": "scipy",
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "person",
+   "minimum": "3 people by 2 complete occasions",
+   "assumptions": "Balanced, stable people under one protocol, with normal effects for intervals.",
+   "uncertainty": "F interval for ICC (Satterthwaite df for agreement, not truncated at the parameter bound); chi-square interval for the error SD",
+   "diagnostics": "mean squares, df",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "model": {
+     "required": false,
+     "default": "consistency"
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    },
+    "interval": {
+     "required": false,
+     "default": true
+    }
+   },
+   "outputs": [
+    "version",
+    "model",
+    "n",
+    "k",
+    "icc",
+    "interval",
+    "df",
+    "confidence",
+    "ms_subject",
+    "ms_occasion",
+    "ms_error",
+    "sem",
+    "typical_error",
+    "error_interval",
+    "error_interval_measure"
+   ],
+   "reference": "Shrout and Fleiss (1979); McGraw and Wong (1996)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core point estimate, optional interval",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "reliability.repeatability.point",
+   "row": 13,
+   "estimand": "Residual SEM and paired typical error",
+   "unit_policy": "same",
+   "design": "Complete balanced people by occasion",
+   "kernel": "reliability.repeatability",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "measurement_error",
+   "independent_unit": "person",
+   "minimum": "3 people by 2 complete occasions",
+   "assumptions": "Balanced, stable people under one protocol, with normal effects for intervals.",
+   "uncertainty": "none; this reference returns the point estimate only",
+   "diagnostics": "mean squares, df",
+   "arguments": {
+    "values": {
+     "required": true
+    },
+    "model": {
+     "required": false,
+     "default": "consistency"
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    }
+   },
+   "outputs": [
+    "version",
+    "model",
+    "n",
+    "k",
+    "icc",
+    "interval",
+    "df",
+    "confidence",
+    "ms_subject",
+    "ms_occasion",
+    "ms_error",
+    "sem",
+    "typical_error",
+    "error_interval",
+    "error_interval_measure"
+   ],
+   "reference": "Shrout and Fleiss (1979); McGraw and Wong (1996)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "reliability.training_share",
+   "row": 10,
+   "estimand": "Unequal one-way between-person training share",
+   "unit_policy": "same",
+   "design": "Four or more athletes with at least three observations each",
+   "kernel": "reliability.between_person_share",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "training_variability",
+   "independent_unit": "person",
+   "minimum": "4 people with 3 observations each",
+   "assumptions": "One-way random effects. Within-person variance mixes training change and error and is not a reliability coefficient.",
+   "uncertainty": "none",
+   "diagnostics": "negative_component, k0",
+   "arguments": {
+    "values": {
+     "required": true
+    }
+   },
+   "outputs": [
+    "version",
+    "people",
+    "n",
+    "k0",
+    "ms_between",
+    "ms_within",
+    "between_variance_raw",
+    "between_share",
+    "negative_component"
+   ],
+   "reference": "Unbalanced one-way ANOVA estimator; Searle, Casella and McCulloch (1992)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "simulation.additive_sobol",
+   "row": 40,
+   "estimand": "First and total Sobol fractions of a linear additive model",
+   "unit_policy": "declared",
+   "design": "Independent uniformly distributed inputs",
+   "kernel": "ensemble.additive_sobol",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "simulation_uncertainty",
+   "independent_unit": "model input",
+   "minimum": "1 to 32 inputs",
+   "assumptions": "The model is linear and additive with independent uniform inputs.",
+   "uncertainty": "exact",
+   "diagnostics": "variance",
+   "arguments": {
+    "coefficients": {
+     "required": true
+    },
+    "bounds": {
+     "required": true
+    }
+   },
+   "outputs": [
+    "variance",
+    "first",
+    "total"
+   ],
+   "reference": "Sobol (1993)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "simulation.ensemble",
+   "row": 41,
+   "estimand": "Replicate mean, quantiles and independent-replicate MCSE",
+   "unit_policy": "same",
+   "design": "Fixed or declared IID replicates of the same model revision",
+   "kernel": "ensemble.summarize_ensemble",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "simulation_uncertainty",
+   "independent_unit": "independent replicate",
+   "minimum": "1 run; 2 successful IID runs for MCSE",
+   "assumptions": "Only declared IID replicates with distinct seeds support MCSE. MCSE does not describe people or model error.",
+   "uncertainty": "t interval for the replicate mean; withheld after a failed run",
+   "diagnostics": "failed_replicates, interval_reason",
+   "arguments": {
+    "runs": {
+     "required": true
+    },
+    "quantiles": {
+     "required": false,
+     "default": [
+      0.025,
+      0.5,
+      0.975
+     ]
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    }
+   },
+   "outputs": [
+    "design_id",
+    "model_revision",
+    "sampling",
+    "count",
+    "successful",
+    "failed_replicates",
+    "mean",
+    "sd",
+    "quantiles",
+    "mcse",
+    "mean_interval",
+    "interval_reason"
+   ],
+   "reference": "Monte Carlo standard error",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core point estimate, optional interval",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "simulation.paired_designs",
+   "row": 41,
+   "estimand": "Right minus left on matched design replicates",
+   "unit_policy": "same",
+   "design": "Same model revision and aligned replicate IDs and seeds",
+   "kernel": "ensemble.compare_designs",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "simulation_uncertainty",
+   "independent_unit": "matched replicate",
+   "minimum": "matching replicate IDs and seeds",
+   "assumptions": "Common random numbers with one model revision. The contrast is not a trial effect.",
+   "uncertainty": "as ensemble.summarize_ensemble",
+   "diagnostics": "pairs, summary",
+   "arguments": {
+    "left": {
+     "required": true
+    },
+    "right": {
+     "required": true
+    },
+    "quantiles": {
+     "required": false,
+     "default": [
+      0.025,
+      0.5,
+      0.975
+     ]
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    }
+   },
+   "outputs": [
+    "left_design",
+    "right_design",
+    "pairs",
+    "summary"
+   ],
+   "reference": "Paired differences under common random numbers",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core point estimate, optional interval",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "simulation.precision",
+   "row": 34,
+   "estimand": "Replicates planned for a requested confidence interval half-width",
+   "unit_policy": "same",
+   "design": "Prespecified spread and upper bound for independent replicates",
+   "kernel": "ensemble.precision_replicates",
+   "policy": "default/v1",
+   "runtime": "scipy",
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "simulation_uncertainty",
+   "independent_unit": "independent replicate",
+   "minimum": "a planning SD and target half-width",
+   "assumptions": "The planning SD is prespecified and replicates are independent. The width is planned, not guaranteed.",
+   "uncertainty": "expected half-width",
+   "diagnostics": "expected_half_width",
+   "arguments": {
+    "expected_sd": {
+     "required": true
+    },
+    "half_width": {
+     "required": true
+    },
+    "maximum": {
+     "required": true
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    }
+   },
+   "outputs": [
+    "replicates",
+    "expected_half_width",
+    "confidence"
+   ],
+   "reference": "Student t half-width",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "inference",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "simulation.refinement",
+   "row": 42,
+   "estimand": "Observed refinement order for one response",
+   "unit_policy": "declared",
+   "design": "Three equally refined levels with matched event and model revision",
+   "kernel": "ensemble.refinement_order",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "simulation_uncertainty",
+   "independent_unit": "refinement level",
+   "minimum": "3 levels with one refinement ratio",
+   "assumptions": "The response is in the asymptotic, monotone range.",
+   "uncertainty": "none",
+   "diagnostics": "ratio, differences",
+   "arguments": {
+    "levels": {
+     "required": true
+    }
+   },
+   "outputs": [
+    "order",
+    "ratio",
+    "differences",
+    "event",
+    "model_revision"
+   ],
+   "reference": "Roache (1994)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "simulation.window",
+   "row": 43,
+   "estimand": "Separate sample summaries and time-weighted linear window statistics",
+   "unit_policy": "time-and-outcome",
+   "design": "Aligned finite window and explicit maximum gap",
+   "kernel": "agreement.window_statistics",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "description",
+   "independent_unit": "sample in one trace",
+   "minimum": "2 increasing times within the declared gap",
+   "assumptions": "The signal is linear between samples.",
+   "uncertainty": "none",
+   "diagnostics": "n, duration",
+   "arguments": {
+    "times": {
+     "required": true
+    },
+    "values": {
+     "required": true
+    },
+    "maximum_gap": {
+     "required": true
+    }
+   },
+   "outputs": [
+    "n",
+    "duration",
+    "minimum",
+    "maximum",
+    "sample_mean",
+    "sample_rms",
+    "time_mean",
+    "time_rms",
+    "time_integral"
+   ],
+   "reference": "Exact integral of a piecewise-linear signal",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "standing.sportsagentslab",
+   "row": 5,
+   "estimand": "Standing in a declared reference set",
+   "unit_policy": "same",
+   "design": "Measurement-compatible reference set selected upstream",
+   "kernel": "descriptive.standing",
+   "policy": "sportsagentslab/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "description",
+   "independent_unit": "reference observation",
+   "minimum": "1 reference value; spread for scores",
+   "assumptions": "The caller selects comparable references and excludes the index value. Direction changes rank, never the z sign.",
+   "uncertainty": "none",
+   "diagnostics": "null score when the reference has no resolved spread",
+   "arguments": {
+    "value": {
+     "required": true
+    },
+    "reference": {
+     "required": true
+    },
+    "higher_is_better": {
+     "required": false,
+     "default": true
+    }
+   },
+   "outputs": [
+    "n",
+    "rank",
+    "percentile",
+    "z",
+    "robust_z",
+    "t_score"
+   ],
+   "reference": "Midrank percentile; Iglewicz and Hoaglin (1993) for the MAD scale",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "standing.workoutpal",
+   "row": 4,
+   "estimand": "Standing in a declared reference set",
+   "unit_policy": "same",
+   "design": "Reference window selected and index observation excluded upstream",
+   "kernel": "descriptive.standing",
+   "policy": "workoutpal/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "description",
+   "independent_unit": "reference observation",
+   "minimum": "1 reference value; spread for scores",
+   "assumptions": "The caller selects comparable references and excludes the index value. Direction changes rank, never the z sign.",
+   "uncertainty": "none",
+   "diagnostics": "null score when the reference has no resolved spread",
+   "arguments": {
+    "value": {
+     "required": true
+    },
+    "reference": {
+     "required": true
+    },
+    "higher_is_better": {
+     "required": false,
+     "default": true
+    }
+   },
+   "outputs": [
+    "n",
+    "rank",
+    "percentile",
+    "z",
+    "robust_z",
+    "t_score"
+   ],
+   "reference": "Midrank percentile; Iglewicz and Hoaglin (1993) for the MAD scale",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "trend.ols",
+   "row": 11,
+   "estimand": "Least-squares slope per elapsed time unit with a Student t interval",
+   "unit_policy": "time-and-outcome",
+   "design": "Independent, equal-variance normal residuals around a straight line",
+   "kernel": "descriptive.linear_trend",
+   "policy": "student-t/v1",
+   "runtime": "scipy",
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "experimental_inference",
+   "independent_unit": "time point",
+   "minimum": "4 distinct increasing times; at most 1000",
+   "assumptions": "The trend is linear with independent, equal-variance normal residuals. Serial dependence makes the interval too narrow.",
+   "uncertainty": "Student t interval with n-2 df",
+   "diagnostics": "residual_sd, df",
+   "arguments": {
+    "times": {
+     "required": true
+    },
+    "values": {
+     "required": true
+    },
+    "confidence": {
+     "required": false,
+     "default": 0.95
+    }
+   },
+   "outputs": [
+    "n",
+    "slope",
+    "intercept",
+    "se",
+    "df",
+    "residual_sd",
+    "confidence",
+    "interval"
+   ],
+   "reference": "Ordinary least squares",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "inference",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "trend.sen_kendall",
+   "row": 11,
+   "estimand": "Sen slope and Kendall tau-b",
+   "unit_policy": "time-and-outcome",
+   "design": "Ordered distinct elapsed times",
+   "kernel": "descriptive.trend",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "description",
+   "independent_unit": "time point",
+   "minimum": "2 distinct increasing times; at most 1000",
+   "assumptions": "Order and spacing are meaningful. No serial-correlation model is applied.",
+   "uncertainty": "none",
+   "diagnostics": "null tau when every value is tied",
+   "arguments": {
+    "times": {
+     "required": true
+    },
+    "values": {
+     "required": true
+    }
+   },
+   "outputs": [
+    "n",
+    "sen_slope",
+    "kendall_tau_b"
+   ],
+   "reference": "Sen (1968); Kendall tau-b (1945)",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "uncertainty.linear",
+   "row": 44,
+   "estimand": "Linear propagation of covariance JΣJᵀ",
+   "unit_policy": "declared",
+   "design": "Finite local Jacobian and valid covariance",
+   "kernel": "ensemble.linear_covariance",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "simulation_uncertainty",
+   "independent_unit": "model input",
+   "minimum": "1 to 32 inputs",
+   "assumptions": "The local linearization is adequate over the input uncertainty.",
+   "uncertainty": "first-order covariance",
+   "diagnostics": "none",
+   "arguments": {
+    "jacobian": {
+     "required": true
+    },
+    "covariance": {
+     "required": true
+    }
+   },
+   "outputs": "single value or list",
+   "reference": "JCGM 102:2011, linear propagation",
+   "serialized": true,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  },
+  {
+   "id": "uncertainty.normal_mc",
+   "row": 44,
+   "estimand": "Seeded propagation of joint normal inputs",
+   "unit_policy": "declared",
+   "design": "Trusted local deterministic mapping and valid covariance",
+   "kernel": "ensemble.propagate_normal",
+   "policy": "default/v1",
+   "runtime": null,
+   "evidence": "candidate",
+   "method_version": "1.0.0",
+   "implementation_version": "0.2.0",
+   "category": "simulation_uncertainty",
+   "independent_unit": "seeded draw",
+   "minimum": "2 to 100000 draws",
+   "assumptions": "Inputs are jointly normal and the mapping is deterministic and trusted.",
+   "uncertainty": "sample covariance and quantiles; model error is excluded",
+   "diagnostics": "seed, draws",
+   "arguments": {
+    "function": {
+     "required": true
+    },
+    "means": {
+     "required": true
+    },
+    "covariance": {
+     "required": true
+    },
+    "seed": {
+     "required": true
+    },
+    "draws": {
+     "required": false,
+     "default": 10000
+    },
+    "quantiles": {
+     "required": false,
+     "default": [
+      0.025,
+      0.5,
+      0.975
+     ]
+    }
+   },
+   "outputs": [
+    "seed",
+    "draws",
+    "mean",
+    "covariance",
+    "quantiles"
+   ],
+   "reference": "JCGM 101:2008, Monte Carlo propagation",
+   "serialized": false,
+   "missing": "refused",
+   "states": {
+    "runtime": "core",
+    "numerical": "verified against independent references within the recorded tolerance",
+    "scientific": "candidate; independent scientific approval pending",
+    "empirical": "not established"
+   }
+  }
+ ],
+ "contract_sha256": "0c4d216ffb402ed4302d19128689ad6ced68f87143b436f4306f0b49b0bb496e"
+}
