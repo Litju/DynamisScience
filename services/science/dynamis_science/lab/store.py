@@ -57,7 +57,9 @@ def _files(body) -> set[str]:
     """Digests of the stored files that an object refers to."""
     if not isinstance(body, dict):
         return set()
-    named = {v for k, v in body.items() if k in ("draws_file", "sha256")} | set((body.get("tables") or {}).values())
+    named = {v for k, v in body.items() if k in ("draws_file", "sha256") and isinstance(v, str)}
+    if isinstance(body.get("tables"), dict):
+        named.update(v for v in body["tables"].values() if isinstance(v, str))
     return named.union(*map(_files, body.values()))
 
 
@@ -160,5 +162,11 @@ class Workspace:
             except IntegrityError:
                 bad.append(digest)
         blobs = [p for p in (self.folder / "blobs").iterdir() if p.suffix != ".partial"]
-        bad += [p.name for p in blobs if hashlib.sha256(p.read_bytes()).hexdigest() != p.name]
+        for path in blobs:
+            if path.is_symlink() or not path.is_file():
+                bad.append(path.name)
+                continue
+            with path.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != path.name:
+                    bad.append(path.name)
         return dict(sqlite=sqlite, objects=len(digests), files=len(blobs), damaged=bad, missing=sorted(needed - {p.name for p in blobs}))

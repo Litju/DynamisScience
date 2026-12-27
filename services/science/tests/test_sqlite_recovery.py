@@ -101,6 +101,69 @@ def test_restore_recovers_and_checks_historical_workspace_snapshot(monkeypatch, 
     assert researchstore.read_snapshot_table(admitted_id, "cmj_trials").equals(frame)
     monkeypatch.setenv("DYNAMISSCIENCE_DATA_ROOT", str(root))
     table.write_bytes(b"changed")
+    recovered = root / "tmp" / "offline"
+    restore_database(backup, recovered)
+    assert (recovered / "research/data" / identity / table.name).read_bytes() == restored_table.read_bytes()
     with pytest.raises(sqlite_recovery.RecoveryError, match="checksum"):
-        restore_database(backup, root / "tmp" / "corrupt")
+        backup_database(root / "backups" / "damaged.dsbackup")
+    assert not (root / "backups" / "damaged.dsbackup").exists()
+    import zipfile
+    damaged = backup.with_suffix(".dsbackup")
+    with zipfile.ZipFile(backup) as original, zipfile.ZipFile(damaged, "w") as z:
+        for key in original.namelist():
+            z.writestr(key, b"changed" if key.endswith(table.name) else original.read(key))
+    with pytest.raises(sqlite_recovery.RecoveryError, match="checksum"):
+        restore_database(damaged, root / "tmp" / "corrupt")
     assert not (root / "tmp" / "corrupt").exists()
+
+
+def test_self_contained_lab_offline_restore_replays_without_original(monkeypatch, tmp_path):
+    from dynamis_science.lab.lab import Lab
+
+    root = tmp_path / "original"
+    source = tmp_path / "measurements.csv"
+    source.write_text("mass\n2.0\n4.0\n")
+    lab = Lab(root)
+    sheet = lab.call("add_sheet", dict(path=str(source), name="Mass", origin="SYNTHETIC",
+                                       columns=dict(mass=dict(type="number", unit="kg"))))
+    request = dict(sheet=sheet["digest"], run=dict(method="describe", columns=["mass"]))
+    result = lab.call("analyse", request)
+    package = tmp_path / "private.dsbackup"
+    receipt = sqlite_recovery.backup_workspace(root, package, "lab")
+    assert receipt["sha256"] == hashlib.sha256(package.read_bytes()).hexdigest()
+    root.rename(tmp_path / "offline")
+    source.rename(tmp_path / "unavailable.csv")
+    destination = tmp_path / "recovered"
+    restored = sqlite_recovery.restore_workspace(package, destination, "lab")
+    assert restored["restored"] == receipt["backup"]
+    reopened = Lab(destination)
+    assert reopened.store.get(result["digest"])["providers"] == result["providers"]
+    assert reopened.call("replay", dict(digest=result["digest"]))["matches"]
+    with pytest.raises(sqlite_recovery.RecoveryError):
+        sqlite_recovery.restore_workspace(package, destination, "lab")
+    with pytest.raises(sqlite_recovery.RecoveryError):
+        sqlite_recovery.backup_workspace(destination, package, "lab")
+    (destination / "blobs" / sheet["made"]["sha256"]).write_bytes(b"changed")
+    with pytest.raises(sqlite_recovery.RecoveryError, match="checksum"):
+        sqlite_recovery.backup_workspace(destination, tmp_path / "bad.dsbackup", "lab")
+    assert not (tmp_path / "bad.dsbackup").exists()
+
+
+def test_research_restore_to_new_private_root_after_source_removal(monkeypatch, tmp_path):
+    root = tmp_path / "original"
+    monkeypatch.setenv("DYNAMISSCIENCE_DATA_ROOT", str(root))
+    researchstore.create_project("Offline fixture", "Synthetic")
+    (root / "reports").mkdir(exist_ok=True)
+    (root / "reports/frozen.pdf").write_bytes(b"synthetic report")
+    package = root / "backups/research.dsbackup"
+    backup_database(package)
+    elsewhere = tmp_path / "new-private"
+    elsewhere.mkdir()
+    copy = elsewhere / package.name
+    package.rename(copy)
+    root.rename(tmp_path / "offline")
+    monkeypatch.setenv("DYNAMISSCIENCE_DATA_ROOT", str(elsewhere))
+    destination = elsewhere / "tmp/restore"
+    result = restore_database(copy, destination)
+    assert result["application_reopen"]["record_counts"]["projects"] == 1
+    assert (destination / "reports/frozen.pdf").read_bytes() == b"synthetic report"
