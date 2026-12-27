@@ -9,8 +9,14 @@ from importlib.util import find_spec
 import json
 from types import MappingProxyType
 
+from ._checks import Refusal
+
 SCHEMA_VERSION = "dynamis-stats/local-1"
-REVISION = "0.1.0"
+REVISION = "0.2.0"
+# Point estimates of these kernels run in the core, so binding never needs the runtime.
+CORE_POINT = frozenset({"reliability.repeatability", "reliability.rater_reliability"})
+# Core methods that withhold only this output, with a reason, when the runtime is absent.
+OPTIONAL_OUTPUT = MappingProxyType({"simulation.ensemble": "mean_interval", "simulation.paired_designs": "mean_interval"})
 INFERENCE = MappingProxyType({"numpy": "2.5.3", "scipy": "1.18.1"})
 
 
@@ -31,7 +37,6 @@ def require_inference():
         raise ImportError("The pinned scipy.stats provider is unavailable.") from exc
 
 
-
 @dataclass(frozen=True, slots=True)
 class Method:
     id: str
@@ -45,6 +50,24 @@ class Method:
     evidence: str = "candidate"
     method_version: str = "1.0.0"
     implementation_version: str = REVISION
+
+
+def digest(value) -> str:
+    """SHA-256 of canonical strict JSON."""
+    return sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()).hexdigest()
+
+
+def _signed(entries):
+    body = {"schema_version": SCHEMA_VERSION, "methods": entries}
+    return body | {"catalogue_sha256": digest(body)}
+
+
+def fixed_arguments(method: Method) -> dict:
+    """Arguments decided by the method reference, which a caller may not repeat."""
+    parameter = {"descriptive.standing": "mad_policy", "descriptive.coefficient_of_variation": "policy",
+                 "descriptive.correlation_interval": "policy", "reliability.repeatability": "model"}.get(method.kernel)
+    fixed = {} if not parameter or method.policy == "default/v1" else {parameter: method.policy}
+    return fixed | ({"interval": False} if method.id.endswith(".point") else {})
 
 
 class Registry:
@@ -61,62 +84,64 @@ class Registry:
     def resolve(self, request: dict) -> Method:
         fields = {"schema_version", "method", "method_version", "policy", "units"}
         if not isinstance(request, dict) or request.keys() != fields:
-            raise ValueError("A method reference must contain exactly the registered reference fields.")
+            raise Refusal("MALFORMED_REQUEST", "A method reference must contain exactly the registered reference fields.")
         if request["schema_version"] != SCHEMA_VERSION:
-            raise ValueError("Unsupported statistical reference schema version.")
+            raise Refusal("UNSUPPORTED_SCHEMA", "Unsupported statistical reference schema version.")
         identity = request["method"]
         if not isinstance(identity, str) or identity not in self.methods:
-            raise ValueError("Unknown statistical method.")
+            raise Refusal("UNKNOWN_METHOD", "Unknown statistical method.")
         method = self.methods[identity]
         if (request["method_version"], request["policy"]) != (method.method_version, method.policy):
-            raise ValueError("Incompatible method version or statistical policy.")
+            raise Refusal("INCOMPATIBLE_VERSION", "Incompatible method version or statistical policy.")
         units = request["units"]
         if not isinstance(units, list) or not units or len(units) > 32 or any(
             not isinstance(unit, str) or not unit.strip() or len(unit) > 48 for unit in units
         ):
-            raise ValueError("Declare the units of the aligned inputs.")
+            raise Refusal("UNIT_MISMATCH", "Declare the units of the aligned inputs.")
         if method.unit_policy == "same" and len(set(units)) != 1:
-            raise ValueError("Convert compatible inputs to the same unit before comparison.")
+            raise Refusal("UNIT_MISMATCH", "Convert compatible inputs to the same unit before comparison.")
         if method.unit_policy in ("paired", "time-and-outcome") and len(units) != 2:
-            raise ValueError("Declare one unit for each of the two input roles.")
+            raise Refusal("UNIT_MISMATCH", "Declare one unit for each of the two input roles.")
         if method.unit_policy == "dimensionless" and any(unit != "1" for unit in units):
-            raise ValueError("This method requires dimensionless inputs (unit 1).")
+            raise Refusal("UNIT_MISMATCH", "This method requires dimensionless inputs (unit 1).")
         return method
 
     def capability(self, request: dict) -> dict:
         method = self.resolve(request)
+        output = OPTIONAL_OUTPUT.get(method.id)
+        result = {"method": asdict(method), "status": "available", "reason": None, "withheld": []}
         try:
-            if method.runtime:
+            if method.runtime or output:
                 require_inference()
         except ImportError as error:
-            return {"method": asdict(method), "status": "unavailable", "reason": str(error)}
-        return {"method": asdict(method), "status": "available", "reason": None}
+            result["reason"] = str(error)
+            if method.runtime:
+                result["status"] = "unavailable"
+            else:
+                result["withheld"] = [output]
+        return result
 
     def catalogue(self) -> dict:
         entries = [asdict(self.methods[identity]) for identity in sorted(self.methods)]
-        body = {"schema_version": SCHEMA_VERSION, "methods": entries}
-        canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
-        return body | {"catalogue_sha256": sha256(canonical).hexdigest()}
+        return _signed(entries)
 
     def bind(self, request: dict):
         """Resolve an approved combination for a trusted in-process adapter."""
         method = self.resolve(request)
-        if method.runtime:
+        if method.runtime and method.kernel not in CORE_POINT:
             require_inference()
         module, name = method.kernel.split(".")
         if module not in {"descriptive", "reliability", "agreement", "contrasts", "ensemble", "research"} or name.startswith("_"):
-            raise ValueError("No local binding is registered for this kernel.")
+            raise Refusal("UNKNOWN_METHOD", "No local binding is registered for this kernel.")
         function = getattr(import_module(f".{module}", __package__), name)
-        policy_names = {"descriptive.standing": "mad_policy", "descriptive.coefficient_of_variation": "policy",
-                        "descriptive.correlation_interval": "policy", "reliability.repeatability": "model"}
-        parameter = policy_names.get(method.kernel)
-        if not parameter or method.policy == "default/v1":
+        fixed = fixed_arguments(method)
+        if not fixed:
             return function
 
         def bound(*args, **kwargs):
-            if parameter in kwargs:
-                raise ValueError("The selected method reference already fixes this policy.")
-            return function(*args, **kwargs, **{parameter: method.policy})
+            if fixed.keys() & kwargs.keys():
+                raise Refusal("MALFORMED_REQUEST", "The selected method reference already fixes this policy.")
+            return function(*args, **kwargs, **fixed)
 
         return bound
 
@@ -134,11 +159,16 @@ REGISTRY = Registry((
     Method("association.pearson_interval", 12, "Approximate Fisher interval for Pearson r", "dimensionless", "At least five independent pairs", "descriptive.correlation_interval", "pearson-fisher/v1"),
     Method("association.spearman_interval", 12, "Approximate WorkoutPal interval for Spearman rho", "dimensionless", "At least eight independent pairs", "descriptive.correlation_interval", "spearman-workoutpal/v1"),
     Method("reliability.training_share", 10, "Unequal one-way between-person training share", "same", "Four or more athletes with at least three observations each", "reliability.between_person_share"),
-    Method("reliability.repeatability", 13, "Residual SEM and paired typical error", "same", "Complete balanced people by occasion", "reliability.repeatability"),
-    Method("reliability.icc.one_way", 14, "Single-measure one-way random ICC", "same", "Balanced interchangeable occasions", "reliability.repeatability", "one_way"),
-    Method("reliability.icc.consistency", 14, "Single-measure two-way mixed consistency ICC", "same", "Complete crossed people by fixed occasion", "reliability.repeatability", "consistency"),
-    Method("reliability.icc.agreement", 14, "Single-measure two-way random absolute agreement ICC", "same", "Complete crossed people by random occasion", "reliability.repeatability", "agreement"),
-    Method("reliability.rater", 15, "Balanced single-measure rater reliability", "same", "Explicit crossed inter-rater or repeated intra-rater design", "reliability.rater_reliability"),
+    Method("reliability.repeatability", 13, "Residual SEM and paired typical error", "same", "Complete balanced people by occasion", "reliability.repeatability", runtime="scipy"),
+    Method("reliability.repeatability.point", 13, "Residual SEM and paired typical error", "same", "Complete balanced people by occasion", "reliability.repeatability"),
+    Method("reliability.icc.one_way", 14, "Single-measure one-way random ICC", "same", "Balanced interchangeable occasions", "reliability.repeatability", "one_way", runtime="scipy"),
+    Method("reliability.icc.one_way.point", 14, "Single-measure one-way random ICC", "same", "Balanced interchangeable occasions", "reliability.repeatability", "one_way"),
+    Method("reliability.icc.consistency", 14, "Single-measure two-way mixed consistency ICC", "same", "Complete crossed people by fixed occasion", "reliability.repeatability", "consistency", runtime="scipy"),
+    Method("reliability.icc.consistency.point", 14, "Single-measure two-way mixed consistency ICC", "same", "Complete crossed people by fixed occasion", "reliability.repeatability", "consistency"),
+    Method("reliability.icc.agreement", 14, "Single-measure two-way random absolute agreement ICC", "same", "Complete crossed people by random occasion", "reliability.repeatability", "agreement", runtime="scipy"),
+    Method("reliability.icc.agreement.point", 14, "Single-measure two-way random absolute agreement ICC", "same", "Complete crossed people by random occasion", "reliability.repeatability", "agreement"),
+    Method("reliability.rater", 15, "Balanced single-measure rater reliability", "same", "Explicit crossed inter-rater or repeated intra-rater design", "reliability.rater_reliability", runtime="scipy"),
+    Method("reliability.rater.point", 15, "Balanced single-measure rater reliability", "same", "Explicit crossed inter-rater or repeated intra-rater design", "reliability.rater_reliability"),
     Method("reliability.log_error", 16, "Multiplicative error of positive paired outcomes", "same", "Strictly positive comparable pairs", "reliability.log_error"),
     Method("reliability.error_cv", 6, "SEM as a percentage of the grand mean", "same", "Ratio-scale outcome and positive denominator", "reliability.error_cv"),
     Method("change.detectable", 17, "Detectable change for independent measurement errors", "same", "Comparable measurement errors with known SEM", "reliability.detectable_change"),
@@ -162,4 +192,27 @@ REGISTRY = Registry((
     Method("simulation.window", 43, "Separate sample summaries and time-weighted linear window statistics", "time-and-outcome", "Aligned finite window and explicit maximum gap", "agreement.window_statistics"),
     Method("uncertainty.linear", 44, "Linear propagation of covariance JΣJᵀ", "declared", "Finite local Jacobian and valid covariance", "ensemble.linear_covariance"),
     Method("uncertainty.normal_mc", 44, "Seeded propagation of joint normal inputs", "declared", "Trusted local deterministic mapping and valid covariance", "ensemble.propagate_normal"),
+    Method("descriptive.mean_interval", 1, "Mean of independent observations with a Student t interval", "same", "Independent, approximately normal observations of one quantity", "descriptive.mean_interval", "student-t/v1", runtime="scipy"),
+    Method("trend.ols", 11, "Least-squares slope per elapsed time unit with a Student t interval", "time-and-outcome", "Independent, equal-variance normal residuals around a straight line", "descriptive.linear_trend", "student-t/v1", runtime="scipy"),
+    Method("change.personal_variation", 18, "Half the mean squared successive difference in one ordered series", "same", "One person under one declared scope; true change stays in the estimate", "reliability.personal_variation"),
+    Method("change.shrink", 18, "Normal posterior mean of a change under a supplied prior", "declared", "Independent normal error with supplied measurement and prior variances", "reliability.shrink_change", "supplied-prior/v1"),
+    Method("change.shrink_empirical", 18, "Changes shrunk toward their mean with a moment-estimated prior", "declared", "Independent comparable people with known measurement variances", "reliability.empirical_shrink_changes", "moment-prior/v1"),
+    Method("agreement.heteroscedasticity", 16, "Dependence of difference and residual size on the pair mean", "same", "One stable pair per independent unit", "agreement.heteroscedasticity"),
 ))
+
+
+def historical(revision: str) -> dict:
+    """Rebuild the published catalogue of an earlier revision, for consumers pinned to its digest."""
+    if revision != "0.1.0":
+        raise Refusal("INCOMPATIBLE_VERSION", "No historical catalogue is recorded for this revision.")
+    added = {"descriptive.mean_interval", "trend.ols", "change.personal_variation", "change.shrink",
+             "change.shrink_empirical", "agreement.heteroscedasticity"}
+    entries = []
+    for identity in sorted(REGISTRY.methods):
+        if identity in added or identity.endswith(".point"):
+            continue
+        method = asdict(REGISTRY.methods[identity]) | {"implementation_version": revision}
+        if method["kernel"] in CORE_POINT:
+            method["runtime"] = None
+        entries.append(method)
+    return _signed(entries)
