@@ -543,7 +543,7 @@ class Lab:
         return dict(digest=self.store.put("write_brief", body, f"brief/{r.title}"), **rounded(body))
 
     def _register_experiment(self, r: experiment.RegisterExperiment, tick) -> dict:
-        if (old := self.store.latest(f"experiment/{r.name}")) and self.store.get(old)["request"] != r.model_dump(mode="json"):
+        if (old := self.store.latest(f"experiment/{r.name}")) and experiment.RegisterExperiment(**self.store.get(old)["request"]) != r:
             raise Refusal(f"An experiment called {r.name} is already registered. A registration is not changed. Register a changed one under another name.")
         body = dict(name=r.name, origin="DESIGN", method="experiment", version=experiment.VERSION, request=r.model_dump(mode="json"), **experiment.register(r), environment=environment())
         return dict(digest=self.store.put("register_experiment", body, f"experiment/{r.name}"), **rounded(body))

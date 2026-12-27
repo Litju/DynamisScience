@@ -74,4 +74,37 @@ def synthesis(s, r, **_):
                    "The prediction interval excludes sampling error in a new study. Assess study bias separately."])
 
 
-METHODS = dict(paired_agreement=agreement, synthesis=synthesis)
+class Standardize(Request):
+    """Fixed-population standardization. Use one row per person, exposure 0 or 1 and baseline strata."""
+    method: Literal["standardize"] = "standardize"
+    question: str = Field(min_length=5, max_length=500)
+    eligibility: str = Field(min_length=3, max_length=500)
+    time_zero: str = Field(min_length=3, max_length=200)
+    follow_up: str = Field(min_length=3, max_length=200)
+    adjustment_rationale: str = Field(min_length=10, max_length=500)
+    baseline_stratum: Ref
+    treatment: Ref
+    outcome: Ref
+    bias_bound: float = Field(ge=0)
+    baseline_precedes_treatment: bool = False
+
+
+def standardize(s, r, **_):
+    if not r.baseline_precedes_treatment:
+        raise Refusal("Confirm the adjustment stratum was measured before treatment.")
+    if s.columns.get(r.treatment, {}).get("type") != "integer":
+        raise Refusal("Code treatment as an integer, 0 or 1.")
+    data, unit = inputs(s, [s.person(), r.baseline_stratum, r.treatment], [r.outcome], 50000)
+    rows = [(str(p), str(g), a, y) for p,g,a,y in data.iter_rows()]
+    fit = s.statistic("research.standardize", [unit], rows, policy="fixed-strata/v1", bias_bound=r.bias_bound)
+    return report(f"Standardized difference for 1 versus 0 is {fit['estimate']:.4g} {unit}.",
+                  [(f"Fixed stratum weights ({unit})", ["Difference","SE","Welch df","Low 95%","High 95%"],
+                    [[fit["estimate"],fit["se"],fit["df"],*fit["interval"]]]),
+                   ("Overlap", ["Stratum","Controls","Treated","Treated fraction","Weight","Difference"],fit["strata"]),
+                   ("Absolute additive bias sensitivity", ["Bound","Lower","Upper"], [[r.bias_bound,*fit["sensitivity"]]])],
+                  ["A causal reading requires consistency, no interference, positivity and no unmeasured confounding.",
+                   "The interval conditions on observed stratum sizes. The bias bound is supplied by the researcher.",
+                   "Verify eligibility, temporal ordering and the adjustment rationale independently."])
+
+
+METHODS = dict(standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
