@@ -1,0 +1,8 @@
+{
+  "note": "Relative tolerances with an absolute floor of the same size. Fixed before the first comparison run. A failure is investigated, not absorbed by a wider limit.",
+  "closed_form": 1e-10,
+  "distribution": 1e-8,
+  "studentized_range": 1e-6,
+  "reml": 1e-5,
+  "monte_carlo_standard_errors": 5
+}
