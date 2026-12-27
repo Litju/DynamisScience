@@ -32,3 +32,11 @@ def test_absent_optional_runtime_is_explicit(monkeypatch):
     fake = registry.Registry([replace(method, runtime="scipy")])
     monkeypatch.setattr(registry, "find_spec", lambda _: None)
     assert fake.capability(request())["status"] == "unavailable"
+
+
+def test_binding_keeps_a_named_policy_fixed():
+    registered = request(method="descriptive.cv.absolute_mean", policy="absolute-mean/v1")
+    kernel = registry.REGISTRY.bind(registered)
+    assert kernel([-12, -10, -8], ratio_scale=True) == 20
+    with pytest.raises(ValueError, match="already fixes"):
+        kernel([-12, -10, -8], ratio_scale=True, policy="positive-mean/v1")

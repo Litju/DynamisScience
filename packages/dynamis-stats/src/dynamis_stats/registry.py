@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from hashlib import sha256
+from importlib import import_module
 from importlib.util import find_spec
 import json
 from types import MappingProxyType
@@ -57,6 +58,8 @@ class Registry:
             raise ValueError("Declare the units of the aligned inputs.")
         if method.unit_policy == "same" and len(set(units)) != 1:
             raise ValueError("Convert compatible inputs to the same unit before comparison.")
+        if method.unit_policy in ("paired", "time-and-outcome") and len(units) != 2:
+            raise ValueError("Declare one unit for each of the two input roles.")
         if method.unit_policy == "dimensionless" and any(unit != "1" for unit in units):
             raise ValueError("This method requires dimensionless inputs (unit 1).")
         return method
@@ -73,6 +76,28 @@ class Registry:
         canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
         return body | {"catalogue_sha256": sha256(canonical).hexdigest()}
 
+    def bind(self, request: dict):
+        """Resolve an approved combination for a trusted in-process adapter."""
+        method = self.resolve(request)
+        if method.runtime and find_spec(method.runtime) is None:
+            raise ImportError(f"{method.id} requires the optional pinned {method.runtime} runtime.")
+        module, name = method.kernel.split(".")
+        if module not in {"descriptive", "reliability", "agreement", "contrasts", "ensemble"} or name.startswith("_"):
+            raise ValueError("No local binding is registered for this kernel.")
+        function = getattr(import_module(f".{module}", __package__), name)
+        policy_names = {"descriptive.standing": "mad_policy", "descriptive.coefficient_of_variation": "policy",
+                        "descriptive.correlation_interval": "policy", "reliability.repeatability": "model"}
+        parameter = policy_names.get(method.kernel)
+        if not parameter or method.policy == "default/v1":
+            return function
+
+        def bound(*args, **kwargs):
+            if parameter in kwargs:
+                raise ValueError("The selected method reference already fixes this policy.")
+            return function(*args, **kwargs, **{parameter: method.policy})
+
+        return bound
+
 
 REGISTRY = Registry((
     Method("descriptive.sample", 1, "Sample summaries and type 7 quartiles", "same", "A declared eligible univariate sample", "descriptive.describe"),
@@ -84,4 +109,35 @@ REGISTRY = Registry((
     Method("descriptive.cv.absolute_mean", 6, "Sample SD relative to the absolute mean", "same", "Declared ratio scale and nonzero mean", "descriptive.coefficient_of_variation", "absolute-mean/v1"),
     Method("trend.sen_kendall", 11, "Sen slope and Kendall tau-b", "time-and-outcome", "Ordered distinct elapsed times", "descriptive.trend"),
     Method("association.pearson_spearman", 12, "Pearson, midrank Spearman and second-on-first line", "paired", "Aligned finite pairs with variation in both quantities", "descriptive.paired_correlation"),
+    Method("association.pearson_interval", 12, "Approximate Fisher interval for Pearson r", "dimensionless", "At least five independent pairs", "descriptive.correlation_interval", "pearson-fisher/v1"),
+    Method("association.spearman_interval", 12, "Approximate WorkoutPal interval for Spearman rho", "dimensionless", "At least eight independent pairs", "descriptive.correlation_interval", "spearman-workoutpal/v1"),
+    Method("reliability.training_share", 10, "Unequal one-way between-person training share", "same", "Four or more athletes with at least three observations each", "reliability.between_person_share"),
+    Method("reliability.repeatability", 13, "Residual SEM and paired typical error", "same", "Complete balanced people by occasion", "reliability.repeatability"),
+    Method("reliability.icc.one_way", 14, "Single-measure one-way random ICC", "same", "Balanced interchangeable occasions", "reliability.repeatability", "one_way"),
+    Method("reliability.icc.consistency", 14, "Single-measure two-way mixed consistency ICC", "same", "Complete crossed people by fixed occasion", "reliability.repeatability", "consistency"),
+    Method("reliability.icc.agreement", 14, "Single-measure two-way random absolute agreement ICC", "same", "Complete crossed people by random occasion", "reliability.repeatability", "agreement"),
+    Method("reliability.rater", 15, "Balanced single-measure rater reliability", "same", "Explicit crossed inter-rater or repeated intra-rater design", "reliability.rater_reliability"),
+    Method("reliability.log_error", 16, "Multiplicative error of positive paired outcomes", "same", "Strictly positive comparable pairs", "reliability.log_error"),
+    Method("reliability.error_cv", 6, "SEM as a percentage of the grand mean", "same", "Ratio-scale outcome and positive denominator", "reliability.error_cv"),
+    Method("change.detectable", 17, "Detectable change for independent measurement errors", "same", "Comparable measurement errors with known SEM", "reliability.detectable_change"),
+    Method("change.meaningful", 17, "Declared SESOI or descriptive cohort SWC", "same", "Declared reference population or threshold", "reliability.meaningful_change"),
+    Method("change.scoped", 17, "Observed change versus measurement error and practical threshold", "same", "The same reference and comparison scope", "reliability.scoped_change"),
+    Method("agreement.prescription", 8, "Performed minus prescribed error in the declared window", "same", "At least five uniquely linked eligible sessions", "agreement.prescription_errors"),
+    Method("agreement.limits.single", 19, "Normal limits of agreement with separately named SE variants", "same", "One stable pair per independent unit", "agreement.limits_of_agreement"),
+    Method("agreement.limits.repeated", 20, "Limits for repeated paired measurements", "same", "At least three clusters with within-cluster repetition", "agreement.repeated_limits"),
+    Method("agreement.deming", 21, "Candidate-on-reference errors-in-variables slope", "paired", "Aligned pairs and declared candidate/reference error variance ratio", "agreement.deming"),
+    Method("agreement.passing_bablok", 21, "Shifted median slope on aligned method pairs", "paired", "Positive association and identifiable slope", "agreement.passing_bablok"),
+    Method("agreement.errors", 22, "Candidate minus reference errors, bias, MAE and RMSE", "same", "Uniquely paired and aligned measurements", "agreement.ordered_errors"),
+    Method("contrast.paired", 23, "After minus before with separately named standardized effects", "same", "Independent complete person pairs", "contrasts.paired_change", runtime="scipy"),
+    Method("contrast.independent", 24, "Welch and rank comparisons of distinct groups", "same", "Declared independent people and nonconstant group spread", "contrasts.compare_groups", runtime="scipy"),
+    Method("contrast.repeated", 25, "Complete-case within-person condition comparisons", "same", "Complete independent people by crossed conditions", "contrasts.repeated_measures", runtime="scipy"),
+    Method("multiplicity.holm", 36, "Holm step-down adjusted probabilities", "dimensionless", "Explicit complete family of test IDs", "contrasts.holm"),
+    Method("simulation.precision", 34, "Replicates planned for a requested confidence interval half-width", "same", "Prespecified spread and upper bound for independent replicates", "ensemble.precision_replicates", runtime="scipy"),
+    Method("simulation.additive_sobol", 40, "First and total Sobol fractions of a linear additive model", "declared", "Independent uniformly distributed inputs", "ensemble.additive_sobol"),
+    Method("simulation.ensemble", 41, "Replicate mean, quantiles and independent-replicate MCSE", "same", "Fixed or declared IID replicates of the same model revision", "ensemble.summarize_ensemble"),
+    Method("simulation.paired_designs", 41, "Right minus left on matched design replicates", "same", "Same model revision and aligned replicate IDs and seeds", "ensemble.compare_designs"),
+    Method("simulation.refinement", 42, "Observed refinement order for one response", "declared", "Three equally refined levels with matched event and model revision", "ensemble.refinement_order"),
+    Method("simulation.window", 43, "Separate sample summaries and time-weighted linear window statistics", "time-and-outcome", "Aligned finite window and explicit maximum gap", "agreement.window_statistics"),
+    Method("uncertainty.linear", 44, "Linear propagation of covariance JΣJᵀ", "declared", "Finite local Jacobian and valid covariance", "ensemble.linear_covariance"),
+    Method("uncertainty.normal_mc", 44, "Seeded propagation of joint normal inputs", "declared", "Trusted local deterministic mapping and valid covariance", "ensemble.propagate_normal"),
 ))
