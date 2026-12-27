@@ -110,3 +110,30 @@ def test_a_registration_cannot_be_changed_and_everything_replays(tmp_path):
     assert lab.call("export", dict(digest=out["digest"], path=str(tmp_path / "e.zip")))["objects"] == 3
     with pytest.raises(Refusal, match="registration is in W"):
         lab.call("analyse_experiment", ask | dict(sheet=lab.call("change_sheet", dict(sheet=sheet, steps=[dict(do="convert", column="power", to="kW")]))["digest"]))
+
+
+def test_calendar_adherence_and_unidentified_rows():
+    dates = ["2020-01-02", "2020-01-04"]
+    request = CROSS | dict(measurement_dates=dates, washout_days=2)
+    plan = dict(request=request) | ex.register(ex.RegisterExperiment(**request))
+    frame = fill(plan, 12, np.random.default_rng(59)).with_columns(
+        day=pl.lit(date(2019, 12, 31)) + pl.duration(days=2 * pl.col("session")))
+    columns = COLUMNS | dict(day=dict(type="date", role="time", unit=None))
+    def check(data):
+        return ex.analyse(plan, data, columns, ASK, FUTURE)
+
+    assert check(frame)["kept"]
+    late = check(frame.with_columns(day=pl.col("day") + pl.duration(days=1)))
+    assert not late["kept"] and "24 sessions" in late["cautions"][0]
+    unidentified = check(pl.concat([frame, frame.head(1).with_columns(who=pl.lit(None, pl.String))]))
+    assert not unidentified["kept"] and unidentified["tables"][2]["rows"][0][-1] == 1
+    with pytest.raises(Refusal, match="finite"):
+        check(frame.with_columns(power=pl.lit(float("inf"))))
+    for wrong in (dates[:1], dates[::-1], ["2020-01-02", "2020-01-03"]):
+        with pytest.raises(ValueError, match="measurement date"):
+            ex.RegisterExperiment(**request | dict(measurement_dates=wrong))
+
+
+def test_sampling_is_identified_in_the_registered_analysis():
+    assert "Monte Carlo" in ex.register(ex.RegisterExperiment(**ONE | dict(pairs=15)))["analysis"]
+    assert "exact test" in ex.register(ex.RegisterExperiment(**ONE))["analysis"]
