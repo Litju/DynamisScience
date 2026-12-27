@@ -184,11 +184,11 @@ function workflowControls() {
       eligible && planDraft.steps.length<6 ? '<button class="quiet" data-wf="add">Add this analysis</button>':''}
     ${steps ? `<label>Question<textarea data-wf-text="question" maxlength="500">${esc(planDraft.question)}</textarea></label>
       ${steps}<label>Handoff notes<textarea data-wf-text="handoff" maxlength="1500">${esc(planDraft.handoff)}</textarea></label>
-      ${editing===null ? '<button class="quiet" data-wf="preview">Run preview</button>':''}
+      ${editing===null ? '<button class="quiet" data-wf="preview">Run preview</button><button class="quiet" data-wf="review">Local data and methods review</button>':''}
       ${planPreview?`<p>${esc(planPreview.reading)}</p><details><summary>Review inputs and assumptions</summary>
-      <pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(planPreview.request,null,2))}</pre>
+      <pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(planPreview.inputs ? planPreview : planPreview.request,null,2))}</pre>
       ${planPreview.cautions.map(text=>`<p>${esc(text)}</p>`).join('')}</details>
-      <button class="go" data-wf="freeze">Freeze workflow</button>`:''}`:''}</div>`;
+      <button class="go" data-wf="freeze">${planPreview.inputs?'Approve reviewed workflow':'Freeze workflow'}</button>`:''}`:''}</div>`;
 }
 document.addEventListener('input', e=>{
   if (e.target.closest('#method')) {
@@ -208,13 +208,14 @@ document.addEventListener('click', e=>{
   work(async()=>{
     if (action==='freeze') {
       if (!planPreview) throw Error('Preview the current workflow first.');
-      const saved=await post({do:'ask',capability:'workflow',keep:true,request:planDraft,preview:planPreview.preview});
+      const saved=planPreview.inputs ? await post({do:'execute_workflow_review',review:planPreview}) :
+        await post({do:'ask',capability:'workflow',keep:true,request:planDraft,preview:planPreview.preview});
       planPreview=null; await ledger(saved.digest); at='records'; return;
     }
     planPreview=null;
-    if (action==='preview') {
+    if (action==='preview' || action==='review') {
       const request=structuredClone(planDraft);
-      const result=await post({do:'ask',capability:'workflow',request});
+      const result=await post(action==='review'?{do:'review_workflow',request}:{do:'ask',capability:'workflow',request});
       if (JSON.stringify(request)===JSON.stringify(planDraft)) planPreview=result;
     }
     if (action==='add') planDraft.steps.push(structuredClone(answer.request));

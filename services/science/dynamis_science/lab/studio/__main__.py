@@ -174,6 +174,10 @@ class Studio:
             return self.lab.publish_preview(body["capability"], dict(body.get("request") or {}), body.get("preview"), tick)
         if action == "research":
             task = body.get("do")
+            if task == "review_workflow":
+                return self.lab.review_workflow(body.get("request"), tick)
+            if task == "execute_workflow_review":
+                return self.lab.execute_workflow_review(body.get("review"), tick)
             if task == "execute_review":
                 return self.lab.execute_review(body.get("review"), tick)
             if task == "pulse":

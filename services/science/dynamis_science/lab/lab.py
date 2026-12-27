@@ -256,6 +256,43 @@ class Lab:
             binding["worker"] = {k: v for k, v in binding["worker"].items() if k != "measured"}
         return hashlib.sha256((capability + "\n" + canonical(binding)).encode()).hexdigest()
 
+    def review_workflow(self, request, tick=lambda _: None):
+        """Independent local roles inspect data scope and model assumptions on a read-only run."""
+        preview = self.look("workflow", request, tick)
+        revisions, methods = {}, []
+        for step, node in zip(preview["request"]["steps"], preview["nodes"], strict=True):
+            digest = step["sheet"]
+            source = self.store.get(digest, "sheet")
+            latest = self.store.latest(f"sheet/{source['name']}")
+            if latest != digest:
+                raise Refusal("A workflow sheet changed. Review the current revision.")
+            revisions[digest] = dict(name=source["name"], origin=source["origin"])
+            methods.append(dict(method=node["method"], omitted=node["left_out"],
+                                providers=node.get("providers", [])))
+        alerts = list(preview["cautions"])
+        if len({v["origin"] for v in revisions.values()}) > 1:
+            alerts.append("Mixed origins. Keep simulated and measured evidence separate.")
+        if len(methods)>1:
+            alerts.append("Multiple analyses. Review multiplicity and shared observations before interpretation.")
+        if any(m["omitted"] for m in methods):
+            alerts.append("Review exclusions and their effect on representativeness.")
+        return dict(tool="workflow", inputs=preview["request"], preview=self.preview_id("workflow", preview),
+                    data_review=revisions, methods_review=methods, cautions=alerts, reading=preview["reading"])
+
+    def execute_workflow_review(self, review, tick=lambda _: None):
+        if not isinstance(review,dict) or not isinstance(review.get("inputs"),dict):
+            raise Refusal("Inspect a workflow review first.")
+        with self.store.publication():
+            current = self.review_workflow(review["inputs"], tick)
+            if canonical(review) != canonical(current):
+                raise Refusal("Workflow review changed. Review the plan again.")
+            result = self._perform("workflow", current["inputs"], "local-agent", tick,
+                                   approval=current["preview"], review=current)
+            if self.preview_id("workflow",result) != current["preview"]:
+                raise Refusal("The workflow calculation changed.")
+            tick(1.)
+            return result
+
     def publish_preview(self, capability, request, identity, tick):
         """Recalculate the reviewed result and roll back every write on drift."""
         if capability not in ("workflow", "analyse", "project_model", "search_plans", "squad", "rank",

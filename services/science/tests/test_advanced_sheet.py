@@ -148,6 +148,13 @@ def test_workflow_preview_freeze_replay_and_export(tmp_path):
     assert lab.call("workflow",request)["digest"] == saved["digest"]
     assert lab.call("replay",dict(digest=saved["digest"]))["matches"]
     assert len(saved["nodes"]) == 2
+    review = studio.post("research",dict(do="review_workflow",request=request))
+    assert "multiplicity" in review["cautions"][-1]
+    with pytest.raises(Refusal,match="review changed"):
+        lab.execute_workflow_review(review | dict(cautions=[]))
+    reviewed = studio.post("research",dict(do="execute_workflow_review",review=review))
+    assert reviewed == saved
+    assert lab.store.events()[0]["actor"] == "local-agent"
     request["steps"][0] = dict(sheet=digest,run=dict(method="describe",columns=["mean"]))
     with pytest.raises(Refusal, match="changed"):
         ask(keep=True,preview=preview["preview"])
