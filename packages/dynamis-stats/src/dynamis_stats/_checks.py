@@ -56,9 +56,9 @@ def probability(value, label="Confidence") -> float:
 
 
 def flag(value, label) -> bool:
-    if type(value) is not bool:
+    if type(value).__name__ not in ("bool", "bool_"):  # The second is NumPy's.
         raise Refusal("INVALID_INPUT", f"{label} must be true or false.")
-    return value
+    return bool(value)
 
 
 def ordered(values, label="Measurements"):
