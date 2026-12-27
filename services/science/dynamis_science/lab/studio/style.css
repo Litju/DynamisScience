@@ -101,3 +101,8 @@ aside>.rule:first-child{border:0;padding-top:0;margin-top:0}
 @media(min-width:821px){#rail{min-width:0;overflow-x:auto;scrollbar-width:none}#ask{flex:0 1 auto}}@media(forced-colors:active){.card{border:1px solid}}
 .research .many>div{display:grid;gap:7px}.research .less{justify-self:start;font-size:13px;color:var(--soft);padding:2px 0}.research .less:hover{color:var(--ink);text-decoration:underline}.research main .cards{margin:14px 0}
 .research [data-hunt][aria-pressed=true]{background:var(--ink);color:var(--bg)}
+
+.research :focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.research #rail :focus-visible{outline-offset:-3px}
+.research #say pre{max-height:32vh;overflow:auto;line-height:1.5}
+@media(prefers-reduced-motion:reduce){.research *{scroll-behavior:auto!important}}

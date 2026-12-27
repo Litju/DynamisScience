@@ -105,6 +105,16 @@ const changes = r => r.tables[0].rows.map(q => card({name: esc(q[0]), value: (q[
 const differences = p => p.curves.length < 2 ? '' : (p.plan ? Object.entries(p.plan.percent).map(([c, v]) => card({name: 'Plan found', note: esc(c), value: v.map(x => x.toFixed(0)).join(', '), unit: '%', plot: micro.bars({v, mark: 100, tint: () => INK[1], label: `${c} in each phase, percent of usual`}), foot: `For ${p.plan.phases.join(', ')} days. The line is as usual`})).join('') : '') + p.tables.find(t => t.title.startsWith('Difference from')).rows.map(q => { const who = p.tables.at(-1).rows.filter(x => x[1] === q[0]).map(x => x[2]); return card({name: esc(q[0]), note: `day ${p.days.length}`, value: (q[1] > 0 ? '+' : '') + brief(q[1]), unit: esc(p.unit || ''), side: range(q[2], q[3]), plot: micro.dots({v: who, zero: 0, tint: signs, label: `Difference in each of ${who.length} persons`}), foot: `Higher in ${who.filter(v => v > 0).length} of ${who.length} persons`}); }).join('');
 
 // screens ----------------------------------------------------------------------------------------------
+$('rail').addEventListener('keydown', event => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+  const items = [...$('rail').querySelectorAll('button, a')];
+  if (!items.length) return;
+  const step = event.key === 'ArrowRight' ? 1 : -1;
+  const index = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 :
+    (items.indexOf(document.activeElement) + step + items.length) % items.length;
+  event.preventDefault();
+  items[index].focus();
+});
 const RAIL = [['ask', 'Ask'], ['sheet', 'Sheet'], ['stats', 'Statistics'], ['models', 'Models'], ['trials', 'Experiments'], ['briefs', 'Briefs'], ['sql', 'SQL']], when = t => new Date(t).toLocaleString('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
 const table = t => `<h2 style="margin:18px 0 8px">${esc(t.title)}</h2><table><thead><tr>${t.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.slice(0, 500).map(r => `<tr>${r.map(v => `<td>${esc(show(v))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 /** The first sentence is the answer; the rest explains it. */
