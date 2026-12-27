@@ -1,0 +1,38 @@
+from types import SimpleNamespace
+
+import numpy as np
+import polars as pl
+import pytest
+
+from dynamis_science.lab import models
+
+
+def test_frozen_evaluation_keeps_original_exposure_history():
+    def events(times, amounts):
+        return pl.DataFrame({"_who": ["a"] * len(times), "_t": times, "x": amounts})
+
+    cut = dict(persons=["a"], usual=np.array([[1.]]), begins=np.array([[0.]]),
+               tests=pl.DataFrame({"_who": ["a"], "_t": [2.]}), X=np.ones((1, 1)),
+               coding=[], until=2., middle=1., span=2., mean=0., within=1.,
+               events=[events([1., 4.], [1., 7.])])
+    f = models.Fitted(cut, [models.Exposure(column="dose")], False, False,
+                      dict(theta=np.zeros((2, 1)), beta=np.array([[0., 1.], [0., 1.]]),
+                           sigma=np.ones(2), own=np.zeros((2, 1, 4))))
+    tests = pl.DataFrame({"_who": ["a"], "_t": [3.], "y": [1.]})
+    panel = lambda history, later: SimpleNamespace(
+        tests=tests, events=[events([1., 2.5], [history, later])], r=SimpleNamespace(outcome="y"))
+    original, corrected, changed_future = panel(1., 3.), panel(10., 3.), panel(10., 4.)
+
+    # Independent sum of the two decaying impulses, with unit scatter.
+    mean = np.expm1(1) * (np.exp(-1.5) + 3) * np.exp(-.5) + np.expm1(-3)
+    expected = mean + np.random.default_rng(5).standard_normal((2, 1))
+    draws = models.later(f, corrected, np.random.default_rng(5), frozen_history=True)["draws"]
+    np.testing.assert_allclose(draws, expected)
+    a, b = models.tested(f, original, 2.), models.tested(f, corrected, 2.)
+    assert a["exposure_changes"] == 0 and b["exposure_changes"] == 1
+    for key in ("score", "miss", "inside"):
+        assert a[key] == pytest.approx(b[key])
+    expected_crps = np.abs(expected[:, 0] - 1).mean() - abs(expected[0, 0] - expected[1, 0]) / 4
+    assert b["score"] == pytest.approx(expected_crps)
+    assert models.tested(f, changed_future, 2.)["score"] != pytest.approx(b["score"])
+    assert cut["events"][0]["x"].to_list() == [1., 7.]
