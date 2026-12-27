@@ -6,7 +6,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from dynamis_science.lab import analyse, engines
+from dynamis_science.lab import analyse, engines, lab as lab_module
 from dynamis_science.lab.lab import Lab
 from dynamis_science.lab.response import Refusal
 
@@ -211,6 +211,25 @@ def test_a_result_is_kept_with_its_sheet_and_repeats(tmp_path):
     zipped = lab.call("export", dict(digest=out["digest"], path=str(tmp_path / "x.zip")))
     import zipfile
     assert zipped["objects"] >= 2 and "No subject column" in zipfile.ZipFile(tmp_path / "x.zip").read("summary.md").decode()
+
+
+def test_replay_distinguishes_matching_numbers_from_matching_stats_source(tmp_path, monkeypatch):
+    lab = Lab(tmp_path / "ws")
+    sheet = lab.call("add_sheet", dict(path=str(HERE / "plant.csv"), name="Plants"))
+    result = lab.call("analyse", dict(sheet=sheet["digest"], run=dict(method="describe", columns=["weight"])))
+    catalogue, source = lab_module._statistics_identity()
+    for output in (sheet, result):
+        assert lab.call("replay", dict(digest=output["digest"]))["same_code"]
+
+    new_source = "0" * 64
+    assert new_source != source
+    monkeypatch.setattr(lab_module, "_statistics_identity", lambda: (catalogue, new_source))
+    for output in (sheet, result):
+        replay = lab.call("replay", dict(digest=output["digest"]))
+        assert replay["matches"] and not replay["same_code"]
+        assert replay["recorded"]["dynamis_stats"]["source_sha256"] == source
+        assert replay["current"]["dynamis_stats"]["source_sha256"] == new_source
+        assert not lab_module._same_code({"code": replay["recorded"]["code"]}, replay["current"])
 
 
 def test_a_headline_says_what_goes_with_what_and_never_hides_a_zero():
