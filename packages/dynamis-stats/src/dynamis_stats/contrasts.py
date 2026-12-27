@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from functools import wraps
 from itertools import combinations
+from json import dumps
 from math import isfinite, isnan
 
 MAX_ROWS = 200_000
@@ -225,7 +226,7 @@ def compare_groups(values: Sequence[float | None], groups: Sequence[str], *, sub
         rank = stats.kruskal(*samples)
         omnibus = dict(welch=_welch(samples, np, stats),
                        kruskal=dict(statistic=float(rank.statistic), df=len(names) - 1, p=float(rank.pvalue)))
-    family = [f"{p['groups'][1]} minus {p['groups'][0]}" for p in pairs]
+    family = [dumps(p["groups"], ensure_ascii=False, separators=(",", ":")) for p in pairs]
     return dict(groups=names, pairs=pairs, omnibus=omnibus, excluded=excluded,
                 rank_family=family, rank_holm=holm([p["rank_p"] for p in pairs], family=family),
                 direction="second minus first", intervals="pointwise except Games–Howell")
@@ -251,7 +252,7 @@ def repeated_measures(values: Sequence[Sequence[float | None]], *, subjects: Seq
     n, k = matrix.shape
     pairs = [dict(conditions=[conditions[i], conditions[j]], **_pair(matrix[:, i], matrix[:, j], np, stats))
              for i, j in combinations(range(k), 2)]
-    family = [f"{p['conditions'][1]} minus {p['conditions'][0]}" for p in pairs]
+    family = [dumps(p["conditions"], ensure_ascii=False, separators=(",", ":")) for p in pairs]
     p_holm = holm([p["p"] for p in pairs], family=family)
     rank_holm = holm([p["signed_rank_p"] for p in pairs], family=family)
     omnibus = None

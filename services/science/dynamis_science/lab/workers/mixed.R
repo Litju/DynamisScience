@@ -23,6 +23,5 @@ METHODS$mixed_model <- function(d) {
   small <- min(eigen(v / max(diag(v), 1e-300), only.values = TRUE)$values) < 1e-5 || min(diag(v)) < 1e-8 * sigma(fit)^2
   list(estimate = table[, 1], se = table[, 2], df = table[, 3], p = table[, 5], low = table[, 1] - q * table[, 2], high = table[, 1] + q * table[, 2],
        group_cov = v, residual_sd = sigma(fit), serial_phi = if (serial) as.numeric(coef(fit$modelStruct$corStruct, unconstrained = FALSE)) else 0, group_effect = b,
-       fitted = as.vector(fitted(fit)), residual = as.vector(r), loglik = as.numeric(logLik(fit)), r2_marginal = var(marginal) / total, singular = as.numeric(small),
-       normality_p = if (n <= 5000) shapiro.test(r)$p.value else 1)
+       fitted = as.vector(fitted(fit)), residual = as.vector(r), loglik = as.numeric(logLik(fit)), r2_marginal = var(marginal) / total, singular = as.numeric(small))
 }
