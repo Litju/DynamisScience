@@ -231,6 +231,20 @@ def test_paired_curve_and_augmented_workflow(tmp_path):
     result = studio.post("research",dict(do="execute_workflow_review",review=review))
     assert lab.call("workflow",request) == result
     assert lab.call("replay",dict(digest=result["digest"]))["matches"]
+    links = [dict(requires=[], role="steward", note="Registered times"),
+             dict(requires=[1], role="critic", note="Check common support separately")]
+    linked = request | dict(links=links)
+    review = lab.review_workflow(linked)
+    frozen = lab.execute_workflow_review(review)
+    assert lab.call("replay",dict(digest=frozen["digest"]))["matches"]
+    nodes = frozen["evidence_graph"]["analyses"]
+    assert nodes[1]["dependencies"] == [nodes[0]["receipt"]]
+    links[0]["note"] = "Revised source check"
+    changed = lab.look("workflow",linked)["evidence_graph"]["analyses"]
+    assert all(a["receipt"] != b["receipt"] for a,b in zip(nodes,changed))
+    links[0]["requires"] = [2]
+    with pytest.raises(Refusal,match="earlier analysis"):
+        lab.review_workflow(linked)
     radius = t.ppf(1-.05/6,9)*stdev(range(10))/10**.5
     assert result["tables"][0]["rows"][1][3:] == pytest.approx([5.5-radius,5.5+radius])
     assert result["tables"][1]["rows"][0][0] == pytest.approx(2,abs=.01)

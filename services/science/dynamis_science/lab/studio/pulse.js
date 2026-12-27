@@ -151,7 +151,7 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
     } else {
       title = 'Study evidence'; value = records.length; unit = 'samples';
       note = run.digest ? 'Frozen evidence. Replay checks the recorded inputs against the current engine.' : 'Unsaved preview. Freeze to preserve the inputs, protocol and results together.';
-      head = ['Record','Value']; rows = [['Origin',run.origin],['Status',run.status],['Model',s.model],['Channels',s.channels.join(', ')],['Cutoff',step],['Participant',run.request.person || 'P00'],['Observation seed',run.request.seed + Number((run.request.person || 'P00').slice(1))*1000010],['Scenario seed',c.seed],['Confirmation seed',c.confirmation_seed],['Protocol',p.version],['Method',p.method],['Policy',p.policy],['Allocation seed',p.assignment_seed],['Outcome seed',t.seed],['Code',run.environment.code],['Provider',run.environment.dynamis_stats.source_sha256],['Result',run.digest || 'Preview']];
+      head = ['Record','Value']; rows = [['Origin',run.origin],['Status',run.status],['Model',s.model],['Channels',s.channels.join(', ')],['Cutoff',step],['Participant',run.request.person || 'P00'],['Observation seed',run.request.seed + Number((run.request.person || 'P00').slice(1))*1000010],['Scenario seed',c.seed],['Uncapped confirmation seed',c.confirmation_seed],...(c.robust?[['Cap confirmation seed',c.robust.confirmation_seed],['Cap model',c.robust.interpretation]]:[]),['Protocol',p.version],['Method',p.method],['Policy',p.policy],['Allocation seed',p.assignment_seed],['Outcome seed',t.seed],['Code',run.environment.code],['Provider',run.environment.dynamis_stats.source_sha256],['Result',run.digest || 'Preview']];
       extra = run.limits.map(l=>'<p>'+esc(l.message)+'</p>').join('');
     }
     const say = `<h1 class="h1b">${esc(title)}</h1><div class="num pulse-number">${show(value)}<small>${unit}</small></div>
@@ -218,7 +218,7 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
       L.add(data.map(([t,v])=>[x(t),y(v),.05]),ABOVE,.9);
       if (interval) for (const k of [2,3]) L.add(data.map(r=>[x(r[0]),y(r[k]),0]),ABOVE,.45);
     }
-    const labels = paired ? [[INK[1],view==='plans'?'Mean':'Posterior mean'],[INK[2],compare]] : [];
+    const labels = paired ? [[INK[1],view==='plans'?(run.result.scenarios.robust?'Upper 95th percentile':'Mean'):'Posterior mean'],[INK[2],compare]] : [];
     stage({L,tags,hits,balls,rods,slices,key:{t:title,n:interval?'Mean and pointwise 95% interval':'Point at a mark for its value.',i:labels},
            cam:Kit.view([0,3,15],[0,2.3,0],{span:12,high:9,read:true})});
   }
