@@ -12,6 +12,7 @@ from pathlib import Path
 import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -78,37 +79,40 @@ def build(root: Path) -> dict:
             inv = app.save_protocol(inv['id'],plan,inv['version'])
             starts[subject] = inv['protocol']['allocation']['assigned_start']  # Real app draw, never chosen by demo.
             athletes.append(inv)
-        rev2 = app.attach_workspace_data(identity,admit(range(4,35),'synthetic-after-allocation.csv'),
-            append=True,confirm_participant_ids=True,base_revision=rev1)['active_data_revision_id']
-        runs = []
-        for inv in athletes:
-            subject = inv['scope']['subject_id']
-            for at,date in zip(schedule,dates):
-                condition = 'BASELINE' if at<starts[subject] else 'INTERVENTION'
-                inv = app.record_experimental_visit(inv['id'],dict(protocol_version=1,scheduled_occasion=at,
-                    occasion=at,data_revision_id=rev2,occurred_at=date,measurement_status='MEASURED',
-                    actual_condition=condition,exposure=f'SYNTHETIC recorded {condition.lower()} training',
-                    adherence_percent=100),inv['version'])
-            runs.append(app.execute_analysis_run(identity,dict(method_id='METH-ONSET-EXACT',
-                outcome_metric_id='MET-CMJ-HEIGHT',parameters={'protocol_version':1},data_revision_id=rev2,
-                scope={'kind':'INDIVIDUAL','investigation_id':inv['id']})))
-        original = store.get_run(runs[0]['id'])
-        report = app.export_workspace_report(identity,[r['id'] for r in runs],str(root/'reports'/'original-two-athletes.html'))
-        frozen_html = report.read_text(encoding='utf-8')
-        version = store.report_versions(identity)[0]['version']
-        rev3 = app.attach_workspace_data(identity,admit(range(35,36),'synthetic-extra-session.csv'),
-            append=True,confirm_participant_ids=True,base_revision=rev2)['active_data_revision_id']
-        inv = store.get_investigation(athletes[0]['id'])
-        inv = app.save_protocol(inv['id'],{**plan, 'question':'SYNTHETIC: clarified finite-schedule onset question',
-            'amendment_reason':'Narrative correction; allocation and original measurement schedule stay frozen'},inv['version'])
-        current = app.execute_analysis_run(identity,dict(method_id='METH-ONSET-EXACT',outcome_metric_id='MET-CMJ-HEIGHT',
-            parameters={'protocol_version':2},data_revision_id=rev3,scope={'kind':'INDIVIDUAL','investigation_id':inv['id']}))
-        app.export_workspace_report(identity,current['id'],str(root/'reports'/'amended-protocol.html'))
-        reopened = DynamisAppService().individual_research(inv['id'])
-        assert reopened['runs'][0]['result_digest']==original['result_digest']
-        assert store.get_run(original['id'])==original
-        old_again=app.export_report_html(identity,str(root/'reports'/'original-reopened.html'),version)
-        assert old_again.read_text(encoding='utf-8')==frozen_html
+        # Synthetic-only clock: simulate the schedule having elapsed before recording conduct.
+        simulated_now = (first+timedelta(days=len(schedule))).isoformat()
+        with patch.object(store, '_now', return_value=simulated_now):
+            rev2 = app.attach_workspace_data(identity,admit(range(4,35),'synthetic-after-allocation.csv'),
+                append=True,confirm_participant_ids=True,base_revision=rev1)['active_data_revision_id']
+            runs = []
+            for inv in athletes:
+                subject = inv['scope']['subject_id']
+                for at,date in zip(schedule,dates):
+                    condition = 'BASELINE' if at<starts[subject] else 'INTERVENTION'
+                    inv = app.record_experimental_visit(inv['id'],dict(protocol_version=1,scheduled_occasion=at,
+                        occasion=at,data_revision_id=rev2,occurred_at=date,measurement_status='MEASURED',
+                        actual_condition=condition,exposure=f'SYNTHETIC recorded {condition.lower()} training',
+                        adherence_percent=100),inv['version'])
+                runs.append(app.execute_analysis_run(identity,dict(method_id='METH-ONSET-EXACT',
+                    outcome_metric_id='MET-CMJ-HEIGHT',parameters={'protocol_version':1},data_revision_id=rev2,
+                    scope={'kind':'INDIVIDUAL','investigation_id':inv['id']})))
+            original = store.get_run(runs[0]['id'])
+            report = app.export_workspace_report(identity,[r['id'] for r in runs],str(root/'reports'/'original-two-athletes.html'))
+            frozen_html = report.read_text(encoding='utf-8')
+            version = store.report_versions(identity)[0]['version']
+            rev3 = app.attach_workspace_data(identity,admit(range(35,36),'synthetic-extra-session.csv'),
+                append=True,confirm_participant_ids=True,base_revision=rev2)['active_data_revision_id']
+            inv = store.get_investigation(athletes[0]['id'])
+            inv = app.save_protocol(inv['id'],{**plan, 'question':'SYNTHETIC: clarified finite-schedule onset question',
+                'amendment_reason':'Narrative correction; allocation and original measurement schedule stay frozen'},inv['version'])
+            current = app.execute_analysis_run(identity,dict(method_id='METH-ONSET-EXACT',outcome_metric_id='MET-CMJ-HEIGHT',
+                parameters={'protocol_version':2},data_revision_id=rev3,scope={'kind':'INDIVIDUAL','investigation_id':inv['id']}))
+            app.export_workspace_report(identity,current['id'],str(root/'reports'/'amended-protocol.html'))
+            reopened = DynamisAppService().individual_research(inv['id'])
+            assert reopened['runs'][0]['result_digest']==original['result_digest']
+            assert store.get_run(original['id'])==original
+            old_again=app.export_report_html(identity,str(root/'reports'/'original-reopened.html'),version)
+            assert old_again.read_text(encoding='utf-8')==frozen_html
     receipt = dict(synthetic_only=True,data_root=str(root),workspace_id=identity,
         revisions=[rev1,rev2,rev3],investigations=[i['id'] for i in athletes],
         actual_uniform_draws=starts,original_report_version=version,
