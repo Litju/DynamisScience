@@ -157,3 +157,16 @@ def test_pareto_sweep_honours_average_limits_and_joint_slopes(monkeypatch):
         assert [mean, low, high, tail] == pytest.approx([4 * (dose / 100 - 1)] * 4, abs=1e-8)
     slopes = next(t for t in result["tables"] if t["title"].startswith("Model sensitivity"))
     assert slopes["rows"][0][2:] == pytest.approx([.04] * 3)
+
+
+def test_study_oracle_is_independent_and_bounds_sampled_plans(monkeypatch):
+    from dynamis_science.lab import qualify_search as q
+
+    monkeypatch.setattr(search, "weights", lambda *a: pytest.fail("oracle used candidate"))
+    assert q.oracle_plan(np.array([-1., 3., 4., 2.])) == pytest.approx([-.4, .3, .3, -.2])
+    assert q.oracle_plan(np.array([-1., -3., 4., -2.])) == pytest.approx([-.4, -.4, .3, -.4])
+    plans = np.random.default_rng(1).uniform(-.4, .3, size=(50, 4))
+    for case in q.CASES.values():
+        _, _, gain, best = q.study(1, case)
+        assert best >= -1e-12
+        assert all(gain(plan) <= best + 1e-10 for plan in plans if plan.sum() <= 0)
