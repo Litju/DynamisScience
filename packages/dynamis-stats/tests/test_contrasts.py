@@ -7,6 +7,7 @@ Holm: p.adjust(p, "holm"). Tolerances allow numerical integration differences
 in the studentized range and do not establish empirical validity.
 """
 import math
+from json import loads
 
 import pytest
 
@@ -97,6 +98,19 @@ def test_repeated_friedman_matches_r_and_uses_complete_people():
     assert 1 / 2 <= out["omnibus"]["gg"]["epsilon"] <= 1
     with pytest.raises(ValueError):
         repeated_measures([[1, 2], [2, 3], [3, 4]], subjects=list("abc"), conditions=["a", "b"])
+
+
+def test_family_identifies_pairs_when_contrast_display_labels_collide():
+    conditions = ["a", "c minus a", "z", "z minus c"]
+    values = [[1, 3, 5, 8], [2, 6, 7, 11], [4, 7, 12, 14], [3, 8, 9, 17], [6, 8, 14, 19]]
+    repeated = repeated_measures(values, subjects=list("abcde"), conditions=conditions)
+    assert [loads(pair) for pair in repeated["family"]] == [pair["conditions"] for pair in repeated["pairs"]]
+    assert len(set(repeated["family"])) == len(repeated["p_holm"]) == 6
+
+    flat = [value for row in values for value in row]
+    independent = compare_groups(flat, conditions * len(values), subjects=[str(i) for i in range(len(flat))])
+    assert [loads(pair) for pair in independent["rank_family"]] == [pair["groups"] for pair in independent["pairs"]]
+    assert len(set(independent["rank_family"])) == len(independent["rank_holm"]) == 6
 
 
 def test_input_bounds_and_nonfinite_results_are_refused():

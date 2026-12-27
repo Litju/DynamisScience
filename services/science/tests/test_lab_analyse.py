@@ -97,6 +97,28 @@ def test_mixed_model_matches_a_direct_fit_in_any_unit():
     assert out["own_slopes"] and out["worker"]["engine"] and not any("Own slopes are off" in c for c in out["cautions"])
 
 
+@pytest.mark.parametrize("n", [30, 5000, 5001])
+def test_mixed_normality_is_unavailable_above_shapiro_limit(monkeypatch, n):
+    residual = np.sin(np.arange(n) * 1.7)
+
+    def worker(*args, **kwargs):
+        return dict(estimate=np.array([0., 1.]), low=np.array([-.1, .8]), high=np.array([.1, 1.2]),
+                    df=np.array([20., 20.]), p=np.array([1., .01]), group_cov=np.array([[1.]]),
+                    residual_sd=1., residual=residual, singular=0), {}
+
+    monkeypatch.setattr(analyse.methods, "mixed_model", worker)
+    f = pl.DataFrame(dict(who=[str(i // 5) for i in range(n)], x=np.arange(n, dtype=float),
+                          y=np.cos(np.arange(n))))
+    out = go(f, dict(who="subject"), method="mixed", outcome="y", terms=["x"], own_slopes=False)
+    check = next(c for c in out["checks"] if "Shapiro" in c["name"])["rows"][0][0]
+    if n <= 5000:
+        from scipy import stats
+        assert check == pytest.approx(stats.shapiro(residual).pvalue)
+    else:
+        assert check is None
+        assert any("normality check" in c for c in out["cautions"])
+
+
 def test_components_and_counts_match_r():
     f = pl.read_csv(HERE / "arrests.csv")
     f = f.select(pl.col(f.columns[0]).alias("who"), pl.col("Murder", "Assault", "UrbanPop", "Rape").cast(pl.Float64))
