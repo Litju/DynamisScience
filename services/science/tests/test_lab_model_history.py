@@ -36,3 +36,18 @@ def test_frozen_evaluation_keeps_original_exposure_history():
     assert b["score"] == pytest.approx(expected_crps)
     assert models.tested(f, changed_future, 2.)["score"] != pytest.approx(b["score"])
     assert cut["events"][0]["x"].to_list() == [1., 7.]
+
+
+def test_study_matches_people_even_with_decomposition_or_reordered_tables():
+    import numpy as np
+    import pytest
+    from dynamis_science.lab.qualify_models import personal_coverage
+
+    rows = [["P01", "b", 6., 5., 7.], ["P00", "b", 2., 1., 3.]]
+    personal = dict(head=["Person", "Plan", "Difference", "Low 95%", "High 95%"], rows=rows)
+    shares = dict(head=["Unknown", "Share, %"], rows=[["Fading", 100.]])
+    assert personal_coverage([shares, personal], np.array([2., 6.])) == 1.
+    assert personal_coverage([personal, shares], np.array([2., 9.])) == .5
+    for bad in [rows[:1], [rows[0], rows[0]], [rows[0], ["P00", "a", 2., 1., 3.]]]:
+        with pytest.raises(ValueError, match="one contrast"):
+            personal_coverage([personal | dict(rows=bad)], np.array([2., 6.]))
