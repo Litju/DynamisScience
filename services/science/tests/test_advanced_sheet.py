@@ -120,7 +120,7 @@ def test_robust_count_matches_independent_quantile_bound():
     from math import pi
     from dynamis_science.lab.mechanics import compare
     twin = dict(model="synthetic-ou/1",forecast=dict(force=dict(unit="N",mean=600,variance=400)))
-    cap = 2.5*norm.ppf(.95,loc=600,scale=20)*.4/pi
+    cap = float(2.5*norm.ppf(.95,loc=600,scale=20)*.4/pi)
     result = compare(twin,5,77,impulse_cap=cap)["robust"]
     assert result["count"] == 2
     assert [o["feasible"] for o in result["options"]] == [True,True,False,False,False]
