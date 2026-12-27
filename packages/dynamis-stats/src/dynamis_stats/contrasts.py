@@ -22,6 +22,8 @@ MAX_FAMILY = 10_000
 
 def _science():
     """Load optional inference dependencies only when inference is requested."""
+    from .registry import require_inference
+    require_inference()
     import numpy as np
     from scipy import stats
 

@@ -40,3 +40,23 @@ def test_binding_keeps_a_named_policy_fixed():
     assert kernel([-12, -10, -8], ratio_scale=True) == 20
     with pytest.raises(ValueError, match="already fixes"):
         kernel([-12, -10, -8], ratio_scale=True, policy="positive-mean/v1")
+
+
+def test_mismatched_provider_refuses_without_disabling_the_core(monkeypatch):
+    np = pytest.importorskip("numpy")
+    monkeypatch.setattr(np, "__version__", "0.0")
+    ref = request(method="contrast.paired")
+    assert "Expected numpy" in registry.REGISTRY.capability(ref)["reason"]
+    with pytest.raises(ImportError, match="Expected numpy"):
+        registry.REGISTRY.bind(ref)
+    assert registry.REGISTRY.bind(request())([1, 2, 3])["mean"] == 2
+
+
+def test_inference_requirements_match_build_and_offline_lock():
+    import tomllib
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    dependencies = tomllib.loads((root / "pyproject.toml").read_text())["project"]["optional-dependencies"]
+    lock = (root / "inference.lock.txt").read_text()
+    assert dependencies["inference"] == [f"{name}=={pin}" for name, pin in registry.INFERENCE.items()]
+    assert all(item in lock for item in dependencies["inference"])

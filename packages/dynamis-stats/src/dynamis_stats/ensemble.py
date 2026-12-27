@@ -181,6 +181,8 @@ def summarize_ensemble(runs, *, quantiles=(0.025, 0.5, 0.975), confidence=0.95):
     reason = 'A complete set of at least two independent replicates is required.'
     if mcse is not None:
         try:
+            from .registry import require_inference
+            require_inference()
             from scipy.stats import t
         except ImportError:
             reason = 'Student-t bounds require the optional pinned inference runtime.'
@@ -209,6 +211,8 @@ def precision_replicates(expected_sd, half_width, *, maximum, confidence=0.95):
     if sd <= 0 or target <= 0 or type(maximum) is not int or not 2 <= maximum <= MAX_REPLICATES or not 0 < level < 1:
         raise ValueError('Require positive inputs, valid confidence, and an approved replicate maximum')
     try:
+        from .registry import require_inference
+        require_inference()
         from scipy.stats import t
     except ImportError as error:
         raise ImportError('Precision planning requires the optional pinned inference runtime') from error
