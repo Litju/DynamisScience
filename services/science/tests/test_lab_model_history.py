@@ -51,3 +51,10 @@ def test_study_matches_people_even_with_decomposition_or_reordered_tables():
     for bad in [rows[:1], [rows[0], rows[0]], [rows[0], ["P00", "a", 2., 1., 3.]]]:
         with pytest.raises(ValueError, match="one contrast"):
             personal_coverage([personal | dict(rows=bad)], np.array([2., 6.]))
+
+
+def test_draw_frequency_is_not_clipped_into_a_forecast_probability():
+    import numpy as np
+    from dynamis_science.lab.models import _chance
+
+    assert [_chance(np.arange(4) < n) for n in range(5)] == [0, 25, 50, 75, 100]

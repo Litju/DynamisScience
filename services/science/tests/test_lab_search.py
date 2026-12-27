@@ -149,6 +149,8 @@ def test_pareto_sweep_honours_average_limits_and_joint_slopes(monkeypatch):
     model = N(exposures=[N(column="load")], cut=dict(persons=["P"]))
     request = search.SearchPlans(model="synthetic", phases=[1], limits=[dict(average_from=90, average_to=110)], **FREE)
     result = search.search(model, N(r=N(outcome="test"), end=0), dict(usable=True, unit="u"), request)
+    assert result["status"] == "EXPLORATORY"
+    assert any("Coverage failed" in c for c in result["cautions"])
     front = next(t for t in result["tables"] if t["title"].startswith("Sampled Pareto"))
     assert len(front["rows"]) == 7
     for total, mean, low, high, tail, dose in front["rows"]:
