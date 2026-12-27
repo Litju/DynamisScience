@@ -156,11 +156,19 @@ class Pool(Request):
     seed: Annotated[int, Field(ge=0, le=2**31)] = 1
 
 
+class EvidenceLink(Request):
+    """One-based evidence prerequisites. No numerical transformation or approval is implied."""
+    requires: list[Annotated[int, Field(strict=True, ge=1, le=5)]] = Field(max_length=5)
+    role: Literal["steward", "methodologist", "computational", "simulation", "critic", "writer"]
+    note: str = Field(max_length=400)
+
+
 class Workflow(Request):
     """Run an ordered set of reviewed analyses on frozen sheet revisions and preserve the handoff."""
     question: str = Field(min_length=5, max_length=500)
     steps: list[analyse.Analyse] = Field(min_length=1, max_length=6)
     handoff: str = Field(default="", max_length=1500)
+    links: list[EvidenceLink] | None = Field(default=None, min_length=1, max_length=6)
 
 
 class Research(Request):
@@ -1147,6 +1155,13 @@ class Lab:
     def _workflow(self, r: Workflow, tick):
         # Preserve exact inputs and outputs together. A refused node publishes nothing.
         outputs, tables, cautions = [], [], []
+        graph = []
+        if r.links is not None:
+            if len(r.links) != len(r.steps):
+                raise Refusal("Assign one evidence record to each analysis.")
+            for i, link in enumerate(r.links, 1):
+                if len(set(link.requires)) != len(link.requires) or any(j >= i for j in link.requires):
+                    raise Refusal("Each dependency must refer to a distinct earlier analysis.")
         if len({canonical(step.model_dump(mode="json")) for step in r.steps}) != len(r.steps):
             raise Refusal("Remove duplicate analyses from the workflow.")
         for index, step in enumerate(r.steps):
@@ -1156,6 +1171,14 @@ class Lab:
             out = self.preview("analyse", step, lambda f: tick((index+f)/len(r.steps)))
             if "worker" in out:
                 out["worker"] = {k:v for k,v in out["worker"].items() if k!="measured"}
+            if r.links is not None:
+                link = r.links[index]
+                # Include upstream receipts so a change invalidates every descendant.
+                node = dict(step=index+1, method=step.run.method, revision=step.sheet,
+                            handoff=link.model_dump(), dependencies=[graph[j-1]["receipt"] for j in link.requires])
+                payload = dict(node=node, analysis={k:v for k,v in out.items() if k not in ("digest","environment")})
+                node["receipt"] = hashlib.sha256(canonical(payload).encode()).hexdigest()
+                graph.append(node)
             outputs.append({k:v for k,v in out.items() if k not in ("digest","environment","tables","cautions")})
             tables.extend(t | dict(title=f"{index+1}. {t['title']}") for t in out["tables"])
             cautions.extend(f"{index+1}. {note}" for note in out["cautions"])
@@ -1167,6 +1190,11 @@ class Lab:
                     tables=tables, cautions=cautions, left_out=0, checks=[], figure=None,
                     reading=r.question + " " + " ".join(node["reading"] for node in outputs),
                     handoff=r.handoff)
+        if graph:
+            body["evidence_graph"] = dict(version=1, analyses=graph)
+            body["cautions"].append("Links document evidence dependencies only. Roles are handoffs, not independent approvals.")
+        else:
+            body["request"].pop("links", None)  # preserve version-one workflow replay
         return dict(digest=self.store.put("workflow",body,"workflow/"+r.question), **rounded(body))
 
     def _research(self, r: Research, tick):

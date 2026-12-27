@@ -174,10 +174,14 @@ let entries = [], record, checked;
 const workflowMethods = new Set([...Object.keys(ADVANCED), 'describe', 'count', 'visits', 'trace']);
 let editing = null;
 let planDraft = {question:'',steps:[],handoff:''}, planPreview = null;
+function emptyLink() { return {requires:[], role:'methodologist', note:''}; }
 function workflowControls() {
   const eligible = workflowMethods.has(answer?.method);
   if (!planDraft.steps.length && !eligible) return '';
   const steps = planDraft.steps.map((step,i)=>`<p>${i+1}. ${esc(TITLES[step.run.method])} · ${esc(step.sheet.slice(0,10))}
+    <label>Handoff role<select data-wf-role="${i}">${pick(['steward','methodologist','computational','simulation','critic','writer'].map(v=>[v,human(v)]),planDraft.links?.[i]?.role || 'methodologist')}</select></label>
+    <label>Evidence note<input maxlength="400" data-wf-note="${i}" value="${esc(planDraft.links?.[i]?.note || '')}"></label>
+    ${planDraft.steps.slice(0,i).map((parent,j)=>`<label class="tick"><input type="checkbox" data-wf-link="${i}" value="${j+1}" ${planDraft.links?.[i]?.requires.includes(j+1)?'checked':''}> Uses evidence from ${j+1} · ${esc(TITLES[parent.run.method])}</label>`).join('')}
     <button class="quiet" data-wf="edit" data-index="${i}">Edit</button>
     <button class="quiet" data-wf="remove" data-index="${i}">Remove</button></p>`).join('');
   return `<div class="rule"><h2>Research workflow</h2>
@@ -197,6 +201,17 @@ document.addEventListener('input', e=>{
   if (e.target.closest('#method')) {
     document.querySelectorAll('[data-wf="replace"],[data-wf="add"],[data-keep]').forEach(b=>b.remove());
     answer=null;
+  }
+  const d=e.target.dataset;
+  const index=d.wfRole ?? d.wfNote ?? d.wfLink;
+  if (index!==undefined) {
+    planDraft.links ??= planDraft.steps.map(emptyLink);
+    const link=planDraft.links[index];
+    if (d.wfRole!==undefined) link.role=e.target.value;
+    if (d.wfNote!==undefined) link.note=e.target.value;
+    if (d.wfLink!==undefined) link.requires=Array.from(document.querySelectorAll(`[data-wf-link="${index}"]:checked`),el=>Number(el.value));
+    planPreview=null;
+    document.querySelector('[data-wf="freeze"]')?.remove();
   }
   if (e.target.dataset.wfText) {
     planDraft[e.target.dataset.wfText] = e.target.value;
@@ -221,14 +236,20 @@ document.addEventListener('click', e=>{
       const result=await post(action==='review'?{do:'review_workflow',request}:{do:'ask',capability:'workflow',request});
       if (JSON.stringify(request)===JSON.stringify(planDraft)) planPreview=result;
     }
-    if (action==='add') planDraft.steps.push(structuredClone(answer.request));
+    if (action==='add') {
+      planDraft.steps.push(structuredClone(answer.request));
+      planDraft.links?.push(emptyLink());
+    }
     if (action==='cancel') editing=null;
     if (action==='replace' && editing!==null) {
       planDraft.steps[editing]=structuredClone(answer.request);
       editing=null;
     }
     if (action==='remove') {
+      if (planDraft.links?.some(link=>link.requires.includes(i+1))) throw Error('Remove dependent links before removing this analysis.');
       planDraft.steps.splice(i,1);
+      planDraft.links?.splice(i,1);
+      planDraft.links?.forEach(link=>{link.requires=link.requires.map(j=>j>i+1?j-1:j);});
       editing=null;
     }
     if (action==='edit') {
