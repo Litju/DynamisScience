@@ -167,6 +167,15 @@ class Workspace:
             db.execute("INSERT INTO events(at, actor, action, status, detail) VALUES(?,?,?,?,?)",
                        (_now(), actor, action, status, canonical(rounded(detail))))
 
+    def export_receipt(self, request: dict) -> dict | None:
+        with self._connect() as db:
+            for (detail,) in db.execute("SELECT detail FROM events WHERE action IN ('export','export_sheet') "
+                                        "AND status='done' ORDER BY id DESC"):
+                event = json.loads(detail)
+                if event.get("request") == request:
+                    return event.get("receipt")
+        return None
+
     def events(self, limit: int = 200) -> list[dict]:
         with self._connect() as db:
             rows = db.execute("SELECT id, at, actor, action, status, detail FROM events ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
