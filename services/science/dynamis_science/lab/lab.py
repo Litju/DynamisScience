@@ -230,6 +230,8 @@ class Lab:
         request = self._checked(capability, request)
         asked = request.model_dump(mode="json")
         try:
+            if actor == "local-agent":
+                tick(0.)
             result = getattr(self, f"_{capability}")(request, tick)
         except (Refusal, KeyError) as error:
             reason = str(error.args[0]) if error.args else str(error)
@@ -435,7 +437,33 @@ class Lab:
             return [dict(digest=d) for d in ([first] if first else []) + [d for d in out if d != first]]
         tables = [q | {k: self.store.get(q["digest"], "sheet")[k] for k in ("name", "columns")} for q in newest("sheet/", r.sheet)]
         fits = [q | dict(name=b["name"], outcome=b["request"]["outcome"], exposures=[e["column"] for e in b["request"]["exposures"]]) for q in newest("model/", r.model) for b in [self.store.get(q["digest"], "fit_model")] if b["request"]["exposures"]]
-        return question.plan(r, tables, fits)
+        plan = question.plan(r, tables, fits)
+        if not plan.get("understood") or plan["missing"]:
+            return plan
+        tool, args = plan["capability"], plan["request"]
+        if tool == "analyse":
+            args = dict(sheet=plan["sheet"], run=args)
+        elif tool == "fit_model":
+            args = dict(sheet=plan["sheet"], **args)
+        elif tool not in ("search_plans", "project_model"):
+            return plan
+        checked = self._checked(tool, args).model_dump(mode="json")
+        return plan | dict(review=dict(question=r.model_dump(mode="json"), tool=tool, inputs=checked))
+
+    def execute_review(self, review: dict, tick=lambda fraction: None) -> dict:
+        """Rebuild the proposal so edited or stale requests need another review."""
+        if not isinstance(review, dict) or not isinstance(review.get("question"), dict):
+            raise Refusal("Review a complete proposal first.")
+        current = self.look("plan_question", review["question"]).get("review")
+        if current is None or canonical(current) != canonical(review):
+            raise Refusal("The proposal changed. Review it again.")
+        inputs = current["inputs"]
+        for key, kind in (("sheet", "sheet"), ("model", "fit_model")):
+            if key in inputs:
+                source = self.store.get(inputs[key], kind)
+                if self.store.latest(f"{key}/{source['name']}") != inputs[key]:
+                    raise Refusal(f"The {key} has changed. Review its latest revision.")
+        return self.call(current["tool"], inputs, actor="local-agent", tick=tick)
 
     def _write_brief(self, r: brief.WriteBrief, tick) -> dict:
         kinds = {o["digest"]: o["kind"] for o in self.store.history()}

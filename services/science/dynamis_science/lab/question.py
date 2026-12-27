@@ -109,7 +109,9 @@ def plan(r: PlanQuestion, sheets: list[dict], models: list[dict]) -> dict:
         if intent == "search":
             goal = "lower" if re.search(r"\b(lower|less|reduce|minimi\w*|lowest)\b", r.question.lower()) else "higher"
             days = n.get("days", 28)
-            phases = [7] * (days // 7) if days % 7 == 0 and 7 <= days <= 56 else [days] if days <= 120 else [days // 4] * 4
+            if not 1 <= days <= 365:
+                return dict(understood=False, declined=True, missing=["duration"], say="Choose a duration from 1 to 365 days.")
+            phases = [7] * (days // 7) if days % 7 == 0 and 7 <= days <= 56 else [days] if days <= 120 else [days // 4 + int(i < days % 4) for i in range(4)]
             return dict(understood=True, declined=False, screen="models", capability="search_plans", request=dict(model=m["digest"], goal=goal, phases=phases), say=f"Look for the plan that makes {m['outcome']} as {'low' if goal == 'lower' else 'high'} as possible in the model “{m['name']}”. Check the limits: they decide much of the answer.", missing=[])
         days = n.get("days", 28)
         if "percent" not in n:
@@ -120,11 +122,18 @@ def plan(r: PlanQuestion, sheets: list[dict], models: list[dict]) -> dict:
                     request=dict(model=m["digest"], days=days, plans=[dict(name="As usual", phases=[dict(days=days, percent=100)]), dict(name=f"{change:g}% of usual", phases=[phase])]))
     if not sheets:
         return dict(understood=True, declined=False, screen="sheet", say="There is no sheet yet. Bring in a table first.", missing=["sheet"], capability="add_sheet", request={})
-    # the sheet that holds most of what is named; the open one wins a tie
+    # Only an explicit selection may break a tie between equally matching sheets.
     hits = [mentioned(r.question, list(s["columns"])) for s in sheets]
     # critical power needs an intensity and a duration, whether they are named or not
     fits = lambda s: intent == "capacity" and all(any(x["unit"] in u for x in s["columns"].values()) for u in (SPEED, SPAN))       # noqa: E731
-    best = max(range(len(sheets)), key=lambda i: (fits(sheets[i]), len(hits[i]), -i))
+    scores = [(fits(sheet), len(hit)) for sheet, hit in zip(sheets, hits)]
+    tied = [i for i, score in enumerate(scores) if score == max(scores)]
+    best = next((i for i in tied if sheets[i]["digest"] == r.sheet), None)
+    if best is None:
+        if len(tied) > 1 and any(hits):
+            return dict(understood=True, declined=False, screen="sheet", capability="view_sheet", request={},
+                        missing=["which sheet"], say="Several sheets match. Open the intended revision and ask again.")
+        best = tied[0]
     s, named = sheets[best], hits[best]
     c = s["columns"]
     number = [x for x in named if c[x]["type"] in ("number", "integer") and c[x]["role"] not in ("subject", "time")]

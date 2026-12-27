@@ -19,7 +19,7 @@ import webbrowser  # noqa: E402
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
 from pathlib import Path  # noqa: E402
 
-from ..lab import Lab  # noqa: E402
+from ..lab import Cancelled, Lab  # noqa: E402
 from ..response import Refusal  # noqa: E402
 from ..synthetic import generate_squad  # noqa: E402
 from .bundle import build, bundle  # noqa: E402
@@ -38,6 +38,7 @@ class Studio:
 
     def __init__(self, folder: str | Path):
         self.lab, self.job, self.lock = Lab(folder), dict(share=None, error="", refused=[]), threading.Lock()
+        self._review_cancel = None
         self._page: tuple = (None, None)
 
     @property
@@ -59,7 +60,7 @@ class Studio:
     def begin(self, work) -> dict:
         """Run ``work`` in the background; the page asks for ``job`` until its share is gone."""
         with self.lock:
-            if self.job["share"] is not None:
+            if self.job["share"] is not None or self._review_cancel is not None:
                 raise Refusal("The lab is still working on the last request.")
             self.job = job = dict(share=0.0, error="", refused=[])
 
@@ -114,6 +115,28 @@ class Studio:
             return look(self.lab, str(body.get("kind")), dict(body.get("request") or {}))
         if action == "save" and body.get("capability") in SAVES:
             return self.lab.call(body["capability"], dict(body.get("request") or {}), actor="studio")
+        if action == "research" and body.get("do") == "cancel_review":
+            with self.lock:
+                if self._review_cancel is not None:
+                    self._review_cancel.set()
+            return {}
+        if action == "research" and body.get("do") == "execute_review":
+            with self.lock:
+                if self._review_cancel is not None or self.job["share"] is not None:
+                    raise Refusal("A job is already running.")
+                self._review_cancel = stop = threading.Event()
+
+            def tick(_):
+                if stop.is_set():
+                    raise Cancelled
+
+            try:
+                return self.lab.execute_review(body.get("review"), tick)
+            except Cancelled:
+                raise Refusal("Cancelled the reviewed request.") from None
+            finally:
+                with self.lock:
+                    self._review_cancel = None
         if action == "research":
             return dict(start=research.start, file=research.from_file, ask=research.ask, export=research.export, result=lambda lab, b: research.result(lab, str(b.get("digest")), str(b.get("kind") or "analyse")))[str(body.get("do"))](*((self.lab,) if body.get("do") == "start" else (self.lab, body)))
         raise Refusal("The studio has no such action.")
