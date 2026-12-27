@@ -40,9 +40,9 @@ DEFAULT_DATASET_ROOT = Path(r"D:\datasets\DynamisScience")
 MIB = 1024 * 1024
 
 
-def _git(*args: str, cwd: Path = REPOSITORY_ROOT) -> str:
+def _git(*args: str, cwd: Path | None = None) -> str:
     completed = subprocess.run(
-        ["git", *args], cwd=cwd, text=True, capture_output=True, check=False
+        ["git", *args], cwd=cwd or REPOSITORY_ROOT, text=True, capture_output=True, check=False
     )
     if completed.returncode:
         raise QaRunError(completed.stderr.strip() or f"git {' '.join(args)} failed")
@@ -52,12 +52,25 @@ def _git(*args: str, cwd: Path = REPOSITORY_ROOT) -> str:
 def _source_state() -> dict[str, Any]:
     changed: dict[str, str] = {}
     status = _git("status", "--porcelain", "--untracked-files=all")
-    for line in status.splitlines():
-        relative = line[3:]
-        if " -> " in relative:
-            relative = relative.rsplit(" -> ", 1)[-1]
+    # -z preserves spaces, Unicode and Git's rename paths without unquoting
+    # human-readable porcelain. A rename/copy has a second path record.
+    result = subprocess.run(
+        ["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
+        cwd=REPOSITORY_ROOT, capture_output=True, check=False,
+    )
+    if result.returncode:
+        raise QaRunError("Could not enumerate source files")
+    records = iter(result.stdout.split(b"\0"))
+    for record in records:
+        if not record:
+            continue
+        relative = os.fsdecode(record[3:])
+        if b"R" in record[:2] or b"C" in record[:2]:
+            next(records, None)
         path = REPOSITORY_ROOT / relative
-        if path.is_file():
+        if path.is_symlink():
+            changed[relative] = hashlib.sha256(b"symlink\0" + os.fsencode(os.readlink(path))).hexdigest()
+        elif path.is_file():
             digest = hashlib.sha256()
             with path.open("rb") as stream:
                 for chunk in iter(lambda: stream.read(8 * MIB), b""):
@@ -68,6 +81,29 @@ def _source_state() -> dict[str, Any]:
         "status": status,
         "changed_file_sha256": changed,
     }
+
+
+def _source_receipt(state: dict[str, Any]) -> dict[str, Any]:
+    encoded = json.dumps(state, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+    return {"schema": "dynamis-source-state@1", "state": state, "sha256": hashlib.sha256(encoded).hexdigest()}
+
+
+def source_state_command(args: argparse.Namespace) -> int:
+    current = _source_receipt(_source_state())
+    if args.receipt:
+        try:
+            package = json.loads(Path(args.receipt).read_text(encoding="utf-8-sig"))
+            receipt = package["source_state_receipt"]
+            if receipt != _source_receipt(receipt["state"]):
+                raise QaRunError("Package source-state receipt has an invalid fingerprint")
+            if package["source_commit"] != receipt["state"]["head"]:
+                raise QaRunError("Package commit differs from its source-state receipt")
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise QaRunError("Package lacks a valid source-state receipt; rebuild historical packages before verification") from exc
+        if receipt != current:
+            raise QaRunError("Package source state differs from the current checkout; rebuild before verification")
+    print(json.dumps(current, sort_keys=True))
+    return 0
 
 
 def _worktree_snapshot() -> list[dict[str, Any]]:
@@ -533,6 +569,9 @@ def recover(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="action", required=True)
+    source = subparsers.add_parser("source-state", help="fingerprint the checkout or verify a package receipt")
+    source.add_argument("--receipt", type=Path)
+    source.set_defaults(handler=source_state_command)
     run = subparsers.add_parser("run", help="allocate, run, measure, and retain until Linear closeout")
     run.add_argument("--issue", required=True)
     run.add_argument("--scratch-parent", default=str(Path(os.environ.get("TEMP", str(Path.home()))) / "dynamisscience-qa"))

@@ -28,6 +28,18 @@ def _database_smoke(data_root: str, response_path: str) -> int:
     return 0
 
 
+def _lab_provenance_smoke(response_path: str) -> int:
+    from dynamis_science.lab.lab import environment
+
+    try:
+        result = environment()
+    except Exception as error:
+        Path(response_path).write_text(json.dumps({"type": type(error).__name__, "message": str(error)}), encoding="utf-8")
+        return 1
+    Path(response_path).write_text(json.dumps(result, sort_keys=True), encoding="utf-8")
+    return 0
+
+
 def main() -> int:
     if len(sys.argv) > 2 and sys.argv[1] == "--qualification-walkthrough":
         import runpy
@@ -40,6 +52,8 @@ def main() -> int:
         return run_files(sys.argv[2], sys.argv[3])
     if len(sys.argv) == 4 and sys.argv[1] == "--database-smoke":
         return _database_smoke(sys.argv[2], sys.argv[3])
+    if len(sys.argv) == 3 and sys.argv[1] == "--lab-provenance-smoke":
+        return _lab_provenance_smoke(sys.argv[2])
     if len(sys.argv) > 1 and sys.argv[1] == "--studio":
         from dynamis_science.lab.studio.__main__ import main as studio_main
 

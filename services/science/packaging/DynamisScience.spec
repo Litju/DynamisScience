@@ -2,6 +2,8 @@
 
 import os
 from pathlib import Path
+
+import dynamis_stats
 from PyInstaller.building.datastruct import TOC
 
 service_root = Path(SPECPATH).resolve().parent
@@ -27,6 +29,12 @@ lab_root = service_root / "dynamis_science" / "lab"
 for found in lab_root.rglob("*"):
     if found.is_file() and "__pycache__" not in found.parts:
         datas.append((str(found), str(found.parent.relative_to(service_root))))
+# Lab result provenance hashes the installed statistics sources via importlib.resources.
+stats_root = Path(dynamis_stats.__file__).resolve().parent
+stats_sources = sorted(stats_root.glob("*.py"))
+if not any(found.name == "registry.py" for found in stats_sources):
+    raise RuntimeError("DynamisStats sources are required for installed result provenance.")
+datas.extend((str(found), "dynamis_stats") for found in stats_sources)
 
 a = Analysis(
     [str(service_root / "scripts" / "desktop_entry.py")],

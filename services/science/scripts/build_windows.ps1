@@ -43,6 +43,9 @@ $runMarker = Get-Content -LiteralPath $runMarkerPath -Raw | ConvertFrom-Json
 if ($runMarker.run_id -ne $qaRunId -or $runMarker.state -ne "RUNNING") {
     throw "QA scratch ownership marker does not match the active run."
 }
+$sourceBefore = (Invoke-Native "Fingerprinting source before packaging" {
+    uv run --no-project --offline --no-python-downloads python (Join-Path $PSScriptRoot "qa_run.py") source-state
+}) -join "`n" | ConvertFrom-Json
 $buildName = "res604-" + (Get-Date -Format "yyyyMMdd-HHmmss") + "-" + [guid]::NewGuid().ToString("N").Substring(0, 8)
 $buildRoot = Join-Path (Join-Path $qaRunRoot "build") $buildName
 $fixtureRoot = Join-Path $buildRoot "fixture-data"
@@ -103,6 +106,12 @@ try {
     )
     if ($TestIdentity) { $innoArgs = @("/DTestIdentity=1") + $innoArgs }
     Invoke-Native "Inno Setup (per-user installer)" { & $isccPath /Qp @innoArgs } | Out-Host
+    $sourceAfter = (Invoke-Native "Fingerprinting source after packaging" {
+        uv run --no-project --offline --no-python-downloads python (Join-Path $PSScriptRoot "qa_run.py") source-state
+    }) -join "`n" | ConvertFrom-Json
+    if ($sourceBefore.sha256 -ne $sourceAfter.sha256) {
+        throw "Source changed during packaging. Discard this candidate and rebuild."
+    }
 
     $bundleBytes = (Get-ChildItem -LiteralPath $bundleRoot -File -Recurse | Measure-Object -Property Length -Sum).Sum
     $installerPath = Join-Path $installerRoot $(if ($TestIdentity) { "DynamisScience-RES621Test-Setup-x64.exe" } else { "DynamisScience-Setup-x64.exe" })
@@ -124,6 +133,7 @@ try {
         source_commit = $sourceCommit
         source_status = $sourceStatus
         source_diff_sha256 = $sourceDiffSha256
+        source_state_receipt = $sourceAfter
         app_version = $AppVersion
         python_version = (Invoke-Native "Python version" { uv run --locked python --version }) -join " "
         pyinstaller_version = (Invoke-Native "PyInstaller version" { uv run --locked python -m PyInstaller --version }) -join " "
@@ -131,6 +141,8 @@ try {
         fixture = "DS-SYNTH-001 generated in an isolated build directory"
         bundle_bytes = [long]$bundleBytes
         installer_bytes = [long]$installer.Length
+        installer_sha256 = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash
+        executable_sha256 = (Get-FileHash -LiteralPath (Join-Path $bundleRoot "DynamisScience.exe") -Algorithm SHA256).Hash
         executable = (Join-Path $bundleRoot "DynamisScience.exe")
         installer = $installer.FullName
     }
