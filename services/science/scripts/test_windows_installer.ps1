@@ -1,7 +1,14 @@
-param([switch]$TestIdentity, [switch]$Rehearsal)
+param([switch]$TestIdentity, [switch]$Rehearsal, [string]$CandidateServiceRoot)
 if ($Rehearsal) { $TestIdentity = $true }
 $ErrorActionPreference = "Stop"
+# Run an updated verifier against a clean, separately checked out candidate.
+# The build receipt must still match that candidate byte for byte.
 $serviceRoot = Split-Path -Parent $PSScriptRoot
+if ($CandidateServiceRoot) {
+    if (!$Rehearsal) { throw "Use an isolated rehearsal identity for separate candidate verification." }
+    $serviceRoot = (Resolve-Path -LiteralPath $CandidateServiceRoot).Path
+}
+$candidateScripts = Join-Path $serviceRoot "scripts"
 $qaRunRoot = $env:DYNAMISSCIENCE_QA_RUN_ROOT
 $qaRunId = $env:DYNAMISSCIENCE_QA_RUN_ID
 if (-not $qaRunRoot -or -not $qaRunId) {
@@ -43,7 +50,7 @@ $packageReceipt = Join-Path $packagingRecord.FullName $receiptName
 if ($Rehearsal -and -not [guid]::TryParseExact($packagingMeasurements.run_identity, "D", [ref]([guid]::Empty))) {
     throw "Missing rehearsal identity."
 }
-uv --quiet run --directory $serviceRoot --no-project --offline --no-python-downloads python (Join-Path $PSScriptRoot "qa_run.py") source-state --receipt $packageReceipt | Out-Null
+uv --quiet run --directory $serviceRoot --no-project --offline --no-python-downloads python (Join-Path $candidateScripts "qa_run.py") source-state --receipt $packageReceipt | Out-Null
 if ($LASTEXITCODE -ne 0) {
     throw "Package source-state verification failed. Historical packages without this receipt must be rebuilt."
 }
@@ -158,7 +165,7 @@ try {
                 if ($studio.HasExited -or (Get-Date) -gt $limit) { throw "Studio failed to open." }
                 Start-Sleep -Milliseconds 200
             }
-            & python -B "$PSScriptRoot/verify_installed_studio.py" $labRoot "$qaRunRoot/studio.json"
+            & python -B "$candidateScripts/verify_installed_studio.py" $labRoot "$qaRunRoot/studio.json"
             if ($LASTEXITCODE) { throw "Installed Studio verification failed." }
         } finally {
             if (!$studio.HasExited) { $studio.Kill(); $studio.WaitForExit() }
@@ -374,8 +381,10 @@ for activity, prefix in {"Walking": "walk", "Running": "run", "Heel drop": "heel
         [Math]::Abs([double]$reliability.result.typical_error - 75.782605988) -gt 1e-6) {
         throw "The packaged reliability worker did not reproduce the RES-619 ICC(3,1) reference."
     }
-    if ($trend.method_version -ne "1.1.0" -or $trend.diagnostics.residual_qq_type -ne "CONDITIONAL_PEARSON") {
-        throw "The packaged MixedLM worker did not record the RES-619 residual definition."
+    # Version 1.1.0 is withdrawn because it could estimate change without repeated athletes.
+    if ($trend.method_version -ne "1.2.0" -or $trend.method_status.state -ne "CURRENT" -or
+        $trend.diagnostics.residual_qq_type -ne "CONDITIONAL_PEARSON") {
+        throw "Expected current MixedLM 1.2.0 with conditional Pearson residuals. Received $($trend.method_version), $($trend.method_status.state), $($trend.diagnostics.residual_qq_type)."
     }
     $benchmarks.res619_scientific_values = @{
         reliability_method_version = $reliability.method_version
