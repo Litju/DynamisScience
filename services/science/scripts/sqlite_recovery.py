@@ -357,12 +357,18 @@ def _hash(path: Path) -> str:
 
 
 def _lab_check(folder: Path) -> dict:
-    from dynamis_science.lab.store import FORMAT, Workspace
+    from dynamis_science.lab.store import FORMAT, SCHEMA, Workspace
 
     database = folder / "lab.sqlite3"
     if not database.is_file():
         raise RecoveryError("Missing Lab database")
-    with closing(_readonly(database)) as db:
+    # A valid user_version and healthy pages do not prove that history and
+    # append-only triggers survived. Compare against the actual format DDL.
+    query = "SELECT type, name, sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' ORDER BY type, name"
+    with closing(_readonly(database)) as db, closing(sqlite3.connect(":memory:")) as reference:
+        reference.executescript(SCHEMA)
+        if db.execute(query).fetchall() != reference.execute(query).fetchall():
+            raise RecoveryError("Incomplete or incompatible Lab schema")
         if db.execute("PRAGMA user_version").fetchone()[0] != FORMAT or db.execute("PRAGMA foreign_key_check").fetchone():
             raise RecoveryError("Unsupported Lab schema or broken references")
     result = Workspace(folder).verify()

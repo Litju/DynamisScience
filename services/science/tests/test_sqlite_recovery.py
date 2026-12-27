@@ -167,3 +167,20 @@ def test_research_restore_to_new_private_root_after_source_removal(monkeypatch, 
     result = restore_database(copy, destination)
     assert result["application_reopen"]["record_counts"]["projects"] == 1
     assert (destination / "reports/frozen.pdf").read_bytes() == b"synthetic report"
+
+@pytest.mark.parametrize("damage", [
+    "DROP TABLE versions", "DROP TABLE events", "DROP TRIGGER objects_update",
+    "DROP TRIGGER versions_delete", "ALTER TABLE events DROP COLUMN detail",
+])
+def test_lab_backup_requires_complete_append_only_schema(tmp_path, damage):
+    from dynamis_science.lab.store import Workspace
+
+    root = tmp_path / "lab"
+    Workspace(root).put("note", {"text": "synthetic"}, "history")
+    with sqlite3.connect(root / "lab.sqlite3") as db:
+        db.execute(damage)
+    db.close()
+    package = tmp_path / "private.dsbackup"
+    with pytest.raises(sqlite_recovery.RecoveryError, match="schema"):
+        sqlite_recovery.backup_workspace(root, package, "lab")
+    assert not package.exists()
