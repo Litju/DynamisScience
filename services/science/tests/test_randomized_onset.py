@@ -140,7 +140,15 @@ def prospective(service,tmp_path,monkeypatch):
     return dict(id=identity, rev1=rev1, athletes=athletes, later=lambda:data(range(4,35),'later.csv'))
 
 
-def conduct(service,s):
+def advance_clock(s, monkeypatch):
+    # The synthetic schedule has elapsed. The fixture remains active through corrections.
+    final = max(datetime.fromisoformat(inv['protocol']['allocation']['configuration']['testing_dates'][-1])
+                for inv in s['athletes'])
+    monkeypatch.setattr(store, '_now', lambda: (final+timedelta(seconds=1)).isoformat())
+
+
+def conduct(service,s,monkeypatch):
+    advance_clock(s, monkeypatch)
     revision=service.attach_workspace_data(s['id'],s['later'](),append=True,confirm_participant_ids=True,
         base_revision=s['rev1'])['active_data_revision_id']
     for inv in s['athletes']:
@@ -174,10 +182,7 @@ def test_prospective_persistence_references_corrections_and_reports(service,pros
     s=prospective
     with pytest.raises(store.ResearchValidation,match='Complete prespecified schedule'):
         run(service,s,s['athletes'][0],s['rev1'])
-    # Advance only the synthetic test clock beyond the final scheduled visit.
-    final = datetime.fromisoformat(s['athletes'][0]['protocol']['allocation']['configuration']['testing_dates'][-1])
-    monkeypatch.setattr(store, '_now', lambda: (final+timedelta(seconds=1)).isoformat())
-    revision=conduct(service,s)
+    revision=conduct(service,s,monkeypatch)
     runs=[run(service,s,inv,revision) for inv in s['athletes']]
     assert runs[0]['result']['inference']['p_value'] == 1/26
     assert runs[1]['result']['inference']['p_value'] == 1

@@ -5,6 +5,7 @@ description = "Native scientific research workstation and Performance OS for Dyn
 requires-python = ">=3.12"
 license = { text = "Proprietary. All rights reserved. See LICENSE." }
 dependencies = [
+  "dynamis-stats==0.1.0",
   "pydantic>=2.10,<3",
   "numpy>=2.2,<3",
   "polars>=1.27,<2",
@@ -18,6 +19,9 @@ dependencies = [
   "openpyxl>=3.1,<4",
   "pyopengl>=3.1,<4",
 ]
+
+[tool.uv.sources]
+dynamis-stats = { path = "../../packages/dynamis-stats" }
 
 [dependency-groups]
 dev = [

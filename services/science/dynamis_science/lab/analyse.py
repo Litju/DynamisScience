@@ -11,6 +11,7 @@ from typing import Annotated, Literal
 
 import numpy as np
 import polars as pl
+from dynamis_stats.contrasts import holm as adjust_holm
 from pydantic import Field
 from scipy import optimize, special, stats
 
@@ -179,11 +180,10 @@ def table(title: str, head: list[str], rows: list[list]) -> dict:
 
 
 def holm(p: list[float]) -> list[float]:
-    order, out, worst = np.argsort(p), [0.0] * len(p), 0.0
-    for i, k in enumerate(order):
-        worst = max(worst, min(1.0, (len(p) - i) * p[k]))
-        out[k] = float(worst)
-    return out
+    try:
+        return adjust_holm(p, family=tuple(f"comparison-{i + 1}" for i in range(len(p))))
+    except ValueError as error:
+        raise Refusal(str(error)) from error
 
 
 def _mean_ci(x: np.ndarray) -> tuple[float | None, float | None]:

@@ -200,7 +200,14 @@ def test_a_result_is_kept_with_its_sheet_and_repeats(tmp_path):
     keyed = lab.call("change_sheet", dict(sheet=sheet["digest"], steps=[dict(do="describe", column="", role="subject")])) if "" in sheet["columns"] else sheet
     ask = dict(sheet=keyed["digest"], run=dict(method="describe", columns=["weight"], by="group"))
     out = lab.call("analyse", ask)
-    assert lab.store.get(out["digest"], "analyse")["sheet"] == keyed["digest"] and lab.call("replay", dict(digest=out["digest"]))["matches"]
+    stored = lab.store.get(out["digest"], "analyse")
+    assert stored["sheet"] == keyed["digest"] and lab.call("replay", dict(digest=out["digest"]))["matches"]
+    from dynamis_stats.registry import REGISTRY, REVISION
+
+    identity = stored["environment"]["dynamis_stats"]
+    assert identity["version"] == REVISION
+    assert identity["catalogue_sha256"] == REGISTRY.catalogue()["catalogue_sha256"]
+    assert len(identity["source_sha256"]) == 64
     zipped = lab.call("export", dict(digest=out["digest"], path=str(tmp_path / "x.zip")))
     import zipfile
     assert zipped["objects"] >= 2 and "No subject column" in zipfile.ZipFile(tmp_path / "x.zip").read("summary.md").decode()
