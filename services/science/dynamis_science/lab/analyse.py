@@ -686,11 +686,14 @@ def mixed(s: Sheet, r: Mixed, tick=lambda f: None) -> dict:
         cautions.append(f"What is left over is still related from one test to the next ({r1:.2f}), so the intervals are too narrow. Turn on “tests close in time resemble each other”.")
     if len(kinds) < 10:
         cautions.append(f"Only {len(kinds)} persons. The spread between persons is uncertain.")
+    normal = _normal_p(out["residual"])
+    if normal is None:
+        cautions.append("The normality check needs 3 to 5,000 nonconstant residuals and was not available here.")
     first = next(i for i in range(1, len(names)))
     parts = [["Spread between persons, SD", between], *([[f"Spread of own slopes for {order[0]}, SD", float(np.sqrt(cov[1, 1]))]] if slopes else []), ["Left over, SD", res], *([["Relation per day of the left over", float(out["serial_phi"])]] if r.serial else [])]
     return _done(f"{_effect(s, r.outcome, rows[first])} From {len(used)} rows of {len(kinds)} persons.",
                  [table(f"Common effects on {s.label(r.outcome)}", ["Effect", "Estimate", "Low 95%", "High 95%", "df", "p"], rows), table("Spread", ["Part", "Value"], parts)], lost, [*cautions, NOT_CAUSAL],
-                 [dict(name="Normal left over (Shapiro-Wilk p)", rows=[[float(out["normality_p"])]]), dict(name="Left over, relation from one test to the next", rows=[[r1]])],
+                 [dict(name="Normal left over (Shapiro-Wilk p)", rows=[[normal]]), dict(name="Left over, relation from one test to the next", rows=[[r1]])],
                  dict(kind="persons", x=order[0], y=r.outcome, subject=s.subject, line=_line(s, used, order[0], rows[0][1], rows[1][1])), persons=len(kinds), own_slopes=bool(slopes), worker=proof)
 
 
