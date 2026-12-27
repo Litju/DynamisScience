@@ -1001,11 +1001,19 @@ class _ReadOnly:
         return hashlib.sha256(value).hexdigest()
 
 
+def presentation(body: dict) -> dict:
+    """Only the stored source and replay may see the original withdrawn fields."""
+    reasons = withdrawn_from(body)
+    return _without_withdrawn_probabilities(body) | {"withdrawn": reasons} if reasons else body
+
+
 def withdrawn_from(body: dict) -> list[str]:
     """Why numbers inside a saved record must no longer be used. The record itself is never changed."""
+    if body.get("withdrawn") == [squad.BELOW_WITHDRAWN]:
+        return [squad.BELOW_WITHDRAWN]
     has_withdrawn = any(
         "below_count" in outcome or any("chance_below" in row for row in outcome.get("athletes", []))
-        for outcome in body.get("outcomes", [])
+        for outcome in body.get("outcomes", []) if isinstance(outcome, dict)
     )
     return [squad.BELOW_WITHDRAWN] if has_withdrawn else []
 
