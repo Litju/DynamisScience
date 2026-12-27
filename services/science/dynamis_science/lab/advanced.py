@@ -8,6 +8,96 @@ from .sheets import Ref
 from .squad import Request
 
 
+class Alignment(Request):
+    """Align two sampled signals within one participant and trial. Enter the signed correction added to channel B times."""
+    method: Literal["alignment"] = "alignment"
+    participant: str = Field(min_length=1,max_length=120)
+    trial_column: Ref
+    trial_value: str = Field(min_length=1,max_length=120)
+    known_seconds: Ref
+    reference_signal: Ref
+    second_signal: Ref
+    reference_source: str = Field(min_length=3,max_length=200)
+    second_source: str = Field(min_length=3,max_length=200)
+    frame_and_sign: str = Field(min_length=3,max_length=200)
+    synchronization_record: str = Field(min_length=5,max_length=300)
+    correction_seconds: float = Field(ge=-3600,le=3600)
+    cutoff_seconds: float = Field(gt=0)
+    maximum_gap_seconds: float = Field(gt=0)
+    continuous_channels: bool = False
+
+
+def alignment(s, r, tick):
+    from bisect import bisect_left
+    from math import isfinite
+    import polars as pl
+    if not r.continuous_channels:
+        raise Refusal("Confirm continuous signals. Never interpolate events, categories or counts.")
+    person = s.person()
+    names = [person,r.trial_column,s.time,r.known_seconds,r.reference_signal,r.second_signal]
+    if "__source_ordinal" in names or not s.time or len(set(names)) != 6 or len(s.frame)>100000:
+        raise Refusal("Choose distinct channels and a time role on at most 100000 rows.")
+    s.category(r.trial_column,100000)
+    units = [s.columns[s.number(name)]["unit"] for name in names[2:]]
+    if units[:2]!=["s","s"] or not all(units):
+        raise Refusal("Use seconds for both clocks and specify both signal units.")
+    selected = s.frame.select(names).with_row_index("__source_ordinal").filter(
+        (pl.col(person).cast(pl.String)==r.participant) &
+        (pl.col(r.trial_column).cast(pl.String)==r.trial_value)
+    ).select(["__source_ordinal",*names[2:]])
+    if not 1 <= len(selected) <= 20000:
+        raise Refusal("Select a single trial with 1 to 20000 source rows.")
+    a, b = [], []
+    delayed = 0
+    for i,(index,t,known,x,y) in enumerate(selected.iter_rows()):
+        if i%256==0:
+            tick(.4*i/len(selected))
+        if known is None or not isfinite(known) or known<0:
+            raise Refusal("Every selected row needs a knowledge time on the reference clock.")
+        if known>r.cutoff_seconds:
+            delayed+=1
+            continue
+        if t is None or not isfinite(t) or (x is None)==(y is None):
+            raise Refusal("Enter an event time and exactly one measurement per source row.")
+        dest, value, event = (a,x,t) if x is not None else (b,y,t+r.correction_seconds)
+        if not isfinite(value) or not 0<=event<=known or (dest and event<=dest[-1][0]):
+            raise Refusal("Check clock correction, knowledge times, duplicates and acquisition order.")
+        dest.append((event,value,known,index+1))
+    if min(len(a),len(b))<2:
+        raise Refusal("Require two available samples per channel.")
+    times = [row[0] for row in b]
+    rows, interpolated = [], 0
+    for i,(event,x,known,index) in enumerate(a):
+        if i%256==0:
+            tick(.4+.6*i/len(a))
+        j = bisect_left(times,event)
+        if j==len(b) or (j==0 and times[j]!=event):
+            raise Refusal("No extrapolation. Every reference sample needs support from the second channel.")
+        lo = hi = b[j]
+        if times[j]!=event:
+            lo=b[j-1]
+            gap=hi[0]-lo[0]
+            if gap>r.maximum_gap_seconds:
+                raise Refusal("Interpolation would cross the specified gap limit.")
+            fraction=(event-lo[0])/gap
+            y=(1-fraction)*lo[1]+fraction*hi[1]
+            interpolated+=1
+        else:
+            y=hi[1]
+        if not isfinite(y):
+            raise Refusal("Interpolation is outside the numerical range.")
+        rows.append([event,x,y,max(known,lo[2],hi[2]),index,lo[3],hi[3],hi[0]-lo[0]])
+    tick(1.)
+    return report(f"{len(a)} aligned samples, {interpolated} interpolated. {delayed} rows unavailable at cutoff.",
+        [("Alignment audit",["Reference","Second","Interpolated","Unavailable"],[[len(a),len(b),interpolated,delayed]]),
+         ("Reference clock",["Seconds",s.label(r.reference_signal),s.label(r.second_signal),"Known by (s)",
+          "Reference row","Left row","Right row","Gap (s)"],rows)],
+        ["Single trial with a constant clock offset. Verify calibration, drift, bandwidth and frame independently.",
+         "Linear interpolation uses both brackets. Use the latest knowledge time for downstream decisions.",
+         "Rows are one-based on the selected sheet revision. No filtering, causal inference or independence assumed."],
+        alignment_version="linear-as-of/1")
+
+
 class Agreement(Request):
     """Compare two readings taken together at each visit. Differences are second minus first."""
     method: Literal["paired_agreement"] = "paired_agreement"
@@ -133,4 +223,4 @@ def functional(s, r, **_):
                    "Descriptive modes only. No pointwise significance or causal interpretation."])
 
 
-METHODS = dict(functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
+METHODS = dict(alignment=alignment, functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
