@@ -63,6 +63,37 @@ def _files(body) -> set[str]:
     return named.union(*map(_files, body.values()))
 
 
+def references(kind: str, body: dict, kinds: dict[str, str]) -> set[str]:
+    """Resolve scientific edges, including inputs omitted from filtered results."""
+    found = set()
+
+    def require(key, expected):
+        if not isinstance(key, str) or key not in kinds or (expected and kinds[key] != expected):
+            raise IntegrityError(f"Missing or incompatible {expected or 'parent'} reference in {kind}.")
+        found.add(key)
+
+    required = {"analyse": ("sheet",), "fit_model": ("sheet",), "twin": ("dataset",),
+                "analyse_experiment": ("experiment", "sheet"), "project_model": ("model",),
+                "search_plans": ("model",), "simulation": ("twin",), "sensitivity": ("twin",),
+                "stress": ("twin",), "sweep": ("twin",)}
+    if any(key not in body for key in required.get(kind, ())):
+        raise IntegrityError(f"Incomplete lineage in {kind}.")
+    for record in (body, body.get("request", {})):
+        for key, expected in (("dataset", "dataset"), ("sheet", "sheet"), ("twin", "twin"),
+                              ("model", "fit_model"), ("experiment", "register_experiment"),
+                              ("pool", "pool"), ("exposure_sheet", "sheet")):
+            if record.get(key) is not None:
+                require(record[key], expected)
+        for key, expected in (("twins", "twin"), ("pools", "pool"), ("results", None)):
+            if key == "results" and (kind != "write_brief" or record is body):
+                continue
+            for digest in record.get(key, []):
+                require(digest, expected)
+    for parent in body.get("parents", []):
+        require(parent, {"sheet": "sheet", "fit_model": "sheet", "search_plans": "fit_model"}.get(kind))
+    return found
+
+
 class Workspace:
     def __init__(self, folder: str | Path):
         self.folder = Path(folder).resolve()
@@ -136,6 +167,15 @@ class Workspace:
             db.execute("INSERT INTO events(at, actor, action, status, detail) VALUES(?,?,?,?,?)",
                        (_now(), actor, action, status, canonical(rounded(detail))))
 
+    def export_receipt(self, request: dict) -> dict | None:
+        with self._connect() as db:
+            for (detail,) in db.execute("SELECT detail FROM events WHERE action IN ('export','export_sheet') "
+                                        "AND status='done' ORDER BY id DESC"):
+                event = json.loads(detail)
+                if event.get("request") == request:
+                    return event.get("receipt")
+        return None
+
     def events(self, limit: int = 200) -> list[dict]:
         with self._connect() as db:
             rows = db.execute("SELECT id, at, actor, action, status, detail FROM events ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
@@ -154,12 +194,14 @@ class Workspace:
         """Re-hash everything; also reports damage SQLite itself can detect."""
         with self._connect() as db:
             sqlite = db.execute("PRAGMA integrity_check").fetchone()[0]
-            digests = [r[0] for r in db.execute("SELECT digest FROM objects")]
+            digests = dict(db.execute("SELECT digest, kind FROM objects"))
         bad, needed = [], set()
         for digest in digests:
             try:
-                needed |= _files(self.get(digest))
-            except IntegrityError:
+                body = self.get(digest)
+                needed |= _files(body)
+                references(digests[digest], body, digests)
+            except (IntegrityError, TypeError, AttributeError, ValueError):
                 bad.append(digest)
         blobs = [p for p in (self.folder / "blobs").iterdir() if p.suffix != ".partial"]
         for path in blobs:

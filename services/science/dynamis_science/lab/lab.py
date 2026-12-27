@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import platform
+import tempfile
 import zipfile
 from dataclasses import asdict
 from datetime import date
@@ -29,7 +30,7 @@ from .comeback import Comeback
 from .monitor import AfterMatch, Loads, Programme, RealChange
 from .response import LOAD_FREE, Limit, Priors, Refusal
 from .squad import Forecast, Rank, Request, SessionValue, SquadSimulate, SquadSweep
-from .store import Workspace, canonical, rounded
+from .store import IntegrityError, Workspace, _files, canonical, references, rounded
 
 RANGE_MARGIN = 0.15   # tolerated departure from the athlete's observed 7- and 28-day dose range
 MAX_HORIZON = 84
@@ -241,7 +242,10 @@ class Lab:
         except Cancelled:
             self.store.log(actor, capability, "cancelled", dict(request=asked))
             raise
-        self.store.log(actor, capability, "done", dict(request=asked, result=result.get("digest")))
+        detail = dict(request=asked, result=result.get("digest"))
+        if capability in ("export", "export_sheet"):
+            detail["receipt"] = self.export_receipt(Path(asked["path"]))
+        self.store.log(actor, capability, "done", detail)
         return result
 
     # data -------------------------------------------------------------------------------------
@@ -406,6 +410,17 @@ class Lab:
         origins = {self.store.get(d, "sheet")["origin"] for d in parents}
         return self._put_sheet(r.name, frame, columns, parents=parents, origin=origins.pop() if len(origins) == 1 else "MIXED", rights=self._rights(parents), set_aside=[], made=dict(how="sql", sql=r.sql, sheets=r.sheets, time_zone="UTC"))
 
+    @staticmethod
+    def export_receipt(path: Path) -> dict:
+        files = [path] if path.suffix == ".zip" else [path, path.with_name(path.name + ".about.json")]
+        hashes = {}
+        for item in files:
+            if not item.is_file() or item.is_symlink():
+                raise Refusal("Missing or linked export file.")
+            with item.open("rb") as stream:
+                hashes[item.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+        return dict(format=2, files=hashes)
+
     def _export_sheet(self, r: sheets.ExportSheet, tick) -> dict:
         path, body = Path(r.path), self.store.get(r.sheet, "sheet")
         self._check_source(body, exporting=True)
@@ -415,8 +430,18 @@ class Lab:
         if path.exists() or about.exists():
             raise Refusal(f"{path.name} already exists; choose another name.")
         raw = sheets.write(*self.sheet(r.sheet), path.suffix.lower())
-        path.write_bytes(raw)
-        about.write_text(json.dumps(dict(digest=r.sheet, file=path.name, sha256=hashlib.sha256(raw).hexdigest(), **body), indent=2, ensure_ascii=False), "utf-8")
+        metadata = json.dumps(dict(digest=r.sheet, file=path.name, sha256=hashlib.sha256(raw).hexdigest(), **body), indent=2, ensure_ascii=False)
+        with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+            data = Path(folder) / path.name
+            info = Path(folder) / about.name
+            data.write_bytes(raw)
+            info.write_text(metadata, "utf-8")
+            about.hardlink_to(info)
+            try:
+                path.hardlink_to(data)
+            except OSError:
+                about.unlink()
+                raise
         return dict(path=str(path), about=str(about), sha256=hashlib.sha256(raw).hexdigest(), rows=body["rows"])
 
     def _analyse(self, r: analyse.Analyse, tick) -> dict:
@@ -1058,9 +1083,10 @@ class Lab:
                 raise Refusal("Unstated origin is quarantined. Re-admit with permission.")
             if kinds[digest] in ("sheet", "dataset"):
                 self._check_source(chain[digest], exporting=exporting)
-            queue += [chain[digest][k] for k in ("twin", "dataset", "sheet", "model", "experiment") if k in chain[digest]] + chain[digest].get("twins", []) + chain[digest].get("parents", [])
-            asked = chain[digest].get("request", {})
-            queue += [asked["pool"]] if asked.get("pool") else asked.get("pools", [])
+            try:
+                queue.extend(references(kinds[digest], chain[digest], kinds))
+            except IntegrityError as error:
+                raise Refusal(str(error)) from error
         return chain
 
     def _export(self, r: Export, tick) -> dict:
@@ -1071,27 +1097,38 @@ class Lab:
             raise Refusal(f"{path.name} already exists; choose another name.")
         kinds = {o["digest"]: o["kind"] for o in self.store.history()}
         chain = self._lineage([r.digest], kinds, exporting=True)
-        temporary = path.with_suffix(".partial")
-        with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as bundle:
-            for digest, body in chain.items():
-                name = f"{kinds[digest]}-{digest}.json"
-                withdrawn = withdrawn_from(body)
-                if withdrawn:
-                    view = _without_withdrawn_probabilities(body)
-                    bundle.writestr(f"views/{name}", canonical({
-                        "source_digest": digest,
-                        "withdrawn": withdrawn,
-                        "record": view,
-                    }))
-                else:
-                    bundle.writestr(f"objects/{name}", canonical(body))
-            bundle.writestr("summary.md", summary_text(chain[r.digest], kinds[r.digest], r.digest))
-            bundle.writestr("README.txt", "Each file in objects/ is named using the SHA-256 of its kind, a newline, and its JSON. "
-                            "Files in views/ omit withdrawn probabilities and identify the original workspace record by source_digest. "
-                            "The source digest identifies the historical record, not the view bytes. "
-                            "Twins contain the daily doses and test means they were fitted to, with athlete codes. "
-                            "The original files are referenced by digest and are not included.\n")
-        temporary.replace(path)
+        with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+            temporary = Path(folder) / "evidence.zip"
+            with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as bundle:
+                hashes = {}
+
+                def add(name, value):
+                    raw = value.encode() if isinstance(value, str) else value
+                    hashes[name] = hashlib.sha256(raw).hexdigest()
+                    bundle.writestr(name, raw)
+
+                blobs = set()
+                for digest, body in chain.items():
+                    name = f"{kinds[digest]}-{digest}.json"
+                    if withdrawn := withdrawn_from(body):
+                        add(f"views/{name}", canonical(dict(source_digest=digest, withdrawn=withdrawn,
+                                                          record=_without_withdrawn_probabilities(body))))
+                    else:
+                        add(f"objects/{name}", canonical(body))
+                    blobs.update(_files(body))
+                synthetic = all(body.get("origin") == "SYNTHETIC" for body in chain.values())
+                for blob in sorted(blobs):
+                    data = self.store.get_blob(blob)
+                    if synthetic:
+                        add(f"blobs/{blob}", data)
+                add("summary.md", summary_text(chain[r.digest], kinds[r.digest], r.digest))
+                add("README.txt", "Objects are identified by SHA-256 of kind, newline and canonical JSON. "
+                    "Views omit withdrawn probabilities and retain only the historical source identity. "
+                    "Only wholly synthetic chains include source bytes. Other inputs require separate authorized access. "
+                    "Records may contain athlete codes and measurements. Keep private.\n")
+                bundle.writestr("manifest.json", canonical(dict(format=2, root=r.digest, sha256=hashes,
+                                                               external_blobs=[] if synthetic else sorted(blobs))))
+            path.hardlink_to(temporary)
         return dict(path=str(path), objects=len(chain))
 
 
