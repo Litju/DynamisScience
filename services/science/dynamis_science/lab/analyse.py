@@ -11,8 +11,8 @@ from typing import Annotated, Literal
 
 import numpy as np
 import polars as pl
-from dynamis_stats.contrasts import holm as adjust_holm
-from dynamis_stats.descriptive import MAX_VALUES as STATS_SAMPLE_LIMIT, quantile as sample_quantile
+from dynamis_stats.registry import REGISTRY, REVISION, SCHEMA_VERSION
+from dynamis_stats.descriptive import MAX_VALUES as STATS_SAMPLE_LIMIT
 from pydantic import Field
 from scipy import optimize, special, stats
 
@@ -144,6 +144,19 @@ class Sheet:
     def __init__(self, frame: pl.DataFrame, columns: dict[str, dict]):
         self.frame, self.columns, self.subject, self.time = frame, columns, role(columns, "subject"), role(columns, "time")
 
+        self.providers = []
+
+    def statistic(self, method, units, *args, policy="default/v1", **options):
+        reference = dict(schema_version=SCHEMA_VERSION, method=method, method_version="1.0.0",
+                         policy=policy, units=units)
+        try:
+            value = REGISTRY.bind(reference)(*args, **options)
+        except (ValueError, ImportError, OverflowError) as error:
+            raise Refusal(f"{method}: {error}") from error
+        self.providers.append(dict(provider="dynamis-stats", version=REVISION, reference=reference,
+                                   kernel=REGISTRY.resolve(reference).kernel, inputs=len(args[0])))
+        return value
+
     def number(self, name: str) -> str:
         if name not in self.columns:
             raise Refusal(f"There is no column {name!r}.")
@@ -180,11 +193,8 @@ def table(title: str, head: list[str], rows: list[list]) -> dict:
     return dict(title=title, head=head, rows=rows)
 
 
-def holm(p: list[float]) -> list[float]:
-    try:
-        return adjust_holm(p, family=tuple(f"comparison-{i + 1}" for i in range(len(p))))
-    except ValueError as error:
-        raise Refusal(str(error)) from error
+def holm(s: Sheet, p: list[float]) -> list[float]:
+    return s.statistic("multiplicity.holm", ["1"], p, family=tuple(f"comparison-{i + 1}" for i in range(len(p))))
 
 
 def _mean_ci(x: np.ndarray) -> tuple[float | None, float | None]:
@@ -252,10 +262,16 @@ def describe(s: Sheet, r: Describe, **_) -> dict:
                 low, high = _mean_ci(persons)
             stats_row = [None] * 7
             if len(x):
-                # Polars uses the same linear convention for sheets above the library's bounded sample size.
-                quartiles = ([sample_quantile(x, p) for p in (.25, .75)] if len(x) <= STATS_SAMPLE_LIMIT
-                             else [x.quantile(p, "linear") for p in (.25, .75)])
-                stats_row = [x.mean(), x.std(), x.median(), *quartiles, x.min(), x.max()]
+                unit = s.columns[c]["unit"] or "unspecified"
+                if len(x) <= STATS_SAMPLE_LIMIT:
+                    summary = s.statistic("descriptive.sample", [unit], x)
+                    stats_row = [summary["mean"], summary["sd"], summary["median"], *summary["quartiles"],
+                                 summary["minimum"], summary["maximum"]]
+                else:
+                    s.providers.append(dict(provider="polars", version=pl.__version__, inputs=len(x),
+                                            reference=dict(method="describe.large", policy="linear-type7/sample-sd/v1", units=[unit])))
+                    stats_row = [x.mean(), x.std(), x.median(), x.quantile(.25, "linear"), x.quantile(.75, "linear"), x.min(), x.max()]
+                s.providers[-1].update(column=c, group=str(level) if by else None)
             rows.append([s.label(c), *([str(level)] if by else []), len(x), part[c].null_count(),
                          len(persons) if persons is not None else None, *stats_row, low, high])
     if repeated_people:
@@ -322,7 +338,7 @@ def relate(s: Sheet, r: Relate, **_) -> dict:
             p = float(2 * stats.t.sf(abs(c) * np.sqrt(df / max(1e-300, 1 - c * c)), df))
             half, z = stats.norm.ppf(.975) * (1.03 if r.ranks else 1) / np.sqrt(max(1, df - 1)), np.arctanh(min(max(c, -1 + 1e-12), 1 - 1e-12))
             rows.append([a, b, len(x), c, float(np.tanh(z - half)), float(np.tanh(z + half)), p])
-    adjusted = holm([row[-1] for row in rows])
+    adjusted = holm(s, [row[-1] for row in rows])
     rows = [row + [q] for row, q in zip(rows, adjusted)]
     best = max(rows, key=lambda x: abs(x[3]))
     if len(rows) > 1:
@@ -423,7 +439,7 @@ def compare(s: Sheet, r: Compare, **_) -> dict:
                 se = np.sqrt(1 / len(x) + g * g / (2 * len(x)))
                 rows.append([f"{levels[j]} minus {levels[i]}", len(x), len(x), float(x.mean()), low, high, float(stats.ttest_1samp(x, 0).pvalue), float(g), float(g - 1.96 * se), float(g + 1.96 * se), float(stats.wilcoxon(x).pvalue), _matters(low, high, r.smallest)])
         if len(rows) > 1:
-            for row, q in zip(rows, holm([row[6] for row in rows])):
+            for row, q in zip(rows, holm(s, [row[6] for row in rows])):
                 row[6] = q
             cautions.append("p values of the pairs are adjusted (Holm); their intervals are not.")
         how = "The same persons in every condition. Paired t test"
@@ -558,7 +574,7 @@ def adjust(s: Sheet, r: Adjust, **_) -> dict:
             gap, se = float(means[j] - means[i]), float(np.sqrt(cov[i, i] + cov[j, j] - 2 * cov[i, j]))
             rows.append([f"{levels[j]} minus {levels[i]}", float(groups[j].mean() - groups[i].mean()), *map(float, raw.confidence_interval(.95)), gap, gap - t * se, gap + t * se, float(2 * stats.t.sf(abs(gap / se), n - p)), _matters(gap - t * se, gap + t * se, r.smallest)])
     if len(rows) > 1:
-        for row, q in zip(rows, holm([row[7] for row in rows])):
+        for row, q in zip(rows, holm(s, [row[7] for row in rows])):
             row[7] = q
         cautions.append("p values of the pairs are adjusted (Holm); their intervals are not.")
     bends = []
@@ -740,15 +756,14 @@ def reliability(s: Sheet, r: Reliability, **_) -> dict:
         M = np.log(M)
     row, col, grand = M.mean(1, keepdims=True), M.mean(0), M.mean()
     E = M - row - col + grand
-    msr, msc, mse = k * ((row - grand) ** 2).sum() / (n - 1), n * ((col - grand) ** 2).sum() / (k - 1), (E ** 2).sum() / ((n - 1) * (k - 1))
-    if mse <= 0 or msr <= 0:
-        raise Refusal("The trials are identical or do not vary, so there is no error to estimate.")
-    df, F = (n - 1) * (k - 1), msr / mse
-    icc = (msr - mse) / (msr + (k - 1) * mse)
-    fl, fh = F / stats.f.ppf(.975, n - 1, df), F * stats.f.ppf(.975, df, n - 1)
-    agree = (msr - mse) / (msr + (k - 1) * mse + k * (msc - mse) / n)
-    te, back = np.sqrt(mse), (lambda v: 100 * (np.exp(v) - 1)) if r.log else float
-    low, high = (te * np.sqrt(df / stats.chi2.ppf(q, df)) for q in (.975, .025))
+    units = ["ln ratio" if r.log else s.columns[y]["unit"] or "unspecified"]
+    consistency = s.statistic("reliability.icc.consistency", units, M, policy="consistency")
+    agreement = s.statistic("reliability.icc.agreement", units, M, policy="agreement", interval=False)
+    icc, agree = consistency["icc"], agreement["icc"]
+    msc, mse = consistency["ms_occasion"], consistency["ms_error"]
+    df, te = (n - 1) * (k - 1), consistency["sem"]
+    low, high = consistency["error_interval"]
+    back = (lambda v: 100 * (np.exp(v) - 1)) if r.log else float
     unit = "%" if r.log else s.columns[y]["unit"] or "same unit"
     shift = float(stats.f.sf(msc / mse, k - 1, df))
     pairs = []
@@ -766,7 +781,7 @@ def reliability(s: Sheet, r: Reliability, **_) -> dict:
     mdc = float(back(1.96 * np.sqrt(2) * te))
     return _done(f"Typical error {_fmt(back(te))} {unit}. A single change of less than {_fmt(mdc)} {unit} may be noise alone.",
                  [table("Reliability", ["Measure", "Value", "Low 95%", "High 95%"], [[f"Typical error, {unit}", float(back(te)), float(back(low)), float(back(high))], [f"Smallest detectable change, 95%, {unit}", mdc, float(back(1.96 * np.sqrt(2) * low)), float(back(1.96 * np.sqrt(2) * high))],
-                                                                                 ["Intraclass correlation (3,1), consistency", float(icc), float((fl - 1) / (fl + k - 1)), float((fh - 1) / (fh + k - 1))], ["Intraclass correlation (2,1), agreement", float(agree), None, None]]),
+                                                                                 ["Intraclass correlation (3,1), consistency", float(icc), *consistency["interval"]], ["Intraclass correlation (2,1), agreement", float(agree), None, None]]),
                   table(f"Change between trials, {unit}", ["Trials", "Mean change", "Low 95%", "High 95%", "Limits of agreement, low", "high"], pairs)], lost, cautions,
                  [dict(name="Trials differ in their mean, p", rows=[[shift]]), dict(name="Error grows with the value, rank correlation and p", rows=[[float(grows.statistic), float(grows.pvalue)]])], dict(kind="groups", x=by, y=y, subject=who, paired=True), persons=n)
 
@@ -917,4 +932,6 @@ def run(frame: pl.DataFrame, columns: dict[str, dict], request, tick=lambda f: N
         warnings.simplefilter("ignore")
         asked = request.model_dump()
         one_protocol(frame, columns, {x for v in asked.values() for x in (v if isinstance(v, list) else [v]) if isinstance(x, str)})
-        return RUN[request.method](Sheet(frame, columns), request, tick=tick)
+        sheet = Sheet(frame, columns)
+        result = RUN[request.method](sheet, request, tick=tick)
+        return result | {"providers": sheet.providers} if sheet.providers else result

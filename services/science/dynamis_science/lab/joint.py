@@ -17,7 +17,7 @@ from .analyse import NOT_CAUSAL, Respond, Sheet, _done, _fmt, table
 from .models import Exposure, FitModel, Fitted, Panel, _interval, crps, later
 from .response import Refusal
 
-VERSION = "joint@1.0.1"       # 1.0.1 changes words and cautions only; the study of 1.0.0 holds for its numbers
+VERSION = "joint@1.1.0"
 MIN_PERSONS, MIN_GROUP, MIN_NUMBER = 12, 8, 20       # persons in all, in a group that is reported, and for a number that may change the response
 DRAWS, WARM, THIN = 1000, 1500, (12, 36)
 
@@ -183,6 +183,25 @@ def _nobody(who: Moderators) -> Moderators:
 
 
 def run(s: Sheet, r: Respond, tick=lambda f: None) -> dict:
+    return _compute(s, r, tick)
+
+
+def _eligibility(cuts, who):
+    """Apply the fixed known-truth limits before a chain can start."""
+    people = sorted({p for c in cuts for p in c["persons"]})
+    if len(people) < MIN_PERSONS:
+        raise Refusal(f"This model needs at least {MIN_PERSONS} persons with repeated tests and recorded exposure.")
+    who.code(people)
+    if len({tuple(n.split(", per ")[0] for n in c["names"]) for c in cuts}) > 1:
+        raise Refusal("Some group has no tests of one of the outcomes. Leave that outcome or that group out.")
+    if any(len(groups) > 2 for groups in who.groups.values()) or len(who.names) > 1:
+        raise Refusal("Joint response withheld for more than two groups or multiple moderators. The family of comparisons lacks error control.")
+    keys = [set(c["tests"].select("_who", "_t").iter_rows()) for c in cuts]
+    if any(key != keys[0] for key in keys[1:]):
+        raise Refusal("Joint response withheld for unmatched test dates. Selective missingness can invalidate the intervals. Analyse each outcome separately.")
+
+
+def _compute(s: Sheet, r: Respond, tick=lambda f: None, *, study_only=False, judge=True):
     s.person()
     if not s.time:
         raise Refusal("Say which column holds the time first.")
@@ -198,8 +217,10 @@ def run(s: Sheet, r: Respond, tick=lambda f: None) -> dict:
     exposures = [Exposure(column=e, fades_from=r.fades_from, fades_to=r.fades_to) for e in r.exposures]
     panels = [Panel((sheet, s.columns), (sheet, s.columns), FitModel(sheet="x", name="x", outcome=o, exposures=exposures, shared=held, drift=r.drift, hold_out=r.hold_out)) for o in r.outcomes]
     cuts = [p.cut() for p in panels]
+    if not study_only:
+        _eligibility(cuts, who)
     fits, out, proof, persons = _fit(panels, cuts, who, r, r.seed, lambda t: tick(.35 * t))
-    checked = _judge(panels, who, r, lambda t: tick(.35 + .65 * t))
+    checked = _judge(panels, who, r, lambda t: tick(.35 + .65 * t)) if judge else dict(done=False, why="not evaluated in this study")
     who.code(persons)       # back to everybody, after the shorter fits
     D, O, K = len(out["log_posterior"]), len(r.outcomes), len(r.exposures)
     responses, differences, links, spread, cautions, sure = [], [], [], [], [], []
@@ -289,8 +310,10 @@ def run(s: Sheet, r: Respond, tick=lambda f: None) -> dict:
     tables = [table("Response to 10% more for a long time", ["Outcome", "Exposure", "Persons who", "Persons", *ranges], responses)]
     if differences:
         tables.append(table("Differences in response", ["Outcome", "Exposure", "Difference", *ranges], differences))
-    if links:
+    if links and study_only:
         tables.append(table("What moves together (correlation, −1 to 1)", ["Outcomes", "Link", "Persons with both", *ranges], links))
+    if links and not study_only:
+        cautions.append("Cross-outcome correlations withheld. Level and same-day scatter intervals missed coverage targets and response covariance can be weakly identified.")
     tables.append(table("Spread, fading and scatter", ["Outcome", "Part", *ranges], spread))
     if about:
         tables.append(table("What else differs between the groups", ["Group", "Persons", *(f"Tests of {o}" for o in r.outcomes), *(f"Usual {e} per day" for e in r.exposures), "Reported"], about))
