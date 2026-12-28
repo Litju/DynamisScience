@@ -11,6 +11,7 @@ from typing import Annotated, Literal
 
 import numpy as np
 import polars as pl
+from dynamis_stats.contracts import REQUEST_SCHEMA, evaluate
 from dynamis_stats.registry import REGISTRY, REVISION, SCHEMA_VERSION
 from dynamis_stats.descriptive import MAX_VALUES as STATS_SAMPLE_LIMIT
 from pydantic import Field
@@ -146,16 +147,23 @@ class Sheet:
 
         self.providers = []
 
-    def statistic(self, method, units, *args, policy="default/v1", **options):
+    def statistic(self, method, units, *, policy="default/v1", optional_interval=False, **inputs):
         reference = dict(schema_version=SCHEMA_VERSION, method=method, method_version="1.0.0",
                          policy=policy, units=units)
-        try:
-            value = REGISTRY.bind(reference)(*args, **options)
-        except (ValueError, ImportError, OverflowError) as error:
-            raise Refusal(f"{method}: {error}") from error
+        request = dict(schema_version=REQUEST_SCHEMA, reference=reference, inputs=inputs)
+        envelope = evaluate(request)
         self.providers.append(dict(provider="dynamis-stats", version=REVISION, reference=reference,
-                                   kernel=REGISTRY.resolve(reference).kernel, inputs=len(args[0])))
-        return value
+                                   kernel=REGISTRY.resolve(reference).kernel,
+                                   inputs=inputs["n"] if "n" in inputs else len(next(iter(inputs.values()))),
+                                   envelope=envelope))
+        if envelope["status"] != "ok":
+            reason = envelope["refusal"]
+            if optional_interval and reason["code"] in {
+                "INSUFFICIENT_DATA", "DEGENERATE_DATA", "RUNTIME_UNAVAILABLE", "LIMIT_EXCEEDED", "INTERVAL_UNDEFINED"
+            }:
+                return None
+            raise Refusal(f"{method} [{reason['code']}]: {reason['message']}")
+        return envelope["value"]
 
     def number(self, name: str) -> str:
         if name not in self.columns:
@@ -194,14 +202,15 @@ def table(title: str, head: list[str], rows: list[list]) -> dict:
 
 
 def holm(s: Sheet, p: list[float]) -> list[float]:
-    return s.statistic("multiplicity.holm", ["1"], p, family=tuple(f"comparison-{i + 1}" for i in range(len(p))))
+    return s.statistic("multiplicity.holm", ["1"], p_values=list(map(float, p)),
+                       family=[f"comparison-{i + 1}" for i in range(len(p))])
 
 
-def _mean_ci(x: np.ndarray) -> tuple[float | None, float | None]:
-    if len(x) < 2:
-        return None, None
-    half = stats.t.ppf(0.975, len(x) - 1) * x.std(ddof=1) / np.sqrt(len(x))
-    return float(x.mean() - half), float(x.mean() + half)
+def _mean_ci(s: Sheet, x: np.ndarray, unit: str) -> tuple[float | None, float | None]:
+    # Optional uncertainty. Keep descriptive estimates and the provider's reason for missing bounds.
+    fit = s.statistic("descriptive.mean_interval", [unit], policy="student-t/v1",
+                      values=x.tolist(), optional_interval=True)
+    return tuple(fit["interval"]) if fit else (None, None)
 
 
 def _fmt(x: float) -> str:
@@ -256,15 +265,14 @@ def describe(s: Sheet, r: Describe, **_) -> dict:
             persons, low, high = None, None, None
             if s.subject:
                 identified = part.select(pl.col(s.subject).alias("subject"), pl.col(c).alias("value")).drop_nulls()
-                persons = identified.group_by("subject").agg(pl.col("value").mean())["value"].to_numpy()
+                persons = identified.group_by("subject").agg(pl.col("value").mean()).sort("subject")["value"].to_numpy()
                 missing_subject |= len(identified) < len(x)
                 repeated_people |= len(persons) < len(identified)
-                low, high = _mean_ci(persons)
             stats_row = [None] * 7
             if len(x):
                 unit = s.columns[c]["unit"] or "unspecified"
                 if len(x) <= STATS_SAMPLE_LIMIT:
-                    summary = s.statistic("descriptive.sample", [unit], x)
+                    summary = s.statistic("descriptive.sample", [unit], values=x.to_list())
                     stats_row = [summary["mean"], summary["sd"], summary["median"], *summary["quartiles"],
                                  summary["minimum"], summary["maximum"]]
                 else:
@@ -272,6 +280,12 @@ def describe(s: Sheet, r: Describe, **_) -> dict:
                                             reference=dict(method="describe.large", policy="linear-type7/sample-sd/v1", units=[unit])))
                     stats_row = [x.mean(), x.std(), x.median(), x.quantile(.25, "linear"), x.quantile(.75, "linear"), x.min(), x.max()]
                 s.providers[-1].update(column=c, group=str(level) if by else None)
+                if persons is not None:
+                    low, high = _mean_ci(s, persons, unit)
+                    s.providers[-1].update(column=c, group=str(level) if by else None)
+                    if low is None:
+                        reason = s.providers[-1]["envelope"]["refusal"]
+                        cautions.append(f"{c}: {reason['message']}")
             rows.append([s.label(c), *([str(level)] if by else []), len(x), part[c].null_count(),
                          len(persons) if persons is not None else None, *stats_row, low, high])
     if repeated_people:
@@ -330,23 +344,41 @@ def relate(s: Sheet, r: Relate, **_) -> dict:
                 df = len(x) - m - 1
             else:
                 x, y = used[a].to_numpy().astype(float), used[b].to_numpy().astype(float)
-                x, y = (stats.rankdata(x), stats.rankdata(y)) if r.ranks else (x, y)
                 df = len(x) - 2
             if df < 3 or not (x @ x > 0 and y @ y > 0 and np.ptp(x) > 0 and np.ptp(y) > 0):
                 raise Refusal(f"There is too little to relate {a} and {b}: {len(x)} usable rows.")
-            c = float(np.clip(np.corrcoef(x, y)[0, 1], -1, 1))
-            p = float(2 * stats.t.sf(abs(c) * np.sqrt(df / max(1e-300, 1 - c * c)), df))
-            half, z = stats.norm.ppf(.975) * (1.03 if r.ranks else 1) / np.sqrt(max(1, df - 1)), np.arctanh(min(max(c, -1 + 1e-12), 1 - 1e-12))
-            rows.append([a, b, len(x), c, float(np.tanh(z - half)), float(np.tanh(z + half)), p])
-    adjusted = holm(s, [row[-1] for row in rows])
+            if repeated:
+                # The independent-pairs Fisher contract does not cover subject-centred residuals.
+                c = float(np.clip(np.corrcoef(x, y)[0, 1], -1, 1))
+                half = stats.norm.ppf(.975) / np.sqrt(df - 1)
+                z = np.arctanh(c) if abs(c) < 1 else None
+                bounds = (float(np.tanh(z - half)), float(np.tanh(z + half))) if z is not None else None
+            else:
+                units = [s.columns[name]["unit"] or "unspecified" for name in (a, b)]
+                fit = s.statistic("association.pearson_spearman", units, first=x.tolist(), second=y.tolist())
+                s.providers[-1].update(columns=[a, b])
+                kind = "spearman" if r.ranks else "pearson"
+                c = fit[kind]
+                bounds = None
+                if s.subject:
+                    bounds = s.statistic(f"association.{kind}_interval", ["1"], coefficient=c, n=len(x),
+                                         policy="spearman-workoutpal/v1" if r.ranks else "pearson-fisher/v1",
+                                         optional_interval=True)
+                    s.providers[-1].update(columns=[a, b])
+                    if bounds is None:
+                        cautions.append(f"{a} and {b}: " + s.providers[-1]["envelope"]["refusal"]["message"])
+            p = float(2 * stats.t.sf(abs(c) * np.sqrt(df / max(1e-300, 1 - c * c)), df)) if s.subject else None
+            rows.append([a, b, len(x), c, *(bounds or (None, None)), p])
+    adjusted = holm(s, [row[-1] for row in rows]) if s.subject else [None] * len(rows)
     rows = [row + [q] for row, q in zip(rows, adjusted)]
     best = max(rows, key=lambda x: abs(x[3]))
-    if len(rows) > 1:
+    if s.subject and len(rows) > 1:
         cautions.append(f"{len(rows)} pairs were tested. Read the adjusted p values (Holm).")
     if not s.subject:
-        cautions.append("No subject column is set. If persons repeat, these p values are too small.")
+        cautions.append("No subject column is set. Independence is unknown, so intervals and p values are withheld.")
     kind = "within persons" if repeated else "rank" if r.ranks else "Pearson"
-    return _done(f"The strongest link is between {best[0]} and {best[1]}: r {best[3]:.2f}, {best[4]:.2f} to {best[5]:.2f}.", [table(f"Correlations, {kind}", ["A", "B", "Rows", "r", "Low 95%", "High 95%", "p", "p, adjusted"], rows)], lost, [*cautions, NOT_CAUSAL],
+    span = f", {best[4]:.2f} to {best[5]:.2f}" if best[4] is not None else ""
+    return _done(f"The strongest link is between {best[0]} and {best[1]}: r {best[3]:.2f}{span}.", [table(f"Correlations, {kind}", ["A", "B", "Rows", "r", "Low 95%", "High 95%", "p", "p, adjusted"], rows)], lost, [*cautions, NOT_CAUSAL],
                  figure=dict(kind="points", x=names[0], y=names[1], subject=s.subject))
 
 
@@ -433,7 +465,9 @@ def compare(s: Sheet, r: Compare, **_) -> dict:
                 x = M[:, j] - M[:, i]
                 if np.ptp(x) == 0:
                     raise Refusal(f"Every person changed by exactly the same amount from {levels[i]} to {levels[j]}, so no test can be made.")
-                low, high = _mean_ci(x)
+                low, high = _mean_ci(s, x, s.columns[y]["unit"] or "unspecified")
+                if low is None:
+                    raise Refusal("The paired difference has no estimable mean interval.")
                 c = 1 - 3 / (4 * len(x) - 5)
                 g = x.mean() / x.std(ddof=1) * c
                 se = np.sqrt(1 / len(x) + g * g / (2 * len(x)))
@@ -757,8 +791,8 @@ def reliability(s: Sheet, r: Reliability, **_) -> dict:
     row, col, grand = M.mean(1, keepdims=True), M.mean(0), M.mean()
     E = M - row - col + grand
     units = ["ln ratio" if r.log else s.columns[y]["unit"] or "unspecified"]
-    consistency = s.statistic("reliability.icc.consistency", units, M, policy="consistency")
-    agreement = s.statistic("reliability.icc.agreement", units, M, policy="agreement", interval=False)
+    consistency = s.statistic("reliability.icc.consistency", units, values=M.tolist(), policy="consistency")
+    agreement = s.statistic("reliability.icc.agreement", units, values=M.tolist(), policy="agreement", interval=False)
     icc, agree = consistency["icc"], agreement["icc"]
     msc, mse = consistency["ms_occasion"], consistency["ms_error"]
     df, te = (n - 1) * (k - 1), consistency["sem"]
@@ -769,8 +803,8 @@ def reliability(s: Sheet, r: Reliability, **_) -> dict:
     pairs = []
     for j in range(1, k):
         x = M[:, j] - M[:, j - 1]
-        a, b = _mean_ci(x)
-        pairs.append([f"{names[j]} minus {names[j - 1]}", *map(lambda v: float(back(v)), (x.mean(), a, b, x.mean() - 1.96 * x.std(ddof=1), x.mean() + 1.96 * x.std(ddof=1)))])
+        a, b = _mean_ci(s, x, units[0])
+        pairs.append([f"{names[j]} minus {names[j - 1]}", *map(lambda v: None if v is None else float(back(v)), (x.mean(), a, b, x.mean() - 1.96 * x.std(ddof=1), x.mean() + 1.96 * x.std(ddof=1)))])
     grows = stats.spearmanr(np.abs(E).mean(1), row[:, 0])
     cautions = [f"{len(wide) - n} persons lack a trial and are left out."] if len(wide) > n else []
     if shift < .05:
@@ -898,7 +932,7 @@ def capacity(s: Sheet, r: Capacity, **_) -> dict:
     tables = [table(f"Critical {what} of each person", head, rows)]
     cp, w = np.array([c[2] for c in rows]), np.array([c[5] for c in rows])
     if len(rows) > 1:
-        tables.append(table("Mean of the persons", ["Measure", "Mean", "Low 95%", "High 95%", "SD between persons"], [[f"Critical {what} ({pu})", float(cp.mean()), *_mean_ci(cp), float(cp.std(ddof=1))], [f"{name} ({wu})", float(w.mean()), *_mean_ci(w), float(w.std(ddof=1))]]))
+        tables.append(table("Mean of the persons", ["Measure", "Mean", "Low 95%", "High 95%", "SD between persons"], [[f"Critical {what} ({pu})", float(cp.mean()), *_mean_ci(s, cp, pu), float(cp.std(ddof=1))], [f"{name} ({wu})", float(w.mean()), *_mean_ci(s, w, wu), float(w.std(ddof=1))]]))
     tables.append(table("The same relation fitted in two ways", ["Person", f"Critical {what}, from intensity", "from work", f"{name}, from intensity", "from work "], apart))
     if skipped:
         tables.append(table("Persons left out", ["Person", "Why"], skipped))

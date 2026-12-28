@@ -417,3 +417,33 @@ def test_the_ranges_of_critical_power_hold_the_truth():
         out = efforts({f"P{i}": [(t, (cp[i] + w[i] / t) * (1 + rng.normal(0, .015))) for t in (150, 350, 800)] for i in range(6)})
         held += [(r["Low 95%"] <= cp[int(r["Person"][1])] <= r["High 95%"], r["low 95%"] <= w[int(r["Person"][1])] / 1000 <= r["high 95%"]) for r in rows(out)]
     assert np.all(np.abs(np.mean(held, 0) - .95) < .025)
+
+@pytest.mark.parametrize("values, code", [([1., 2.], "INSUFFICIENT_DATA"), ([4.] * 5, "DEGENERATE_DATA")])
+def test_mean_interval_refusal_keeps_estimate_and_verifiable_reason(values, code):
+    from dynamis_stats.contracts import REQUEST_SCHEMA, verify_evidence
+
+    frame = pl.DataFrame(dict(who=list(range(len(values))), value=values))
+    result = go(frame, dict(who="subject"), method="describe", columns=["value"])
+    assert rows(result)[0]["Mean"] == np.mean(values)
+    assert rows(result)[0]["Mean of persons, low 95%"] is None
+    provider = result["providers"][-1]
+    envelope = provider["envelope"]
+    assert envelope["schema_version"] == "dynamis-stats/result-3"
+    assert envelope["refusal"]["code"] == code and envelope["value"] is None
+    request = dict(schema_version=REQUEST_SCHEMA, reference=provider["reference"], inputs=dict(values=values))
+    assert verify_evidence(request, envelope)
+
+
+def test_correlation_bounds_and_independence():
+    frame = pl.DataFrame(dict(who=list(range(6)), x=[1., 2., 3., 4., 5., 6.], y=[1., 3., 2., 4., 6., 5.]))
+    ask = dict(method="relate", columns=["x", "y"])
+    unkeyed = rows(go(frame, {}, **ask))[0]
+    assert unkeyed["p"] is None and unkeyed["Low 95%"] is None
+    fit = go(frame, dict(who="subject"), **ask)
+    assert rows(fit)[0]["r"] == pytest.approx(1 - 4 / 35)
+    assert rows(fit)[0]["Low 95%"] is not None
+    rank = go(frame, dict(who="subject"), ranks=True, **ask)
+    assert rows(rank)[0]["Low 95%"] is None
+    assert rank["providers"][1]["envelope"]["refusal"]["code"] == "INSUFFICIENT_DATA"
+    perfect = go(frame.with_columns(y=pl.col("x")), dict(who="subject"), **ask)
+    assert rows(perfect)[0]["High 95%"] is None
