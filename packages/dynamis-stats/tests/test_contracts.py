@@ -1,5 +1,6 @@
 """Consumer fixtures, compatibility with 0.1.0 pins, refusals and numeric boundaries."""
 import importlib.util
+from fractions import Fraction
 from functools import partial
 from itertools import product
 import json
@@ -312,3 +313,24 @@ def test_one_huge_value_does_not_erase_small_real_differences():
 def test_numpy_booleans_are_accepted_in_process():
     numpy = pytest.importorskip("numpy")
     assert descriptive.describe([1, 2], additive=numpy.True_)["total"] == 3
+
+
+def test_singular_outputs_are_consistent_and_real_covariance_is_never_erased():
+    nearly = [[61.930731599213104, 66.5952390702931, 0], [66.5952390702931, 71.61106856496177, 1.954691030153989e-07], [0, 1.954691030153989e-07, 1]]
+    assert code(ensemble.linear_covariance, [[8.462332336002985, -7.869608096926625, 0], [0, 0, 1]], nearly) == "NUMERIC_RANGE"
+    assert ensemble.linear_covariance([[1, -1], [1, 1]], [[1, 1], [1, 1]]) == ((0, 0), (0, 4))
+    rng, reused = random.Random(11), 0
+    for _ in range(1000):
+        root = [[rng.uniform(-3, 3) for _ in range(2)] for _ in range(3)]
+        first = [[sum(a * b for a, b in zip(p, q)) for q in root] for p in root]
+        jacobian = [[rng.randint(-3, 3) for _ in range(3)] for _ in range(3)]
+        output = ensemble.linear_covariance(jacobian, first)
+        exact = [[sum(Fraction(a) * Fraction(first[k][m]) * b for k, a in enumerate(p) for m, b in enumerate(q)) for q in jacobian] for p in jacobian]
+        size = max(abs(v) for row in exact for v in row) or 1
+        assert all(abs(Fraction(v) - w) <= Fraction(1e-12) * size for r, s in zip(output, exact) for v, w in zip(r, s))
+        try:
+            ensemble.linear_covariance([[1, 0, 0], [0, 1, 0], [0, 0, 1]], output)
+            reused += 1
+        except _checks.Refusal:
+            pass
+    assert reused == 1000
