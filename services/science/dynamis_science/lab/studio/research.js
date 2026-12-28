@@ -217,14 +217,21 @@ const workflowMethods = new Set(Object.keys(TITLES));
 let editing = null;
 let planDraft = {question:'',steps:[],handoff:''}, planPreview = null;
 function emptyLink() { return {requires:[], role:'methodologist', note:''}; }
+const resultPorts = {
+  decimate: 'filtered_signal', drift_alignment: 'aligned_signal',
+  trace_projection: 'reconstruction_error', random_slopes: 'score_gain'
+};
 function workflowControls() {
   const eligible = workflowMethods.has(answer?.method);
   if (!planDraft.steps.length && !eligible) return '';
-  const steps = planDraft.steps.map((step,i)=>`<p>${i+1}. ${esc(TITLES[step.run.method])} · ${esc(step.sheet.slice(0,10))}
+  const steps = planDraft.steps.map((step,i)=>`<p>${i+1}. ${esc(TITLES[step.run.method] || 'Result summary')} · ${esc(step.sheet.slice(0,10))}
     <label>Handoff role<select data-wf-role="${i}">${pick(['steward','methodologist','computational','simulation','critic','writer'].map(v=>[v,human(v)]),planDraft.links?.[i]?.role || 'methodologist')}</select></label>
     <label>Evidence note<input maxlength="400" data-wf-note="${i}" value="${esc(planDraft.links?.[i]?.note || '')}"></label>
-    ${planDraft.steps.slice(0,i).map((parent,j)=>`<label class="tick"><input type="checkbox" data-wf-link="${i}" value="${j+1}" ${planDraft.links?.[i]?.requires.includes(j+1)?'checked':''}> Uses evidence from ${j+1} · ${esc(TITLES[parent.run.method])}</label>`).join('')}
-    <button class="quiet" data-wf="edit" data-index="${i}">Edit</button>
+    ${planDraft.steps.slice(0,i).map((parent,j)=>`<label class="tick"><input type="checkbox" data-wf-link="${i}" ${step.run.source===j+1?'disabled':''} value="${j+1}" ${planDraft.links?.[i]?.requires.includes(j+1)?'checked':''}> Uses evidence from ${j+1} · ${esc(TITLES[parent.run.method] || 'Result summary')}</label>`).join('')}
+    ${step.run.method==='result_summary' ? `<span>From step ${step.run.source} · ${esc(human(step.run.port))}</span>` :
+      `<button class="quiet" data-wf="edit" data-index="${i}">Edit</button>`}
+    ${resultPorts[step.run.method] && planDraft.steps.length<6 && editing===null ?
+      `<button class="quiet" data-wf="summary" data-index="${i}">Summarize ${esc(human(resultPorts[step.run.method]))}</button>` : ''}
     <button class="quiet" data-wf="remove" data-index="${i}">Remove</button></p>`).join('');
   return `<div class="rule"><h2>Research workflow</h2>
     ${editing!==null ? `<p>Editing step ${editing+1}. Calculate the replacement before applying it.</p>
@@ -278,18 +285,29 @@ document.addEventListener('click', e=>{
       const result=await post(action==='review'?{do:'review_workflow',request}:{do:'ask',capability:'workflow',request});
       if (JSON.stringify(request)===JSON.stringify(planDraft)) planPreview=result;
     }
+    if (action==='summary') {
+      const step=planDraft.steps[i], port=resultPorts[step.run.method];
+      if (!port || planDraft.steps.length>=6) throw Error('Choose an available numerical result.');
+      planDraft.links ??= planDraft.steps.map(emptyLink);
+      planDraft.steps.push({sheet:step.sheet,run:{method:'result_summary',source:i+1,port}});
+      planDraft.links.push({...emptyLink(),requires:[i+1],role:'computational'});
+    }
     if (action==='add') {
       planDraft.steps.push(structuredClone(answer.request));
       planDraft.links?.push(emptyLink());
     }
     if (action==='cancel') editing=null;
     if (action==='replace' && editing!==null) {
+      const children=planDraft.steps.filter(step=>step.run.source===editing+1);
+      if (children.some(step=>step.run.port!==resultPorts[answer.method])) throw Error('Remove incompatible summaries first.');
+      for (const child of children) child.sheet=answer.request.sheet;
       planDraft.steps[editing]=structuredClone(answer.request);
       editing=null;
     }
     if (action==='remove') {
       if (planDraft.links?.some(link=>link.requires.includes(i+1))) throw Error('Remove dependent links before removing this analysis.');
       planDraft.steps.splice(i,1);
+      planDraft.steps.forEach(step=>{if(step.run.source>i+1) step.run.source--;});
       planDraft.links?.splice(i,1);
       planDraft.links?.forEach(link=>{link.requires=link.requires.map(j=>j>i+1?j-1:j);});
       editing=null;
