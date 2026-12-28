@@ -14,7 +14,7 @@ import polars as pl
 from pydantic import Field, model_validator
 from scipy import stats
 
-from .analyse import _done, _fmt, _mean_ci, _normal_p, _serial, table
+from .analyse import Sheet, _done, _fmt, _mean_ci, _normal_p, _serial, table
 from .response import Refusal
 from .sheets import Name, Ref, one_protocol, role
 from .squad import Request
@@ -199,12 +199,22 @@ def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment
         x, y = (both.filter(pl.col("_given") == c)["_y"].drop_nulls().to_numpy() for c in (a, b))
         if min(len(x), len(y)) < 3:
             raise Refusal("At least 3 persons in each group need a value.")
-        va, vb = x.var(ddof=1) / len(x), y.var(ddof=1) / len(y)
-        if va + vb <= 0:
-            raise Refusal("The values do not differ at all, so there is no error to judge against.")
-        mean, df = float(y.mean() - x.mean()), (va + vb) ** 2 / (va ** 2 / (len(x) - 1) + vb ** 2 / (len(y) - 1))
-        half, p, units = float(stats.t.ppf(.975, df) * np.sqrt(va + vb)), float(2 * stats.t.sf(abs(mean) / np.sqrt(va + vb), df)), len(x) + len(y)
-        rows = [[a, float(x.mean()), *_mean_ci(x), len(x)], [b, float(y.mean()), *_mean_ci(y), len(y)]]
+        sheet = Sheet(frame, columns)
+        scale = columns[r.outcome]["unit"] or "unspecified"
+        observed = both.drop_nulls("_y").sort("_who")
+        # Provider order is lexical. Encode the registered order to retain B minus A.
+        fit = sheet.statistic("contrast.independent", [scale], values=observed["_y"].to_list(),
+                              groups=["0" if c == a else "1" for c in observed["_given"]],
+                              subjects=observed["_who"].to_list())
+        sheet.providers[-1].update(levels=[a, b])
+        pair = fit["pairs"][0]
+        mean, p, units = pair["difference"], pair["p"], len(observed)
+        low, high = pair["ci"]
+        rows = []
+        for label, values in ((a, x), (b, y)):
+            limits = _mean_ci(sheet, values, scale)
+            sheet.providers[-1].update(group=label)
+            rows.append([label, float(values.mean()), *limits, len(values)])
         detail = table("Each group", ["Condition", f"Mean {q.outcome}", "Low 95%", "High 95%", "Persons"], rows)
         checks.append(dict(name="Normal spread in each group (Shapiro-Wilk p)", rows=[[_normal_p(x), _normal_p(y)]]))
 
@@ -232,7 +242,9 @@ def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment
         mean, se = float(v.mean()), v.std(ddof=1) / np.sqrt(len(v))
         half, units = float(stats.t.ppf(.975, len(v) - 1) * se), len(v)
         p = flip_p(v, rng) if q.design == "one person" else float(2 * stats.t.sf(abs(mean) / se, len(v) - 1))
-    low, high, unit, planned = mean - half, mean + half, f" {q.unit}" if q.unit else "", len(drawn)
+    if q.design != "groups":
+        low, high = mean - half, mean + half
+    unit, planned = f" {q.unit}" if q.unit else "", len(drawn)
     departures = []
     if q.measurement_dates and "_day" in both.columns:
         missed = sum(day != q.measurement_dates[n - 1] for n, day in both.select("_n", "_day").iter_rows())
@@ -318,4 +330,6 @@ def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment
     analysis = plan["analysis"]
     if q.design == "one person" and q.pairs > EXACT and units <= EXACT:
         analysis = ANALYSIS[q.design]
+    if q.design == "groups":
+        out["providers"] = sheet.providers
     return out | dict(kept=not broken, analysis=analysis, registered=registered, question=q.question, persons=units)
