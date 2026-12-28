@@ -52,6 +52,7 @@ Four states are reported separately:
 - Nominal 95% intervals are approximate in small samples. [`references/coverage.json`](references/coverage.json) records simulated coverage in named designs, including designs that miss the 93% to 97% target.
 - The agreement ICC interval can cover far below 95% with two occasions and a large shift between them. With five pairs, the `g_rms` and `g_difference` intervals covered 87% to 91%. Do not treat them as 95% intervals there.
 - `sem` from the agreement ICC is the residual SEM. It leaves out the shift between occasions, so a detectable change based on it does not cover that shift.
+- When an output of `uncertainty.linear` is nearly but not exactly singular, passing it back in as an input can be refused as not symmetric.
 - `limit_se_core` is defined for 95% limits only.
 - Passing-Bablok leaves out pairs with equal reference values.
 - Values whose spread is within 8 units in the last place of the largest value are treated as constant. This also refuses exact integers near 1e15 that differ by a few units, so subtract an offset first.
