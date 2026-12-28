@@ -56,6 +56,37 @@ const shape = (n, h = 30) => { const q = V.quality.columns.find(c => c.name === 
 function observed(r) {
   if (ADVANCED[r?.method]) {
     const t = r.tables[0], last = r.tables.at(-1);
+    if (r.method==='random_slopes') {
+      const population = t.rows[0], predictions = r.tables[1].rows;
+      return card({name:'Population slope',note:esc(t.title),value:show(population[3]),
+        foot:'Conditional 95% interval '+range(population[5],population[6])}) +
+        ['returning','unseen'].map(group => {
+          const rows = predictions.filter(row => row[0]===group);
+          if (!rows.length) return '';
+          const gain = rows.reduce((total,row)=>total+(row[7]-row[11])/rows.length,0);
+          return card({name:group==='returning'?'Returning participants':'Unseen participants',value:show(gain),
+            note:'Mean log score gain · '+rows.length+' evaluated',
+            foot:'Positive favors individual slopes over the shared trend on these observations.'});
+        }).join('') + card({name:'Predictive checks',note:'Prior tail '+show(last.rows[0][0]),
+          foot:'Replicated residual tail '+show(last.rows[0][1])+'. Check calibration before interpretation.'});
+    }
+    if (r.method==='trace_projection') {
+      const average = i => last.rows.reduce((total,row)=>total+row[i]/last.rows.length,0);
+      return [2,3].map(i=>card({name:esc(last.head[i]),value:show(average(i)),note:esc(last.title),
+        foot:'Average over '+last.rows.length+' held-out traces. Each score uses the whole trace.'})).join('');
+    }
+    if (r.method==='decimate') return card({name:'Filtered samples',value:show(t.rows.length),note:esc(t.head[2]),
+        foot:'Offline only. Look-ahead '+show(last.rows[0][2])+' seconds.'}) +
+      card({name:'Masked times',value:show(r.tables[1].rows.length),
+        foot:'Open Numbers for gaps, edges, original indices and availability times.'});
+    if (r.method==='drift_alignment') return card({name:'Aligned samples',value:show(r.tables[1].rows.length),
+        foot:show(t.rows[0][0])+' synchronization markers. Only stable brackets are included.'}) +
+      card({name:'Maximum timing span',value:show(Math.max(...r.tables[2].rows.map(row=>row[4]-row[2]))*1000),side:'ms',
+        foot:'Full feasible clock range. Open Numbers for physical times and source rows.'});
+    if (r.method==='sequential') return card({name:esc(t.title),value:show(t.rows[0][0]),
+        foot:'Conditional 95% interval '+range(t.rows[0][2],t.rows[0][3])}) +
+      card({name:esc(last.title),note:range(last.rows[0][2],last.rows[0][3]),
+        foot:'Depends on your missing-outcome and bias bounds. Hidden bias can invalidate the contrast.'});
     if (r.method==='cohort_forecast') return card({name:'Other participants',value:show(t.rows[0][0]),foot:'Only earlier records inform the shared slope.'}) +
       last.rows.filter(row=>row[1]==='Partial pooling').map(row=>card({name:esc(row[0])+' · partial pooling',value:show(row[3]),foot:'Observed '+show(row[2])+' · log loss '+show(row[6])+' nats. Standardized units.'})).join('') +
       '<p class="fine">Numbers compares models and point baselines at this cutoff. One reading cannot establish a preferred model.</p>';

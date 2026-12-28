@@ -1,0 +1,38 @@
+// Exercise Studio's existing card template and formatting without a graphics driver.
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const read = file => fs.readFileSync(path.join(__dirname,'../dynamis_science/lab/studio',file),'utf8');
+const source = read('research.js');
+const observed = vm.runInNewContext([
+  read('kit.js').split('\n').find(line=>line.startsWith('const card =')),
+  ...source.split('\n').filter(line=>/^const (show|brief|ADVANCED) =/.test(line)),
+  source.slice(source.indexOf('function observed('),source.indexOf('function described(')),
+  'observed'
+].join('\n'), {esc: s=>s});
+
+function render(method, ...tables) {
+  const result = observed({method,tables:tables.map(rows=>({rows,title:'Quantity',head:['Index','Time','Mean','Mode']}))});
+  assert.doesNotMatch(result,/NaN|undefined|Infinity/);
+  return result;
+}
+
+test('Separate returning and unseen score gains',()=>{
+  const html = render('random_slopes', [['Population','',101,.4,.03,.34,.46,.8]],
+    [['returning','a',10,98,99,94,104,-1,90,80,100,-3],['unseen','b',10,98,99,94,104,-2,98,90,106,-1]],
+    [[.4,.7]]);
+  assert.match(html,/Returning participants.*<b>2<small>.*Unseen participants.*<b>−1<small>/);
+  assert.match(html,/0.34 to 0.46/);
+});
+
+test('Trace summaries distinguish masks and calibration uncertainty',()=>{
+  assert.match(render('decimate',[[128,.128,1]],[[0,0,'edge']],[[257,112.5,.128,8.6]]),/0.128 seconds/);
+  assert.match(render('drift_alignment',[[3]],[[0,1,2]],[[1,0,.999,1,1.001]],[]),/<b>2<small>.*ms/);
+  assert.match(render('trace_projection',[],[],[['A',1,6,2],['B',2,8,4]]),/<b>7<small>.*<b>3<small>/);
+});
+
+test('Contrast presents the sensitivity range alongside the ordinary interval',()=>{
+  assert.match(render('sequential',[[4,.5,3,5]],[],[],[[1,2,0,8]]),/3 to 5.*0 to 8/);
+});
