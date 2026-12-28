@@ -35,12 +35,13 @@ sys.path.insert(0, sys.argv[1])
 from dynamis_stats.descriptive import describe
 from dynamis_stats.contracts import contracts
 from dynamis_stats.registry import REGISTRY, historical
+from dynamis_stats.research import RESEARCH
 
 start = time.perf_counter()
 assert describe([1, 2, 2, 5])['variance'] == 3
 assert not any(name in sys.modules for name in ['numpy', 'scipy', 'dynamis_science'])
 assert historical('0.1.0')['catalogue_sha256'].startswith('b3408643')
-print(json.dumps({'catalogue_sha256': REGISTRY.catalogue()['catalogue_sha256'], 'contract_sha256': contracts()['contract_sha256'], 'probe_seconds': time.perf_counter() - start}))
+print(json.dumps({'opt_in_catalogue_sha256': RESEARCH.catalogue()['catalogue_sha256'], 'catalogue_sha256': REGISTRY.catalogue()['catalogue_sha256'], 'contract_sha256': contracts()['contract_sha256'], 'probe_seconds': time.perf_counter() - start}))
 """
 
 
@@ -70,6 +71,8 @@ def _normalize(built: Path, target: Path) -> None:
 
 def build(output: Path) -> None:
     output = output.resolve(strict=True)
+    if (output / "build-receipt.json").exists():
+        raise SystemExit("Use a new private output directory for each build.")
     source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     changes = subprocess.check_output(["git", "status", "--porcelain", "--", ".", str(LICENSE)], cwd=ROOT, text=True)
     if changes.strip():
@@ -80,7 +83,7 @@ def build(output: Path) -> None:
     canonical_inputs[Path("LICENSE")] = _text(LICENSE.read_bytes())
     version = tomllib.loads(canonical_inputs[Path("pyproject.toml")].decode())["project"]["version"]
     handoff = {p.relative_to(ROOT): _text(p.read_bytes()) for p in
-               [ROOT / "README.md", ROOT / "COMPATIBILITY.md", *sorted((ROOT / "fixtures").glob("*.json"))]}
+               [ROOT / "README.md", ROOT / "COMPATIBILITY.md", *sorted((ROOT / "fixtures").glob("*.json")), *sorted((ROOT / "fixtures").glob("*.ts"))]}
     with tempfile.TemporaryDirectory(prefix="stats-build-", dir=output) as temporary:
         scratch = Path(temporary)
         stage, wheels = scratch / "source", scratch / "wheels"
@@ -103,6 +106,9 @@ def build(output: Path) -> None:
         receipt = {
             "version": version,
             "source_commit": source,
+            "package_tree": subprocess.check_output(["git", "rev-parse", "HEAD:packages/dynamis-stats"], cwd=ROOT, text=True).strip(),
+            "status": "private candidate, independent approval pending",
+            "scratch_bytes_before_copy": sum(p.stat().st_size for p in scratch.rglob("*") if p.is_file()),
             "source_date_epoch": EPOCH,
             "source_sha256": hashlib.sha256("".join(
                 f"{hashlib.sha256(c).hexdigest()}  {p.as_posix()}\n" for p, c in sorted(canonical_inputs.items(), key=lambda i: i[0].as_posix())).encode()).hexdigest(),

@@ -24,8 +24,8 @@ def _identities(values, limit):
             if len(result) >= limit:
                 raise Refusal("LIMIT_EXCEEDED", "Pair limit exceeded.")
             hash(value)
-            if isinstance(value, bool):  # True would silently match the identity 1.
-                raise Refusal("INVALID_INPUT", "Pair identities must not be true or false.")
+            if type(value) not in (int, str) or not str(value).strip():
+                raise Refusal("INVALID_INPUT", "Pair identities must be nonblank strings or integers.")
             result.append(value)
         return tuple(result)
     except TypeError as exc:

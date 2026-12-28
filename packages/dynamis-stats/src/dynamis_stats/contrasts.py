@@ -3,8 +3,8 @@
 Repeated rows within a person/condition are averaged before testing. Missing
 values are excluded by person for paired and repeated analyses. Intervals are
 pointwise 95% intervals unless marked as Games–Howell simultaneous intervals.
-Standardized-effect intervals use the approximate normal convention of the
-original lab. These are not exact noncentral-t intervals.
+Difference-SD intervals invert a noncentral t. RMS and pooled effects use
+normal approximations. RMS intervals require at least twelve complete pairs.
 """
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ def holm(p_values: Sequence[float], *, family: Sequence[str]) -> list[float]:
     if len(p_values) > MAX_FAMILY or len(family) > MAX_FAMILY:
         raise Refusal("LIMIT_EXCEEDED", f"A Holm family may contain at most {MAX_FAMILY} tests.")
     p = [real(x, "P value") for x in p_values]
-    if len(p) != len(family) or any(not isinstance(x, str) or not x for x in family) or len(set(family)) != len(family):
+    if len(p) != len(family) or any(not isinstance(x, str) or not x.strip() for x in family) or len(set(family)) != len(family):
         raise Refusal("INVALID_INPUT", "Declare one distinct name for every test in the family.")
     if any(not 0 <= x <= 1 for x in p):
         raise Refusal("INVALID_INPUT", "P values must be finite and between zero and one.")
@@ -88,7 +88,7 @@ def _value(x):
 
 def _subjects(subjects, n):
     ordered(subjects, "Subjects")
-    if len(subjects) != n or any(not isinstance(s, (str, int)) or isinstance(s, bool) or s == "" for s in subjects):
+    if len(subjects) != n or any(not isinstance(s, (str, int)) or isinstance(s, bool) or not str(s).strip() for s in subjects):
         raise Refusal("INVALID_INPUT", "Every row needs an identified independent subject.")
 
 
@@ -101,7 +101,7 @@ def _cells(values, subjects, conditions):
     _subjects(subjects, len(values))
     cells = {}
     for row, subject, condition in zip(values, subjects, conditions):
-        if not isinstance(condition, str) or not condition:
+        if not isinstance(condition, str) or not condition.strip():
             raise Refusal("INVALID_INPUT", "Each condition needs a name.")
         cell = cells.setdefault(subject, {}).setdefault(condition, [])
         if (v := _value(row)) is not None:
@@ -122,13 +122,35 @@ def _pair(a, b, np, stats):
     df, correction = n - 1, 1 - 3 / (4 * n - 5)
     half = float(stats.t.ppf(.975, df) * sd / np.sqrt(n))
     dz = correction * mean / sd
-    se = float(np.sqrt(1 / n + dz * dz / (2 * n)))
+    # The pivot is t with noncentrality sqrt(n) * population mean / SD.
+    # The finite-sample correction belongs only to the point estimator.
+    from scipy.optimize import brentq
+    root = float(np.sqrt(n))
+    observed = root * mean / sd
+    difference_ci = None
+    if abs(observed) < 1e4:
+        # Reflect negative t. For t >= 0 the CDF at nc=-2 is at least
+        # Phi(2) > .975. Avoid unstable evaluation deep in the opposite tail.
+        def endpoint(tail):
+            def residual(nc):
+                return stats.nct.cdf(abs(observed), df, nc) - tail
+
+            nc = brentq(residual, -2., 4. + 3. * abs(observed))
+            if not abs(residual(nc)) <= 1e-10:
+                raise ValueError("Unresolved noncentral t quantile")
+            return nc / root
+
+        try:
+            low, high = endpoint(.975), endpoint(.025)
+            difference_ci = [low, high] if observed >= 0 else [-high, -low]
+        except (ValueError, RuntimeError, FloatingPointError):
+            pass  # A failed inversion cannot invalidate a finite point estimate.
     rms = float(np.sqrt((a.var(ddof=1) + b.var(ddof=1)) / 2))
     # The RMS-SD variant is a distinct estimand. Its original source requires
     # five pairs, so it is withheld for smaller samples.
     dav = correction * mean / rms if n >= 5 and rms > 0 else None
     av_se = None
-    if dav is not None:
+    if dav is not None and n >= 12:
         va, vb, cov = a.var(ddof=1), b.var(ddof=1), np.cov(a, b, ddof=1)[0, 1]
         v = (va + vb) / 2
         # Delta method under bivariate normality, retaining within-person covariance.
@@ -140,8 +162,8 @@ def _pair(a, b, np, stats):
                 p=float(stats.ttest_1samp(d, 0).pvalue),
                 signed_rank_p=float(stats.wilcoxon(ranked, zero_method="wilcox", method=rank_method, correction=True).pvalue),
                 difference_sd=sd, rms_sd=rms, correction=correction,
-                g_difference=dz, g_difference_ci=[dz - 1.96 * se, dz + 1.96 * se],
-                g_rms=dav, g_rms_ci=[dav - 1.96 * av_se, dav + 1.96 * av_se] if dav is not None else None)
+                g_difference=dz, g_difference_ci=difference_ci,
+                g_rms=dav, g_rms_ci=[dav - 1.96 * av_se, dav + 1.96 * av_se] if av_se is not None else None)
 
 
 @_inference
@@ -161,7 +183,7 @@ def paired_change(before: Sequence[float | None], after: Sequence[float | None],
     np, stats = _science()
     result = _pair([cells[s]["before"] for s in complete], [cells[s]["after"] for s in complete], np, stats)
     return result | dict(subjects=complete, excluded=[s for s in cells if s not in kept],
-                         direction="after minus before", effect_intervals="approximate normal, pointwise 95%")
+                         direction="after minus before", effect_intervals="pointwise 95%: noncentral t for difference SD, delta normal for RMS only at n >= 12")
 
 
 def _welch(groups, np, stats):
