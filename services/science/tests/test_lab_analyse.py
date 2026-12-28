@@ -40,6 +40,10 @@ def persons(name, **more):
 def test_paired_and_independent_comparisons_match_r():
     f = pl.DataFrame(dict(who=[f"{i % 10}" for i in range(20)], drug=["a"] * 10 + ["b"] * 10, extra=[float(x) for x in SLEEP]))
     out = go(f, dict(who="subject"), method="compare", outcome="extra", by="drug", smallest=5)
+    provider = out["providers"][0]
+    assert provider["reference"]["method"] == "contrast.paired"
+    assert provider["envelope"]["qualification"]["intervals"]["g_rms_ci"] == "withheld"
+    assert provider["envelope"]["value"]["g_rms_ci"] is None
     r = rows(out)[0]
     assert out["design"] == "same persons" and r["Against the smallest that matters"] == "too small to matter"
     near((r["extra, difference"], r["Low 95%"], r["High 95%"], r["p"]), (1.58, 0.7001142367, 2.4598857633, 0.002832890197))
@@ -58,11 +62,25 @@ def test_several_groups_match_r():
         near((r["p"], r["Low 95%"], r["High 95%"]), (slow.pvalue[j, i], slow.confidence_interval().low[j, i], slow.confidence_interval().high[j, i]), 1e-5)
 
 
+# Retain the former quadrature as an independent check of the provider runtime.
+_X, _W = np.polynomial.legendre.leggauss(120)
+
+
+def _range_sf(q: float, k: int, df: float) -> float:
+    """Chance that the studentised range of k means exceeds q. SciPy gives the same numbers a hundred times slower."""
+    from scipy import special, stats
+    lo, hi = np.sqrt(stats.chi2.ppf([1e-13, 1 - 1e-13], df) / df)
+    s, ws = (hi - lo) / 2 * _X + (hi + lo) / 2, (hi - lo) / 2 * _W
+    z, wz = 8.5 * _X, 8.5 * _W
+    inner = k * (wz * stats.norm.pdf(z) * (special.ndtr(z) - special.ndtr(z - q * s[:, None])) ** (k - 1)).sum(1)
+    return float(np.clip(1 - (ws * 2 * df * s * stats.chi2.pdf(df * s * s, df) * inner).sum(), 0, 1))
+
+
 @pytest.mark.parametrize("k, df", [(3, 2.1), (4, 6.5), (12, 9), (5, 400)])
 def test_the_fast_range_distribution_equals_scipy(k, df):
     from scipy import stats
     for q in (.5, 3, 6):
-        near(analyse._range_sf(q, k, df), stats.studentized_range.sf(q, k, df), 1e-5)
+        near(_range_sf(q, k, df), stats.studentized_range.sf(q, k, df), 1e-5)
 
 
 def test_repeated_measures_match_r():
@@ -417,3 +435,33 @@ def test_the_ranges_of_critical_power_hold_the_truth():
         out = efforts({f"P{i}": [(t, (cp[i] + w[i] / t) * (1 + rng.normal(0, .015))) for t in (150, 350, 800)] for i in range(6)})
         held += [(r["Low 95%"] <= cp[int(r["Person"][1])] <= r["High 95%"], r["low 95%"] <= w[int(r["Person"][1])] / 1000 <= r["high 95%"]) for r in rows(out)]
     assert np.all(np.abs(np.mean(held, 0) - .95) < .025)
+
+@pytest.mark.parametrize("values, code", [([1., 2.], "INSUFFICIENT_DATA"), ([4.] * 5, "DEGENERATE_DATA")])
+def test_mean_interval_refusal_keeps_estimate_and_verifiable_reason(values, code):
+    from dynamis_stats.contracts import REQUEST_SCHEMA, verify_evidence
+
+    frame = pl.DataFrame(dict(who=list(range(len(values))), value=values))
+    result = go(frame, dict(who="subject"), method="describe", columns=["value"])
+    assert rows(result)[0]["Mean"] == np.mean(values)
+    assert rows(result)[0]["Mean of persons, low 95%"] is None
+    provider = result["providers"][-1]
+    envelope = provider["envelope"]
+    assert envelope["schema_version"] == "dynamis-stats/result-3"
+    assert envelope["refusal"]["code"] == code and envelope["value"] is None
+    request = dict(schema_version=REQUEST_SCHEMA, reference=provider["reference"], inputs=dict(values=values))
+    assert verify_evidence(request, envelope)
+
+
+def test_correlation_bounds_and_independence():
+    frame = pl.DataFrame(dict(who=list(range(6)), x=[1., 2., 3., 4., 5., 6.], y=[1., 3., 2., 4., 6., 5.]))
+    ask = dict(method="relate", columns=["x", "y"])
+    unkeyed = rows(go(frame, {}, **ask))[0]
+    assert unkeyed["p"] is None and unkeyed["Low 95%"] is None
+    fit = go(frame, dict(who="subject"), **ask)
+    assert rows(fit)[0]["r"] == pytest.approx(1 - 4 / 35)
+    assert rows(fit)[0]["Low 95%"] is not None
+    rank = go(frame, dict(who="subject"), ranks=True, **ask)
+    assert rows(rank)[0]["Low 95%"] is None
+    assert rank["providers"][1]["envelope"]["refusal"]["code"] == "INSUFFICIENT_DATA"
+    perfect = go(frame.with_columns(y=pl.col("x")), dict(who="subject"), **ask)
+    assert rows(perfect)[0]["High 95%"] is None
