@@ -134,3 +134,98 @@ def exposure_filter(records, cutoff, decay_days, slope_sd, tick=lambda _: None):
                 coefficient=state(float(mean[1]),float(covariance[1,1])),
                 covariance=float(covariance[0,1]), history=history,
                 contraction=float(1-covariance[1,1]/slope_sd**2))
+
+
+def cohort_forecast(panel, target, cutoff, decay, person_sd, population_sd, tick=lambda _: None):
+    """One-step OU prediction with a shared Gaussian slope and independent person deviations.
+
+    Fit each training history under N(0, person_sd²). The posterior slope moments give the
+    likelihood for the population mean after integrating out that person's deviation.
+    The forecast origin is immediately before cutoff, with no same-time updates.
+    """
+    from math import fsum, isfinite
+    from statistics import fmean
+    from dynamis_stats.research import provider
+
+    if target not in panel or not 9 <= len(panel) <= 128:
+        raise ValueError("Choose a target and 8 to 127 other participants.")
+    if not .01 <= population_sd <= 10 or not .01 <= person_sd <= 10:
+        raise ValueError("Use positive prespecified population and person scales from 0.01 to 10.")
+    if sum(map(len, panel.values())) > 100000:
+        raise ValueError("Use at most 100000 cohort records.")
+    base_var = person_sd**2
+    information, scores, common_info, common_score = [], [], [], []
+    for index, person in enumerate(sorted(panel)):
+        history = []
+        for event, known, channel, value, noise in panel[person]:
+            if not finite(known):
+                raise ValueError("Missing knowledge time.")
+            if known < cutoff:
+                history.append((event, known, channel, value, noise))
+        try:
+            fit = exposure_filter(history, cutoff, decay, person_sd)
+        except ValueError as error:
+            raise ValueError(f"Participant {person}: {error}") from error
+        if person == target:
+            personal = fit
+        else:
+            slope = fit["coefficient"]
+            if not 0 < slope["variance"] < base_var:
+                raise ValueError("A peer slope variance is unresolved.")
+            common_info.append(1 / slope["variance"] - 1 / base_var)
+            common_score.append(slope["mean"] / slope["variance"])
+            information.append((base_var - slope["variance"]) / base_var**2)
+            scores.append(slope["mean"] / base_var)
+        tick((index + 1) / (len(panel) + 1))
+
+    pop_var = 1 / (population_sd**-2 + fsum(information))
+    pop_mean = pop_var * fsum(scores)
+    if pop_var > .8 * population_sd**2:
+        raise ValueError("Peer histories are insufficient to identify a shared response.")
+    slope = personal["coefficient"]
+    latent = personal["latent"]
+    slope_var = slope["variance"]
+    if not 0 < slope_var < base_var:
+        raise ValueError("The conditional exposure variance is unresolved.")
+    # Conditional on the slope, the latent residual is independent of the slope prior.
+    loading = personal["covariance"] / slope_var
+    residual = latent["variance"] - loading**2 * slope_var
+    if residual <= 0:
+        raise ValueError("The conditional state variance is unresolved.")
+    precision = 1 / slope_var - 1 / base_var
+    score = slope["mean"] / slope_var
+
+    def posterior(mean, variance):
+        v = 1 / (precision + 1 / variance)
+        m = v * (score + mean / variance)
+        return dict(coefficient=state(m, v), covariance=loading*v,
+                    latent=state(latent["mean"] + loading*(m - slope["mean"]), residual + loading**2*v))
+
+    common_var = 1 / (population_sd**-2 + fsum(common_info))
+    models = {"Partial pooling": posterior(pop_mean, pop_var + base_var),
+              "Common slope": posterior(common_var * fsum(common_score), common_var),
+              "Individual": posterior(0., base_var + population_sd**2)}
+    observations = personal["history"]
+    baselines = {"Historical mean": fmean(row[3] for row in observations),
+                 "Last reading": observations[-1][3]}
+    results = []
+    logscore = provider("research.logscore", "normal/v1", "1")
+    held = set()
+    for event, known, channel, value, noise in panel[target]:
+        if known != cutoff or event != cutoff or channel == "dose":
+            continue
+        if channel not in ("force", "velocity") or channel in held or not finite(value) or not finite(noise) or not .001 <= noise <= 100:
+            raise ValueError("Use one calibrated holdout reading per channel.")
+        held.add(channel)
+        for name, estimate in models.items():
+            m, v = estimate["latent"]["mean"], estimate["latent"]["variance"] + noise**2
+            results.append([channel, name, value, m, v, (value-m)**2, logscore(value, m, v)])
+        for name, m in baselines.items():
+            results.append([channel, name, value, m, None, (value-m)**2, None])
+    if not results:
+        raise ValueError("Require a target reading observed and available at cutoff for scoring.")
+    if not all(isfinite(x) for row in results for x in row[2:] if x is not None):
+        raise ValueError("Forecast scores exceed the supported range.")
+    tick(1.)
+    return dict(population=state(pop_mean, pop_var), models=models, scores=sorted(results),
+                peers=len(information), observations=len(observations))
