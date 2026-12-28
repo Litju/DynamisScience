@@ -12,7 +12,7 @@ from types import MappingProxyType
 from ._checks import Refusal
 
 SCHEMA_VERSION = "dynamis-stats/local-1"
-REVISION = "0.3.0"
+REVISION = "0.3.1"
 # Point estimates of these kernels run in the core, so binding never needs the runtime.
 CORE_POINT = frozenset({"reliability.repeatability", "reliability.rater_reliability"})
 # Core methods that withhold only this output, with a reason, when the runtime is absent.
@@ -203,7 +203,7 @@ REGISTRY = Registry((
 
 def historical(revision: str) -> dict:
     """Rebuild the published catalogue of an earlier revision, for consumers pinned to its digest."""
-    if revision == "0.2.0":
+    if revision in ("0.2.0", "0.3.0"):
         return _signed([asdict(REGISTRY.methods[key]) | {"implementation_version": revision}
                         for key in sorted(REGISTRY.methods)])
     if revision != "0.1.0":

@@ -32,7 +32,7 @@ An ok result establishes numerical execution only. Read qualification.intervals 
 
 ## What the catalogue says
 
-`contracts.contracts()` returns one entry per stable method: estimand, unit policy, independent unit, minimum data, assumptions, missing-data rule, arguments and defaults, outputs, uncertainty, diagnostics and reference. The same document ships as `fixtures/contracts-0.3.0.json`.
+`contracts.contracts()` returns one entry per stable method: estimand, unit policy, independent unit, minimum data, assumptions, missing-data rule, arguments and defaults, outputs, uncertainty, diagnostics and reference. The same document ships as `fixtures/contracts-0.3.1.json`.
 
 Each method belongs to one category, and these are never interchangeable: `description`, `training_variability`, `measurement_error`, `simulation_uncertainty`, `experimental_inference`.
 
