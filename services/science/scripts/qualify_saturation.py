@@ -96,4 +96,3 @@ if __name__ == "__main__":
     if args.confirmation and not all(summary.get(k) for k in
                                      ["superiority","nominal_passes_coverage","stress_passes_coverage"]):
         raise SystemExit(1)
-

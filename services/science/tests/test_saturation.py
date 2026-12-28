@@ -59,4 +59,3 @@ def test_saturation_refuses_missing_and_unsupported_doses():
     panel["0"].append((0, 0, "dose", 3., None))
     with pytest.raises(ValueError, match="range"):
         estimate(panel)
-

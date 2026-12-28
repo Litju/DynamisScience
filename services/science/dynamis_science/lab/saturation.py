@@ -97,4 +97,3 @@ def compare(panel, target, cutoff, decay, person_sd, population_sd, tick=lambda 
         ):
             scores.append([channel, label, value, prediction, var, (value-prediction)**2, nll])
     return [c+[w] for c, w in zip(components, weights)], scores
-
