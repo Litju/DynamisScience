@@ -787,6 +787,11 @@ class CohortForecast(ExposureTwin):
     population_sd: float = Field(ge=.01, le=10)
 
 
+class NewParticipant(CohortForecast):
+    """Compare saturating and linear responses using only peers to learn the dose relationship."""
+    method: Literal["new_participant"] = "new_participant"
+
+
 def _exposure_records(selected, r):
     records = []
     for event,known,dose,force,velocity in selected.iter_rows():
@@ -823,6 +828,27 @@ def _cohort_report(frame, who, names, r, tick):
         if not participant.strip() or participant.strip() != participant or participant in panel:
             raise Refusal("Resolve ambiguous participant identifiers.")
         panel[participant] = _exposure_records(part.select(names), r)
+    if isinstance(r, NewParticipant):
+        from .saturation import compare
+        try:
+            shapes, scores = compare(panel, r.participant, r.cutoff_day, r.decay_days,
+                                     r.coefficient_prior_sd, r.population_sd, tick)
+        except ValueError as error:
+            raise Refusal(str(error)) from error
+        result = report(f"Day {r.cutoff_day} for {r.participant}. {len(panel)-1} peers supplied all fitted outcomes.",
+                        [("Peer evidence", ["Curvature", "Log evidence", "Slope mean", "Slope variance",
+                                            "Latent mean", "Latent variance", "Weight"], shapes),
+                         ("New participant", ["Channel", "Model", "Observed", "Forecast", "Variance",
+                                              "Squared error", "Log loss"], scores)],
+                        ["Equal prior mass on k = 0, 0.25 and 1 for dose x/(1+kx). The linear model has k = 0.",
+                         "All target outcomes are excluded from fitting. Only target doses before cutoff inform predictions.",
+                         "Log loss uses the mixture density per standardized reading. The peer mean is a point baseline.",
+                         "Fixed calibrated noise, independent errors and common decay are assumed. Noise shifts can invalidate intervals.",
+                         "Exploratory comparison only. Shape weights do not identify a physiological law or treatment effect."],
+                        model_version="new-participant-dose-mixture/1", score_method="research.logscore/normal/v1")
+        used = sum(len(rows) for person, rows in panel.items() if person != r.participant)
+        result["left_out"] = len(frame) - used - r.cutoff_day - len(scores)//3
+        return result
     try:
         fit = cohort_forecast(panel, r.participant, r.cutoff_day, r.decay_days,
                               r.coefficient_prior_sd, r.population_sd, tick)
@@ -971,4 +997,4 @@ def sequential(s, r, tick):
                   model_version="sequential-gformula/2")
 
 
-METHODS = dict(measurement_value=measurement_value, random_slopes=random_slopes, decimate=decimate, drift_alignment=drift_alignment, sequential=sequential, cohort_forecast=exposure_twin, checked_exposure=exposure_twin, aipw=standardize, paired_curve=functional, growth=growth, alignment=alignment, exposure_twin=exposure_twin, functional=functional, trace_projection=trace_projection, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
+METHODS = dict(measurement_value=measurement_value, random_slopes=random_slopes, decimate=decimate, drift_alignment=drift_alignment, sequential=sequential, cohort_forecast=exposure_twin, new_participant=exposure_twin, checked_exposure=exposure_twin, aipw=standardize, paired_curve=functional, growth=growth, alignment=alignment, exposure_twin=exposure_twin, functional=functional, trace_projection=trace_projection, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
