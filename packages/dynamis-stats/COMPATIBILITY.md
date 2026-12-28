@@ -1,6 +1,29 @@
 # Compatibility and migration
 
-## 0.3.0 private candidate
+## 0.3.1 private candidate
+
+This correction uses contract-3 and result-3. Request-1 and local-1 remain stable.
+Integer counts, seeds and numeric IDs accept integral binary64 values from
+−9007199254740991 through 9007199254740991, subject to each argument’s tighter
+bounds. Decimal and exponent spellings have identical meaning. Booleans and
+fractions are refused. Text IDs remain distinct. The type 7 singleton returns
+its sole observation. The schema checks individual bounds. Kernels also check
+alignment, eligible complete cases, aggregate budgets and numerical resolution.
+
+Validate result-3 against fixtures/envelope.schema.json and run
+`contracts.verify_evidence(request, envelope)` in the recorded runtime for
+exact replay. This checks value, provenance, restrictions and all three hashes
+even if an altered envelope was rehashed. A different runtime or platform can
+require the original environment. Retain the trusted source receipt separately.
+
+Each returned interval has one path. Present bounds are nominal. Restricted
+designs and unavailable optional inference are withheld. Unresolved slope ranks,
+noncentral inversion and zero replicate spread are undefined. Point-only ICC
+and inapplicable two-group Games–Howell bounds are not_requested. Withheld or
+undefined entries require restricted status. A standalone undefined correlation
+still refuses with INTERVAL_UNDEFINED. No state grants scientific acceptance.
+
+## 0.3.0 historical candidate
 
 This is an opt-in change to output semantics. Keep the original wheel, source, catalogue digest and evidence together for replay. Do not replace a wheel under an old version. Applications that cannot consume result-2 must remain pinned. The local-1 reference and request-1 parameter names remain stable. Select the package revision before executing any reference.
 
@@ -8,7 +31,8 @@ This is an opt-in change to output semantics. Keep the original wheel, source, c
 | --- | --- | --- |
 | 0.1.0 | 3daa888103b4d3b275195d26a9bf1b211801c040 | catalogue-0.1.0.json |
 | 0.2.0 | 9ed56f887ca097dba727e83f1081907f91d924ed | catalogue-0.2.0.json |
-| 0.3.0 | source_commit in build-receipt.json | catalogue-0.3.0.json |
+| 0.3.0 | 3eb0068386c2c72939a0928ed83659ecfde2fed1 | catalogue-0.3.0.json |
+| 0.3.1 | source_commit in build-receipt.json | catalogue-0.3.1.json |
 
 The historical 0.2.0 wheel SHA-256 is 812aaeb946e8551d29ce5935428c6e60e551a979788cfeacee1fdbcbcc4eb9ee. The previous Python sorted JSON profile remains available as registry.digest for historical records. Old result-1 hashes cover values only and do not bind qualification. Preserve original JSON number types and bytes for historical replay. Never convert an old digest to a new claim.
 
@@ -23,7 +47,7 @@ For new evidence, parse with canonical.parse before evaluate. Validate the envel
 
 ### Product handoff
 
-RES-1058 documents 01, 02A–C and 03 hold source custody, the method-by-product analysis and the architecture decision. fixtures/scope-0.3.0.json maps their 50 rows to the exact stable subset. Empty rows have no stable provider. The separate experimental catalogue grants no additional stable capability. Product eligibility, unit conversion, consent, source identities and historical records stay with the originating product. The package has no network or data service.
+RES-1058 documents 01, 02A–C and 03 hold source custody, the method-by-product analysis and the architecture decision. fixtures/scope-0.3.1.json maps their 50 rows to the exact stable subset. Empty rows have no stable provider. The separate experimental catalogue grants no additional stable capability. Product eligibility, unit conversion, consent, source identities and historical records stay with the originating product. The package has no network or data service.
 
 | Owner | Offline check and migration boundary |
 | --- | --- |
