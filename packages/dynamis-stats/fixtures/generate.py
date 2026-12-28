@@ -28,6 +28,10 @@ VECTORS = {
     "positive": {
         "describe": request("descriptive.sample", SAMPLE),
         "ordered errors": request("agreement.errors", PAIRS),
+        "WorkoutPal standing": request("standing.workoutpal", dict(value=3, reference=[1, 2, 2, 5])),
+        "SportsAgentsLab standing": request("standing.sportsagentslab", dict(value=3, reference=[1, 2, 2, 5])),
+        "SimBench fixed": request("simulation.ensemble", dict(runs=[
+            dict(design_id="a", model_revision="v1", replicate_id=str(i), seed=i, value=i) for i in range(3)])),
         "core-only ICC": request("reliability.icc.agreement.point", ICC),
         "Holm family": request("multiplicity.holm", dict(p_values=[.01, .04, .03], family=["a", "b", "c"]), ("1",)),
     },
@@ -66,7 +70,62 @@ def stable(envelope):
     for name in VOLATILE if envelope["provenance"] else ():
         del envelope["provenance"][name]
     del envelope["result_sha256"]  # The digest covers exact floats, and libm may differ in the last bit.
+    del envelope["evidence_sha256"]
     return envelope
+
+
+def envelope_schema():
+    from dynamis_stats.schema import obj, array, TEXT, nullable, NULL
+    ref = lambda key: {"$ref": "#/$defs/" + key}
+    hash_type = dict(type="string", minLength=64, maxLength=64, pattern="^[0-9a-f]{64}$")
+    units = array(TEXT | {"maxLength": 48}, maxItems=32)
+    methods = [m for m in contracts.contracts()["methods"] if m["serialized"]]
+
+    def identity(m):
+        return {k: {"const": m[src]} for k, src in (("method", "id"), ("policy", "policy"), ("method_version", "method_version"))}
+
+    def condition(field, m, payload):
+        return {"if": {"properties": {field: {"properties": {"method": {"const": m["id"]}}}}},
+                "then": {"properties": {field: {"properties": identity(m)}, **payload}}}
+    reference = obj(dict(schema_version={"const": registry.SCHEMA_VERSION}, method={"enum": [m["id"] for m in methods]},
+                         method_version=TEXT, policy=TEXT, units=units))
+    request_schema = obj(dict(schema_version={"const": contracts.REQUEST_SCHEMA}, reference=ref("reference"), inputs={"type": "object"}))
+    request_schema["allOf"] = [condition("reference", m, {"inputs": m["input_schema"]}) for m in methods]
+    refusal = obj(dict(code={"enum": sorted(contracts.CODES)}, message=TEXT))
+    provenance = obj(dict(package={"const": "dynamis-stats"}, revision={"const": registry.REVISION},
+                          catalogue_sha256={"const": registry.REGISTRY.catalogue()["catalogue_sha256"]},
+                          method={"enum": list(registry.REGISTRY.methods)}, method_version=TEXT, policy=TEXT, units=units,
+                          request_sha256=hash_type, python=TEXT, inference=nullable({"const": dict(registry.INFERENCE)}),
+                          canonicalization={"const": contracts.PROFILE}))
+
+    def state(ok):
+        return obj(dict(execution={"const": "succeeded" if ok else "refused"},
+                        scientific={"enum": ["candidate", "restricted"] if ok else ["refused"]},
+                        inference={"const": "not_validated"}, empirical={"const": "not_established"},
+                        intervals=dict(type="object", additionalProperties={"enum": ["nominal", "withheld"]} if ok else False)))
+
+    for m in methods:
+        if m["unit_policy"] in ("time-and-outcome", "paired"):
+            rules = {"minItems": 2, "maxItems": 2}
+        elif m["unit_policy"] == "dimensionless":
+            rules = {"items": {"const": "1"}}
+        else:
+            continue
+        request_schema["allOf"].append(condition("reference", m, {"reference": {"properties": {"units": rules}}}))
+    result = obj(dict(schema_version={"const": contracts.RESULT_SCHEMA}, status={"enum": ["ok", "refused"]},
+                      value={}, refusal=nullable(ref("refusal")), provenance=nullable(ref("provenance")),
+                      result_sha256=nullable(hash_type), qualification={}, evidence_sha256=hash_type))
+    result["if"] = {"properties": {"status": {"const": "ok"}}}
+    result["then"] = {"properties": dict(value={"not": NULL}, refusal=NULL, provenance=ref("provenance"),
+                                        result_sha256=hash_type, qualification=state(True)),
+                      "allOf": [condition("provenance", m, {"value": m["result_schema"]}) for m in methods]}
+    result["then"]["properties"]["provenance"] = {"allOf": [ref("provenance"),
+        {"properties": {"method": {"enum": [m["id"] for m in methods]}}}]}
+    result["else"] = {"properties": dict(value=NULL, refusal=ref("refusal"), result_sha256=NULL, qualification=state(False))}
+    return {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "dynamis-stats/envelope-2",
+            "$defs": dict(reference=reference, request=request_schema, refusal=refusal, provenance=provenance, result=result),
+            "oneOf": [ref("request"), ref("result")]}
+
 
 
 def documents():
@@ -76,7 +135,7 @@ def documents():
                           for name, r in cases.items()]
     for case in vectors["runtime_unavailable"]:
         case["expected_code_without_inference"] = "RUNTIME_UNAVAILABLE"
-    return {"catalogue-0.1.0.json": registry.historical("0.1.0"), f"catalogue-{registry.REVISION}.json": registry.REGISTRY.catalogue(),
+    return {"envelope.schema.json": envelope_schema(), "catalogue-0.1.0.json": registry.historical("0.1.0"), f"catalogue-{registry.REVISION}.json": registry.REGISTRY.catalogue(),
             f"contracts-{registry.REVISION}.json": contracts.contracts(), "vectors.json": vectors}
 
 

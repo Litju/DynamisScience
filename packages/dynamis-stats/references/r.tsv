@@ -156,8 +156,8 @@ contrast.paired	ci.1	distribution	4.573451342113156	separate
 contrast.paired	p	distribution	0.0014944279508903558	separate
 contrast.paired	signed_rank_p	distribution	0.0034179687500000026	separate
 contrast.paired	g_difference	closed_form	1.1269015198451393	formula
-contrast.paired	g_difference_ci.0	closed_form	0.40343547401365221	formula
-contrast.paired	g_difference_ci.1	closed_form	1.8503675656766263	formula
+contrast.paired	g_difference_ci.0	closed_form	0.44127768268521644	formula
+contrast.paired	g_difference_ci.1	closed_form	1.9512095389328656	formula
 contrast.paired	g_rms_ci.0	closed_form	0.069821391695135973	formula
 contrast.paired	g_rms_ci.1	closed_form	0.30253130333644829	formula
 contrast.paired	g_rms	closed_form	0.18617634751579212	formula
