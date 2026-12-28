@@ -36,6 +36,19 @@ class Refusal(ValueError):
         self.code = code
 
 
+def integer(value):
+    """Exact portable integer domain shared with Number.isSafeInteger."""
+    if type(value) in (int, float) and abs(value) <= 2**53 - 1 and int(value) == value:
+        return int(value)
+    raise Refusal("INVALID_INPUT", "Expected a safe integer.")
+
+
+def identifier(value):
+    if isinstance(value, str) and value.strip():
+        return value
+    return integer(value)
+
+
 def real(value, label="Measurement") -> float:
     if isinstance(value, bool) or not isinstance(value, Real):
         raise Refusal("INVALID_INPUT", f"{label} must be a real number.")

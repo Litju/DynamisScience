@@ -8,7 +8,7 @@ from math import atanh, floor, fsum, isfinite, sqrt, tanh
 from numbers import Real
 from statistics import NormalDist, StatisticsError, correlation, mean, median, stdev, variance
 
-from ._checks import MAX_VALUES, Refusal, exponent, flag, kernel, ordered as _ordered, probability, real, resolution, restore, scaled, squarable
+from ._checks import MAX_VALUES, Refusal, integer, exponent, flag, kernel, ordered as _ordered, probability, real, resolution, restore, scaled, squarable
 
 MAX_TREND_VALUES = 1_000
 MAD_SCALE = {"workoutpal/v1": 1.4826, "sportsagentslab/v1": 1.4826022185056018}
@@ -164,7 +164,8 @@ def correlation_interval(coefficient: Real, n: int, *, policy: str, level: float
         minimum, numerator = 8, 1 + r**2 / 2
     else:
         raise Refusal("INVALID_INPUT", "Unknown Fisher interval policy.")
-    if type(n) is not int or n < minimum:
+    n = integer(n)
+    if n < minimum:
         raise Refusal("INSUFFICIENT_DATA", f"This interval requires at least {minimum} independent pairs.")
     if abs(r) == 1:
         return None
