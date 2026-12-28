@@ -17,6 +17,19 @@ from dynamis_science.lab.studio import research
 def fixture(method):
     fields = dict(person=dict(type="category", role="subject"), time=dict(type="number", role="time", unit="s"),
                   signal=dict(type="number", unit="N"))
+    if method == "new_participant":
+        from scripts.qualify_saturation import generate
+        panel, _, _ = generate(107923004)
+        fields = dict(person=dict(type="category", role="subject"),
+                      time=dict(type="number", role="time", unit="day"),
+                      known=dict(type="number", unit="day"), dose=dict(type="number", unit="ratio"),
+                      force=dict(type="number", unit="N"), velocity=dict(type="number", unit="m/s"))
+        rows = [(f"P{p}", t, known, *[v if channel == c else None for c in ("dose","force","velocity")])
+                for p, records in panel.items() for t, known, channel, v, _ in records]
+        return fields, rows, dict(participant="P0", known_day="known", daily_dose="dose", force_n="force",
+            velocity_m_s="velocity", cutoff_day=12, decay_days=4, population_sd=.7, coefficient_prior_sd=.3,
+            force_reference=0., force_per_latent_unit=1., force_noise_sd=.2, velocity_reference=0.,
+            velocity_per_latent_unit=1., velocity_noise_sd=.2, calibration_record="Synthetic calibrated dose fixture")
     if method == "measurement_value":
         fields = dict(state=dict(type="category"), action=dict(type="category"), prior=dict(type="number"),
                       positive=dict(type="number"), points=dict(type="number", unit="points"))
@@ -48,7 +61,7 @@ def fixture(method):
         design_and_missingness_reviewed=True, measurement_calibration_verified=True)
 
 
-@pytest.mark.parametrize("method", ["decimate", "trace_projection", "random_slopes", "measurement_value"])
+@pytest.mark.parametrize("method", ["new_participant", "decimate", "trace_projection", "random_slopes", "measurement_value"])
 def test_panel_and_trace_routes(tmp_path, method):
     fields, rows, options = fixture(method)
     path = tmp_path/"source.csv"
