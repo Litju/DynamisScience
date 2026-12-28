@@ -85,6 +85,17 @@ def test_cohort_sheet_admission():
     def run():
         return analyse.run(frame, cols, analyse.Analyse(sheet="x", run=req).run)
     assert run()["tables"][2]["rows"] == forecast(cohort())["scores"]
+    req["method"] = "new_participant"
+    from scripts.qualify_saturation import generate
+    from dynamis_science.lab.saturation import compare
+    panel, _, _ = generate(107923003)
+    frame = pl.DataFrame([[p, t, k, *[x if ch == c else None for c in ("dose", "force", "velocity")]]
+                          for p, history in panel.items() for t, k, ch, x, _ in history],
+                         schema=names, orient="row", strict=False)
+    result = run()
+    assert [table["rows"] for table in result["tables"]] == list(compare(panel, "0", 12, 4., .3, .7))
+    assert result["status"] == "EXPLORATORY"
+    req["method"] = "cohort_forecast"
     req["calibration_record"] = " " * 10
     with pytest.raises(Refusal, match="calibration"):
         run()
