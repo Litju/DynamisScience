@@ -17,6 +17,15 @@ from dynamis_science.lab.studio import research
 def fixture(method):
     fields = dict(person=dict(type="category", role="subject"), time=dict(type="number", role="time", unit="s"),
                   signal=dict(type="number", unit="N"))
+    if method == "measurement_value":
+        fields = dict(state=dict(type="category"), action=dict(type="category"), prior=dict(type="number"),
+                      positive=dict(type="number"), points=dict(type="number", unit="points"))
+        rows = [(f"S{i}", f"A{j}", [.4,.6][i], [.2,.8][i], 10*(i==j)) for i in range(2) for j in range(2)]
+        return fields, rows, dict(state="state", alternative="action", prior_probability="prior",
+            positive_probability="positive", utility="points", cost_per_reading=.5, maximum_readings=6,
+            seed=108000001, draws=65536, decision_model_reference="Synthetic matching decision",
+            measurement_reference="Synthetic binary test", independent_given_fixed_state=True,
+            model_qualification_reviewed=True)
     if method == "decimate":
         fields.update(trial=dict(type="category"), known=dict(type="number", unit="s"))
         rows = [("P", i/1000, math.cos(i/10), "T", i/1000+.01) for i in range(501) if i != 170]
@@ -39,7 +48,7 @@ def fixture(method):
         design_and_missingness_reviewed=True, measurement_calibration_verified=True)
 
 
-@pytest.mark.parametrize("method", ["decimate", "trace_projection", "random_slopes"])
+@pytest.mark.parametrize("method", ["decimate", "trace_projection", "random_slopes", "measurement_value"])
 def test_panel_and_trace_routes(tmp_path, method):
     fields, rows, options = fixture(method)
     path = tmp_path/"source.csv"
