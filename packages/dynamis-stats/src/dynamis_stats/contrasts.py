@@ -16,7 +16,7 @@ from json import dumps
 from math import isnan
 from numbers import Real
 
-from ._checks import Refusal, kernel, ordered, real, resolution, squarable
+from ._checks import Refusal, identifier, kernel, ordered, real, resolution, squarable
 
 MAX_ROWS = 200_000
 MAX_CELLS = 1_000_000
@@ -88,7 +88,7 @@ def _value(x):
 
 def _subjects(subjects, n):
     ordered(subjects, "Subjects")
-    if len(subjects) != n or any(not isinstance(s, (str, int)) or isinstance(s, bool) or not str(s).strip() for s in subjects):
+    if len(subjects) != n:
         raise Refusal("INVALID_INPUT", "Every row needs an identified independent subject.")
 
 
@@ -99,6 +99,7 @@ def _cells(values, subjects, conditions):
     if len(values) != len(subjects) or len(values) != len(conditions):
         raise Refusal("INVALID_INPUT", "Values, subjects and conditions must have the same length.")
     _subjects(subjects, len(values))
+    subjects = map(identifier, subjects)
     cells = {}
     for row, subject, condition in zip(values, subjects, conditions):
         if not isinstance(condition, str) or not condition.strip():

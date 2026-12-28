@@ -10,7 +10,7 @@ from statistics import NormalDist, mean, median, stdev
 
 from .descriptive import paired_correlation
 from ._checks import (
-    MAX_VALUES, Refusal, exponent, kernel, numbers as _numbers, ordered, probability, real, resolution, restore, scaled, squarable,
+    MAX_VALUES, Refusal, identifier, exponent, kernel, numbers as _numbers, ordered, probability, real, resolution, restore, scaled, squarable,
 )
 
 VERSION = "1.0.0"
@@ -23,10 +23,7 @@ def _identities(values, limit):
         for value in values:
             if len(result) >= limit:
                 raise Refusal("LIMIT_EXCEEDED", "Pair limit exceeded.")
-            hash(value)
-            if type(value) not in (int, str) or not str(value).strip():
-                raise Refusal("INVALID_INPUT", "Pair identities must be nonblank strings or integers.")
-            result.append(value)
+            result.append(identifier(value))
         return tuple(result)
     except TypeError as exc:
         raise Refusal("INVALID_INPUT", "Pair identifiers must be hashable.") from exc
@@ -146,9 +143,9 @@ def repeated_limits(reference, candidate, *, pair_ids, candidate_ids, reference_
     """
     base = ordered_errors(reference, candidate, pair_ids=pair_ids, candidate_ids=candidate_ids,
                           reference_unit=reference_unit, candidate_unit=candidate_unit)
-    delta, people, confidence = base["errors"], tuple(ordered(subjects, "Subjects")), probability(confidence)
+    delta, people, confidence = base["errors"], tuple(map(identifier, ordered(subjects, "Subjects"))), probability(confidence)
     squarable(delta)
-    if len(people) != len(delta) or any(p is None or p == "" or isinstance(p, bool) for p in people) or weighting not in {"pair", "subject"}:
+    if len(people) != len(delta) or weighting not in {"pair", "subject"}:
         raise Refusal("INVALID_INPUT", "Declare aligned subjects and a supported weighting.")
     groups = {}
     for person, d in zip(people, delta):
