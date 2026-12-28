@@ -1030,15 +1030,15 @@
       "omnibus.welch.statistic",
       "pairs.ci",
       "pairs.df",
-      "pairs.games_howell_ci",
-      "pairs.games_howell_p",
       "pairs.p",
       "pairs.rank_p",
       "rank_holm"
      ],
      "formula": [
       "pairs.g_pooled",
-      "pairs.g_pooled_ci"
+      "pairs.g_pooled_ci",
+      "pairs.games_howell_ci",
+      "pairs.games_howell_p"
      ]
     },
     "scientific": "candidate; independent scientific approval pending",
@@ -3020,5 +3020,5 @@
    }
   }
  ],
- "contract_sha256": "953dd2349573baa174090052f4f7a860f00aa6f8a5ce334dc836e50aace89713"
+ "contract_sha256": "42565d84a565a93b01d64c051da0bf8e41579d0f50eb2fc4b7194572dc15a61a"
 }
