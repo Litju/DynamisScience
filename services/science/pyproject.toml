@@ -5,7 +5,7 @@ description = "Native scientific research workstation and Performance OS for Dyn
 requires-python = ">=3.12"
 license = { text = "Proprietary. All rights reserved. See LICENSE." }
 dependencies = [
-  "dynamis-stats==0.3.0",
+  "dynamis-stats==0.3.1",
   "pydantic>=2.10,<3",
   "numpy>=2.2,<3",
   "polars>=1.27,<2",
