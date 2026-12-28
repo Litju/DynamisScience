@@ -7,7 +7,7 @@ import pytest
 
 from dynamis_science import performance
 from dynamis_science.data_root import data_root
-from dynamis_science.desktop.services import DynamisAppService
+from dynamis_science.app_service import DynamisAppService
 
 
 @pytest.fixture

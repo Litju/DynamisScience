@@ -23,7 +23,7 @@ def scratch_bytes(root: Path) -> int:
             if path.is_file():
                 total += path.stat().st_size
         except FileNotFoundError:
-            pass  # SQLite and Qt may remove transient files while sampled.
+            pass  # SQLite may remove transient files while sampled.
     return total
 
 
@@ -41,7 +41,7 @@ def main() -> int:
     result = 1
     try:
         env = {**os.environ, **{key: str(scratch) for key in ("TEMP", "TMP", "TMPDIR")},
-               "DYNAMISSCIENCE_DATA_ROOT": str(scratch / "data"), "QT_QPA_PLATFORM": "offscreen",
+               "DYNAMISSCIENCE_DATA_ROOT": str(scratch / "data"),
                "PYTHONDONTWRITEBYTECODE": "1", "MPLCONFIGDIR": str(scratch / "mpl")}
         env.pop("DYNAMISSCIENCE_TEST_SOURCE_ROOT", None)
         command = [sys.executable, "-m", "pytest", *sys.argv[1:], "--basetemp", str(scratch / "pytest"),

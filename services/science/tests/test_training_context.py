@@ -4,12 +4,8 @@ import csv
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox
 
 from dynamis_science import admission, context_import, context_timeline as timeline, training_context as context
-from dynamis_science.desktop.main_window import MainWindow
-from dynamis_science.desktop.training_context import ContextSourceDialog
 from test_reconciliation import setup  # noqa: F401
 
 SOURCE = "CONTEXT-STUDY"
@@ -68,64 +64,6 @@ def test_source_rejections(workspace, tmp_path, rows, mappings, error):
     with pytest.raises(ValueError, match=error):
         context.preview(identity, revision, SOURCE, file, context.SourceMapping(participants=mappings))
     assert context.source_history(identity, revision) == []
-
-
-def test_native_workspace_import_reviews_and_reads_source(qtbot, workspace, tmp_path, monkeypatch):
-    service, identity, revision = workspace
-    file = export(tmp_path / "session-and-wellness.csv", [
-        training(participant="External-01"), wellness(participant="External-01"),
-        training(participant="A02", record_id="session-2", rpe=None, rpe_scale=None),
-    ])
-    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args, **kwargs: (str(file), ""))
-    errors = []
-    monkeypatch.setattr(QMessageBox, "warning", lambda *args: errors.append(args[-1]))
-    window = MainWindow(service)
-    qtbot.addWidget(window)
-    window.resize(1366, 820)
-    window.show()
-
-    def idle():
-        qtbot.waitUntil(lambda: not window.runner.active, timeout=30000)
-
-    idle()
-    window._show_study(identity, service.get_study_detail(identity))
-    idle()
-    window._go_research_stage("Training context")
-    idle()
-    panel = window.research.training_context
-    assert panel.scope.count() == 21
-
-    def review():
-        dialog = QApplication.activeModalWidget()
-        assert isinstance(dialog, ContextSourceDialog)
-        assert dialog.title.text() == "Preview suggested mapping"
-        dialog.sources.setCurrentIndex(dialog.sources.findData(SOURCE))
-        assert not dialog.preview_button.isEnabled()
-        dialog.aliases["External-01"].setCurrentText("A01")
-        dialog.preview_button.click()
-        assert dialog.attach_button.isEnabled(), dialog.details.toPlainText()
-        assert "220 AU" in dialog.details.toPlainText()
-        assert "incomplete exposure" in dialog.details.toPlainText()
-        dialog.attach_button.click()
-
-    QTimer.singleShot(0, review)
-    panel.add_source.click()
-    idle()
-    assert errors == []
-    assert panel.scope.currentData() == "A01"
-    assert panel.evidence.picker.count() == 2
-    panel.evidence.picker.setCurrentIndex(0)
-    details = panel.evidence.details.toPlainText()
-    assert "220 AU" in details and "Synthetic training log" in details
-    assert "sha256" not in details and panel.evidence.provenance["source_receipt"]["raw_sha256"]
-    panel.evidence.picker.setCurrentIndex(1)
-    assert "No response" in panel.evidence.details.toPlainText()
-    panel.scope.setCurrentIndex(0)
-    idle()
-    assert panel.evidence.picker.count() == 3
-    sources, rows = context.observations(identity, revision, ["A02"])
-    assert sources[0]["qc"] == {"AFTER_SCHEDULE": 2, "MISSING": 1, "INCOMPLETE_EXPOSURE": 1}
-    assert rows[0]["session_load_au"] is None and rows[0]["duration_min"] == 40
 
 
 def test_context_version_integrity_rights_and_repeat_file(workspace, tmp_path):
@@ -200,29 +138,3 @@ def test_mapping_suggests_unambiguous_headers_and_does_not_guess_athletes(worksp
     assert ambiguous["problems"] == ["Choose columns for Athlete."]
 
 
-def test_native_quarantine_keeps_raw_bytes_out_of_investigation(qtbot, workspace, tmp_path, monkeypatch):
-    _, identity, revision = workspace
-    file = export(tmp_path / "duplicate.csv", [training(), training()])
-    raw = file.read_bytes()
-    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args, **kwargs: (str(file), ""))
-    dialog = ContextSourceDialog(identity, revision, None)
-    qtbot.addWidget(dialog)
-    assert dialog.choose_file()
-    dialog.show()
-    dialog.sources.setCurrentIndex(dialog.sources.findData(SOURCE))
-    dialog.preview_button.click()
-    assert dialog.title.text() == "Review conflicts"
-    assert "unique within the source" in dialog.details.toPlainText()
-    assert not dialog.attach_button.isEnabled() and dialog.quarantine_button.isEnabled()
-    monkeypatch.setattr(QInputDialog, "getText", lambda *args, **kwargs: ("Duplicate record requires source review.", True))
-    file.write_bytes(raw + b"\n")
-    dialog.quarantine_button.click()
-    assert dialog.held is None and "changed during review" in dialog.message.text()
-    file.write_bytes(raw)
-    dialog.quarantine_button.click()
-    assert dialog.result() == 1
-    quality = admission.get_quality(dialog.held["quality_id"])
-    assert quality["status"] == "QUARANTINED"
-    artifact = admission.get_source_artifact(dialog.held["artifact_id"])
-    assert artifact["source_id"] == SOURCE and Path(artifact["stored_path"]).read_bytes() == raw
-    assert context.source_history(identity, revision) == []

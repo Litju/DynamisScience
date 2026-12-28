@@ -1,6 +1,6 @@
 # DynamisScience lab
 
-A local workbench for prepared human-performance measurements. Start with a sheet or a question. A synthetic squad is one example. Use the native window for manual mapping, spreadsheets, programme analysis, record history and export. The Studio provides typed sheets and SQL, statistics, fitted models, hypothetical plans, experiments and evidence. The earlier research desktop remains available with `python -m dynamis_science.desktop`.
+A local workbench for prepared human-performance measurements. Start with a sheet or a question. A synthetic squad is one example. Studio provides typed sheets and SQL, statistics, fitted models, hypothetical plans, experiments and evidence.
 
 To reproduce a result, keep the sheet revision, units, protocol and method request. Review the provider, diagnostics, omissions and limits before interpreting intervals. Model draws describe uncertainty conditional on the model. They cannot establish that an intervention will work. The below-usual probability is withdrawn. Joint outcomes require matched dates, and unsupported group comparisons and correlation estimates are withheld.
 
@@ -22,9 +22,9 @@ cd services/science
 .venv\Scripts\python -m dynamis_science.lab.studio D:\DynamisLab
 ```
 
-This opens the **studio**, the current design. The first screen brings in your files or a sample squad. The earlier window still runs with `dynamis_science.lab.ui` and the same folder; it is needed for programme analysis, matching columns by hand, spreadsheet files, record history and export.
+This opens **Studio**. The first screen brings in your files or a sample squad.
 
-The folder is the workspace: every dataset, model and result lives in it. Without a folder the earlier window asks for one and remembers it. The same work is available from the command line: `python -m dynamis_science.lab --help`.
+The folder is the workspace: every dataset, model and result lives in it. The same work is available from the command line: `python -m dynamis_science.lab --help`.
 
 ### Julia and R
 

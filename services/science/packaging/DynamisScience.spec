@@ -12,20 +12,17 @@ fixture_root = Path(os.environ["DYNAMISSCIENCE_FIXTURE_DIR"]).resolve()
 if not fixture_root.is_dir():
     raise RuntimeError(f"Synthetic fixture directory is unavailable: {fixture_root}")
 repo_root = service_root.parents[1]
-license_notice = repo_root / "docs" / "desktop" / "THIRD_PARTY_LICENSES.md"
+license_notice = repo_root / "docs" / "THIRD_PARTY_LICENSES.md"
 datas = [(str(fixture_root), "data")]
 if license_notice.is_file():
     datas.append((str(license_notice), "."))
 third_party_notices = Path(os.environ["DYNAMISSCIENCE_THIRD_PARTY_NOTICES"]).resolve()
 if third_party_notices.is_file():
     datas.append((str(third_party_notices), "."))
-lgpl_notice = repo_root / "docs" / "desktop" / "licenses" / "LGPL-3.0.txt"
-if lgpl_notice.is_file():
-    datas.append((str(lgpl_notice), "licenses"))
 r_reference = service_root / "scripts" / "real_mixedlm.R"
 if r_reference.is_file():
     datas.append((str(r_reference), "scripts"))
-# Frozen native analysis hashes the same implementation bytes as the desktop.
+# Frozen native analysis hashes the same implementation bytes as the source.
 native = service_root / "dynamis_science"
 datas.extend((str(native / name), "dynamis_science") for name in ANALYSIS_SOURCES + TRUST_SOURCES)
 revision = fixture_root.parent / "source-revision.txt"
@@ -44,12 +41,12 @@ if not any(found.name == "registry.py" for found in stats_sources):
 datas.extend((str(found), "dynamis_stats") for found in stats_sources)
 
 a = Analysis(
-    [str(service_root / "scripts" / "desktop_entry.py")],
+    [str(service_root / "scripts" / "app_entry.py")],
     pathex=[str(service_root)],
     binaries=[],
     datas=datas,
     hiddenimports=[
-        "dynamis_science.desktop.worker",
+        "dynamis_science.worker",
         "dynamis_stats.descriptive",
         "dynamis_stats.reliability",
         "dynamis_stats.agreement",
@@ -57,34 +54,21 @@ a = Analysis(
         "dynamis_stats.ensemble",
         "dynamis_stats.research",
         "dynamis_science.lab.studio.__main__",
-        "scripts.res647_walkthrough",
         "dynamis_science.qualification_real",
         "dynamis_science.performance",
         "scripts.sqlite_recovery",
-        "matplotlib.backends.backend_agg",
-        "matplotlib.backends.backend_pdf",
-        "matplotlib.backends.backend_qtagg",
-        "matplotlib.backends.backend_svg",
-        "PySide6.QtOpenGL",
-        "PySide6.QtOpenGLWidgets",
-        # 3D trajectories: workbench/interactive.py imports these lazily
-        "pyqtgraph.opengl",
-        "OpenGL",
     ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
     excludes=[
         "PIL._avif",
-        "PySide6.QtNetwork",
-        "PySide6.QtTest",
     ],
     noarchive=False,
     optimize=0,
 )
 # These ICU DLLs came from an unrelated host Poppler installation on the first
-# build. Qt resolves its unsuffixed ICU interface from Windows; keep the
-# incompatible versioned ICU bundle out of the application.
+# build. Keep them out of the application.
 a.binaries = TOC(
     entry
     for entry in a.binaries

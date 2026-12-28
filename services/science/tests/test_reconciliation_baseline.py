@@ -23,7 +23,7 @@ from pathlib import Path
 import sys
 
 from dynamis_science import importer, researchstore as store
-from dynamis_science.desktop.services import DynamisAppService
+from dynamis_science.desktop.services import DynamisAppService  # its path in the pinned commit
 
 work = Path(sys.argv[1])
 context = importer.build_context(json.loads(sys.argv[2]))

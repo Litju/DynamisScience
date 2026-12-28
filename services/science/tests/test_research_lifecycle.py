@@ -385,7 +385,7 @@ def test_dataset_binding_is_snapshot_bound(root):
 
 
 def test_failed_isolated_worker_leaves_no_run_or_evidence(tmp_path, monkeypatch):
-    from dynamis_science.desktop.services import DynamisAppService
+    from dynamis_science.app_service import DynamisAppService
 
     monkeypatch.setenv("DYNAMISSCIENCE_DATA_ROOT", str(tmp_path / "root"))
     service = DynamisAppService()

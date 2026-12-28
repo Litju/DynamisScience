@@ -9,7 +9,7 @@ import polars as pl
 import pytest
 
 from dynamis_science import admission, importer, measurement_trust as trust, reconciliation, researchstore as store
-from dynamis_science.desktop.services import DynamisAppService
+from dynamis_science.app_service import DynamisAppService
 from test_reconciliation import FIELDS, FIXTURE, declaration, decide, revise, write_export
 
 DATES = ["2026-08-01", "2026-08-08", "2026-08-15", "2026-08-22", "2026-09-01"]

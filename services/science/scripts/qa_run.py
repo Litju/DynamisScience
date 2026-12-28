@@ -326,7 +326,6 @@ def run_command(args: argparse.Namespace) -> int:
         "PYTHONDONTWRITEBYTECODE": "1",
         "UV_PROJECT_ENVIRONMENT": str(run_root / "venv"),
         "UV_CACHE_DIR": str(run_root / "uv-cache"),
-        "MPLCONFIGDIR": str(run_root / "matplotlib"),
         "XDG_CACHE_HOME": str(run_root / "cache"),
         "DYNAMISSCIENCE_QA_RUN_ROOT": str(run_root),
         "DYNAMISSCIENCE_QA_RUN_ID": marker["run_id"],

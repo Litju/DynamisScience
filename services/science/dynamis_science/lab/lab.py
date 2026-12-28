@@ -1,4 +1,4 @@
-"""The one governed interface to the lab. The desktop, the command line and the assistant all call it.
+"""The one governed interface to the lab. Studio, the command line and the assistant all call it.
 
 Each capability has a typed request, runs deterministic code, stores its result by content digest
 and appends an event naming who asked. Refusals are results too: they are logged with their reasons.

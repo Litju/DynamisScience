@@ -27,7 +27,7 @@ The tested application code for this checkpoint was `1f311414c10e54af9c19b42b154
 
 Launch the restored interactive Studio. Open **Twin study** or type “synthetic twin study” in **Ask**. Select a synthetic participant, time cutoff and channels. Compare the forecast with the observed tracks, inspect the separate crossover and check correlation sensitivity in **Scenarios**. Freeze, reopen and replay the exact revision. A change creates a new preview. The synthetic participant streams and crossover are independent simulations even when labels match.
 
-The Studio shell, palette, navigation, components and interactive 3D environment remain the design authority. Keep the existing desktop available for its historical workflows.
+The Studio shell, palette, navigation, components and interactive 3D environment remain the design authority.
 
 From the checkout root with the matching environment, run the synthetic qualification without opening a workspace.
 

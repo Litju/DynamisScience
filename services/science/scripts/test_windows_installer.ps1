@@ -77,7 +77,6 @@ $benchmarks = [ordered]@{
     network_listeners = @()
 }
 New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
-$env:QT_QPA_PLATFORM = "windows"
 $env:DYNAMISSCIENCE_BROWSER_BASE = ""
 $env:DYNAMISSCIENCE_SCIENCE_API = ""
 $env:HTTP_PROXY = "http://127.0.0.1:9"
@@ -88,15 +87,16 @@ $env:DYNAMISSCIENCE_REAL_TEST_ROOT = $realDataRoot
 function Invoke-PackagedSmoke(
     [string]$Executable,
     [string]$Label,
-    [string]$DataRoot,
-    [string]$PerformancePage = ""
+    [string]$DataRoot
 ) {
     $env:DYNAMISSCIENCE_DATA_ROOT = $DataRoot
     $env:DYNAMISSCIENCE_SETTINGS_FILE = Join-Path $testRoot ($Label + "-settings.json")
-    $ready = Join-Path $testRoot ($Label + "-ready.txt")
+    $workspace = Join-Path $DataRoot "lab"
+    $ready = Join-Path $workspace "studio-ready.txt"
+    New-Item -ItemType Directory -Path $workspace, (Join-Path $DataRoot "tmp") -Force | Out-Null
+    if (Test-Path -LiteralPath $ready) { Remove-Item -LiteralPath $ready }  # from the previous start
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
-    $launchArgs = @("--data-root", $DataRoot, "--benchmark-ready-file", $ready, "--benchmark-exit-after-ready")
-    if ($PerformancePage) { $launchArgs += @("--benchmark-performance-page", $PerformancePage) }
+    $launchArgs = @("--studio", $workspace, "--quiet", "--write-ready")
     $process = Start-Process -FilePath $Executable -ArgumentList $launchArgs -PassThru -WindowStyle Hidden
     $peakWorkingSet = 0L
     $listeners = [System.Collections.Generic.HashSet[int]]::new()
@@ -104,32 +104,29 @@ function Invoke-PackagedSmoke(
         $deadline = [DateTime]::UtcNow.AddSeconds(180)
         while (-not (Test-Path -LiteralPath $ready) -and [DateTime]::UtcNow -lt $deadline) {
             $process.Refresh()
-            if ($process.HasExited) { throw "$Label smoke process exited before catalogue readiness ($($process.ExitCode))." }
+            if ($process.HasExited) { throw "$Label smoke process exited before Studio was ready ($($process.ExitCode))." }
             $peakWorkingSet = [Math]::Max($peakWorkingSet, [long]$process.WorkingSet64)
-            try {
-                Get-NetTCPConnection -State Listen -OwningProcess $process.Id -ErrorAction Stop |
-                    ForEach-Object { [void]$listeners.Add([int]$_.LocalPort) }
-            } catch { }
             Start-Sleep -Milliseconds 25
         }
-        if (-not (Test-Path -LiteralPath $ready)) { throw "$Label did not reach catalogue readiness in 180 seconds." }
+        if (-not (Test-Path -LiteralPath $ready)) { throw "$Label did not open Studio in 180 seconds." }
         $clock.Stop()
-        $process.WaitForExit(30000) | Out-Null
-        if (-not $process.HasExited) { throw "$Label did not exit after the smoke measurement." }
-        if ($listeners.Count) { throw "$Label opened listening TCP ports: $($listeners -join ', ')" }
+        Get-NetTCPConnection -State Listen -OwningProcess $process.Id | ForEach-Object {
+            if ($_.LocalAddress -ne "127.0.0.1") { throw "$Label listens beyond this computer: $($_.LocalAddress)" }
+            [void]$listeners.Add([int]$_.LocalPort)
+        }
+        if ($listeners.Count -ne 1) { throw "$Label should open one local port, not $($listeners.Count)." }
         return @{
             label = $Label
-            startup_to_catalogue_ms = $clock.Elapsed.TotalMilliseconds
+            startup_to_studio_ms = $clock.Elapsed.TotalMilliseconds
             peak_working_set_mb = [Math]::Round($peakWorkingSet / 1MB, 2)
             listener_count = $listeners.Count
-            process_exit_code = $process.ExitCode
         }
     }
     finally {
         $process.Refresh()
         if (-not $process.HasExited) {
-            [void]$process.CloseMainWindow()
-            if (-not $process.WaitForExit(3000)) { Stop-Process -Id $process.Id -Force }
+            Stop-Process -Id $process.Id -Force
+            $process.WaitForExit()
         }
     }
 }
@@ -187,14 +184,9 @@ try {
     if ($installedRevision.Trim() -ne $packagingMeasurements.source_commit) { throw "Installed revision differs." }
     $requiredInstalledPaths = @(
         "_internal\dynamis_science\method_catalogue.py",
-        "_internal\PySide6\QtWidgets.pyd",
-        "_internal\PySide6\QtOpenGL.pyd",
-        "_internal\PySide6\QtOpenGLWidgets.pyd",
-        "_internal\pyqtgraph",
-        "_internal\OpenGL",
+        "_internal\dynamis_science\lab\studio\index.html",
         "_internal\THIRD_PARTY_LICENSES.md",
         "_internal\THIRD_PARTY_NOTICES.txt",
-        "_internal\licenses\LGPL-3.0.txt",
         "_internal\dynamis_stats\registry.py",
         "_internal\scripts\real_mixedlm.R"
     )
@@ -203,11 +195,7 @@ try {
             throw "The installer omitted required runtime content: $relativePath"
         }
     }
-    if (-not (Get-ChildItem -LiteralPath (Join-Path $installRoot "_internal\matplotlib\backends") -Filter "_backend_agg*.pyd" -File)) {
-        throw "The installer omitted the Matplotlib Agg backend."
-    }
     $benchmarks.runs += Invoke-PackagedSmoke $installedExe "installed" $installedDataRoot
-    $benchmarks.runs += Invoke-PackagedSmoke $installedExe "installed-performance" $installedDataRoot "today"
     $labProvenancePath = Join-Path $installedDataRoot "tmp\packaged-lab-provenance.json"
     $labProcess = Start-Process -FilePath $installedExe `
         -ArgumentList @("--lab-provenance-smoke", ('"{0}"' -f $labProvenancePath)) -PassThru -Wait -WindowStyle Hidden
@@ -230,7 +218,7 @@ try {
 import hashlib, json, os, shutil, sqlite3
 from pathlib import Path
 import polars as pl
-from dynamis_science.desktop.services import DynamisAppService
+from dynamis_science.app_service import DynamisAppService
 s = DynamisAppService()
 project = s.create_project({"title": "Packaged worker smoke", "dataset_snapshot_ids": ["DS-SYNTH-001"]})
 study = s.create_study(project["id"], {"title": "Worker run", "research_question": "Does the measured outcome change?", "dataset_snapshot_id": "DS-SYNTH-001", "primary_metric_id": "MET-CMJ-IMPULSE", "design": "OBSERVATIONAL_LONGITUDINAL"})["study"]
@@ -243,7 +231,6 @@ run = s.execute_analysis_run(study["id"], payload)
 base = Path(os.environ["DYNAMISSCIENCE_DATA_ROOT"]) / "tmp"
 (base / "packaged-worker-request.json").write_text(json.dumps(request), encoding="utf-8")
 (base / "packaged-worker-expected.json").write_text(json.dumps({"result_digest": run["result_digest"]}), encoding="utf-8")
-(base / "figure-worker-request.json").write_text(json.dumps({"operation": "figure_export", "data_root": os.environ["DYNAMISSCIENCE_DATA_ROOT"], "output_dir": str(base / "packaged-figures"), "run": run}, default=str), encoding="utf-8")
 (base / "qualification-worker-request.json").write_text(json.dumps({"operation": "real_qualification", "data_root": os.environ["DYNAMISSCIENCE_DATA_ROOT"]}), encoding="utf-8")
 
 source_root = Path(os.environ["DYNAMISSCIENCE_SOURCE_ROOT"])
@@ -425,30 +412,6 @@ for activity, prefix in {"Walking": "walk", "Running": "run", "Heel drop": "heel
 
     $benchmarks.runs += Invoke-PackagedSmoke $installedExe "installed-reopen" $installedDataRoot
 
-    $figureRequestPath = Join-Path $installedDataRoot "tmp\figure-worker-request.json"
-    $figureResponsePath = Join-Path $installedDataRoot "tmp\figure-worker-response.json"
-    $figureProcess = Start-Process -FilePath $installedExe `
-        -ArgumentList @("--worker", $figureRequestPath, $figureResponsePath) `
-        -PassThru -Wait -WindowStyle Hidden
-    if ($figureProcess.ExitCode -ne 0) { throw "The packaged Matplotlib export worker failed ($($figureProcess.ExitCode))." }
-    $figureResult = Get-Content -LiteralPath $figureResponsePath -Raw | ConvertFrom-Json
-    $expectedDigest = (Get-Content -LiteralPath $workerExpectedPath -Raw | ConvertFrom-Json).result_digest
-    if ($figureResult.result_digest -ne $expectedDigest) { throw "The packaged figure uses a different scientific result digest." }
-    foreach ($extension in @("png", "pdf", "svg")) {
-        $export = $figureResult.exports.$extension
-        if ($export.bytes -le 0 -or -not (Test-Path -LiteralPath $export.path)) {
-            throw "The packaged Matplotlib $extension export is missing or empty."
-        }
-    }
-    if (-not (Select-String -LiteralPath $figureResult.exports.svg.path -Pattern $expectedDigest -Quiet)) {
-        throw "The packaged SVG export is missing its result provenance digest."
-    }
-    $benchmarks.matplotlib_exports = @{
-        extensions = @("png", "pdf", "svg")
-        result_digest_matches_direct = $true
-        provenance_embedded = $true
-    }
-
     if (-not (Test-Path -LiteralPath (Join-Path $installRoot "_internal\scripts\real_mixedlm.R"))) {
         throw "The installer omitted the independent MixedLM reference script."
     }
@@ -516,7 +479,6 @@ finally {
             -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-") `
             -PassThru -Wait -WindowStyle Hidden
     }
-    Remove-Item Env:\QT_QPA_PLATFORM -ErrorAction SilentlyContinue
     Remove-Item Env:\DYNAMISSCIENCE_DATA_ROOT -ErrorAction SilentlyContinue
     Remove-Item Env:\DYNAMISSCIENCE_SETTINGS_FILE -ErrorAction SilentlyContinue
     Remove-Item Env:\DYNAMISSCIENCE_BROWSER_BASE -ErrorAction SilentlyContinue

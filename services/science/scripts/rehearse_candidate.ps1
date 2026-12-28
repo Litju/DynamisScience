@@ -27,7 +27,6 @@ $paths | ConvertTo-Json | Set-Content -LiteralPath "$root/build-hashes.json" -En
 $install = Join-Path $root "installed"
 $exe = Join-Path $install "DynamisScience.exe"
 $privateRoot = Join-Path $root "private"
-$env:QT_QPA_PLATFORM = "offscreen"
 $env:DYNAMISSCIENCE_SETTINGS_FILE = Join-Path $root "settings.json"
 $env:HTTP_PROXY = $env:HTTPS_PROXY = "http://127.0.0.1:9"
 $env:UV_OFFLINE = "1"

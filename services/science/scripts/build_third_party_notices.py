@@ -41,8 +41,6 @@ def _license_files(distribution: metadata.Distribution) -> list[tuple[str, str]]
             continue
         if not name.startswith(("license", "copying", "notice", "copyright")):
             continue
-        if "commercial" in name and distribution.metadata["Name"].casefold().startswith("pyside6"):
-            continue
         path = distribution.locate_file(relative)
         try:
             content = path.read_text(encoding="utf-8", errors="replace").strip()
@@ -80,7 +78,7 @@ def build_notices(project_file: Path, output_file: Path) -> int:
     try:
         bootloader = metadata.distribution("pyinstaller")
     except metadata.PackageNotFoundError as error:
-        raise RuntimeError("PyInstaller must be installed to package the desktop app") from error
+        raise RuntimeError("PyInstaller must be installed to package the app") from error
     bootloader_licenses = [
         (relative, content)
         for relative, content in _license_files(bootloader)
@@ -91,7 +89,7 @@ def build_notices(project_file: Path, output_file: Path) -> int:
     sections.extend(
         [
             "## PyInstaller bootloader",
-            "The desktop executable includes the PyInstaller bootloader; its license follows.",
+            "The executable includes the PyInstaller bootloader; its license follows.",
             "",
         ]
     )

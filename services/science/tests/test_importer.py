@@ -7,7 +7,7 @@ import polars as pl
 import pytest
 
 from dynamis_science import admission, importer
-from dynamis_science.desktop.services import DynamisAppService
+from dynamis_science.app_service import DynamisAppService
 
 FIXTURE = {"source_name": "Fixture lab", "publisher": "DynamisScience tests", "dataset_identity": "fixture-import",
            "license_or_agreement": "Internal fixture only", "redistribution_restrictions": "Fixture only",

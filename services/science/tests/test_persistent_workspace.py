@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from dynamis_science import importer, researchstore, researchanalysis
-from dynamis_science.desktop.services import DynamisAppService
+from dynamis_science.app_service import DynamisAppService
 from test_importer import FIXTURE, HEADER, _ready
 
 
@@ -160,46 +160,6 @@ def test_report_freeze_failure_rolls_back_and_historical_export_ignores_current_
     original = exported.read_text(encoding="utf-8")
     monkeypatch.setattr(researchstore, "report_payload", failure)
     assert researchstore.export_html(identity, version) == original
-
-
-def test_workspace_native_controls_and_stale_completion(service, tmp_path, qtbot, monkeypatch):
-    from dynamis_science.desktop.main_window import MainWindow
-
-    window = MainWindow(service)
-    qtbot.addWidget(window)
-    qtbot.waitUntil(lambda: not window.runner.active, timeout=30000)
-    empty = service.create_workspace("Native context")
-    identity = empty["study"]["id"]
-    window._show_study(identity, empty)
-    qtbot.waitUntil(lambda: not window.runner.active, timeout=30000)
-    assert window.current_study_id == identity and not window.current_snapshot_id
-    assert not window.research.execute_button.isEnabled()
-    first, second = batch(tmp_path, 1), batch(tmp_path, 2)
-    detail = service.attach_workspace_data(identity, first)
-    rev1 = detail["active_data_revision_id"]
-    saved = run(service, identity, rev1)
-    current = service.attach_workspace_data(identity, second, base_revision=rev1)
-    window._show_study(identity, current)
-    qtbot.waitUntil(lambda: not window.runner.active, timeout=30000)
-    assert window.research.parameters.isHidden()
-    assert window.research.latest_run is None
-    window.research._run_completed(identity, saved)
-    assert window.research.latest_run is None
-    window._show_study(identity, researchstore.select_data_revision(identity, rev1))
-    qtbot.waitUntil(lambda: not window.runner.active, timeout=30000)
-    assert window.research.latest_run["id"] == saved["id"]
-    assert window.current_study_id == identity
-    from dynamis_science.desktop.workbench.spec import AnalysisSpec
-    callbacks = []
-    rendered = []
-    monkeypatch.setattr(window.runner, "submit", lambda operation, finish, failed: callbacks.append(finish))
-    monkeypatch.setattr(window.results_doc, "show_blocks", lambda *args: rendered.append(args))
-    spec = AnalysisSpec("descriptives", {"outcome": ["jump_height_cm"]}, snapshot_id=first, table="cmj_trials")
-    window._run_descriptive(spec)
-    window.current_study["active_data_revision_id"] = "CHANGED"
-    callbacks[0](None)
-    assert not rendered
-    window.close()
 
 
 @pytest.mark.parametrize("failure_at", ["parquet", "transaction"])

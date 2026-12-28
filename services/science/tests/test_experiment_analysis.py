@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from dynamis_science import experiments, importer, longitudinal, researchstore
-from dynamis_science.desktop.services import DynamisAppService
+from dynamis_science.app_service import DynamisAppService
 from test_longitudinal_research import service, study_file, admit, value
 from test_importer import FIXTURE
 

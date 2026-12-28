@@ -8,10 +8,8 @@ RES-587 remains open and is not reclassified here.
 > The product owner rejected the evolved research experience. The engineering,
 > scientific and persistence results below remain valid, but the existing
 > navigation, three-pane geometry, long block document and visual design are
-> **not** an accepted product baseline. See
-> [`docs/design/res588-ux/`](design/res588-ux/) for the Step A audit, the three
-> rendered directions and the owner-selection gate. RES-588 remains
-> **In Progress** until a direction is selected and implemented.
+> **not** an accepted product baseline. That interface
+> and its replacement desktop have since been removed. Studio is the app.
 
 This document records what was executed on native Windows on 2026-11-05. The
 authoritative scientific records are the immutable snapshots under

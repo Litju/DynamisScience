@@ -8,7 +8,7 @@ import pytest
 
 from dynamis_science import qualification_real, real_mendeley, real_movesmart, realstore
 from dynamis_science.data_root import data_root, paths
-from dynamis_science.desktop.services import DynamisAppService
+from dynamis_science.app_service import DynamisAppService
 from dynamis_science.real_sources import SOURCES
 
 

@@ -8,7 +8,7 @@ import polars as pl
 import pytest
 
 from dynamis_science import admission, importer
-from dynamis_science.desktop.services import DynamisAppService
+from dynamis_science.app_service import DynamisAppService
 
 from test_importer import FIXTURE
 

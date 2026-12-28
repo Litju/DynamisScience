@@ -6,7 +6,7 @@ from fractions import Fraction
 import pytest
 
 from dynamis_science import experiments, importer, randomized_onset as onset, researchstore as store
-from dynamis_science.desktop.services import DynamisAppService
+from dynamis_science.app_service import DynamisAppService
 from test_longitudinal_research import service, admit
 from test_importer import FIXTURE
 

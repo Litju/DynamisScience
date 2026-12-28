@@ -290,14 +290,40 @@ def window(address: str, folder: Path) -> subprocess.Popen | None:
 
 def wait_for_browser():
     """The default browser supplies no child process to wait for."""
-    from PySide6.QtWidgets import QApplication, QMessageBox
-    app = QApplication.instance() or QApplication([])
-    notice = QMessageBox()
-    notice.setWindowTitle("DynamisScience Studio")
-    notice.setText("Studio is running in your browser. Close this window to stop the local session.")
-    notice.setStandardButtons(QMessageBox.StandardButton.Close)
-    notice.exec()
-    app.processEvents()
+    import tkinter
+    from tkinter import messagebox
+    tkinter.Tk().withdraw()
+    messagebox.showinfo("DynamisScience Studio", "Studio is running in your browser. Close this window to stop the local session.")
+
+
+def chosen_root() -> Path | None:
+    """The private data folder: the configured one, the remembered one, or the person's choice."""
+    from ...data_root import DataRootConfigurationError, data_root
+    settings = Path(os.environ.get("DYNAMISSCIENCE_SETTINGS_FILE") or Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "DynamisScience/DynamisScience/settings.json")
+    root = os.environ.get("DYNAMISSCIENCE_DATA_ROOT", "").strip()
+    if not root:
+        try:
+            root = json.loads(settings.read_text("utf-8")).get("data_root")
+        except (OSError, ValueError, AttributeError):
+            root = None   # nothing usable is remembered: ask
+    if not root:
+        import tkinter
+        from tkinter import filedialog
+        tkinter.Tk().withdraw()
+        root = filedialog.askdirectory(title="Choose the private DynamisScience data folder", initialdir=Path.home())
+    if not root:
+        return None
+    try:
+        root = data_root(root)
+    except DataRootConfigurationError as error:
+        import tkinter
+        from tkinter import messagebox
+        tkinter.Tk().withdraw()
+        messagebox.showerror("Invalid private data folder", str(error))
+        return None
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text(json.dumps({"data_root": str(root)}, indent=2), "utf-8")
+    return root
 
 
 def main(argv: list[str]) -> int:
