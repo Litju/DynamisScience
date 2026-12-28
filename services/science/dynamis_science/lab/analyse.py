@@ -15,7 +15,7 @@ from dynamis_stats.contracts import REQUEST_SCHEMA, evaluate
 from dynamis_stats.registry import REGISTRY, REVISION, SCHEMA_VERSION
 from dynamis_stats.descriptive import MAX_VALUES as STATS_SAMPLE_LIMIT
 from pydantic import Field
-from scipy import optimize, special, stats
+from scipy import stats
 
 from . import methods
 from .response import Refusal
@@ -382,38 +382,10 @@ def relate(s: Sheet, r: Relate, **_) -> dict:
                  figure=dict(kind="points", x=names[0], y=names[1], subject=s.subject))
 
 
-def _hedges(a: np.ndarray, b: np.ndarray) -> tuple[float, float, float]:
-    """Standardised difference b - a with its small-sample correction and an approximate interval."""
-    n, m = len(a), len(b)
-    sd = np.sqrt(((n - 1) * a.var(ddof=1) + (m - 1) * b.var(ddof=1)) / (n + m - 2))
-    g = (b.mean() - a.mean()) / sd * (1 - 3 / (4 * (n + m) - 9))
-    se = np.sqrt((n + m) / (n * m) + g * g / (2 * (n + m)))
-    return float(g), float(g - 1.96 * se), float(g + 1.96 * se)
-
-
 def _matters(low: float, high: float, smallest: float | None) -> str | None:
     if not smallest:
         return None
     return "larger than matters" if low > smallest or high < -smallest else "too small to matter" if low > -smallest and high < smallest else "cannot tell"
-
-
-_X, _W = np.polynomial.legendre.leggauss(120)
-
-
-def _range_sf(q: float, k: int, df: float) -> float:
-    """Chance that the studentised range of k means exceeds q. SciPy gives the same numbers a hundred times slower."""
-    lo, hi = np.sqrt(stats.chi2.ppf([1e-13, 1 - 1e-13], df) / df)
-    s, ws = (hi - lo) / 2 * _X + (hi + lo) / 2, (hi - lo) / 2 * _W
-    z, wz = 8.5 * _X, 8.5 * _W
-    inner = k * (wz * stats.norm.pdf(z) * (special.ndtr(z) - special.ndtr(z - q * s[:, None])) ** (k - 1)).sum(1)
-    return float(np.clip(1 - (ws * 2 * df * s * stats.chi2.pdf(df * s * s, df) * inner).sum(), 0, 1))
-
-
-def _games_howell(a: np.ndarray, b: np.ndarray, k: int) -> tuple[float, float, float]:
-    va, vb = a.var(ddof=1) / len(a), b.var(ddof=1) / len(b)
-    se, df, d = np.sqrt((va + vb) / 2), (va + vb) ** 2 / (va ** 2 / (len(a) - 1) + vb ** 2 / (len(b) - 1)), b.mean() - a.mean()
-    q = optimize.brentq(lambda x: _range_sf(x, k, df) - .05, 1, 200)
-    return float(d - q * se), float(d + q * se), _range_sf(abs(d) / se, k, df)
 
 
 def compare(s: Sheet, r: Compare, **_) -> dict:
@@ -421,7 +393,8 @@ def compare(s: Sheet, r: Compare, **_) -> dict:
     if by == who:
         raise Refusal("Compare groups or conditions, not persons.")
     used, lost = s.complete(y, by, who)
-    cells = used.group_by(who, by).agg(pl.col(y).cast(pl.Float64).mean())
+    cells = used.group_by(who, by).agg(pl.col(y).cast(pl.Float64).mean()).sort(who, by)
+    units = [s.columns[y]["unit"] or "unspecified"]
     levels, persons = cells[by].unique().sort().to_list(), cells[who].n_unique()
     if len(levels) < 2:
         raise Refusal(f"{by} has only one value with data.")
@@ -434,19 +407,25 @@ def compare(s: Sheet, r: Compare, **_) -> dict:
             raise Refusal(f"Every {by} needs at least 3 persons; {str(levels[int(np.argmin([len(g) for g in groups]))])!r} has {min(map(len, groups))}.")
         if min(g.var() for g in groups) <= 0:
             raise Refusal("One group has no spread at all, so the comparison cannot be made.")
-        whole = [] if len(levels) == 2 else [["Welch analysis of variance", *_welch(groups)], ["Ranks (Kruskal-Wallis)", *map(float, (k := stats.kruskal(*groups))), len(levels) - 1, None]]
-        whole = [[w[0], w[1], w[3], w[4], w[2]] if w[0].startswith("Ranks") else w for w in whole]
-        rows = []
+        # Fixed-width labels preserve the sheet's numeric order under the provider's lexical sort.
+        labels = {v: f"group-{i:02d}" for i, v in enumerate(levels)}
+        fit = s.statistic("contrast.independent", units, values=cells[y].to_list(),
+                          groups=[labels[v] for v in cells[by]], subjects=list(map(str, cells[who])))
+        s.providers[-1].update(levels=list(map(str, levels)))
         games = len(levels) > 2
-        for i in range(len(levels)):
-            for j in range(i + 1, len(levels)):
-                a, b = groups[i], groups[j]
-                if games:
-                    low, high, p = _games_howell(a, b, len(levels))
-                else:
-                    t = stats.ttest_ind(b, a, equal_var=False)
-                    (low, high), p = t.confidence_interval(.95), t.pvalue
-                rows.append([f"{levels[j]} minus {levels[i]}", len(a), len(b), float(b.mean() - a.mean()), float(low), float(high), float(p), *_hedges(a, b), float(stats.mannwhitneyu(a, b).pvalue), _matters(low, high, r.smallest)])
+        whole, rows = [], []
+        if games:
+            welch, rank = fit["omnibus"]["welch"], fit["omnibus"]["kruskal"]
+            whole = [["Welch analysis of variance", welch["statistic"], *welch["df"], welch["p"]],
+                     ["Ranks (Kruskal-Wallis)", rank["statistic"], rank["df"], None, rank["p"]]]
+            cautions.append("Rank-test p values are adjusted across pairs with Holm's method.")
+        display = {label: str(v) for v, label in labels.items()}
+        for pair, rank_p in zip(fit["pairs"], fit["rank_holm"], strict=True):
+            first, second = map(display.get, pair["groups"])
+            low, high = pair["games_howell_ci" if games else "ci"]
+            p = pair["games_howell_p" if games else "p"]
+            rows.append([f"{second} minus {first}", *pair["n"], pair["difference"], low, high, p,
+                         pair["g_pooled"], *pair["g_pooled_ci"], rank_p, _matters(low, high, r.smallest)])
         how = "Different persons in each group. Welch t test" if not games else "Different persons in each group. Games-Howell, adjusted for all pairs"
         spread = [[str(v), _normal_p(g), float(np.std(g, ddof=1))] for v, g in zip(levels, groups)]
         size, repeated = "Hedges g", False
@@ -458,24 +437,32 @@ def compare(s: Sheet, r: Compare, **_) -> dict:
         if len(wide) < persons:
             cautions.append(f"{persons - len(wide)} of {persons} persons lack a {by} and are left out here. A mixed model would use them.")
         M = np.column_stack([wide[str(v).lower() if isinstance(v, bool) else str(v)].to_numpy() for v in levels])
-        whole = [] if len(levels) == 2 else [_repeated(M), ["Ranks (Friedman)", float((k := stats.friedmanchisquare(*M.T)).statistic), len(levels) - 1, None, float(k.pvalue)]]
-        rows = []
+        subjects = list(map(str, wide[who]))
+        names = list(map(str, levels))
         for i in range(len(levels)):
             for j in range(i + 1, len(levels)):
-                x = M[:, j] - M[:, i]
-                if np.ptp(x) == 0:
+                if np.ptp(M[:, j] - M[:, i]) == 0:
                     raise Refusal(f"Every person changed by exactly the same amount from {levels[i]} to {levels[j]}, so no test can be made.")
-                low, high = _mean_ci(s, x, s.columns[y]["unit"] or "unspecified")
-                if low is None:
-                    raise Refusal("The paired difference has no estimable mean interval.")
-                c = 1 - 3 / (4 * len(x) - 5)
-                g = x.mean() / x.std(ddof=1) * c
-                se = np.sqrt(1 / len(x) + g * g / (2 * len(x)))
-                rows.append([f"{levels[j]} minus {levels[i]}", len(x), len(x), float(x.mean()), low, high, float(stats.ttest_1samp(x, 0).pvalue), float(g), float(g - 1.96 * se), float(g + 1.96 * se), float(stats.wilcoxon(x).pvalue), _matters(low, high, r.smallest)])
-        if len(rows) > 1:
-            for row, q in zip(rows, holm(s, [row[6] for row in rows])):
-                row[6] = q
-            cautions.append("p values of the pairs are adjusted (Holm); their intervals are not.")
+        whole, rows = [], []
+        if len(levels) == 2:
+            pair = s.statistic("contrast.paired", units, before=M[:, 0].tolist(), after=M[:, 1].tolist(),
+                               subjects=subjects)
+            s.providers[-1].update(levels=names)
+            comparisons = [(names, pair, pair["p"], pair["signed_rank_p"])]
+        else:
+            fit = s.statistic("contrast.repeated", units, values=M.tolist(), subjects=subjects, conditions=names)
+            gg, rank = fit["omnibus"]["gg"], fit["omnibus"]["friedman"]
+            whole = [[f"Repeated-measures analysis of variance, corrected (epsilon {gg['epsilon']:.2f})",
+                      gg["statistic"], *gg["df"], gg["p"]],
+                     ["Ranks (Friedman)", rank["statistic"], rank["df"], None, rank["p"]]]
+            comparisons = [(pair["conditions"], pair, p, rank_p) for pair, p, rank_p in
+                           zip(fit["pairs"], fit["p_holm"], fit["rank_holm"], strict=True)]
+            cautions.append("Both sets of pairwise p values use Holm adjustment. Intervals are pointwise.")
+        for (first, second), pair, p, rank_p in comparisons:
+            low, high = pair["ci"]
+            rows.append([f"{second} minus {first}", pair["n"], pair["n"], pair["difference"], low, high, p,
+                         pair["g_difference"], *(pair["g_difference_ci"] or [None, None]), rank_p,
+                         _matters(low, high, r.smallest)])
         how = "The same persons in every condition. Paired t test"
         spread = [[f"{row[0]}", _normal_p(M[:, j] - M[:, i]), float(np.std(M[:, j] - M[:, i], ddof=1))] for row, (i, j) in zip(rows, [(i, j) for i in range(len(levels)) for j in range(i + 1, len(levels))])]
         size, repeated = "Standardised change", True
@@ -489,28 +476,6 @@ def compare(s: Sheet, r: Compare, **_) -> dict:
     if whole:
         tables.insert(0, table("Any difference at all", ["Method", "Statistic", "df 1", "df 2", "p"], whole))
     return _done(reading, tables, lost, cautions, [dict(name="Normal spread (Shapiro-Wilk p) and SD", rows=spread)], dict(kind="groups", x=by, y=y, subject=who, paired=repeated), design="same persons" if repeated else "different persons")
-
-
-def _welch(groups: list[np.ndarray]) -> tuple[float, float, float, float]:
-    n, m, w = (np.array([f(g) for g in groups]) for f in (len, np.mean, lambda g: len(g) / g.var(ddof=1)))
-    k, centre = len(groups), (w * m).sum() / w.sum()
-    slack = (((1 - w / w.sum()) ** 2) / (n - 1)).sum()
-    F = (w * (m - centre) ** 2).sum() / (k - 1) / (1 + 2 * (k - 2) / (k * k - 1) * slack)
-    df = (k * k - 1) / (3 * slack)
-    return float(F), float(k - 1), float(df), float(stats.f.sf(F, k - 1, df))
-
-
-def _repeated(M: np.ndarray) -> list:
-    """Repeated-measures analysis of variance with the Greenhouse-Geisser correction."""
-    n, k = M.shape
-    row, col, grand = M.mean(1, keepdims=True), M.mean(0), M.mean()
-    error = ((M - row - col + grand) ** 2).sum()
-    F = (n * ((col - grand) ** 2).sum() / (k - 1)) / (error / ((n - 1) * (k - 1)))
-    S = np.cov(M.T)
-    C = S - S.mean(0) - S.mean(1)[:, None] + S.mean()
-    eps = np.trace(C) ** 2 / ((k - 1) * (C ** 2).sum())
-    a, b = eps * (k - 1), eps * (k - 1) * (n - 1)
-    return [f"Repeated-measures analysis of variance, corrected (epsilon {eps:.2f})", float(F), float(a), float(b), float(stats.f.sf(F, a, b))]
 
 
 def design(s: Sheet, used: pl.DataFrame, terms: list[str], log: bool) -> tuple[np.ndarray, list[str], dict[str, list[int]]]:
