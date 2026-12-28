@@ -137,3 +137,20 @@ def test_calendar_adherence_and_unidentified_rows():
 def test_sampling_is_identified_in_the_registered_analysis():
     assert "Monte Carlo" in ex.register(ex.RegisterExperiment(**ONE | dict(pairs=15)))["analysis"]
     assert "exact test" in ex.register(ex.RegisterExperiment(**ONE))["analysis"]
+
+
+def test_registered_parallel_contrast_uses_frozen_order_and_provider():
+    request = GROUPS | dict(conditions=["Heat", "Cool"])
+    plan = dict(request=request) | ex.register(ex.RegisterExperiment(**request))
+    frame = fill(plan, 7., np.random.default_rng(994), between=2.)
+    output = ex.analyse(plan, frame, COLUMNS, ASK, FUTURE)
+    samples = [frame.filter(pl.col("given") == group)["power"].to_numpy() for group in request["conditions"]]
+    ref = stats.ttest_ind(samples[1], samples[0], equal_var=False)
+    ci = ref.confidence_interval()
+    assert output["tables"][0]["rows"][0][1:5] == pytest.approx(
+        [samples[1].mean()-samples[0].mean(), ci.low, ci.high, ref.pvalue], abs=1e-10)
+    assert [p["reference"]["method"] for p in output["providers"]] == [
+        "contrast.independent", "descriptive.mean_interval", "descriptive.mean_interval"]
+    assert output["providers"][0]["levels"] == request["conditions"]
+    reverse = ex.analyse(plan, frame.reverse(), COLUMNS, ASK, FUTURE)
+    assert reverse["providers"] == output["providers"]
