@@ -104,7 +104,7 @@ C <- qnorm(.975) * sqrt(n * (n - 1) * (2 * n + 5) / 18); M1 <- round((NN - C) / 
 # Contrasts on independent people
 hedges <- function(df) 1 - 3 / (4 * df - 1)
 q <- t.test(b, a, paired = TRUE); id <- "contrast.paired"; dz <- hedges(n - 1) * mean(e) / sd(e); out(id, "difference", unname(q$estimate)); out(id, "ci", q$conf.int, D); out(id, "p", q$p.value, D)
-out(id, "signed_rank_p", wilcox.test(b, a, paired = TRUE, exact = TRUE)$p.value, D); out(id, "g_difference", dz); out(id, "g_difference_ci", dz + c(-1.96, 1.96) * sqrt(1 / n + dz^2 / (2 * n))); v <- (var(a) + var(b)) / 2; gav <- mean(e) / sqrt(v); jj <- hedges(n - 1)
+out(id, "signed_rank_p", wilcox.test(b, a, paired = TRUE, exact = TRUE)$p.value, D); out(id, "g_difference", dz); out(id, "g_difference_ci", sapply(c(.975,.025), function(q) uniroot(function(ncp) pt(sqrt(n)*mean(e)/sd(e), n-1, ncp=ncp)-q, c(-30,30), tol=1e-12)$root/sqrt(n))); v <- (var(a) + var(b)) / 2; gav <- mean(e) / sqrt(v); jj <- hedges(n - 1)
 out(id, "g_rms_ci", jj * (gav + c(-1.96, 1.96) * sqrt(var(e) / (n * v) + mean(e)^2 * (var(a)^2 + var(b)^2 + 2 * cov(a, b)^2) / (8 * (n - 1) * v^3)))); out(id, "g_rms", hedges(n - 1) * mean(e) / sqrt((var(a) + var(b)) / 2))
 G <- list(g1, g2, g3); v <- unlist(G); f <- factor(rep(1:3, lengths(G))); id <- "contrast.independent"; pairs <- list(c(1, 2), c(1, 3), c(2, 3)); ranks <- c()
 for (i in 1:3) {

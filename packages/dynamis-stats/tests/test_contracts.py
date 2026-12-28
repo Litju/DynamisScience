@@ -199,6 +199,9 @@ def test_agreement_interval_never_excludes_its_own_estimate():
         except _checks.Refusal as refusal:
             assert refusal.code == "INTERVAL_UNDEFINED"
         else:
+            if k == 2:
+                assert result["interval"] is None
+                continue
             assert result["interval"][0] <= result["icc"] <= result["interval"][1]
 
 

@@ -30,8 +30,13 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Verify the core without the optional runtime
         run: |
-          python -m pip install setuptools==84.2.1 pytest==8.4.2
+          python -m pip install setuptools==84.2.1 pytest==8.4.2 jsonschema==4.26.0
           python -m pytest -q packages/dynamis-stats/tests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.2'
+      - name: Check TypeScript evidence identities
+        run: node --experimental-strip-types packages/dynamis-stats/fixtures/verify.ts
       - name: Prepare the pinned optional inference runtime
         run: |
           $wheels = Join-Path $env:RUNNER_TEMP 'wheelhouse'
@@ -64,6 +69,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python packages/dynamis-stats/verify_install.py $first --previous $previous --wheelhouse (Join-Path $env:RUNNER_TEMP 'wheelhouse') --output (Join-Path $first 'install-receipt.json')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify rollback to the reviewed 0.2.0
+        run: |
+          $source = Join-Path $env:RUNNER_TEMP 'stats-0.2.0-source'
+          $old = Join-Path $env:RUNNER_TEMP 'stats-0.2.0'
+          $first = Join-Path $env:RUNNER_TEMP 'stats-first'
+          New-Item -ItemType Directory -Path $old | Out-Null
+          git worktree add --detach $source 9ed56f887ca097dba727e83f1081907f91d924ed
+          python (Join-Path $source 'packages/dynamis-stats/build_offline.py') $old
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $previous = (Get-ChildItem -LiteralPath $old -Filter '*.whl').FullName
+          if ((Get-FileHash $previous).Hash -ne '812aaeb946e8551d29ce5935428c6e60e551a979788cfeacee1fdbcbcc4eb9ee') { throw '0.2.0 identity changed.' }
+          python packages/dynamis-stats/verify_install.py $first --previous $previous --output (Join-Path $first 'rollback-0.2.0-receipt.json')
       - uses: actions/upload-artifact@v4
         with:
           name: dynamis-stats-${{ matrix.os }}-receipt

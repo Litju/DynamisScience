@@ -126,8 +126,13 @@ def test_input_bounds_and_nonfinite_results_are_refused():
         holm([.1] * (MAX_FAMILY + 1), family=[])
     with pytest.raises(ValueError, match="between 2 and 12"):
         compare_groups(list(range(13)), [str(i) for i in range(13)], subjects=[str(i) for i in range(13)])
+    # The unsupported five-pair RMS interval used to overflow in v**3.
+    # Its removal must leave the dimensionless point estimate scale invariant.
+    large = paired_change([0, 1, 2, 3, 4], [1e90, 2e90, 3e90, 4e90, 6e90], subjects=list("abcde"))
+    small = paired_change([i * 1e-90 for i in range(5)], [1, 2, 3, 4, 6], subjects=list("abcde"))
+    assert large["g_rms_ci"] is None and large["g_rms"] == pytest.approx(small["g_rms"])
     with pytest.raises(ValueError):
-        paired_change([0, 1, 2, 3, 4], [1e90, 2e90, 3e90, 4e90, 6e90], subjects=list("abcde"))
+        paired_change([0, 1, 2, 3, 4], [1e101, 2e101, 3e101, 4e101, 6e101], subjects=list("abcde"))
     with pytest.raises(ValueError):
         paired_change([0, 1, 2], [1, float("inf"), 4], subjects=list("abc"))
     with pytest.raises(ValueError):
