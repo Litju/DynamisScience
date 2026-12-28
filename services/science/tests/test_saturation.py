@@ -59,3 +59,22 @@ def test_saturation_refuses_missing_and_unsupported_doses():
     panel["0"].append((0, 0, "dose", 3., None))
     with pytest.raises(ValueError, match="range"):
         estimate(panel)
+
+
+@pytest.mark.parametrize("module", ["saturation.py", "dynamic.py", "observations.py"])
+def test_peer_model_implementation_is_fingerprinted(monkeypatch, module):
+    from pathlib import Path
+    from dynamis_science.lab import lab
+
+    original = lab.environment()
+    read = Path.read_bytes
+    target = Path(lab.__file__).with_name(module)
+
+    def changed(path):
+        return read(path) + (b"\n# simulated revision\n" if path == target else b"")
+
+    monkeypatch.setattr(Path, "read_bytes", changed)
+    revised = lab.environment()
+    assert revised["code"] != original["code"]
+    assert revised["dynamis_stats"] == original["dynamis_stats"]
+    assert not lab._same_code(original, revised)
