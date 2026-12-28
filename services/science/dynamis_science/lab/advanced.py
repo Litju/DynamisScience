@@ -350,6 +350,7 @@ class RandomSlopes(Request):
     decay_days: float = Field(gt=0, le=36500)
     calibration_record: str = Field(min_length=8, max_length=400)
     design_and_missingness_reviewed: bool = False
+    measurement_calibration_verified: bool = False
 
 
 def random_slopes(s, r, tick):
@@ -357,6 +358,9 @@ def random_slopes(s, r, tick):
     from math import isfinite
     from .slopes import fit
 
+    if not r.measurement_calibration_verified:
+        raise Refusal("Verify measurement SDs independently for training and future visits. "
+                      "Underestimated noise caused severe undercoverage in simulation.")
     if not r.design_and_missingness_reviewed or not r.calibration_record.strip():
         raise Refusal("Review acquisition timing, ignorable missingness and independent calibration.")
     if not s.time or any(s.columns[s.number(c)]["unit"] != "day" for c in (s.time, r.known_day)):
@@ -387,7 +391,11 @@ def random_slopes(s, r, tick):
                 "Test timing and measurement uncertainty must be known in advance. Higher log score is better.",
                 "No causal or treatment-response interpretation. Individual intervals are marginal."]
     if any(not .005 <= p <= .995 for p in tails):
-        warnings.append("Predictive diagnostic outside the registered range. Withhold model interpretation.")
+        raise Refusal(f"Predictive diagnostic outside [.005, .995]. Prior tail {tails[0]:.6g}, "
+                      f"replicated residual tail {tails[1]:.6g}. Predictions withheld. "
+                      "Review independent calibration and model assumptions.")
+    warnings.append("Diagnostic checks miss some calibration errors. Triple measurement noise reduced "
+                    "returning-participant coverage to 74.95% in the registered stress test.")
     if estimates[0][-1] < .05:
         warnings.append("Less than 5% slope variance reduction. The prior dominates this fit.")
     return report(f"{len(counts)} training participants and {len(test)} future readings. Conditional random slopes.",
