@@ -25,6 +25,18 @@ def load(path):
 
 
 def documented(name, old, new):
+    if name == "reliability.repeatability" and old["model"] == "agreement" and old["k"] == 2:
+        return old | {"interval": None, "df": None} == new
+    if name == "contrasts.paired_change":
+        delta = {"g_difference_ci": new["g_difference_ci"], "effect_intervals": new["effect_intervals"]}
+        if old["n"] < 12:
+            delta["g_rms_ci"] = None
+        return old | delta == new
+    if name == "contrasts.repeated_measures":
+        pairs = [a | {"g_difference_ci": b["g_difference_ci"],
+                      "g_rms_ci": None if a["n"] < 12 else a["g_rms_ci"]}
+                 for a, b in zip(old["pairs"], new["pairs"], strict=True)]
+        return old | {"pairs": pairs} == new
     if name == "descriptive.paired_correlation":
         return abs(old["pearson"]) > 1 and abs(new["pearson"]) == 1
     if name == "ensemble.summarize_ensemble":  # Replicates identical but for rounding.
@@ -108,4 +120,4 @@ if __name__ == "__main__":
     print(f"{sum(same.values())} results identical in {len(same)} kernels, {sum(expected.values())} documented differences, {len(wrong)} undocumented")
     for item in wrong[:5]:
         print(str(item)[:1200])
-    sys.exit(bool(wrong) or len(same) < 18)
+    sys.exit(bool(wrong) or len(same.keys() | expected.keys()) < 19)

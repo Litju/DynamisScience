@@ -1,0 +1,29 @@
+{
+  "replicates": 4000,
+  "target": [
+    0.93,
+    0.97
+  ],
+  "cases": {
+    "reliability.icc.agreement, 20x2, occasion SD equal to error SD": {
+      "hits": 4000,
+      "coverage": 1.0,
+      "within_target": false
+    },
+    "reliability.icc.agreement, 20x2, occasion SD twice error SD": {
+      "hits": 3995,
+      "coverage": 0.99875,
+      "within_target": false
+    },
+    "contrast.paired g_rms, n=5, rho=0.5, d=0.5": {
+      "hits": 3862,
+      "coverage": 0.9655,
+      "within_target": true
+    },
+    "contrast.paired g_rms, n=5, rho=0.9, d=1": {
+      "hits": 3802,
+      "coverage": 0.9505,
+      "within_target": true
+    }
+  }
+}
