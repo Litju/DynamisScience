@@ -24,7 +24,7 @@ def generate(seed):
         effect = rng.normal(population, .3)*dose/(1+shape*dose)
         if i:
             y = response@effect + ou@rng.normal(size=12) + rng.normal(0, .2, 12)
-            rows.extend((t, t+.1, "force", float(v), .2) for t, v in zip(times, y))
+            rows.extend((float(t), float(t+.1), "force", float(v), .2) for t, v in zip(times, y))
         else:
             latent = np.exp((np.arange(12)-12)/4)@effect + rng.normal()
             error = rng.normal(0, .2)
