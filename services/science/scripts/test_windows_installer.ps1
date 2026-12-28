@@ -1,4 +1,5 @@
-param([switch]$TestIdentity, [switch]$Rehearsal, [string]$CandidateServiceRoot)
+param([switch]$TestIdentity, [switch]$Rehearsal, [string]$CandidateServiceRoot, [switch]$SyntheticRehearsal)
+if ($SyntheticRehearsal -and !$Rehearsal) { throw "Synthetic checks require an isolated rehearsal identity." }
 if ($Rehearsal) { $TestIdentity = $true }
 $ErrorActionPreference = "Stop"
 # Run an updated verifier against a clean, separately checked out candidate.
@@ -22,12 +23,16 @@ if ($runMarker.run_id -ne $qaRunId -or $runMarker.state -ne "RUNNING") {
     throw "QA scratch ownership marker does not match the active run."
 }
 $sourceDataRoot = $env:DYNAMISSCIENCE_DATA_ROOT
+if ($SyntheticRehearsal) {
+    $sourceDataRoot = Join-Path $qaRunRoot "synthetic-installer-input"
+    New-Item -ItemType Directory -Path $sourceDataRoot -ErrorAction Stop | Out-Null
+}
 if (-not $sourceDataRoot) { throw "A disposable research source copy is required for installer verification." }
 $sourceDataRoot = [System.IO.Path]::GetFullPath($sourceDataRoot).TrimEnd([char] '\', [char] '/')
 if (-not $sourceDataRoot.StartsWith($qaRunRoot + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "Installer verification research input must be copied beneath the active QA scratch root."
 }
-if (-not (Test-Path -LiteralPath (Join-Path $sourceDataRoot "research\research.db"))) {
+if (!$SyntheticRehearsal -and -not (Test-Path -LiteralPath (Join-Path $sourceDataRoot "research\research.db"))) {
     throw "Verified Mendeley/MoveSmart source data is required for packaged scientific regression."
 }
 $packagingRoot = Join-Path $qaRunRoot "build"
@@ -246,6 +251,9 @@ base = Path(os.environ["DYNAMISSCIENCE_DATA_ROOT"]) / "tmp"
 (base / "figure-worker-request.json").write_text(json.dumps({"operation": "figure_export", "data_root": os.environ["DYNAMISSCIENCE_DATA_ROOT"], "output_dir": str(base / "packaged-figures"), "run": run}, default=str), encoding="utf-8")
 (base / "qualification-worker-request.json").write_text(json.dumps({"operation": "real_qualification", "data_root": os.environ["DYNAMISSCIENCE_DATA_ROOT"]}), encoding="utf-8")
 
+'@
+    if (!$SyntheticRehearsal) {
+        $seedCode += [Environment]::NewLine + @'
 source_root = Path(os.environ["DYNAMISSCIENCE_SOURCE_ROOT"])
 real_root = Path(os.environ["DYNAMISSCIENCE_REAL_TEST_ROOT"])
 (real_root / "snapshots").mkdir(parents=True)
@@ -319,6 +327,7 @@ for activity, prefix in {"Walking": "walk", "Running": "run", "Heel drop": "heel
             raise RuntimeError(f"MoveSmart source copy check failed: {source_file.name}")
 (real_tmp / "real-qualification-request.json").write_text(json.dumps({"operation": "real_qualification", "data_root": str(real_root)}), encoding="utf-8")
 '@
+    }
     Push-Location $serviceRoot
     try {
         $seedCode | uv run python -
@@ -349,80 +358,87 @@ for activity, prefix in {"Walking": "walk", "Running": "run", "Heel drop": "heel
         elapsed_ms = [Math]::Round($workerClock.Elapsed.TotalMilliseconds, 2)
     }
 
-    $realWorkerResults = [ordered]@{}
-    foreach ($label in @("mendeley-trend", "movesmart-reliability", "movesmart-signal")) {
-        $requestPath = Join-Path $realDataRoot "tmp\$label-request.json"
-        $responsePath = Join-Path $realDataRoot "tmp\$label-response.json"
-        $expectedPath = Join-Path $realDataRoot "tmp\$label-expected.json"
-        $workerClock = [System.Diagnostics.Stopwatch]::StartNew()
-        $realWorker = Start-Process -FilePath $installedExe `
-            -ArgumentList @("--worker", $requestPath, $responsePath) `
+    if ($SyntheticRehearsal) {
+        $benchmarks.scope = "SYNTHETIC_ONLY"
+        $benchmarks.real_data_qualification = "NOT_EXECUTED"
+        $benchmarks.release_qualified = $false
+    }
+    else {
+        $realWorkerResults = [ordered]@{}
+        foreach ($label in @("mendeley-trend", "movesmart-reliability", "movesmart-signal")) {
+            $requestPath = Join-Path $realDataRoot "tmp\$label-request.json"
+            $responsePath = Join-Path $realDataRoot "tmp\$label-response.json"
+            $expectedPath = Join-Path $realDataRoot "tmp\$label-expected.json"
+            $workerClock = [System.Diagnostics.Stopwatch]::StartNew()
+            $realWorker = Start-Process -FilePath $installedExe `
+                -ArgumentList @("--worker", $requestPath, $responsePath) `
+                -PassThru -Wait -WindowStyle Hidden
+            $workerClock.Stop()
+            if ($realWorker.ExitCode -ne 0) { throw "The packaged $label worker failed ($($realWorker.ExitCode))." }
+            $result = Get-Content -LiteralPath $responsePath -Raw | ConvertFrom-Json
+            $expected = Get-Content -LiteralPath $expectedPath -Raw | ConvertFrom-Json
+            if ($result.status -ne "COMPLETED" -or $result.method_id -ne $expected.method_id -or
+                $result.result_digest -ne $expected.result_digest) {
+                throw "The packaged $label worker did not reproduce the direct scientific result."
+            }
+            $realWorkerResults[$label] = @{
+                method_id = $result.method_id
+                result_digest = $result.result_digest
+                result_digest_matches_direct = $true
+                elapsed_ms = [Math]::Round($workerClock.Elapsed.TotalMilliseconds, 2)
+            }
+        }
+        $benchmarks.real_scientific_workers = $realWorkerResults
+        # RES-619: the installed engine must produce the corrected, versioned values (R aov / lme4 references).
+        $reliability = Get-Content -LiteralPath (Join-Path $realDataRoot "tmp\movesmart-reliability-response.json") -Raw | ConvertFrom-Json
+        $trend = Get-Content -LiteralPath (Join-Path $realDataRoot "tmp\mendeley-trend-response.json") -Raw | ConvertFrom-Json
+        if ($reliability.method_version -ne "1.1.0" -or $reliability.method_status.state -ne "CURRENT" -or
+            [Math]::Abs([double]$reliability.result.icc_3_1 - 0.888726587162) -gt 1e-9 -or
+            [Math]::Abs([double]$reliability.result.icc_3_1_ci_low - 0.745195377614) -gt 1e-9 -or
+            [Math]::Abs([double]$reliability.result.typical_error - 75.782605988) -gt 1e-6) {
+            throw "The packaged reliability worker did not reproduce the RES-619 ICC(3,1) reference."
+        }
+        # Version 1.1.0 is withdrawn because it could estimate change without repeated athletes.
+        if ($trend.method_version -ne "1.2.0" -or $trend.method_status.state -ne "CURRENT" -or
+            $trend.diagnostics.residual_qq_type -ne "CONDITIONAL_PEARSON") {
+            throw "Expected current MixedLM 1.2.0 with conditional Pearson residuals. Received $($trend.method_version), $($trend.method_status.state), $($trend.diagnostics.residual_qq_type)."
+        }
+        $benchmarks.res619_scientific_values = @{
+            reliability_method_version = $reliability.method_version
+            icc_3_1 = $reliability.result.icc_3_1
+            icc_3_1_ci = @($reliability.result.icc_3_1_ci_low, $reliability.result.icc_3_1_ci_high)
+            typical_error_n = $reliability.result.typical_error
+            minimal_detectable_change_95_n = $reliability.result.minimal_detectable_change_95
+            trend_method_version = $trend.method_version
+            trend_slope_cm_per_occasion = $trend.result.coefficients.occasion_slope.estimate
+            trend_residual_qq_type = $trend.diagnostics.residual_qq_type
+        }
+
+        $realQualificationRequestPath = Join-Path $realDataRoot "tmp\real-qualification-request.json"
+        $realQualificationResponsePath = Join-Path $realDataRoot "tmp\real-qualification-response.json"
+        $realQualificationProcess = Start-Process -FilePath $installedExe `
+            -ArgumentList @("--worker", $realQualificationRequestPath, $realQualificationResponsePath) `
             -PassThru -Wait -WindowStyle Hidden
-        $workerClock.Stop()
-        if ($realWorker.ExitCode -ne 0) { throw "The packaged $label worker failed ($($realWorker.ExitCode))." }
-        $result = Get-Content -LiteralPath $responsePath -Raw | ConvertFrom-Json
-        $expected = Get-Content -LiteralPath $expectedPath -Raw | ConvertFrom-Json
-        if ($result.status -ne "COMPLETED" -or $result.method_id -ne $expected.method_id -or
-            $result.result_digest -ne $expected.result_digest) {
-            throw "The packaged $label worker did not reproduce the direct scientific result."
+        if ($realQualificationProcess.ExitCode -ne 0) {
+            throw "The packaged real-data qualification worker failed ($($realQualificationProcess.ExitCode))."
         }
-        $realWorkerResults[$label] = @{
-            method_id = $result.method_id
-            result_digest = $result.result_digest
-            result_digest_matches_direct = $true
-            elapsed_ms = [Math]::Round($workerClock.Elapsed.TotalMilliseconds, 2)
+        $realQualifications = Get-Content -LiteralPath $realQualificationResponsePath -Raw | ConvertFrom-Json
+        $qualificationStatuses = @{}
+        $qualificationSummary = @()
+        foreach ($qualification in $realQualifications) {
+            $qualificationStatuses[$qualification.id] = $qualification.status
+            $summary = @{ id = $qualification.id; status = $qualification.status }
+            if ($qualification.status -eq "BLOCKED") { $summary.reason = $qualification.reason }
+            $qualificationSummary += $summary
         }
-    }
-    $benchmarks.real_scientific_workers = $realWorkerResults
-    # RES-619: the installed engine must produce the corrected, versioned values (R aov / lme4 references).
-    $reliability = Get-Content -LiteralPath (Join-Path $realDataRoot "tmp\movesmart-reliability-response.json") -Raw | ConvertFrom-Json
-    $trend = Get-Content -LiteralPath (Join-Path $realDataRoot "tmp\mendeley-trend-response.json") -Raw | ConvertFrom-Json
-    if ($reliability.method_version -ne "1.1.0" -or $reliability.method_status.state -ne "CURRENT" -or
-        [Math]::Abs([double]$reliability.result.icc_3_1 - 0.888726587162) -gt 1e-9 -or
-        [Math]::Abs([double]$reliability.result.icc_3_1_ci_low - 0.745195377614) -gt 1e-9 -or
-        [Math]::Abs([double]$reliability.result.typical_error - 75.782605988) -gt 1e-6) {
-        throw "The packaged reliability worker did not reproduce the RES-619 ICC(3,1) reference."
-    }
-    # Version 1.1.0 is withdrawn because it could estimate change without repeated athletes.
-    if ($trend.method_version -ne "1.2.0" -or $trend.method_status.state -ne "CURRENT" -or
-        $trend.diagnostics.residual_qq_type -ne "CONDITIONAL_PEARSON") {
-        throw "Expected current MixedLM 1.2.0 with conditional Pearson residuals. Received $($trend.method_version), $($trend.method_status.state), $($trend.diagnostics.residual_qq_type)."
-    }
-    $benchmarks.res619_scientific_values = @{
-        reliability_method_version = $reliability.method_version
-        icc_3_1 = $reliability.result.icc_3_1
-        icc_3_1_ci = @($reliability.result.icc_3_1_ci_low, $reliability.result.icc_3_1_ci_high)
-        typical_error_n = $reliability.result.typical_error
-        minimal_detectable_change_95_n = $reliability.result.minimal_detectable_change_95
-        trend_method_version = $trend.method_version
-        trend_slope_cm_per_occasion = $trend.result.coefficients.occasion_slope.estimate
-        trend_residual_qq_type = $trend.diagnostics.residual_qq_type
-    }
+        if ($qualificationStatuses["QUAL-REAL-RELIABILITY"] -ne "QUALIFIED" -or
+            $qualificationStatuses["QUAL-REAL-SIGNAL"] -ne "QUALIFIED" -or
+            $qualificationStatuses["QUAL-REAL-MIXEDLM"] -notin @("QUALIFIED", "BLOCKED")) {
+            throw "The packaged real-data qualification did not pass or report an honest unavailable state."
+        }
+        $benchmarks.real_data_qualification = $qualificationSummary
 
-    $realQualificationRequestPath = Join-Path $realDataRoot "tmp\real-qualification-request.json"
-    $realQualificationResponsePath = Join-Path $realDataRoot "tmp\real-qualification-response.json"
-    $realQualificationProcess = Start-Process -FilePath $installedExe `
-        -ArgumentList @("--worker", $realQualificationRequestPath, $realQualificationResponsePath) `
-        -PassThru -Wait -WindowStyle Hidden
-    if ($realQualificationProcess.ExitCode -ne 0) {
-        throw "The packaged real-data qualification worker failed ($($realQualificationProcess.ExitCode))."
     }
-    $realQualifications = Get-Content -LiteralPath $realQualificationResponsePath -Raw | ConvertFrom-Json
-    $qualificationStatuses = @{}
-    $qualificationSummary = @()
-    foreach ($qualification in $realQualifications) {
-        $qualificationStatuses[$qualification.id] = $qualification.status
-        $summary = @{ id = $qualification.id; status = $qualification.status }
-        if ($qualification.status -eq "BLOCKED") { $summary.reason = $qualification.reason }
-        $qualificationSummary += $summary
-    }
-    if ($qualificationStatuses["QUAL-REAL-RELIABILITY"] -ne "QUALIFIED" -or
-        $qualificationStatuses["QUAL-REAL-SIGNAL"] -ne "QUALIFIED" -or
-        $qualificationStatuses["QUAL-REAL-MIXEDLM"] -notin @("QUALIFIED", "BLOCKED")) {
-        throw "The packaged real-data qualification did not pass or report an honest unavailable state."
-    }
-    $benchmarks.real_data_qualification = $qualificationSummary
-
     $benchmarks.runs += Invoke-PackagedSmoke $installedExe "installed-reopen" $installedDataRoot
 
     $figureRequestPath = Join-Path $installedDataRoot "tmp\figure-worker-request.json"
@@ -537,6 +553,7 @@ finally {
 }
 $benchmarks.temporary_test_root_removed = -not (Test-Path -LiteralPath $testRootPath)
 if (-not $benchmarks.temporary_test_root_removed) { throw "The disposable installer test data was not removed." }
-$outputPath = Join-Path $qaRunRoot "installer-test-result.json"
+$resultName = if ($SyntheticRehearsal) { "synthetic-rehearsal.json" } else { "installer-test-result.json" }
+$outputPath = Join-Path $qaRunRoot $resultName
 $benchmarks | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $outputPath -Encoding utf8
 Get-Content -LiteralPath $outputPath -Raw
