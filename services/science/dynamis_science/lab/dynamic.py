@@ -63,7 +63,7 @@ def innovation_check(history):
                 lag_one=lag, pit=[NormalDist().cdf(x) for x in z])
 
 
-def exposure_filter(records, cutoff, decay_days, slope_sd, tick=lambda _: None):
+def exposure_filter(records, cutoff, decay_days, slope_sd, tick=lambda _: None, *, likelihood=None):
     """Augmented Gaussian state [latent deviation, constant exposure coefficient].
 
     Each normalized dose is applied after that day's measurements. Missing doses
@@ -118,6 +118,8 @@ def exposure_filter(records, cutoff, decay_days, slope_sd, tick=lambda _: None):
         if is_dose:
             continue
         variance = covariance[0,0] + noise**2
+        if likelihood is not None:
+            likelihood(value, float(mean[0]), float(variance))
         innovation = value - mean[0]
         gain = covariance[:,0]/variance
         mean += gain*innovation
