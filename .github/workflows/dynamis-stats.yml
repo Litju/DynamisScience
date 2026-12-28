@@ -81,6 +81,18 @@ jobs:
           $previous = (Get-ChildItem -LiteralPath $old -Filter '*.whl').FullName
           if ((Get-FileHash $previous).Hash -ne '812aaeb946e8551d29ce5935428c6e60e551a979788cfeacee1fdbcbcc4eb9ee') { throw '0.2.0 identity changed.' }
           python packages/dynamis-stats/verify_install.py $first --previous $previous --output (Join-Path $first 'rollback-0.2.0-receipt.json')
+      - name: Verify rollback to the reviewed 0.3.0
+        run: |
+          $source = Join-Path $env:RUNNER_TEMP 'stats-0.3.0-source'
+          $old = Join-Path $env:RUNNER_TEMP 'stats-0.3.0'
+          $first = Join-Path $env:RUNNER_TEMP 'stats-first'
+          New-Item -ItemType Directory -Path $old | Out-Null
+          git worktree add --detach $source 3eb0068386c2c72939a0928ed83659ecfde2fed1
+          python (Join-Path $source 'packages/dynamis-stats/build_offline.py') $old
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $previous = (Get-ChildItem -LiteralPath $old -Filter '*.whl').FullName
+          if ((Get-FileHash $previous).Hash -ne 'c4a9c466c925df555693951ffadb6d107959f266c4a5fa1e44f1b6d20fd6c239') { throw '0.3.0 identity changed.' }
+          python packages/dynamis-stats/verify_install.py $first --previous $previous --output (Join-Path $first 'rollback-0.3.0-receipt.json')
       - uses: actions/upload-artifact@v4
         with:
           name: dynamis-stats-${{ matrix.os }}-receipt

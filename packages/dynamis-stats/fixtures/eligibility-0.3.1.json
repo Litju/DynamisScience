@@ -1,0 +1,1496 @@
+[
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "agreement.deming",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm",
+     "cm"
+    ]
+   },
+   "inputs": {
+    "reference": [
+     101.3,
+     98.7,
+     110.2
+    ],
+    "candidate": [
+     103.9,
+     97.2,
+     114.8
+    ],
+    "pair_ids": [
+     "p0",
+     "p1",
+     "p2"
+    ],
+    "candidate_ids": [
+     "p0",
+     "p1",
+     "p2"
+    ],
+    "reference_unit": "cm",
+    "candidate_unit": "cm",
+    "variance_ratio": 1.5
+   }
+  },
+  "sha256": "b12d26509e51abd91f249f924f3e16c51e2223acb3e1eb6e7c23d9ebea37154b"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "agreement.errors",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "reference": [
+     101.3,
+     98.7,
+     110.2
+    ],
+    "candidate": [
+     103.9,
+     97.2,
+     114.8
+    ],
+    "pair_ids": [
+     "p0",
+     "p1",
+     "p2"
+    ],
+    "candidate_ids": [
+     "p0",
+     "p1",
+     "p2"
+    ],
+    "reference_unit": "cm",
+    "candidate_unit": "cm"
+   }
+  },
+  "sha256": "338117173d3747659c47669408dce90552fe64bf6e4abd8786adee622afb5b48"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "agreement.heteroscedasticity",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "reference": [
+     101.3,
+     98.7,
+     110.2,
+     123.9
+    ],
+    "candidate": [
+     103.9,
+     97.2,
+     114.8,
+     128.1
+    ],
+    "pair_ids": [
+     "p0",
+     "p1",
+     "p2",
+     "p3"
+    ],
+    "candidate_ids": [
+     "p0",
+     "p1",
+     "p2",
+     "p3"
+    ],
+    "reference_unit": "cm",
+    "candidate_unit": "cm"
+   }
+  },
+  "sha256": "20a46189489d73a46a1fab86d782aefca900915d8f3c242770df4ba889602d69"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "agreement.limits.repeated",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "reference": [
+     101.3,
+     98.7,
+     110.2,
+     123.9
+    ],
+    "candidate": [
+     103.9,
+     97.2,
+     114.8,
+     128.1
+    ],
+    "pair_ids": [
+     "p0",
+     "p1",
+     "p2",
+     "p3"
+    ],
+    "candidate_ids": [
+     "p0",
+     "p1",
+     "p2",
+     "p3"
+    ],
+    "reference_unit": "cm",
+    "candidate_unit": "cm",
+    "subjects": [
+     1,
+     1,
+     2,
+     3
+    ]
+   }
+  },
+  "sha256": "ac6938c2e749d81491d116fb734727ab3516c1751bcc59d95881d02659ff9875"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "agreement.limits.single",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "reference": [
+     101.3,
+     98.7,
+     110.2
+    ],
+    "candidate": [
+     103.9,
+     97.2,
+     114.8
+    ],
+    "pair_ids": [
+     "p0",
+     "p1",
+     "p2"
+    ],
+    "candidate_ids": [
+     "p0",
+     "p1",
+     "p2"
+    ],
+    "reference_unit": "cm",
+    "candidate_unit": "cm"
+   }
+  },
+  "sha256": "83b33c5b6325a5ff797f9df1b39886b738edd1e71f5c01b72f9b86a1c48129fe"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "agreement.passing_bablok",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm",
+     "cm"
+    ]
+   },
+   "inputs": {
+    "reference": [
+     101.3,
+     98.7,
+     110.2
+    ],
+    "candidate": [
+     103.9,
+     97.2,
+     114.8
+    ],
+    "pair_ids": [
+     "p0",
+     "p1",
+     "p2"
+    ],
+    "candidate_ids": [
+     "p0",
+     "p1",
+     "p2"
+    ],
+    "reference_unit": "cm",
+    "candidate_unit": "cm"
+   }
+  },
+  "sha256": "a5712e0cb490a2b9bb74bb2e2f9f5bc6e677fd83d38cac83d931c91c1512da99"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "agreement.prescription",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "target": [
+     101.3,
+     98.7,
+     110.2,
+     123.9,
+     87.4
+    ],
+    "performed": [
+     103.9,
+     97.2,
+     114.8,
+     128.1,
+     88.3
+    ],
+    "pair_ids": [
+     "p0",
+     "p1",
+     "p2",
+     "p3",
+     "p4"
+    ],
+    "candidate_ids": [
+     "p0",
+     "p1",
+     "p2",
+     "p3",
+     "p4"
+    ],
+    "reference_unit": "cm",
+    "candidate_unit": "cm"
+   }
+  },
+  "sha256": "e2a88bdba5cd7ccf1c376393338f3d1ab4f0c787948969f50122ef40846c4733"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "association.pearson_interval",
+    "method_version": "1.0.0",
+    "policy": "pearson-fisher/v1",
+    "units": [
+     "1"
+    ]
+   },
+   "inputs": {
+    "coefficient": 0.4,
+    "n": 5
+   }
+  },
+  "sha256": "69e09f5be82418f3a06c876297865c20eaf9056c5b32a2c8c998d3d3b2f4169c"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "association.pearson_spearman",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm",
+     "cm"
+    ]
+   },
+   "inputs": {
+    "first": [
+     12.1,
+     14.3
+    ],
+    "second": [
+     25.7,
+     29.9
+    ]
+   }
+  },
+  "sha256": "2c8c15f0e32c106ba5e148553b2c2703d0316f164966b496c2122846e53002f5"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "association.spearman_interval",
+    "method_version": "1.0.0",
+    "policy": "spearman-workoutpal/v1",
+    "units": [
+     "1"
+    ]
+   },
+   "inputs": {
+    "coefficient": 0.4,
+    "n": 8
+   }
+  },
+  "sha256": "8c6ab35083191afbf8788b826ae0df070112d3bcfa6fdacd3d71c9b0e7c0d872"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "change.detectable",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "sem": 1.7,
+    "second_sem": 2.1
+   }
+  },
+  "sha256": "fb37b19396ec8b00ff7deb3a3b5b38be51a1865c2005bd77a6206c38a6ca83dd"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "change.meaningful",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "between_sd": 7.5
+   }
+  },
+  "sha256": "12c77e488d46109fa212a3b5e579f92f692b90944a964ef3d1ac53d0ce6719ae"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "change.personal_variation",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     12.1,
+     14.3,
+     9.8
+    ],
+    "scope": "s"
+   }
+  },
+  "sha256": "2d5cb0ffa90a3869adb6ede8aeb3ad8538ff0eb2295cbf9adc37ee92bb33cad3"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "change.scoped",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "change": 5,
+    "sem": 1.7,
+    "reference_scope": "s",
+    "comparison_scope": "s",
+    "confidence": 0.9
+   }
+  },
+  "sha256": "40652d67fe552d50682731a3f43c6405ad28202dad2ed3ee1eec081ffe945ef1"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "change.shrink",
+    "method_version": "1.0.0",
+    "policy": "supplied-prior/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "change": 2.1,
+    "measurement_variance": 0.8,
+    "prior_mean": 1,
+    "prior_variance": 2.5,
+    "scope": "s"
+   }
+  },
+  "sha256": "5a88b4ab1a3cb7ffe047b08aec8c7b69481cca53c540cbd427f41d3b11a8bad7"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "change.shrink_empirical",
+    "method_version": "1.0.0",
+    "policy": "moment-prior/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "changes": [
+     2.1,
+     -0.4,
+     3.8
+    ],
+    "measurement_variances": [
+     0.8,
+     1.1,
+     0.6
+    ],
+    "scope": "s"
+   }
+  },
+  "sha256": "e42ba5987cc88c31e7686835de4d7ca233967dc5680434b769de389115ac685e"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "contrast.independent",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     1,
+     2,
+     3,
+     4,
+     8,
+     9
+    ],
+    "groups": [
+     "a",
+     "a",
+     "a",
+     "b",
+     "b",
+     "b"
+    ],
+    "subjects": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ]
+   }
+  },
+  "sha256": "fd622b2b414de16037f71fcf6071945037fe7b97a97c7f4a71741689356d2db0"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "contrast.paired",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "before": [
+     101.3,
+     98.7,
+     110.2
+    ],
+    "after": [
+     103.9,
+     97.2,
+     114.8
+    ],
+    "subjects": [
+     "p0",
+     "p1",
+     "p2"
+    ]
+   }
+  },
+  "sha256": "10e54d83db29835679da4a3267d3af54a37fa5b3e502331be1af92fa6e99d2a1"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "contrast.repeated",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     [
+      1,
+      2
+     ],
+     [
+      2,
+      4
+     ],
+     [
+      4,
+      3
+     ]
+    ],
+    "subjects": [
+     1,
+     2,
+     3
+    ],
+    "conditions": [
+     "a",
+     "b"
+    ]
+   }
+  },
+  "sha256": "7896d502615469c399631b224abf7b3273e0bab87964d83959beee0562053d76"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "descriptive.cv.absolute_mean",
+    "method_version": "1.0.0",
+    "policy": "absolute-mean/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     -12.1,
+     -14.3
+    ],
+    "ratio_scale": true
+   }
+  },
+  "sha256": "bf5f43459144b18d0434c23d2da937716d4d1fde031454a0546d7c3b4127e67f"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "descriptive.cv.positive_mean",
+    "method_version": "1.0.0",
+    "policy": "positive-mean/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     12.1,
+     14.3
+    ],
+    "ratio_scale": true
+   }
+  },
+  "sha256": "57dcad4728a1949be8b093ba4721140930708f8a327e8e74ee27a86416f09522"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "descriptive.cv.positive_values",
+    "method_version": "1.0.0",
+    "policy": "positive-values/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     12.1,
+     14.3
+    ],
+    "ratio_scale": true
+   }
+  },
+  "sha256": "e7f2031532937595a7dfa28ef6bad15b35e9a734964e21dc346dfbb9e901406d"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "descriptive.mean_interval",
+    "method_version": "1.0.0",
+    "policy": "student-t/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     12.1,
+     14.3,
+     9.8
+    ]
+   }
+  },
+  "sha256": "b7c4db65470af0b00136847117da5502f5aba5354acb511eca8ff75d64ef7b3b"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "descriptive.quantile.type7",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     12.1
+    ],
+    "probability": 0.9
+   }
+  },
+  "sha256": "6b059fd0ba3cf5f40cf266cebde8602dacfc21dc3db464e71b22c6034c81a7dd"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "descriptive.sample",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     12.1
+    ],
+    "additive": true
+   }
+  },
+  "sha256": "c1356bf91abc12b4955c09339bdea6e25708531ff8ffef8c29649812123d53d5"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "multiplicity.holm",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "1"
+    ]
+   },
+   "inputs": {
+    "p_values": [],
+    "family": []
+   }
+  },
+  "sha256": "0e16fd07966d377aafa8efe273b247d5ddd5d6efb3d557d31878bc0ea5094fa0"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "reliability.error_cv",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "sem": 1.7,
+    "grand_mean": 52.3,
+    "ratio_scale": true
+   }
+  },
+  "sha256": "8d2b65f6b3407ab8bc3a2a90b08ae7d8f7021099ecf467c8d5d52da28507b260"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "reliability.icc.agreement",
+    "method_version": "1.0.0",
+    "policy": "agreement",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     [
+      41.2,
+      42.5,
+      42.9
+     ],
+     [
+      55.8,
+      57.1,
+      56.2
+     ],
+     [
+      48.3,
+      47.9,
+      50.4
+     ]
+    ]
+   }
+  },
+  "sha256": "346bc8c0967d1bbc756f7ce451a3fd253f84cf022429bf7f604abc4c1eb7d574"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "reliability.icc.agreement.point",
+    "method_version": "1.0.0",
+    "policy": "agreement",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     [
+      41.2,
+      42.5,
+      42.9
+     ],
+     [
+      55.8,
+      57.1,
+      56.2
+     ],
+     [
+      48.3,
+      47.9,
+      50.4
+     ]
+    ]
+   }
+  },
+  "sha256": "7e8c1fbc6502c3efc44d34ef1a665c7b88adacb321fec5516be54611033aad38"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "reliability.icc.consistency",
+    "method_version": "1.0.0",
+    "policy": "consistency",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     [
+      41.2,
+      42.5,
+      42.9
+     ],
+     [
+      55.8,
+      57.1,
+      56.2
+     ],
+     [
+      48.3,
+      47.9,
+      50.4
+     ]
+    ]
+   }
+  },
+  "sha256": "81c176c9d777dfc0f14b228758c2269a4c36396b13a68a71f67f4c4848f52e22"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "reliability.icc.consistency.point",
+    "method_version": "1.0.0",
+    "policy": "consistency",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     [
+      41.2,
+      42.5,
+      42.9
+     ],
+     [
+      55.8,
+      57.1,
+      56.2
+     ],
+     [
+      48.3,
+      47.9,
+      50.4
+     ]
+    ]
+   }
+  },
+  "sha256": "9c1b5bc14e47a2033e42a75bb0fd46b2e686aaa12586024ca7d4bb6a83b9d71e"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "reliability.icc.one_way",
+    "method_version": "1.0.0",
+    "policy": "one_way",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     [
+      41.2,
+      42.5,
+      42.9
+     ],
+     [
+      55.8,
+      57.1,
+      56.2
+     ],
+     [
+      48.3,
+      47.9,
+      50.4
+     ]
+    ]
+   }
+  },
+  "sha256": "b16ac400694e86de951855d8a203bc79379328204e51a4d2f816ce7265f851fb"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "reliability.icc.one_way.point",
+    "method_version": "1.0.0",
+    "policy": "one_way",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     [
+      41.2,
+      42.5,
+      42.9
+     ],
+     [
+      55.8,
+      57.1,
+      56.2
+     ],
+     [
+      48.3,
+      47.9,
+      50.4
+     ]
+    ]
+   }
+  },
+  "sha256": "6543ae329725704f1f94049d3ec669534219ff344deab9997012e64f10e85819"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "reliability.log_error",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     [
+      41.2,
+      42.5
+     ],
+     [
+      55.8,
+      57.1
+     ],
+     [
+      48.3,
+      47.9
+     ]
+    ]
+   }
+  },
+  "sha256": "cfd0ea2bf5f599691a9c5191b7d1a545aa24c671067d8369e2ad245db4d13964"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "reliability.rater",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     [
+      41.2,
+      42.5
+     ],
+     [
+      55.8,
+      57.1
+     ],
+     [
+      48.3,
+      47.9
+     ]
+    ],
+    "rater_ids": [
+     "r1",
+     "r2"
+    ],
+    "occasion_ids": [
+     "o",
+     "o"
+    ],
+    "design": "inter"
+   }
+  },
+  "sha256": "5c9e0ec9c41f978dd6a5797631ea83122da1ffed061fc099f34b6d8bb30e9ff9"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "reliability.rater.point",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     [
+      41.2,
+      42.5
+     ],
+     [
+      55.8,
+      57.1
+     ],
+     [
+      48.3,
+      47.9
+     ]
+    ],
+    "rater_ids": [
+     "r1",
+     "r2"
+    ],
+    "occasion_ids": [
+     "o",
+     "o"
+    ],
+    "design": "inter"
+   }
+  },
+  "sha256": "62c63805359e47dd0b2e7f2daae0aaa1985e6976a4df9a141ec95bdb54ad3360"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "reliability.repeatability",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     [
+      41.2,
+      42.5
+     ],
+     [
+      55.8,
+      57.1
+     ],
+     [
+      48.3,
+      47.9
+     ]
+    ]
+   }
+  },
+  "sha256": "30b7858ac2b3f7a19d0b466eb6bae78a765efbf3a5bb004d001225bdc6dd4547"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "reliability.repeatability.point",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     [
+      41.2,
+      42.5
+     ],
+     [
+      55.8,
+      57.1
+     ],
+     [
+      48.3,
+      47.9
+     ]
+    ]
+   }
+  },
+  "sha256": "dc2bcd868a861ef03e85ed6960bea0a093b46b458a92caa181a333c1c00bde3c"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "reliability.training_share",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "values": [
+     [
+      10.2,
+      11.9,
+      9.7,
+      12.4
+     ],
+     [
+      15.1,
+      13.8,
+      16.4
+     ],
+     [
+      8.3,
+      9.9,
+      7.5,
+      9.1,
+      8.8
+     ],
+     [
+      12.7,
+      14.2,
+      11.3
+     ]
+    ]
+   }
+  },
+  "sha256": "5df5f8eafabb1cced08da7474e04b250e454ce17272d65d1ac56c273446d389b"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "simulation.additive_sobol",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "coefficients": [
+     2
+    ],
+    "bounds": [
+     [
+      0,
+      1
+     ]
+    ]
+   }
+  },
+  "sha256": "ca02c37b4a66a0e807810307d3ceb201045afaa17b45111adbdb07eb46ab6d12"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "simulation.ensemble",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "runs": [
+     {
+      "design_id": "d",
+      "model_revision": "r1",
+      "replicate_id": "0",
+      "seed": 1,
+      "value": 12.1,
+      "sampling": "iid"
+     }
+    ]
+   }
+  },
+  "sha256": "8d053d2f9e102956f81dbffc5a5ba49f3cc4e95d57fcc385535a78d342df6287"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "simulation.paired_designs",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "left": [
+     {
+      "design_id": "l",
+      "model_revision": "r1",
+      "replicate_id": "0",
+      "seed": 0,
+      "value": 12.1,
+      "sampling": "iid"
+     }
+    ],
+    "right": [
+     {
+      "design_id": "r",
+      "model_revision": "r1",
+      "replicate_id": "0",
+      "seed": 0,
+      "value": 25.7,
+      "sampling": "iid"
+     }
+    ]
+   }
+  },
+  "sha256": "9f4d5e647ba52d686724a4d73f965e7e1002ba9baa91eec59941f4e8c6929551"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "simulation.precision",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "expected_sd": 3,
+    "half_width": 100,
+    "maximum": 2
+   }
+  },
+  "sha256": "19f9cd62ea182ce5ae354d35cf1068a078837d21179330c5c95ec13dbb358cac"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "simulation.refinement",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "levels": [
+     {
+      "step": 0.4,
+      "value": 1.3,
+      "event": "e",
+      "model_revision": "r"
+     },
+     {
+      "step": 0.2,
+      "value": 1.08,
+      "event": "e",
+      "model_revision": "r"
+     },
+     {
+      "step": 0.1,
+      "value": 1.02,
+      "event": "e",
+      "model_revision": "r"
+     }
+    ]
+   }
+  },
+  "sha256": "b4669de73c3b0e301579c5eb9aca4a37f55f862955b636d849e6ee5679812cff"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "simulation.window",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "d",
+     "cm"
+    ]
+   },
+   "inputs": {
+    "times": [
+     0.0,
+     1.0
+    ],
+    "values": [
+     25.7,
+     29.9
+    ],
+    "maximum_gap": 5
+   }
+  },
+  "sha256": "478dfd0f40af8b56eca224956609d795aca95e66de074e0d9921d8908acab488"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "standing.sportsagentslab",
+    "method_version": "1.0.0",
+    "policy": "sportsagentslab/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "value": 15,
+    "reference": [
+     12.1
+    ]
+   }
+  },
+  "sha256": "e862cbc462513a8c78d686f5efc1ec80dc00a810d0be0f24818fe35cf5d2bd5a"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "standing.workoutpal",
+    "method_version": "1.0.0",
+    "policy": "workoutpal/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "value": 15,
+    "reference": [
+     12.1
+    ]
+   }
+  },
+  "sha256": "506c7b4e60e9edaeb47bcd1feb8cbd060986ab8c01b14a83a055120a3741cad6"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "trend.ols",
+    "method_version": "1.0.0",
+    "policy": "student-t/v1",
+    "units": [
+     "d",
+     "cm"
+    ]
+   },
+   "inputs": {
+    "times": [
+     0.0,
+     1.0,
+     2.5,
+     4.0
+    ],
+    "values": [
+     25.7,
+     29.9,
+     20.1,
+     26.2
+    ]
+   }
+  },
+  "sha256": "5c85aacc5075a8b5f3b0dbec51818c61d72a19fc7bbe970f991f82df553b70d5"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "trend.sen_kendall",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "d",
+     "cm"
+    ]
+   },
+   "inputs": {
+    "times": [
+     0.0,
+     1.0
+    ],
+    "values": [
+     25.7,
+     29.9
+    ]
+   }
+  },
+  "sha256": "462bdc347b09f0b1978b74cf3aa61842d50a913aedfae6ed2e1ff7a51347925f"
+ },
+ {
+  "request": {
+   "schema_version": "dynamis-stats/request-1",
+   "reference": {
+    "schema_version": "dynamis-stats/local-1",
+    "method": "uncertainty.linear",
+    "method_version": "1.0.0",
+    "policy": "default/v1",
+    "units": [
+     "cm"
+    ]
+   },
+   "inputs": {
+    "jacobian": [
+     [
+      1
+     ]
+    ],
+    "covariance": [
+     [
+      1
+     ]
+    ]
+   }
+  },
+  "sha256": "10ea224abee189d02699b898d3636fcb3f7f52f248b9a11c8b36e2a1cf5bb8d4"
+ }
+]

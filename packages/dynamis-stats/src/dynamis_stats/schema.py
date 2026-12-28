@@ -1,6 +1,6 @@
 """Executable JSON Schema fragments. Cross-field design checks stay in kernels."""
 NUM = {"type": "number"}
-INT = {"type": "integer"}
+INT = {"type": "integer", "minimum": -(2**53 - 1), "maximum": 2**53 - 1}
 TEXT = {"type": "string", "pattern": r"\S"}
 BOOL = {"type": "boolean"}
 NULL = {"type": "null"}
@@ -29,28 +29,51 @@ LEVEL = obj(dict(step=NUM | {"exclusiveMinimum": 0}, value=NUM, event=TEXT, mode
 
 
 def argument(identity, name):
+    if identity.startswith("agreement.") and name in (
+            "reference", "candidate", "performed", "target", "pair_ids", "candidate_ids", "subjects"):
+        minimum = {"agreement.prescription": 5, "agreement.heteroscedasticity": 4,
+                   "agreement.limits.repeated": 4}.get(identity, 3)
+        maximum = 1000 if identity in ("agreement.passing_bablok", "agreement.limits.repeated") else 200000
+        if name.endswith("_ids"):
+            return array(ID, minimum, maxItems=maximum, uniqueItems=True)
+        return array(ID if name == "subjects" else NUM, minimum, maxItems=maximum)
     if name == "values":
+        if identity == "reliability.log_error":
+            return array(array(NUM | {"exclusiveMinimum": 0}, 2, maxItems=2), 3, maxItems=100000)
+        if identity == "descriptive.cv.positive_values":
+            return array(NUM | {"exclusiveMinimum": 0}, 2, maxItems=200000)
         if identity.startswith("reliability."):
             return array(array(NUM, 3 if identity.endswith("training_share") else 2),
-                         4 if identity.endswith("training_share") else 3)
+                         4 if identity.endswith("training_share") else 3, maxItems=200000)
         if identity == "contrast.repeated":
             return array(array(nullable(NUM), 2, maxItems=12), 3, maxItems=200000)
         if identity in ("contrast.independent", "descriptive.sample"):
-            return array(nullable(NUM))
+            return array(nullable(NUM), 6 if identity == "contrast.independent" else 1, maxItems=200000)
         if identity.startswith("trend."):
             return array(NUM, 4 if identity.endswith("ols") else 2, maxItems=1000)
-        return array(NUM, 3 if identity in ("change.personal_variation", "descriptive.mean_interval") else 2)
-    if name in ("subjects", "pair_ids", "candidate_ids", "occasion_ids", "rater_ids"):
-        return array(ID, **({"uniqueItems": True} if name.endswith("pair_ids") or name == "candidate_ids" else {}))
-    if name in ("reference", "candidate", "performed", "target") and identity.startswith("agreement"):
-        return array(NUM, 5 if identity.endswith("prescription") else 4 if identity.endswith("heteroscedasticity") else 3)
-    if name in ("reference", "times", "first", "second", "changes", "measurement_variances", "coefficients", "means"):
-        return array(NUM)
+        minimum = {"descriptive.quantile.type7": 1, "change.personal_variation": 3, "descriptive.mean_interval": 3}
+        return array(NUM, minimum.get(identity, 2), maxItems=200000)
+    if name in ("occasion_ids", "rater_ids"):
+        return array(ID, 2, maxItems=200000)
+    if name == "subjects":
+        return array(ID, 6 if identity == "contrast.independent" else 3, maxItems=200000)
+    if name == "times" and identity.startswith("trend."):
+        return array(NUM, 4 if identity.endswith("ols") else 2, maxItems=1000)
+    if name in ("means", "coefficients"):
+        return array(NUM, maxItems=32)
+    if name == "measurement_variances":
+        return array(NUM | {"minimum": 0}, 3, maxItems=200000)
+    if name in ("reference", "times", "first", "second", "changes"):
+        return array(NUM, 1 if name == "reference" else 3 if name == "changes" else 2,
+                     maxItems=200000)
     if name in ("before", "after"):
         return array(nullable(NUM), 3, maxItems=200000)
     if name in ("groups", "conditions", "family"):
-        return array(TEXT, 0 if name == "family" else 1, uniqueItems=name != "groups")
-    if name in ("interval", "ratio_scale", "additive", "omit_missing", "higher_is_better"):
+        minimum, maximum = {"family": (0, 10000), "conditions": (2, 12), "groups": (6, 200000)}[name]
+        return array(TEXT, minimum, maxItems=maximum, uniqueItems=name != "groups")
+    if name == "ratio_scale":
+        return {"const": True}
+    if name in ("interval", "additive", "omit_missing", "higher_is_better"):
         return BOOL
     if name in ("runs", "left", "right"):
         return array(RUN, maxItems=100000)
@@ -64,7 +87,7 @@ def argument(identity, name):
         return nullable(NUM | {"minimum": 0})
     if name in ("sem", "measurement_variance", "prior_variance"):
         return NUM | {"minimum": 0}
-    if name in ("variance_ratio", "maximum_gap", "half_width", "expected_sd"):
+    if name in ("grand_mean", "variance_ratio", "maximum_gap", "half_width", "expected_sd"):
         return NUM | {"exclusiveMinimum": 0}
     return dict(function={"description": "Trusted Python callable only", "not": {}},
                 bounds=array(PAIR, maxItems=32), levels=array(LEVEL, 3, maxItems=3),
@@ -82,6 +105,7 @@ def fields(names, **overrides):
 EFFECT = fields("n df difference ci p signed_rank_p difference_sd rms_sd correction g_difference g_difference_ci g_rms g_rms_ci",
                 n=INT, ci=PAIR, p=PROB, signed_rank_p=PROB, g_difference_ci=nullable(PAIR),
                 g_rms=nullable(NUM), g_rms_ci=nullable(PAIR))
+EFFECT.update({"if": {"properties": {"n": {"maximum": 11}}}, "then": {"properties": {"g_rms_ci": NULL}}})
 SUMMARY = obj(dict(design_id=TEXT, model_revision=TEXT, sampling=TEXT, count=INT, successful=INT,
                    failed_replicates=array(TEXT, 0), mean=nullable(NUM), sd=nullable(NUM), quantiles=array(PAIR, 0),
                    mcse=nullable(NUM), mean_interval=nullable(PAIR), interval_reason=nullable(TEXT)))
@@ -113,6 +137,8 @@ def result(identity, outputs):
         ("rank_holm p_holm", array(PROB)), ("p signed_rank_p", PROB)
     ]:
         types.update(dict.fromkeys(keys.split(), schema))
+    if identity in ("descriptive.mean_interval", "trend.ols"):
+        types["interval"] = PAIR
     if identity == "descriptive.sample":
         types.update(dict.fromkeys("total variance sd".split(), nullable(NUM)))
     if identity.startswith("reliability."):
@@ -124,7 +150,8 @@ def result(identity, outputs):
     if identity == "contrast.independent":
         types.update(pairs=array(GROUP), omnibus=nullable(obj(dict(welch=fields("statistic df p", df=PAIR, p=PROB), kruskal=TEST))))
     if identity == "contrast.repeated":
-        types.update(pairs=array(obj(EFFECT["properties"] | {"conditions": array(TEXT, 2, maxItems=2)})),
+        types.update(pairs=array(obj(EFFECT["properties"] | {"conditions": array(TEXT, 2, maxItems=2)}) |
+                                 {"if": EFFECT["if"], "then": EFFECT["then"]}),
                      omnibus=nullable(obj(dict(gg=fields("statistic df p epsilon", df=PAIR, p=PROB), friedman=TEST))))
     if identity == "simulation.paired_designs":
         types.update(summary=SUMMARY, pairs=array(dict(type="array", minItems=3, maxItems=3,

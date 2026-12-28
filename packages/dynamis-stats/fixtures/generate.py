@@ -74,6 +74,95 @@ def stable(envelope):
     return envelope
 
 
+def qualification_rules(method):
+    """Bind the exact interval map to the value, including up to C(12,2) contrasts."""
+    from dynamis_stats.schema import obj, PAIR, NULL, NUM
+
+    def props(**fields):
+        return {"properties": fields}
+
+    def label(key, state):
+        return props(qualification=props(intervals=props(**{key: {"const": state}})))
+
+    def branch(test, yes, no):
+        return {"if": test, "then": yes, "else": no}
+
+    identity = method["id"]
+    outputs = method["result_schema"].get("properties", {})
+    fields, rules = {}, []
+
+    def interval(key, test=None, absent=None):
+        fields[key] = {"const": "nominal"} if not absent else {"enum": ["nominal", absent]}
+        if absent:
+            rules.append(branch(test, label(key, absent), label(key, "nominal")))
+
+    if identity.startswith("association.") and identity.endswith("_interval"):
+        interval("value")
+    if "icc" in outputs:
+        point = props(value=props(confidence=NULL))
+        restricted = props(value=props(model={"const": "agreement"}, k={"const": 2}))
+        fields.update(interval={"enum": ["not_requested", "nominal", "withheld"]},
+                      error_interval={"enum": ["not_requested", "nominal"]})
+        rules.append(branch(point, {"allOf": [
+            props(value=props(interval=NULL, df=NULL, error_interval=NULL)),
+            label("interval", "not_requested"), label("error_interval", "not_requested")]},
+            {"allOf": [props(value=props(error_interval=PAIR)), label("error_interval", "nominal"),
+                       branch(restricted, label("interval", "withheld"),
+                              {"allOf": [props(value=props(interval=PAIR, df=PAIR)), label("interval", "nominal")]})]}))
+    elif "interval" in outputs:
+        interval("interval")
+    if "change_interval" in outputs:
+        interval("change_interval")
+    if "slope_interval" in outputs:
+        interval("slope_interval", props(value=props(slope_interval=NULL)), "undefined")
+    if "mean_interval" in outputs or "summary" in outputs:
+        key = "summary.mean_interval" if "summary" in outputs else "mean_interval"
+
+        def summary(**fields):
+            row = props(**fields)
+            return props(value=props(summary=row) if "summary" in outputs else row)
+
+        fields[key] = {"enum": ["nominal", "undefined", "withheld"]}
+        rules.append(branch(summary(mean_interval=NULL),
+                            {"allOf": [summary(interval_reason={"type": "string"}),
+                                       branch(summary(mcse={"const": 0}), label(key, "undefined"), label(key, "withheld"))]},
+                            {"allOf": [summary(interval_reason=NULL, mcse=NUM), label(key, "nominal")]}))
+
+    def effect(prefix, row):
+        interval(prefix + "ci")
+        interval(prefix + "g_difference_ci", row(g_difference_ci=NULL), "undefined")
+        interval(prefix + "g_rms_ci", row(g_rms_ci=NULL), "withheld")
+
+    dynamic = identity in ("contrast.repeated", "contrast.independent")
+    if identity == "contrast.paired":
+        effect("", lambda **kw: props(value=props(**kw)))
+    if dynamic:
+        rules.append(props(value=props(pairs={"maxItems": 66})))
+        for i in range(66):
+            prefix = f"pairs.{i}."
+
+            def row(**kw):
+                return props(value=props(pairs={"prefixItems": [True] * i + [props(**kw)]}))
+
+            if identity == "contrast.repeated":
+                effect(prefix, row)
+            else:
+                interval(prefix + "ci")
+                interval(prefix + "g_pooled_ci")
+                interval(prefix + "games_howell_ci", row(games_howell_ci=NULL), "not_requested")
+            keys = [k for k in fields if k.startswith(prefix)]
+            rules.append(branch(props(value=props(pairs={"minItems": i + 1})),
+                                props(qualification=props(intervals={"required": keys})),
+                                props(qualification=props(intervals={"maxProperties": 3 * i}))))
+    mapping = obj(fields, fields if dynamic else ())
+    rules.append(props(qualification=props(intervals=mapping)))
+    unrestricted = props(qualification=props(intervals={
+        "additionalProperties": {"enum": ["nominal", "not_requested"]}}))
+    rules.append(branch(unrestricted, props(qualification=props(scientific={"const": "candidate"})),
+                        props(qualification=props(scientific={"const": "restricted"}))))
+    return {"allOf": rules}
+
+
 def envelope_schema():
     from dynamis_stats.schema import obj, array, TEXT, nullable, NULL
     ref = lambda key: {"$ref": "#/$defs/" + key}
@@ -102,7 +191,7 @@ def envelope_schema():
         return obj(dict(execution={"const": "succeeded" if ok else "refused"},
                         scientific={"enum": ["candidate", "restricted"] if ok else ["refused"]},
                         inference={"const": "not_validated"}, empirical={"const": "not_established"},
-                        intervals=dict(type="object", additionalProperties={"enum": ["nominal", "withheld"]} if ok else False)))
+                        intervals=dict(type="object", additionalProperties={"enum": ["nominal", "withheld", "not_requested", "undefined"]} if ok else False)))
 
     for m in methods:
         if m["unit_policy"] in ("time-and-outcome", "paired"):
@@ -119,10 +208,12 @@ def envelope_schema():
     result["then"] = {"properties": dict(value={"not": NULL}, refusal=NULL, provenance=ref("provenance"),
                                         result_sha256=hash_type, qualification=state(True)),
                       "allOf": [condition("provenance", m, {"value": m["result_schema"]}) for m in methods]}
+    for rule, method in zip(result["then"]["allOf"], methods):
+        rule["then"].update(qualification_rules(method))
     result["then"]["properties"]["provenance"] = {"allOf": [ref("provenance"),
         {"properties": {"method": {"enum": [m["id"] for m in methods]}}}]}
     result["else"] = {"properties": dict(value=NULL, refusal=ref("refusal"), result_sha256=NULL, qualification=state(False))}
-    return {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "dynamis-stats/envelope-2",
+    return {"$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "dynamis-stats/envelope-3",
             "$defs": dict(reference=reference, request=request_schema, refusal=refusal, provenance=provenance, result=result),
             "oneOf": [ref("request"), ref("result")]}
 
