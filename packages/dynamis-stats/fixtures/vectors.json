@@ -23,7 +23,7 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "ok",
     "value": {
      "n": 4,
@@ -45,15 +45,23 @@
     "refusal": null,
     "provenance": {
      "package": "dynamis-stats",
-     "revision": "0.2.0",
-     "catalogue_sha256": "be448b8def4768847608269943cf6de1e2bed93461c6765c15fd10465edea2a7",
+     "revision": "0.3.0",
+     "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
      "method": "descriptive.sample",
      "method_version": "1.0.0",
      "policy": "default/v1",
      "units": [
       "kg"
      ],
-     "request_sha256": "b28248b28ce6e0264ac6b80f11ce080de4ceda49a710b7a3c2b9f5b7a17a2ec0"
+     "request_sha256": "b28248b28ce6e0264ac6b80f11ce080de4ceda49a710b7a3c2b9f5b7a17a2ec0",
+     "canonicalization": "dynamis-stats/jcs-2"
+    },
+    "qualification": {
+     "execution": "succeeded",
+     "scientific": "candidate",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
     }
    }
   },
@@ -100,7 +108,7 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "ok",
     "value": {
      "version": "1.0.0",
@@ -118,15 +126,231 @@
     "refusal": null,
     "provenance": {
      "package": "dynamis-stats",
-     "revision": "0.2.0",
-     "catalogue_sha256": "be448b8def4768847608269943cf6de1e2bed93461c6765c15fd10465edea2a7",
+     "revision": "0.3.0",
+     "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
      "method": "agreement.errors",
      "method_version": "1.0.0",
      "policy": "default/v1",
      "units": [
       "kg"
      ],
-     "request_sha256": "20a08aa1fecab5756940383be893ac4e54465be34b7ede5e7662e30616a7b648"
+     "request_sha256": "20a08aa1fecab5756940383be893ac4e54465be34b7ede5e7662e30616a7b648",
+     "canonicalization": "dynamis-stats/jcs-2"
+    },
+    "qualification": {
+     "execution": "succeeded",
+     "scientific": "candidate",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
+    }
+   }
+  },
+  {
+   "name": "WorkoutPal standing",
+   "request": {
+    "schema_version": "dynamis-stats/request-1",
+    "reference": {
+     "schema_version": "dynamis-stats/local-1",
+     "method": "standing.workoutpal",
+     "method_version": "1.0.0",
+     "policy": "workoutpal/v1",
+     "units": [
+      "kg"
+     ]
+    },
+    "inputs": {
+     "value": 3,
+     "reference": [
+      1,
+      2,
+      2,
+      5
+     ]
+    }
+   },
+   "expected": {
+    "schema_version": "dynamis-stats/result-2",
+    "status": "ok",
+    "value": {
+     "n": 4,
+     "rank": 2,
+     "percentile": 75.0,
+     "z": 0.2886751345948129,
+     "robust_z": 1.3489815189531904,
+     "t_score": 52.88675134594813
+    },
+    "refusal": null,
+    "provenance": {
+     "package": "dynamis-stats",
+     "revision": "0.3.0",
+     "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
+     "method": "standing.workoutpal",
+     "method_version": "1.0.0",
+     "policy": "workoutpal/v1",
+     "units": [
+      "kg"
+     ],
+     "request_sha256": "43c660c1a73d18bd512625a18cf5bb983111a74578fbb24ab1dc0d3a06cfb31e",
+     "canonicalization": "dynamis-stats/jcs-2"
+    },
+    "qualification": {
+     "execution": "succeeded",
+     "scientific": "candidate",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
+    }
+   }
+  },
+  {
+   "name": "SportsAgentsLab standing",
+   "request": {
+    "schema_version": "dynamis-stats/request-1",
+    "reference": {
+     "schema_version": "dynamis-stats/local-1",
+     "method": "standing.sportsagentslab",
+     "method_version": "1.0.0",
+     "policy": "sportsagentslab/v1",
+     "units": [
+      "kg"
+     ]
+    },
+    "inputs": {
+     "value": 3,
+     "reference": [
+      1,
+      2,
+      2,
+      5
+     ]
+    }
+   },
+   "expected": {
+    "schema_version": "dynamis-stats/result-2",
+    "status": "ok",
+    "value": {
+     "n": 4,
+     "rank": 2,
+     "percentile": 75.0,
+     "z": 0.2886751345948129,
+     "robust_z": 1.3489795003921636,
+     "t_score": 52.88675134594813
+    },
+    "refusal": null,
+    "provenance": {
+     "package": "dynamis-stats",
+     "revision": "0.3.0",
+     "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
+     "method": "standing.sportsagentslab",
+     "method_version": "1.0.0",
+     "policy": "sportsagentslab/v1",
+     "units": [
+      "kg"
+     ],
+     "request_sha256": "894333474e84516b12b0cdace0490de1540520230eff2385c16c02706b1d438e",
+     "canonicalization": "dynamis-stats/jcs-2"
+    },
+    "qualification": {
+     "execution": "succeeded",
+     "scientific": "candidate",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
+    }
+   }
+  },
+  {
+   "name": "SimBench fixed",
+   "request": {
+    "schema_version": "dynamis-stats/request-1",
+    "reference": {
+     "schema_version": "dynamis-stats/local-1",
+     "method": "simulation.ensemble",
+     "method_version": "1.0.0",
+     "policy": "default/v1",
+     "units": [
+      "kg"
+     ]
+    },
+    "inputs": {
+     "runs": [
+      {
+       "design_id": "a",
+       "model_revision": "v1",
+       "replicate_id": "0",
+       "seed": 0,
+       "value": 0
+      },
+      {
+       "design_id": "a",
+       "model_revision": "v1",
+       "replicate_id": "1",
+       "seed": 1,
+       "value": 1
+      },
+      {
+       "design_id": "a",
+       "model_revision": "v1",
+       "replicate_id": "2",
+       "seed": 2,
+       "value": 2
+      }
+     ]
+    }
+   },
+   "expected": {
+    "schema_version": "dynamis-stats/result-2",
+    "status": "ok",
+    "value": {
+     "design_id": "a",
+     "model_revision": "v1",
+     "sampling": "fixed",
+     "count": 3,
+     "successful": 3,
+     "failed_replicates": [],
+     "mean": 1.0,
+     "sd": 1.0,
+     "quantiles": [
+      [
+       0.025,
+       0.05
+      ],
+      [
+       0.5,
+       1.0
+      ],
+      [
+       0.975,
+       1.95
+      ]
+     ],
+     "mcse": null,
+     "mean_interval": null,
+     "interval_reason": "A complete set of at least two independent replicates is required."
+    },
+    "refusal": null,
+    "provenance": {
+     "package": "dynamis-stats",
+     "revision": "0.3.0",
+     "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
+     "method": "simulation.ensemble",
+     "method_version": "1.0.0",
+     "policy": "default/v1",
+     "units": [
+      "kg"
+     ],
+     "request_sha256": "e39fc344c46d6485106191ea88ee6084c7c0afc714831f6f19c09cd2dd385e29",
+     "canonicalization": "dynamis-stats/jcs-2"
+    },
+    "qualification": {
+     "execution": "succeeded",
+     "scientific": "restricted",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {
+      "mean_interval": "withheld"
+     }
     }
    }
   },
@@ -165,7 +389,7 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "ok",
     "value": {
      "version": "1.0.0",
@@ -187,15 +411,26 @@
     "refusal": null,
     "provenance": {
      "package": "dynamis-stats",
-     "revision": "0.2.0",
-     "catalogue_sha256": "be448b8def4768847608269943cf6de1e2bed93461c6765c15fd10465edea2a7",
+     "revision": "0.3.0",
+     "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
      "method": "reliability.icc.agreement.point",
      "method_version": "1.0.0",
      "policy": "agreement",
      "units": [
       "kg"
      ],
-     "request_sha256": "d9d50668990646bb49f7d9abd656bedae0e050af94f2666d40edad7b379184f1"
+     "request_sha256": "d9d50668990646bb49f7d9abd656bedae0e050af94f2666d40edad7b379184f1",
+     "canonicalization": "dynamis-stats/jcs-2"
+    },
+    "qualification": {
+     "execution": "succeeded",
+     "scientific": "restricted",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {
+      "interval": "withheld",
+      "error_interval": "withheld"
+     }
     }
    }
   },
@@ -226,7 +461,7 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "ok",
     "value": [
      0.03,
@@ -236,15 +471,23 @@
     "refusal": null,
     "provenance": {
      "package": "dynamis-stats",
-     "revision": "0.2.0",
-     "catalogue_sha256": "be448b8def4768847608269943cf6de1e2bed93461c6765c15fd10465edea2a7",
+     "revision": "0.3.0",
+     "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
      "method": "multiplicity.holm",
      "method_version": "1.0.0",
      "policy": "default/v1",
      "units": [
       "1"
      ],
-     "request_sha256": "1b9992e7cafc5c3931be0322d0f822af9c92eb899e6eaccabfa3e8c0a1713617"
+     "request_sha256": "1b9992e7cafc5c3931be0322d0f822af9c92eb899e6eaccabfa3e8c0a1713617",
+     "canonicalization": "dynamis-stats/jcs-2"
+    },
+    "qualification": {
+     "execution": "succeeded",
+     "scientific": "candidate",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
     }
    }
   }
@@ -270,7 +513,7 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
@@ -279,15 +522,23 @@
     },
     "provenance": {
      "package": "dynamis-stats",
-     "revision": "0.2.0",
-     "catalogue_sha256": "be448b8def4768847608269943cf6de1e2bed93461c6765c15fd10465edea2a7",
+     "revision": "0.3.0",
+     "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
      "method": "descriptive.sample",
      "method_version": "1.0.0",
      "policy": "default/v1",
      "units": [
       "kg"
      ],
-     "request_sha256": "ab06476cacb0ec483f8d674b586c17a35595660e82eaab6436c4d6545cf2c829"
+     "request_sha256": "ab06476cacb0ec483f8d674b586c17a35595660e82eaab6436c4d6545cf2c829",
+     "canonicalization": "dynamis-stats/jcs-2"
+    },
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
     }
    }
   },
@@ -312,7 +563,7 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
@@ -321,15 +572,23 @@
     },
     "provenance": {
      "package": "dynamis-stats",
-     "revision": "0.2.0",
-     "catalogue_sha256": "be448b8def4768847608269943cf6de1e2bed93461c6765c15fd10465edea2a7",
+     "revision": "0.3.0",
+     "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
      "method": "descriptive.sample",
      "method_version": "1.0.0",
      "policy": "default/v1",
      "units": [
       "kg"
      ],
-     "request_sha256": "d56630d3f77219e443e4c6ab00e85630a15455b2db4794c9677c0339b4133325"
+     "request_sha256": "d56630d3f77219e443e4c6ab00e85630a15455b2db4794c9677c0339b4133325",
+     "canonicalization": "dynamis-stats/jcs-2"
+    },
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
     }
    }
   },
@@ -360,7 +619,7 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
@@ -369,15 +628,23 @@
     },
     "provenance": {
      "package": "dynamis-stats",
-     "revision": "0.2.0",
-     "catalogue_sha256": "be448b8def4768847608269943cf6de1e2bed93461c6765c15fd10465edea2a7",
+     "revision": "0.3.0",
+     "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
      "method": "reliability.icc.agreement.point",
      "method_version": "1.0.0",
      "policy": "agreement",
      "units": [
       "kg"
      ],
-     "request_sha256": "1509b306f01df6bc789270f4f8fd0fd90feb00930af75cf4ee3414126d64dc95"
+     "request_sha256": "1509b306f01df6bc789270f4f8fd0fd90feb00930af75cf4ee3414126d64dc95",
+     "canonicalization": "dynamis-stats/jcs-2"
+    },
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
     }
    }
   },
@@ -409,7 +676,7 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
@@ -418,8 +685,8 @@
     },
     "provenance": {
      "package": "dynamis-stats",
-     "revision": "0.2.0",
-     "catalogue_sha256": "be448b8def4768847608269943cf6de1e2bed93461c6765c15fd10465edea2a7",
+     "revision": "0.3.0",
+     "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
      "method": "association.pearson_spearman",
      "method_version": "1.0.0",
      "policy": "default/v1",
@@ -427,7 +694,15 @@
       "kg",
       "kg"
      ],
-     "request_sha256": "2b3a39ef630edf09fd54e9eb1dd780caff6b4d5711256d3c43e2e2641cd14ede"
+     "request_sha256": "2b3a39ef630edf09fd54e9eb1dd780caff6b4d5711256d3c43e2e2641cd14ede",
+     "canonicalization": "dynamis-stats/jcs-2"
+    },
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
     }
    }
   },
@@ -474,7 +749,7 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
@@ -483,15 +758,23 @@
     },
     "provenance": {
      "package": "dynamis-stats",
-     "revision": "0.2.0",
-     "catalogue_sha256": "be448b8def4768847608269943cf6de1e2bed93461c6765c15fd10465edea2a7",
+     "revision": "0.3.0",
+     "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
      "method": "agreement.errors",
      "method_version": "1.0.0",
      "policy": "default/v1",
      "units": [
       "kg"
      ],
-     "request_sha256": "d3c66e4fccc429f4799193d644e3b7c100c89d87611b2b5f846baffd343d7d0f"
+     "request_sha256": "d3c66e4fccc429f4799193d644e3b7c100c89d87611b2b5f846baffd343d7d0f",
+     "canonicalization": "dynamis-stats/jcs-2"
+    },
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
     }
    }
   },
@@ -516,7 +799,7 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
@@ -525,15 +808,23 @@
     },
     "provenance": {
      "package": "dynamis-stats",
-     "revision": "0.2.0",
-     "catalogue_sha256": "be448b8def4768847608269943cf6de1e2bed93461c6765c15fd10465edea2a7",
+     "revision": "0.3.0",
+     "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
      "method": "descriptive.sample",
      "method_version": "1.0.0",
      "policy": "default/v1",
      "units": [
       "kg"
      ],
-     "request_sha256": "c2dddc7a2e7cc5d2ee79ac21d71c45bfa55938dcab11a9d1190b9d9cd6a9ca6a"
+     "request_sha256": "c2dddc7a2e7cc5d2ee79ac21d71c45bfa55938dcab11a9d1190b9d9cd6a9ca6a",
+     "canonicalization": "dynamis-stats/jcs-2"
+    },
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
     }
    }
   },
@@ -581,14 +872,21 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
      "code": "UNIT_MISMATCH",
      "message": "Convert compatible inputs to the same unit before comparison."
     },
-    "provenance": null
+    "provenance": null,
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
+    }
    }
   },
   {
@@ -634,7 +932,7 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
@@ -643,15 +941,23 @@
     },
     "provenance": {
      "package": "dynamis-stats",
-     "revision": "0.2.0",
-     "catalogue_sha256": "be448b8def4768847608269943cf6de1e2bed93461c6765c15fd10465edea2a7",
+     "revision": "0.3.0",
+     "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
      "method": "agreement.errors",
      "method_version": "1.0.0",
      "policy": "default/v1",
      "units": [
       "kg"
      ],
-     "request_sha256": "87e98073bdddc54bc4094270aa788c454fd9369ce270063b62f6a340991b6b71"
+     "request_sha256": "87e98073bdddc54bc4094270aa788c454fd9369ce270063b62f6a340991b6b71",
+     "canonicalization": "dynamis-stats/jcs-2"
+    },
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
     }
    }
   },
@@ -681,7 +987,7 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
@@ -690,15 +996,23 @@
     },
     "provenance": {
      "package": "dynamis-stats",
-     "revision": "0.2.0",
-     "catalogue_sha256": "be448b8def4768847608269943cf6de1e2bed93461c6765c15fd10465edea2a7",
+     "revision": "0.3.0",
+     "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
      "method": "uncertainty.normal_mc",
      "method_version": "1.0.0",
      "policy": "default/v1",
      "units": [
       "kg"
      ],
-     "request_sha256": "62e338e04ae26b7c67184aa6cf51088dff6bede57889939422dbe3a991656dbd"
+     "request_sha256": "62e338e04ae26b7c67184aa6cf51088dff6bede57889939422dbe3a991656dbd",
+     "canonicalization": "dynamis-stats/jcs-2"
+    },
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
     }
    }
   },
@@ -726,7 +1040,7 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
@@ -735,15 +1049,23 @@
     },
     "provenance": {
      "package": "dynamis-stats",
-     "revision": "0.2.0",
-     "catalogue_sha256": "be448b8def4768847608269943cf6de1e2bed93461c6765c15fd10465edea2a7",
+     "revision": "0.3.0",
+     "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
      "method": "descriptive.sample",
      "method_version": "1.0.0",
      "policy": "default/v1",
      "units": [
       "kg"
      ],
-     "request_sha256": "38af49aa38845a1b2116cd737fd4aec9455963f09820c630ad0a0b92441658d7"
+     "request_sha256": "38af49aa38845a1b2116cd737fd4aec9455963f09820c630ad0a0b92441658d7",
+     "canonicalization": "dynamis-stats/jcs-2"
+    },
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
     }
    }
   },
@@ -2771,7 +3093,7 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
@@ -2780,8 +3102,8 @@
     },
     "provenance": {
      "package": "dynamis-stats",
-     "revision": "0.2.0",
-     "catalogue_sha256": "be448b8def4768847608269943cf6de1e2bed93461c6765c15fd10465edea2a7",
+     "revision": "0.3.0",
+     "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
      "method": "trend.sen_kendall",
      "method_version": "1.0.0",
      "policy": "default/v1",
@@ -2789,7 +3111,15 @@
       "d",
       "kg"
      ],
-     "request_sha256": "4ae4782f73d9f6b8be325461f20288e1b285a0a2b831ea0f79ecf2a59635908b"
+     "request_sha256": "4ae4782f73d9f6b8be325461f20288e1b285a0a2b831ea0f79ecf2a59635908b",
+     "canonicalization": "dynamis-stats/jcs-2"
+    },
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
     }
    }
   }
@@ -2818,14 +3148,21 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
      "code": "UNKNOWN_METHOD",
      "message": "Unknown statistical method."
     },
-    "provenance": null
+    "provenance": null,
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
+    }
    }
   },
   {
@@ -2844,14 +3181,21 @@
     "inputs": {}
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
      "code": "UNKNOWN_METHOD",
      "message": "Unknown statistical method."
     },
-    "provenance": null
+    "provenance": null,
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
+    }
    }
   },
   {
@@ -2877,14 +3221,21 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
      "code": "INCOMPATIBLE_VERSION",
      "message": "Incompatible method version or statistical policy."
     },
-    "provenance": null
+    "provenance": null,
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
+    }
    }
   },
   {
@@ -2910,14 +3261,21 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
      "code": "INCOMPATIBLE_VERSION",
      "message": "Incompatible method version or statistical policy."
     },
-    "provenance": null
+    "provenance": null,
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
+    }
    }
   },
   {
@@ -2943,14 +3301,21 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
      "code": "UNSUPPORTED_SCHEMA",
      "message": "Unsupported statistical reference schema version."
     },
-    "provenance": null
+    "provenance": null,
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
+    }
    }
   },
   {
@@ -2976,14 +3341,21 @@
     }
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
      "code": "UNSUPPORTED_SCHEMA",
      "message": "Unsupported request schema version."
     },
-    "provenance": null
+    "provenance": null,
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
+    }
    }
   },
   {
@@ -3010,14 +3382,21 @@
     "trusted": true
    },
    "expected": {
-    "schema_version": "dynamis-stats/result-1",
+    "schema_version": "dynamis-stats/result-2",
     "status": "refused",
     "value": null,
     "refusal": {
      "code": "MALFORMED_REQUEST",
      "message": "A request contains exactly schema_version, reference and inputs."
     },
-    "provenance": null
+    "provenance": null,
+    "qualification": {
+     "execution": "refused",
+     "scientific": "refused",
+     "inference": "not_validated",
+     "empirical": "not_established",
+     "intervals": {}
+    }
    }
   }
  ],

@@ -127,6 +127,8 @@ def shard(name, part, replicates):
 
 def summary(replicates, parts):
     hits, refused = map(sum, zip(*parts))
+    if refused == replicates:
+        return dict(replicates=replicates, withheld=refused, coverage=None, standard_error=None, within_target=None)
     rate = hits / (replicates - refused)
     return dict(replicates=replicates, withheld=refused, coverage=round(rate, 4),
                       standard_error=round(sqrt(rate * (1 - rate) / (replicates - refused)), 4), within_target=TARGET[0] <= rate <= TARGET[1])
