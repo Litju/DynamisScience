@@ -465,3 +465,25 @@ def test_correlation_bounds_and_independence():
     assert rank["providers"][1]["envelope"]["refusal"]["code"] == "INSUFFICIENT_DATA"
     perfect = go(frame.with_columns(y=pl.col("x")), dict(who="subject"), **ask)
     assert rows(perfect)[0]["High 95%"] is None
+
+def test_stored_analysis_preserves_provider_digest(tmp_path):
+    from dynamis_stats.canonical import digest
+    from dynamis_stats.contracts import REQUEST_SCHEMA, verify_evidence
+
+    path = tmp_path / "mass.csv"
+    path.write_text("person,mass\na,1.234567890123\nb,3.1\nc,6.5\n")
+    lab = Lab(tmp_path / "store")
+    columns = dict(person=dict(type="category", role="subject"), mass=dict(type="number", unit="kg"))
+    sheet = lab.call("add_sheet", dict(path=str(path), name="Mass", origin="SYNTHETIC", columns=columns))
+    req = dict(sheet=sheet["digest"], run=dict(method="describe", columns=["mass"]))
+    preview = lab.look("analyse", req)
+    saved = lab.call("analyse", req)
+    reopened = Lab(tmp_path / "store").store.get(saved["digest"], "analyse")
+    for result in (preview, saved, reopened):
+        for provider in result["providers"]:
+            envelope = provider["envelope"]
+            assert digest(envelope["value"]) == envelope["result_sha256"]
+            request = dict(schema_version=REQUEST_SCHEMA, reference=provider["reference"],
+                           inputs=dict(values=[1.234567890123, 3.1, 6.5]))
+            assert verify_evidence(request, envelope)
+        assert result["tables"][0]["rows"][0][4] == result["providers"][0]["envelope"]["value"]["mean"]
