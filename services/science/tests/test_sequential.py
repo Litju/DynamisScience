@@ -45,9 +45,25 @@ def test_sequential_mass_derivative_and_missing_sensitivity():
     h = .0001
     gradient = [(functional(rows, i, h) - functional(rows, i, -h))/(2*h) for i in range(len(rows))]
     expected = sqrt(sum(x*x for x in gradient)*len(rows)/(len(rows)-1))
-    assert fit["se"] == pytest.approx(expected, abs=1e-7)
-    low, high = fit["interval"]
-    assert fit["sensitivity"] == pytest.approx([low-4/3-.5, high+4/3+.5])
+    assert fit["influence_se"] == pytest.approx(expected, abs=1e-7)
+    from scipy.stats import t
+    critical = t.ppf(.975, len(rows)-1)
+    assert fit["sensitivity"] == pytest.approx([3.5 + sign*(4/3+.5+critical*error)
+                                               for sign, error in zip((-1, 1), fit["endpoint_se"])])
+
+
+def test_literal_participant_deletions():
+    from statistics import mean
+    rows = balanced()
+    rows.extend([(str(i+96), *row[1:]) for i, row in enumerate(balanced())])
+    rows.pop(0)
+    fit = estimate(rows, 4., 0.)
+    deleted = [estimate(rows[:i] + rows[i+1:], 4., 0.) for i in range(len(rows))]
+    for sign, expected in zip((0, -1, 1), [fit["se"], *fit["endpoint_se"]]):
+        values = [d["estimate"] + sign*4*sum(row[3] for row in d["regimes"]) for d in deleted]
+        centre = mean(values)
+        n = len(values)
+        assert sqrt((n-1)/n*sum((v-centre)**2 for v in values)) == pytest.approx(expected, abs=1e-9)
 
 
 def test_sequential_refuses_unidentified_designs():
