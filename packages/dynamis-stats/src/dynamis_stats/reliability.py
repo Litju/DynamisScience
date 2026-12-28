@@ -9,7 +9,7 @@ from __future__ import annotations
 from math import isfinite, log, sqrt
 from statistics import mean, stdev
 
-from ._checks import MAX_VALUES, Refusal, exponent, flag, kernel, numbers, ordered, probability, real, resolution, restore, scaled, squarable
+from ._checks import MAX_VALUES, Refusal, identifier, exponent, flag, kernel, numbers, ordered, probability, real, resolution, restore, scaled, squarable
 
 VERSION = "1.0.0"
 
@@ -147,10 +147,8 @@ def repeatability(values, *, model="consistency", confidence=0.95, interval=True
 def rater_reliability(values, *, rater_ids, occasion_ids, design, model="agreement", **options):
     """Require explicit crossed inter-rater or repeated intra-rater identities."""
     rows = _matrix(values)
-    raters, occasions = tuple(ordered(rater_ids, "Rater identities")), tuple(ordered(occasion_ids, "Occasion identities"))
+    raters, occasions = tuple(map(identifier, ordered(rater_ids))), tuple(map(identifier, ordered(occasion_ids)))
     k = len(rows[0])
-    if any(type(x) not in (int, str) or not str(x).strip() for x in raters + occasions):
-        raise Refusal("INVALID_INPUT", "Rater and occasion identifiers must be nonblank strings or integers.")
     if len(raters) != k or len(occasions) != k or len(set(zip(raters, occasions))) != k:
         raise Refusal("INVALID_INPUT", "Each column needs a unique rater/occasion identity.")
     if design == "inter" and (len(set(raters)) != k or len(set(occasions)) != 1):
