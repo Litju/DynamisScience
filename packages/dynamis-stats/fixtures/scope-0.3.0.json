@@ -1,0 +1,397 @@
+{
+  "revision": "0.3.0",
+  "authority": "RES-1058 documents 01, 02A–C and 03",
+  "stable": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
+  "rows": [
+    {
+      "row": 1,
+      "topic": "Counts, totals, extrema, centre",
+      "methods": [
+        "descriptive.mean_interval",
+        "descriptive.sample"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 2,
+      "topic": "Variance, distribution, quantiles, MAD",
+      "methods": [
+        "descriptive.quantile.type7"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 3,
+      "topic": "Frequencies and categorical association",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 4,
+      "topic": "Own history and standard scores",
+      "methods": [
+        "standing.workoutpal"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 5,
+      "topic": "Robust z, T, ties, percentile",
+      "methods": [
+        "standing.sportsagentslab"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 6,
+      "topic": "CV families",
+      "methods": [
+        "descriptive.cv.absolute_mean",
+        "descriptive.cv.positive_mean",
+        "descriptive.cv.positive_values",
+        "reliability.error_cv"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 7,
+      "topic": "Logged exposure and completion",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 8,
+      "topic": "Target compliance, performed error",
+      "methods": [
+        "agreement.prescription"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 9,
+      "topic": "Weekly change and variation",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 10,
+      "topic": "Between-athlete share",
+      "methods": [
+        "reliability.training_share"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 11,
+      "topic": "Trend and monotone association",
+      "methods": [
+        "trend.ols",
+        "trend.sen_kendall"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 12,
+      "topic": "Correlation and line",
+      "methods": [
+        "association.pearson_interval",
+        "association.pearson_spearman",
+        "association.spearman_interval"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 13,
+      "topic": "Repeat design and noise",
+      "methods": [
+        "reliability.repeatability",
+        "reliability.repeatability.point"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 14,
+      "topic": "Single-measure ICC and CIs",
+      "methods": [
+        "reliability.icc.agreement",
+        "reliability.icc.agreement.point",
+        "reliability.icc.consistency",
+        "reliability.icc.consistency.point",
+        "reliability.icc.one_way",
+        "reliability.icc.one_way.point"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 15,
+      "topic": "Inter-/intra-rater and averaged reliability",
+      "methods": [
+        "reliability.rater",
+        "reliability.rater.point"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 16,
+      "topic": "Heteroscedasticity and log error",
+      "methods": [
+        "agreement.heteroscedasticity",
+        "reliability.log_error"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 17,
+      "topic": "Meaningful change, MDC, thresholds",
+      "methods": [
+        "change.detectable",
+        "change.meaningful",
+        "change.scoped"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 18,
+      "topic": "Personal change and shrinkage",
+      "methods": [
+        "change.personal_variation",
+        "change.shrink",
+        "change.shrink_empirical"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 19,
+      "topic": "Bias and single-pair limits",
+      "methods": [
+        "agreement.limits.single"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 20,
+      "topic": "Repeated-pair limits",
+      "methods": [
+        "agreement.limits.repeated"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 21,
+      "topic": "Deming and Passing–Bablok",
+      "methods": [
+        "agreement.deming",
+        "agreement.passing_bablok"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 22,
+      "topic": "Signed error, MAE, RMSE",
+      "methods": [
+        "agreement.errors"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 23,
+      "topic": "Paired changes and standardized effects",
+      "methods": [
+        "contrast.paired"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 24,
+      "topic": "Independent and multiple groups",
+      "methods": [
+        "contrast.independent"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 25,
+      "topic": "Repeated measures",
+      "methods": [
+        "contrast.repeated"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 26,
+      "topic": "OLS, log scaling and ANCOVA",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 27,
+      "topic": "Adjusted individual reference",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 28,
+      "topic": "Mixed models and marginal GEE",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 29,
+      "topic": "Generalized outcomes and smoothing",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 30,
+      "topic": "Serial dependence, control and change points",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 31,
+      "topic": "Multivariate reduction",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 32,
+      "topic": "Randomized onset and phase description",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 33,
+      "topic": "N-of-1, crossover and parallel designs",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 34,
+      "topic": "Sample size, power and precision",
+      "methods": [
+        "simulation.precision"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 35,
+      "topic": "Missingness, selection and confounding",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 36,
+      "topic": "Multiplicity and resampling",
+      "methods": [
+        "multiplicity.holm"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 37,
+      "topic": "Bayesian exposure response",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 38,
+      "topic": "Forecast evaluation and calibration",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 39,
+      "topic": "Panel, joint outcomes and twins",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 40,
+      "topic": "Scenarios, uncertainty and optimization",
+      "methods": [
+        "simulation.additive_sobol"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 41,
+      "topic": "Physical study design and ensemble summaries",
+      "methods": [
+        "simulation.ensemble",
+        "simulation.paired_designs"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 42,
+      "topic": "Numerical verification and convergence",
+      "methods": [
+        "simulation.refinement"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 43,
+      "topic": "Window statistics and alignment",
+      "methods": [
+        "simulation.window"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 44,
+      "topic": "Metrological propagation",
+      "methods": [
+        "uncertainty.linear",
+        "uncertainty.normal_mc"
+      ],
+      "scope": "listed variants only"
+    },
+    {
+      "row": 45,
+      "topic": "Strength, VBT and sprint",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 46,
+      "topic": "Jump, force-time and other test families",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 47,
+      "topic": "Endurance, heart rate and HRV",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 48,
+      "topic": "Internal load and wellness",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 49,
+      "topic": "Mobility and external tracking",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    },
+    {
+      "row": 50,
+      "topic": "Deferred application-specific modeling",
+      "methods": [],
+      "scope": "unsupported by the stable package"
+    }
+  ],
+  "experimental": [
+    "research.aipw",
+    "research.crossover",
+    "research.fpca",
+    "research.logscore",
+    "research.paired_agreement",
+    "research.paired_curve",
+    "research.standardize",
+    "research.synthesis"
+  ]
+}
