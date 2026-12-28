@@ -163,10 +163,63 @@ class EvidenceLink(Request):
     note: str = Field(max_length=400)
 
 
+class ResultSummary(Request):
+    """An explicit port on an earlier analysis, available only in a workflow."""
+    method: Literal["result_summary"]
+    source: int = Field(strict=True, ge=1, le=5)
+    port: Literal["filtered_signal", "aligned_signal", "reconstruction_error", "score_gain"]
+
+
+class SummaryStep(Request):
+    sheet: str = Field(min_length=1, max_length=128)
+    run: ResultSummary
+
+
+def summarize_port(step, parent, result, columns, tick):
+    """Consume only typed same-revision results. No inferred subjects or independent-sample intervals."""
+    port = step.run.port
+    method = parent.run.method
+    if step.sheet != parent.sheet:
+        raise Refusal("Use the same frozen sheet as the numerical source.")
+    expected = {"filtered_signal": "decimate", "aligned_signal": "drift_alignment",
+                "reconstruction_error": "trace_projection", "score_gain": "random_slopes"}
+    if expected[port] != method:
+        raise Refusal("The selected numerical port is incompatible with its source method.")
+    tables = result["tables"]
+    name = port.replace("_", " ")
+    if port == "filtered_signal":
+        values = [row[2] for row in tables[0]["rows"]]
+        unit = columns[parent.run.signal]["unit"]
+    elif port == "aligned_signal":
+        values = [row[2] for row in tables[1]["rows"]]
+        unit = columns[parent.run.second_signal]["unit"]
+    elif port == "reconstruction_error":
+        values = [row[3] for row in tables[2]["rows"]]
+        unit = "(" + columns[parent.run.outcome]["unit"] + ")²·s"
+    else:
+        values = [row[7]-row[11] for row in tables[1]["rows"]]
+        unit = "nat"
+    if len(values) < 2:
+        raise Refusal("A numerical summary needs at least two supported values.")
+    data = {name: values}
+    fields = {name: dict(type="number", unit=unit, role=None)}
+    group = None
+    if port == "score_gain":
+        group = "cohort"
+        data[group] = [row[0] for row in tables[1]["rows"]]
+        fields[group] = dict(type="category", unit=None, role=None)
+    summary = analyse.run(pl.DataFrame(data), fields, analyse.Describe(columns=[name], by=group), tick)
+    summary["cautions"].append("Descriptive only. Source masks and calibration limits still apply. "
+                               "Summaries weight retained values equally, without time integration.")
+    summary["reading"] = f"{len(values)} values from step {step.run.source}, {name} ({unit})."
+    return dict(sheet=step.sheet, sheet_name=result["sheet_name"], origin=result["origin"],
+                method=step.run.method, request=step.model_dump(mode="json"), **summary)
+
+
 class Workflow(Request):
     """Run an ordered set of reviewed analyses on frozen sheet revisions and preserve the handoff."""
     question: str = Field(min_length=5, max_length=500)
-    steps: list[analyse.Analyse] = Field(min_length=1, max_length=6)
+    steps: list[analyse.Analyse | SummaryStep] = Field(min_length=1, max_length=6)
     handoff: str = Field(default="", max_length=1500)
     links: list[EvidenceLink] | None = Field(default=None, min_length=1, max_length=6)
 
@@ -1155,7 +1208,8 @@ class Lab:
     def _workflow(self, r: Workflow, tick):
         # Preserve exact inputs and outputs together. A refused node publishes nothing.
         outputs, tables, cautions = [], [], []
-        graph = []
+        graph, results = [], []
+        numerical = any(isinstance(step, SummaryStep) for step in r.steps)
         if r.links is not None:
             if len(r.links) != len(r.steps):
                 raise Refusal("Assign one evidence record to each analysis.")
@@ -1165,10 +1219,19 @@ class Lab:
         if len({canonical(step.model_dump(mode="json")) for step in r.steps}) != len(r.steps):
             raise Refusal("Remove duplicate analyses from the workflow.")
         for index, step in enumerate(r.steps):
-            if step.run.method not in analyse.RUN:
-                raise Refusal("Choose a supported research analysis for each workflow step.")
             tick(index/len(r.steps))
-            out = self.preview("analyse", step, lambda f: tick((index+f)/len(r.steps)))
+            def progress(f):
+                tick((index+f)/len(r.steps))
+            if isinstance(step, SummaryStep):
+                source = step.run.source-1
+                if source >= index or r.links is None or source+1 not in r.links[index].requires:
+                    raise Refusal("Declare the earlier numerical source as a dependency.")
+                out = summarize_port(step, r.steps[source], results[source], self.sheet(step.sheet)[1], progress)
+            else:
+                if step.run.method not in analyse.RUN:
+                    raise Refusal("Choose a supported research analysis for each workflow step.")
+                out = self.preview("analyse", step, progress)
+            results.append(out)
             if "worker" in out:
                 out["worker"] = {k:v for k,v in out["worker"].items() if k!="measured"}
             if r.links is not None:
@@ -1176,6 +1239,9 @@ class Lab:
                 # Include upstream receipts so a change invalidates every descendant.
                 node = dict(step=index+1, method=step.run.method, revision=step.sheet,
                             handoff=link.model_dump(), dependencies=[graph[j-1]["receipt"] for j in link.requires])
+                if isinstance(step, SummaryStep):
+                    node["input"] = dict(source=step.run.source, port=step.run.port,
+                                         receipt=graph[step.run.source-1]["receipt"])
                 payload = dict(node=node, analysis={k:v for k,v in out.items() if k not in ("digest","environment")})
                 node["receipt"] = hashlib.sha256(canonical(payload).encode()).hexdigest()
                 graph.append(node)
@@ -1191,8 +1257,11 @@ class Lab:
                     reading=r.question + " " + " ".join(node["reading"] for node in outputs),
                     handoff=r.handoff)
         if graph:
-            body["evidence_graph"] = dict(version=1, analyses=graph)
-            body["cautions"].append("Links document evidence dependencies only. Roles are handoffs, not independent approvals.")
+            body["evidence_graph"] = dict(version=2 if numerical else 1, analyses=graph)
+            if numerical:
+                body["cautions"].append("Only named ports transfer numerical values. Roles record handoffs only.")
+            else:
+                body["cautions"].append("Links document evidence dependencies only. Roles are handoffs, not independent approvals.")
         else:
             body["request"].pop("links", None)  # preserve version-one workflow replay
         return dict(digest=self.store.put("workflow",body,"workflow/"+r.question), **json.loads(canonical(body)))
