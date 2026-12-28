@@ -13,7 +13,7 @@ from dynamis_science.lab.response import Refusal
 from dynamis_science.lab.slopes import fit
 
 
-def draw(seed, multiplier):
+def draw(seed, multiplier, declared=1.):
     rng = np.random.Generator(np.random.PCG64(seed))
     intercept, slope = rng.normal([100., 0.], [5., .5])
     train, test = [], []
@@ -32,7 +32,7 @@ def draw(seed, multiplier):
             last = day
             sd = .5 if j % 2 == 0 else 1.
             y = a+b*day+residual+multiplier*sd*rng.normal()
-            (train if day < 12 else test).append((str(person), day, y, sd))
+            (train if day < 12 else test).append((str(person), day, y, sd*declared))
     estimates, scores, tails = fit(train, test, [100, 0], [5, .5], [3, .3], -.3, 1.5, 3.)
     pop = estimates[0]
     return dict(seed=seed, slope=slope, posterior=pop[3:7], cdf=float(ndtr((slope-pop[3])/pop[4])),
@@ -52,7 +52,12 @@ def summarize(samples):
     scores = np.array([[[s[7], s[11]] for s in r["scores"]] for r in good])
     difference = scores[:, :, 0]-scores[:, :, 1]
     flagged = np.sum([[not .005 <= v <= .995 for v in r["tails"]] for r in good], axis=0)
-    return dict(total=n, available=len(good), flags_prior_and_residual=flagged.tolist(),
+    accepted = [r["covered"] for r in good if all(.005 <= v <= .995 for v in r["tails"])]
+    hits = np.sum(accepted, axis=0) if accepted else np.zeros(3, dtype=int)
+    return dict(total=n, available=len(good), issued=len(accepted), withheld=n-len(accepted),
+                accepted_misses=(len(accepted)-hits).tolist(),
+                coverage_with_refusals_as_misses=(hits/n).tolist(),
+                coverage_conditional=(hits/len(accepted)).tolist() if accepted else None, flags_prior_and_residual=flagged.tolist(),
                 coverage_slope_returning_unseen=coverage.tolist(),
                 coverage_mcse=np.sqrt(coverage*(1-coverage)/n).tolist(),
                 cdf_mean=float(cdf.mean()), bins=counts.tolist(), pearson=pearson,
@@ -66,13 +71,15 @@ def summarize(samples):
 def main(folder):
     folder.mkdir()
     report = {"head": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()}
-    for label, multiplier in (("nominal", 1.), ("triple_noise", 3.)):
+    designs = [("nominal", 1., 1., 107770000), ("triple_noise", 3., 1., 107770000),
+               ("new_understated", 3., 1., 107780000), ("new_calibrated", 3., 3., 107780000)]
+    for label, multiplier, declared, start in designs:
         rows = []
         path = folder/(label+".jsonl")
         with path.open("x", encoding="utf8", newline="\n") as out:
-            for seed in range(107770000, 107772048):
+            for seed in range(start, start+2048):
                 try:
-                    row = draw(seed, multiplier)
+                    row = draw(seed, multiplier, declared)
                 except (Refusal, ArithmeticError, ValueError) as exc:
                     row = dict(seed=seed, failure=str(exc))
                 rows.append(row)
@@ -81,7 +88,7 @@ def main(folder):
     result = json.dumps(report, indent=2, allow_nan=False)
     (folder/"summary.json").write_text(result+"\n", encoding="utf8")
     print(result)
-    return int(not all(report[label]["passed"] for label in ("nominal", "triple_noise")))
+    return int(not all(report[label]["passed"] for label, *_ in designs))
 
 
 if __name__ == "__main__":

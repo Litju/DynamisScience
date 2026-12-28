@@ -5,7 +5,10 @@ import math
 import subprocess
 import sys
 
+import numpy as np
 import pytest
+
+from dynamis_science.lab.response import Refusal
 
 from dynamis_science.lab.lab import Lab
 from dynamis_science.lab.studio import research
@@ -33,7 +36,7 @@ def fixture(method):
         intercept_mean=100, slope_mean=0, intercept_prior_sd=5, slope_prior_sd=.5,
         person_intercept_sd=3, person_slope_sd=.3, intercept_slope_correlation=-.3,
         residual_sd=1.5, decay_days=3, calibration_record="Synthetic independent calibration",
-        design_and_missingness_reviewed=True)
+        design_and_missingness_reviewed=True, measurement_calibration_verified=True)
 
 
 @pytest.mark.parametrize("method", ["decimate", "trace_projection", "random_slopes"])
@@ -47,6 +50,17 @@ def test_panel_and_trace_routes(tmp_path, method):
     folder = tmp_path/"workspace"
     lab = Lab(folder)
     sheet = lab.call("add_sheet", dict(path=str(path), name="Samples", origin="SYNTHETIC", columns=fields))
+    if method == "random_slopes":
+        # Preserve the original noiseless fixture as a negative control.
+        with pytest.raises(Refusal, match="Predictive diagnostic"):
+            lab.call("analyse", dict(sheet=sheet["digest"], run=dict(method=method, **options)))
+        rng = np.random.Generator(np.random.PCG64(107790000))
+        path = tmp_path/"noisy.csv"
+        with path.open("w", encoding="utf8", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(list(fields))
+            writer.writerows((who, day, y+rng.normal(0, 1.5), known, sd) for who, day, y, known, sd in rows)
+        sheet = lab.call("add_sheet", dict(path=str(path), name="Noisy", origin="SYNTHETIC", columns=fields))
     request = dict(sheet=sheet["digest"], run=dict(method=method, **options))
     manual = lab.call("analyse", request)
     body = dict(capability="analyse", request=request)
