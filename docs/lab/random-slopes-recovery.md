@@ -1,0 +1,7 @@
+# RES-1077 · Measurement calibration and refusal
+
+At 4684b94 the 2048 nominal panels met the registered criteria. With actual measurement error three times the supplied scale, population slope coverage fell to 0.87939, returning coverage to 0.74951 and unseen coverage to 0.93555. The ten-bin statistic was 173.719. The residual check flagged 1779 panels, so a passing diagnostic cannot establish validity. Preserve that failure.
+
+Require reviewed external measurement calibration and withhold coefficient and predictive interpretation when either registered tail is outside [.005,.995]. Do not automatically learn a correction from the forecast errors or change thresholds. Evaluate the unrestricted numerical kernel separately from the application's diagnostic refusal. Record all flagged panels and the number of unflagged misses. Keep unconditional coverage with refusals counted as misses distinct from conditional coverage and the raw kernel result.
+
+Use 2048 new seeds from 107780000 with the same generator and triple measurement noise. Pair naive declared scales and correct independently supplied scales (3 × original SD at every visit including the future observation). Keep the original [0.93,0.97] gates, mean slope CDF tolerance .025 and Pearson threshold 21.666 for the raw kernel. Retain all seeds. This tests known calibration only. It cannot qualify unknown noise, outcome-dependent missingness or the original V1 panel.
