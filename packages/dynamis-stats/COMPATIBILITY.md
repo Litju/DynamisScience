@@ -27,7 +27,7 @@ A consumer pinned to the 0.1.0 digest keeps working: `registry.historical("0.1.0
 4. **Rounding noise is not variation.** Pairs that differ by a constant except for rounding now refuse, where 0.1.0 could report a p value near 1e-48.
 5. **Agreement ICC intervals** that would exclude their own estimate refuse with `INTERVAL_UNDEFINED`.
 6. **Identical independent replicates** give no mean interval, with a reason, instead of an interval of zero width.
-7. **Covariance checks** are relative to each pair of inputs. An impossible correlation between small inputs is now refused even when another input is large.
+7. **Covariance checks** are relative to each pair of inputs. An impossible correlation between small inputs is now refused even when another input is large. Exactly singular matrices that 0.1.0 sometimes refused are accepted. In `linear_covariance`, an output variance below 1e-14 of its summed terms becomes zero, and the call refuses if a real covariance remains.
 8. **Pearson** is limited to [-1, 1]. Rounding could previously return 1.0000000000000002.
 9. **Booleans and numeric strings** are refused in every numeric argument. Flags such as `interval` and `ratio_scale` accept only `true` or `false`. Text, mappings and sets are refused where a list is expected.
 10. **Rounding-only differences** within one pair count as zero in the signed-rank test and in Passing-Bablok slopes, so those results can change for such data.
