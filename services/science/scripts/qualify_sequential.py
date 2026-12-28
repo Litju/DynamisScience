@@ -28,7 +28,7 @@ def summarize(records, truth, field):
     count = len(records)
     hits = sum(row[field][0] <= truth <= row[field][1] for row in valid)
     coverage = hits/count
-    errors = np.array([row["estimate"]-truth for row in valid])
+    errors = np.array([row.get(field+"_estimate", row["estimate"])-truth for row in valid])
     bias = float(errors.mean()) if valid else None
     return dict(total=count, available=len(valid), hits=hits, truth=truth,
                 coverage=coverage, mcse=(coverage*(1-coverage)/count)**.5,
@@ -39,14 +39,21 @@ def summarize(records, truth, field):
                 bias_screen=bias is not None and abs(bias) < .15)
 
 
-def main(root):
+def study(root, first, n):
+    from scipy.stats import t
+    critical = float(t.ppf(.975, n-1))
     root.mkdir(exist_ok=False)
     panels = root/"samples.jsonl"
     records = []
     with panels.open("x", encoding="utf8", newline="\n") as out:
-        for seed in range(107740000, 107742048):
+        for seed in range(first, first+2048):
             try:
-                row = estimate(sample(seed), 4., 0.)
+                row = estimate(sample(seed, n), 4., 0.)
+                width = 4 * sum(regime[3] for regime in row["regimes"])
+                for label, sign, se in zip(("lower", "upper"), (-1, 1), row["endpoint_se"]):
+                    centre = row["estimate"] + sign*width
+                    row[label] = [centre-critical*se, centre+critical*se]
+                    row[label+"_estimate"] = centre
             except Refusal as error:
                 row = dict(refusal=str(error))
             row["seed"] = seed
@@ -55,12 +62,17 @@ def main(root):
     nominal = summarize(records, 4.1, "interval")
     result = dict(head=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                   samples_sha256=hashlib.sha256(panels.read_bytes()).hexdigest(),
-                  nominal=nominal, stress=summarize(records, 5.26, "interval"),
+                  n=n, first_seed=first, lower=summarize(records, 2.94, "lower"),
+                  upper=summarize(records, 5.26, "upper"), nominal=nominal, stress=summarize(records, 5.26, "interval"),
                   stress_expanded=summarize(records, 5.26, "sensitivity"))
     (root/"summary.json").write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf8")
-    if not all(nominal[k] for k in ("coverage_screen", "availability_screen", "bias_screen")):
-        raise SystemExit(1)
+    return all(result[arm][k] for arm in ("nominal", "lower", "upper")
+               for k in ("coverage_screen", "availability_screen", "bias_screen"))
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    destination = Path(sys.argv[1])
+    destination.mkdir(exist_ok=False)
+    passed = [study(destination/str(n), seed, n) for seed, n in [(107750000, 800), (107760000, 1600)]]
+    if not all(passed):
+        raise SystemExit(1)
