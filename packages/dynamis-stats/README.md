@@ -28,9 +28,11 @@ evaluate({"schema_version": "dynamis-stats/request-1", "reference": reference,
 
 The result has `status` `ok` or `refused`. A refusal carries a stable `code` and a message for people, never a partial value. Every returned number is finite. [`fixtures/envelope.schema.json`](fixtures/envelope.schema.json) defines both envelopes.
 
+An ok result establishes numerical execution only. Read qualification.intervals by result path. Nominal bounds have no independent approval. Withheld bounds are null. Refused requests have no result value. No method carries empirical validation. Use canonical.parse for raw input and verify the versioned evidence digest before consuming a stored result.
+
 ## What the catalogue says
 
-`contracts.contracts()` returns one entry per stable method: estimand, unit policy, independent unit, minimum data, assumptions, missing-data rule, arguments and defaults, outputs, uncertainty, diagnostics and reference. The same document ships as `fixtures/contracts-0.2.0.json`.
+`contracts.contracts()` returns one entry per stable method: estimand, unit policy, independent unit, minimum data, assumptions, missing-data rule, arguments and defaults, outputs, uncertainty, diagnostics and reference. The same document ships as `fixtures/contracts-0.3.0.json`.
 
 Each method belongs to one category, and these are never interchangeable: `description`, `training_variability`, `measurement_error`, `simulation_uncertainty`, `experimental_inference`.
 
@@ -49,8 +51,7 @@ Four states are reported separately:
 
 - Repeated-measures limits of agreement and Deming regression return no confidence interval.
 - The two-way agreement ICC interval uses an approximate denominator df. It is refused when it would exclude its own estimate, and its bounds are not truncated.
-- Nominal 95% intervals are approximate in small samples. [`references/coverage.json`](references/coverage.json) records simulated coverage in named designs, including designs that miss the 93% to 97% target.
-- The agreement ICC interval can cover far below 95% with two occasions and a large shift between them. With five pairs, the `g_rms` and `g_difference` intervals covered 87% to 91%. Do not treat them as 95% intervals there.
+- The [current coverage study](references/coverage.json) retains the [historical designs and acceptance band](references/coverage-0.2.0.json). A fully withheld interval has null coverage and no pass. Two-occasion agreement ICC intervals and RMS intervals below 12 complete pairs are withheld. Difference-SD intervals invert the noncentral t distribution. See [restrictions and migration](COMPATIBILITY.md).
 - `sem` from the agreement ICC is the residual SEM. It leaves out the shift between occasions, so a detectable change based on it does not cover that shift.
 - When an output of `uncertainty.linear` is nearly but not exactly singular, passing it back in as an input can be refused as not symmetric.
 - `limit_se_core` is defined for 95% limits only.
@@ -62,6 +63,7 @@ Four states are reported separately:
 ## Verify
 
 ```
+node --experimental-strip-types packages/dynamis-stats/fixtures/verify.ts
 python -m pytest packages/dynamis-stats/tests
 Rscript --vanilla packages/dynamis-stats/references/reference.R data.txt r.tsv
 julia packages/dynamis-stats/references/reference.jl julia.tsv
@@ -69,7 +71,7 @@ python packages/dynamis-stats/references/coverage.py coverage.json
 python packages/dynamis-stats/references/parity.py <0.1.0 src directory>
 ```
 
-Tolerances are fixed in `references/tolerances.json`. Tests that need the inference runtime skip when it is absent, so run the suite once with and once without it.
+Tests use pytest 8.4.2 and jsonschema 4.26.0. Tolerances are fixed in `references/tolerances.json`. Tests that need the inference runtime skip when it is absent, so run the suite once with and once without it.
 
 ## Build and install offline
 
