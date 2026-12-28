@@ -396,7 +396,7 @@ class Lab:
         source = self.store.get(r.sheet, "sheet")
         out = analyse.run(*self.sheet(r.sheet), r.run, tick)
         body = dict(sheet=r.sheet, sheet_name=source["name"], origin=source["origin"], method=r.run.method, request=r.model_dump(mode="json"), **out, environment=environment())
-        return dict(digest=self.store.put("analyse", body, f"analyse/{source['name']}/{r.run.method}"), **rounded(body))
+        return dict(digest=self.store.put("analyse", body, f"analyse/{source['name']}/{r.run.method}"), **json.loads(canonical(body)))
 
     # models of any repeated measurement ----------------------------------------------------------
 
