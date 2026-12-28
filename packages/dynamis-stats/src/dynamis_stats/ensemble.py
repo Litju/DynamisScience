@@ -125,11 +125,17 @@ def linear_covariance(jacobian, covariance):
         total, result = sum, _representable
     projected = [tuple(total(x * y for x, y in zip(row, column)) for column in zip(*cov)) for row in j]
     products = [[result(total(x * y for x, y in zip(row, right))) for right in j] for row in projected]
-    for i, row in enumerate(products):  # Cancellation can leave a zero variance a few ulps below zero.
-        if row[i] < 0:
-            products[i] = [0.0] * len(row)
-            for other in products:
-                other[i] = 0.0
+    def noise(p, q):  # Rounding error is far below 1e-14 of the summed term sizes.
+        return 1e-14 * sum(abs(j[p][k] * v * j[q][m]) for k, row in enumerate(cov) for m, v in enumerate(row))
+
+    for i in range(len(j)):
+        if products[i][i] > noise(i, i):
+            continue
+        # This variance is zero within rounding, so its covariances must be as well.
+        if any(max(abs(products[i][k]), abs(products[k][i])) > noise(i, k) for k in range(len(j))):
+            raise Refusal("NUMERIC_RANGE", "An output variance cancels to rounding error, but its covariance does not.")
+        for k in range(len(j)):
+            products[i][k] = products[k][i] = 0.0
     return tuple(map(tuple, products))
 
 
