@@ -84,3 +84,17 @@ def test_panel_and_trace_routes(tmp_path, method):
     reopened = Lab(folder)
     assert research.result(reopened, saved["digest"])["tables"] == manual["tables"]
     assert reopened.call("replay", dict(digest=saved["digest"]))["matches"]
+
+    ports = {"random_slopes": "score_gain", "trace_projection": "reconstruction_error", "decimate": "filtered_signal"}
+    if method in ports:
+        summary = dict(sheet=sheet["digest"], run=dict(method="result_summary", source=1, port=ports[method]))
+        flow = dict(question="Examine derived values", steps=[request, summary],
+                    links=[dict(role="methodologist", note="Confirm scope", requires=[]),
+                           dict(role="critic", note="Check distribution", requires=[1])])
+        body = dict(capability="workflow", request=flow)
+        preview = research.ask(lab, body)
+        frozen = lab.execute_workflow_review(lab.review_workflow(flow))
+        cli = subprocess.check_output([sys.executable, "-B", "-X", "utf8", "-m", "dynamis_science.lab",
+                                       str(folder), "workflow", json.dumps(flow)], timeout=60)
+        assert json.loads(cli)["tables"] == preview["tables"] == frozen["tables"]
+        assert Lab(folder).call("replay", dict(digest=frozen["digest"]))["matches"]
