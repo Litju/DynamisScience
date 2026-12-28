@@ -1,7 +1,6 @@
 """Saturated two-decision g-computation with subject-level influence functions."""
 from collections import Counter, defaultdict
 from math import fsum, isfinite, sqrt
-from statistics import NormalDist
 
 from .response import Refusal
 
@@ -92,9 +91,40 @@ def estimate(rows, missing_bound, bias_bound, tick=lambda _: None):
     se = sqrt(fsum((b-a)**2 for a, b in zip(*influence)) / (n*(n-1)))
     if not isfinite(se) or se <= 0:
         raise Refusal("No resolved participant-level variance for the difference.")
-    radius = NormalDist().inv_cdf(.975) * se
-    shift = missing_bound * fsum(row[3] for row in regimes) + bias_bound
+    # Each person's deletion changes baseline mass in both regimes, but the
+    # intermediate distribution and response cell only in the observed first arm.
+    from scipy.stats import t
+    missing_q = {key: fsum(v) for key, v in missing.items()}
+    deleted = [[], [], []]
+    shift = missing_bound * fsum(row[3] for row in regimes)
+    for i, (_, x, a, l, b, r, y) in enumerate(rows):
+        if i % 1024 == 0:
+            tick(.8 + .19*i/n)
+        h = (x, a, l)
+        m, u = conditional[h], 1 - retention[h]
+        change_y = change_u = 0.
+        if a == b:
+            count = second[x, a, l, b]
+            if r:
+                change_y = (m-y)/(len(observed[x, a, l, b])-1)
+            change_u = (u - (1-r))/(count-1)
+        factor = (baseline[x]-1)/(first[x, a]-1)
+        dq = factor * (q[x, a]-m + (history[h]-1)*change_y)
+        du = factor * (missing_q[x, a]-u + (history[h]-1)*change_u)
+        effect = (n*delta - (q[x, 1]-q[x, 0]) + (2*a-1)*dq)/(n-1)
+        width = (n*shift + missing_bound*(du - missing_q[x, 1] - missing_q[x, 0]))/(n-1)
+        deleted[0].append(effect)
+        deleted[1].append(effect-width)
+        deleted[2].append(effect+width)
+
+    def jackknife(values):
+        average = fsum(values)/n
+        return sqrt((n-1)/n * fsum((value-average)**2 for value in values))
+
+    corrected, lower_se, upper_se = map(jackknife, deleted)
+    critical = float(t.ppf(.975, n-1))
+    sensitivity = [delta-shift-bias_bound-critical*lower_se, delta+shift+bias_bound+critical*upper_se]
     tick(1.)
-    return dict(estimate=delta, se=se, interval=[delta-radius, delta+radius],
-                sensitivity=[delta-radius-shift, delta+radius+shift],
+    return dict(estimate=delta, se=corrected, influence_se=se, interval=[delta-critical*corrected, delta+critical*corrected],
+                endpoint_se=[lower_se, upper_se], sensitivity=sensitivity,
                 regimes=regimes, overlap=overlap, n=n, missing=sum(1-r[5] for r in rows))
