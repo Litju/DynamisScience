@@ -16,9 +16,9 @@ from .canonical import PROFILE, digest
 from ._checks import CODES, Refusal
 from .registry import CORE_POINT, INFERENCE, OPTIONAL_OUTPUT, REGISTRY, REVISION, fixed_arguments
 
-CONTRACT_SCHEMA = "dynamis-stats/contract-2"
+CONTRACT_SCHEMA = "dynamis-stats/contract-3"
 REQUEST_SCHEMA = "dynamis-stats/request-1"
-RESULT_SCHEMA = "dynamis-stats/result-2"
+RESULT_SCHEMA = "dynamis-stats/result-3"
 IN_PROCESS = frozenset({"uncertainty.normal_mc"})
 RUN_FIELDS = {"design_id", "model_revision", "replicate_id", "seed", "value", "sampling", "status"}
 LEVEL_FIELDS = {"step", "value", "event", "model_revision"}
@@ -182,6 +182,15 @@ def contract(method) -> dict:
         spec["schema"] = schema.argument(method.id, key)
     input_schema = schema.obj({k: a["schema"] for k, a in arguments.items()},
                               {k for k, a in arguments.items() if not a["required"]})
+    if method.id == "change.shrink":
+        input_schema["anyOf"] = [dict(properties={k: {"exclusiveMinimum": 0}})
+                                 for k in ("measurement_variance", "prior_variance")]
+    if method.id == "change.meaningful":
+        input_schema["anyOf"] = [dict(required=[k], properties={k: schema.NUM}) for k in arguments]
+    if method.id == "descriptive.sample":
+        input_schema["properties"]["values"] = schema.argument(method.id, "values") | {"contains": schema.NUM}
+        input_schema["if"] = dict(required=["omit_missing"], properties={"omit_missing": {"const": True}})
+        input_schema["else"] = dict(properties={"values": {"items": schema.NUM}})
     point = method.id.endswith(".point")
     core = method.runtime is None and method.id not in OPTIONAL_OUTPUT
     return asdict(method) | dict(
@@ -244,7 +253,7 @@ def qualification(identity=None, value=None):
         return dict(execution="refused", scientific="refused", inference="not_validated",
                     empirical="not_established", intervals={})
     intervals = {}
-    if identity.endswith("_interval"):
+    if identity.startswith("association.") and identity.endswith("_interval"):
         intervals["value"] = "nominal"
 
     def inspect_fields(row, path=""):
@@ -252,7 +261,16 @@ def qualification(identity=None, value=None):
             return
         for key, v in row.items():
             if key in ("ci", "interval") or key.endswith(("_interval", "_ci")):
-                intervals[path + key] = "nominal" if v is not None else "withheld"
+                if v is not None:
+                    state = "nominal"
+                elif key == "games_howell_ci" or ("icc" in row and row["confidence"] is None):
+                    state = "not_requested"
+                elif key in ("slope_interval", "g_difference_ci") or (
+                        key == "mean_interval" and row["mcse"] == 0):
+                    state = "undefined"
+                else:
+                    state = "withheld"
+                intervals[path + key] = state
             elif key == "summary":
                 inspect_fields(v, path + key + ".")
             elif key == "pairs":
@@ -260,7 +278,7 @@ def qualification(identity=None, value=None):
                     inspect_fields(pair, f"pairs.{i}.")
 
     inspect_fields(value)
-    return dict(execution="succeeded", scientific="restricted" if "withheld" in intervals.values() else "candidate",
+    return dict(execution="succeeded", scientific="restricted" if set(intervals.values()) & {"withheld", "undefined"} else "candidate",
                 inference="not_validated", empirical="not_established", intervals=intervals)
 
 
@@ -311,3 +329,15 @@ def evaluate(request: dict) -> dict:
     envelope["qualification"] = qualification(method.id, value) if envelope["status"] == "ok" else qualification()
     envelope["evidence_sha256"] = digest(envelope)
     return envelope
+
+
+def verify_evidence(request, envelope):
+    """Require exact same-profile replay, including all interval paths and digests.
+
+    Validate the published schema first. Replay is deliberately host-specific.
+    """
+    from .canonical import canonical
+    expected = evaluate(request)
+    if canonical(expected) != canonical(envelope):
+        raise ValueError("Evidence does not match the request and local execution.")
+    return True
