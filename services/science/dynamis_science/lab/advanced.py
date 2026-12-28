@@ -383,6 +383,8 @@ def _cohort_report(frame, who, names, r, tick):
                     fit["scores"])],
                   ["Standardized channel units. Only records known strictly before cutoff train the model.",
                    "Fixed Gaussian scales, independent errors and common decay. No causal or empirical validation.",
+                   "Tripling measurement noise at prediction time caused undercoverage in synthetic testing. "
+                   "Do not interpret predictive variance as calibrated if device noise or protocol changed.",
                    "Log loss is in nats per reading. Point baselines have no predictive distribution.",
                    "One cutoff is a diagnostic. It cannot establish a preferred model."],
                   model_version="cohort-dose-ou/1", score_method="research.logscore/normal/v1")
