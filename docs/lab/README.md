@@ -1,6 +1,6 @@
 # DynamisScience lab
 
-A local workbench for prepared human-performance measurements. Start with a sheet or a question. A synthetic squad is one example. Studio provides typed sheets and SQL, statistics, fitted models, hypothetical plans, experiments and evidence.
+A local workbench for prepared human-performance measurements. Start with a sheet or a question. A synthetic squad is one example. **Real studies** shows the admitted sprint-priming and force-plate studies from the private data folder, read only. Studio provides typed sheets and SQL, statistics, fitted models, hypothetical plans, experiments and evidence.
 
 To reproduce a result, keep the sheet revision, units, protocol and method request. Review the provider, diagnostics, omissions and limits before interpreting intervals. Model draws describe uncertainty conditional on the model. They cannot establish that an intervention will work. The below-usual probability is withdrawn. Joint outcomes require matched dates, and unsupported group comparisons and correlation estimates are withheld.
 

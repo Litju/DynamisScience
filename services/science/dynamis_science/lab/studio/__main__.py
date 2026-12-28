@@ -25,10 +25,10 @@ from ..response import Refusal  # noqa: E402
 from ..synthetic import generate_squad  # noqa: E402
 from .bundle import build, bundle  # noqa: E402
 from .look import KINDS, look  # noqa: E402
-from . import research  # noqa: E402
+from . import real, research  # noqa: E402
 
 HERE = Path(__file__).parent
-FILES = {"index.html": "text/html", "style.css": "text/css", "world.js": "text/javascript", "kit.js": "text/javascript", "fonts/Geist.woff2": "font/woff2", "engine.js": "text/javascript", "live.js": "text/javascript", "studio.js": "text/javascript", "research.html": "text/html", "research.js": "text/javascript", "pulse.js": "text/javascript"}
+FILES = {"index.html": "text/html", "style.css": "text/css", "world.js": "text/javascript", "kit.js": "text/javascript", "fonts/Geist.woff2": "font/woff2", "engine.js": "text/javascript", "live.js": "text/javascript", "studio.js": "text/javascript", "research.html": "text/html", "research.js": "text/javascript", "pulse.js": "text/javascript", "real.js": "text/javascript"}
 SAVES = KINDS   # the only capabilities the page may run; each adds a record and changes nothing else
 ROLES = ("exposures", "tests", "roster", "injuries")
 MOST = 64 * 1024**2
@@ -192,6 +192,8 @@ class Studio:
                     self._proposal = None
                     reviewed = True
                 return research.pulse(self.lab, body, tick, reviewed=reviewed)
+            if task == "real":
+                return real.real(body)
             if task == "start":
                 return research.start(self.lab)
             if task == "result":
@@ -299,13 +301,7 @@ def wait_for_browser():
 def chosen_root() -> Path | None:
     """The private data folder: the configured one, the remembered one, or the person's choice."""
     from ...data_root import DataRootConfigurationError, data_root
-    settings = Path(os.environ.get("DYNAMISSCIENCE_SETTINGS_FILE") or Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "DynamisScience/DynamisScience/settings.json")
-    root = os.environ.get("DYNAMISSCIENCE_DATA_ROOT", "").strip()
-    if not root:
-        try:
-            root = json.loads(settings.read_text("utf-8")).get("data_root")
-        except (OSError, ValueError, AttributeError):
-            root = None   # nothing usable is remembered: ask
+    settings, root = real.settings_file(), real.known_root()
     if not root:
         import tkinter
         from tkinter import filedialog
