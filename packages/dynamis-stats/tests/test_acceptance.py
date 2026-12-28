@@ -47,7 +47,7 @@ def test_all_shapes(results):
 
 def test_boundaries():
     assert run("association.pearson_interval", dict(coefficient=1, n=10))["refusal"]["code"] == "INTERVAL_UNDEFINED"
-    for revision in ("0.1.0", "0.2.0"):
+    for revision in ("0.1.0", "0.2.0", "0.3.0"):
         assert registry.historical(revision) == read(f"catalogue-{revision}.json")
     for group in generate.VECTORS.values():
         for request in group.values():
@@ -84,7 +84,7 @@ def test_restrictions():
 
 
 def test_identity_vectors():
-    vectors = read("identity-2.json")
+    vectors = read("identity-3.json")
     assert registry.historical("0.1.0")["catalogue_sha256"] == vectors["peer"]["catalogue_sha256"]
     for item in vectors["accepted"]:
         assert canonical.canonical(item["value"]) == item["canonical"]

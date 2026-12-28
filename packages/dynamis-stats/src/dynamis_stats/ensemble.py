@@ -5,7 +5,7 @@ and Student-t intervals require explicitly independent, successful replicates.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from itertools import islice
 import math
@@ -14,7 +14,7 @@ import random
 import sys
 from statistics import mean, stdev
 
-from ._checks import Refusal, kernel, ordered, probability, real, resolution, squarable
+from ._checks import Refusal, integer, kernel, ordered, probability, real, resolution, squarable
 from .descriptive import _quantile
 
 MAX_REPLICATES = 100_000
@@ -194,8 +194,8 @@ def _runs(runs):
         if r.replicate_id in seen:
             raise Refusal("PAIRING_MISMATCH", 'duplicate replicate identity')
         seen.add(r.replicate_id)
-        if r.seed is not None and (type(r.seed) is not int):
-            raise Refusal("INVALID_INPUT", 'seed must be an integer or None')
+        if r.seed is not None:
+            integer(r.seed)
         if r.sampling == 'iid' and (r.seed is None or r.seed in seeds):
             raise Refusal("INVALID_INPUT", 'IID replicates require distinct explicit seeds')
         seeds.add(r.seed)
@@ -203,7 +203,7 @@ def _runs(runs):
             real(r.value, 'run value')
         elif r.value is not None:
             raise Refusal("INVALID_INPUT", 'failed runs must not have a value')
-    return rows
+    return tuple(replace(r, seed=int(r.seed)) if type(r.seed) is float else r for r in rows)
 
 
 @kernel
@@ -258,7 +258,8 @@ def precision_replicates(expected_sd, half_width, *, maximum, confidence=0.95):
     sd = real(expected_sd, 'planning SD')
     target = real(half_width, 'half width')
     level = probability(confidence)
-    if sd <= 0 or target <= 0 or type(maximum) is not int or not 2 <= maximum <= MAX_REPLICATES:
+    maximum = integer(maximum)
+    if sd <= 0 or target <= 0 or not 2 <= maximum <= MAX_REPLICATES:
         raise Refusal("INVALID_INPUT", 'Require positive inputs, valid confidence, and an approved replicate maximum')
     try:
         from .registry import require_inference
@@ -334,7 +335,8 @@ def propagate_normal(function, means, covariance, *, seed, draws=10000, quantile
     probs = _probabilities(quantiles)
     if len(mu) != len(cov) or not callable(function):
         raise Refusal("INVALID_INPUT", 'means and covariance must match and function must be callable')
-    if type(seed) is not int or type(draws) is not int or not 2 <= draws <= 100000:
+    seed, draws = integer(seed), integer(draws)
+    if not 2 <= draws <= 100000:
         raise Refusal("INVALID_INPUT", 'provide an integer seed and 2–100000 draws')
     rng = random.Random(seed)
     columns = []
