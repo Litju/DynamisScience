@@ -136,7 +136,7 @@ class Respond(Request):
 class Analyse(Request):
     """Run one statistical method on a sheet and keep the result with the sheet revision it came from."""
     sheet: str
-    run: Annotated[advanced.Growth | advanced.Alignment | advanced.ExposureTwin | advanced.Functional | advanced.Standardize | advanced.Agreement | advanced.Synthesis | Describe | Count | Relate | Compare | Adjust | Place | Regress | Mixed | Reliability | Reduce | Trend | Capacity | Respond | domains.Visits | domains.Trace, Field(discriminator="method")]
+    run: Annotated[advanced.Growth | advanced.Alignment | advanced.CohortForecast | advanced.ExposureTwin | advanced.Functional | advanced.Standardize | advanced.Agreement | advanced.Synthesis | Describe | Count | Relate | Compare | Adjust | Place | Regress | Mixed | Reliability | Reduce | Trend | Capacity | Respond | domains.Visits | domains.Trace, Field(discriminator="method")]
 
 
 # shared ----------------------------------------------------------------------------------------------
