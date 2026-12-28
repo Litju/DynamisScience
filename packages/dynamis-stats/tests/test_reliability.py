@@ -41,12 +41,9 @@ def test_intervals_against_independent_distribution_formula():
         math.sqrt(2/3)*math.sqrt(3/stats.chi2.ppf(.025, 3)),
     ))
     absolute = repeatability(ROWS, model="agreement")
-    # Here the occasion mean square is zero and the approximate denominator df is 3.
-    assert absolute["df"] == pytest.approx((3, 3))
-    assert absolute["interval"] == pytest.approx((
-        4*(6-q*2/3)/(q*4/3+24),
-        4*(q*6-2/3)/(4/3+24*q),
-    ))
+    assert absolute["df"] is absolute["interval"] is None
+    assert absolute["error_interval"] == result["error_interval"]
+    assert absolute["icc"] == pytest.approx(16/19)
 
 
 @pytest.mark.parametrize("rows", [[], [[1, 2], [2, 3]], [[1, 2], [2], [3, 4]],

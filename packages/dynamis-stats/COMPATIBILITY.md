@@ -1,6 +1,43 @@
 # Compatibility and migration
 
-## Identity
+## 0.3.0 private candidate
+
+This is an opt-in change to output semantics. Keep the original wheel, source, catalogue digest and evidence together for replay. Do not replace a wheel under an old version. Applications that cannot consume result-2 must remain pinned. The local-1 reference and request-1 parameter names remain stable. Select the package revision before executing any reference.
+
+| Version | Source for historical replay | Catalogue |
+| --- | --- | --- |
+| 0.1.0 | 3daa888103b4d3b275195d26a9bf1b211801c040 | catalogue-0.1.0.json |
+| 0.2.0 | 9ed56f887ca097dba727e83f1081907f91d924ed | catalogue-0.2.0.json |
+| 0.3.0 | source_commit in build-receipt.json | catalogue-0.3.0.json |
+
+The historical 0.2.0 wheel SHA-256 is 812aaeb946e8551d29ce5935428c6e60e551a979788cfeacee1fdbcbcc4eb9ee. The previous Python sorted JSON profile remains available as registry.digest for historical records. Old result-1 hashes cover values only and do not bind qualification. Preserve original JSON number types and bytes for historical replay. Never convert an old digest to a new claim.
+
+For new evidence, parse with canonical.parse before evaluate. Validate the envelope, then use canonical.digest on the request, value and whole result excluding evidence_sha256 itself. This last digest binds the status, scientific restrictions, runtime and provenance. Verify it against a trusted receipt. A digest alone does not authenticate an issuer. The jcs-2 profile uses UTF-8, UTF-16 key order, ECMAScript binary64 formatting, no Unicode normalization and no duplicate, surrogate or __proto__ members. Use strings for large identifiers. Compare separately computed numbers with the tolerances in references/tolerances.json before creating fresh evidence. Equivalent rounded displays cannot establish identity. Run node --experimental-strip-types fixtures/verify.ts for the TypeScript checks. The contract and result versions advance independently of the reference.
+
+### Scientific restrictions
+
+* The agreement ICC for two occasions has one occasion degree of freedom. Withhold its F interval and df, including through repeatability and rater calls. Report the ICC and separately labelled paired typical-error uncertainty. A simultaneous Bonferroni projection of the three balanced normal mean squares is conservative. Its width is dominated by one occasion degree of freedom. See references/alternatives.py.
+* For paired and repeated contrasts invert the noncentral t distribution at .975 and .025 for the population mean difference divided by the difference SD. Divide noncentrality by sqrt(n). Hedges correction applies to the point only. The inversion requires independent normal differences and is withheld for unresolved roots or |t| >= 10000. It does not apply to the correlated marginal RMS denominator.
+* The RMS effect needs five complete pairs. Withhold its delta interval below twelve complete pairs, the smallest independently formula-checked input in the reference set. Twelve is an operational restriction, not a coverage guarantee. At larger sizes it remains nominal under joint normality. Replacing 1.96 with a t critical value is only a sensitivity analysis. Use complete people after aggregation. No interval is empirically approved.
+* A standalone undefined correlation interval is a refusal. Retrieve the point via association.pearson_spearman. Strict identifier, scope and finite-number checks can reject previously accepted ambiguous inputs.
+
+### Product handoff
+
+RES-1058 documents 01, 02A–C and 03 hold source custody, the method-by-product analysis and the architecture decision. fixtures/scope-0.3.0.json maps their 50 rows to the exact stable subset. Empty rows have no stable provider. The separate experimental catalogue grants no additional stable capability. Product eligibility, unit conversion, consent, source identities and historical records stay with the originating product. The package has no network or data service.
+
+| Owner | Offline check and migration boundary |
+| --- | --- |
+| WorkoutPal | PR #148 head 12e0432486a1fdf932b6bcb32c56ea6869b26ea0 binds PEE 1.1.0 draft metadata to all 40 historical 0.1.0 entries. Keep that pin and the release hold. No replacement contract or activation. |
+| SportsAgentsLab | Select the measurement-compatible reference population upstream. Preserve the named MAD policy and rater identities. Limit ICC interpretation to the declared design. |
+| DynamisSimBench | Align model revision, design, seed and replicate. Keep fixed runs descriptive. MCSE measures sampling precision only. |
+| DynamisScience | The local Python adapter resolves references. Existing direct lab comparisons remain product migration work under RES-1070. No UI or worker change here. |
+
+Reinstall the previous pinned wheel and historical fixtures to roll back. Recompute only as a new analysis with a fresh identity. Never treat a missing provider or withheld interval as zero. Independent engineering, scientific and owner distribution decisions remain pending.
+
+## Historical 0.2.0 migration notes
+
+
+### Historical identity
 
 Every distinct package content has its own version. `0.1.0` was reused for two different contents on development branches: the published package, and one that also contained `research.py`. Only the first is the historical `0.1.0`.
 
@@ -13,13 +50,13 @@ Every distinct package content has its own version. `0.1.0` was reused for two d
 
 A consumer pinned to the 0.1.0 digest keeps working: `registry.historical("0.1.0")` rebuilds that catalogue exactly, and `fixtures/catalogue-0.1.0.json` is the same document. Do not compare the 0.2.0 catalogue with the old digest.
 
-## What a 0.1.0 consumer can rely on
+### 0.1.0 to 0.2.0
 
 - Every 0.1.0 method reference still resolves, with the same method version, policy, units rule, estimand and result fields.
 - Results for ordinary inputs are the same to the last bit. `references/parity.py` checks this against the published source for 19 kernels, and CI runs it.
 - Refusals are still `ValueError` (now the subclass `Refusal`, with a `.code`). A missing runtime is still `ImportError`.
 
-## What changed
+### Changes in 0.2.0
 
 1. **ICC, repeatability and rater reliability** declare `runtime: "scipy"`, because their default call returns an interval. In a core-only install `capability()` now says `unavailable`, where 0.1.0 said `available` and then failed. Binding them and passing `interval=False` still works. New references ending in `.point` need only the core.
 2. **`capability()`** has an extra `withheld` list. For simulation ensembles it names `mean_interval` when the runtime is absent.
