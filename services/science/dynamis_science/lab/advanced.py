@@ -27,6 +27,142 @@ class Alignment(Request):
     continuous_channels: bool = False
 
 
+class DriftAlignment(Alignment):
+    """Fit affine clock bounds from synchronization rows. On these rows enter device time in the time
+    column and reference time in the marker column, leaving both signals empty. Known times use reference seconds."""
+    method: Literal["drift_alignment"] = "drift_alignment"
+    correction_seconds: Literal[0] = 0
+    marker_reference: Ref
+    marker_error_seconds: float = Field(gt=0, le=10)
+    maximum_drift_ppm: float = Field(gt=0, le=100000)
+    maximum_clock_uncertainty_seconds: float = Field(gt=0, le=10)
+
+
+def clock_region(markers, error, ppm):
+    """Clip the (rate, reference time at first marker) polygon to every calibration strip."""
+    from math import isfinite
+
+    if not 3 <= len(markers) <= 64:
+        raise Refusal("Require 3 to 64 available synchronization markers.")
+    if any(not isfinite(x) or not isfinite(y) or min(x, y) < 0 or max(x, y) > 1e8 for x, y in markers):
+        raise Refusal("Use finite elapsed marker times in seconds.")
+    if any(x2 <= x or y2 <= y for (x, y), (x2, y2) in zip(markers, markers[1:])):
+        raise Refusal("Resolve duplicate or reversed synchronization markers.")
+    start, ref = markers[0]
+    drift = ppm * 1e-6
+    vertices = [(1-drift, ref-error), (1+drift, ref-error), (1+drift, ref+error), (1-drift, ref+error)]
+    for x, y in markers[1:]:
+        for sign in (-1, 1):
+            clipped = []
+            for u, v in zip(vertices, vertices[1:] + vertices[:1]):
+                du = sign * (u[0]*(x-start) + u[1] - y) - error
+                dv = sign * (v[0]*(x-start) + v[1] - y) - error
+                if du <= 0:
+                    clipped.append(u)
+                if (du <= 0) != (dv <= 0):
+                    t = du / (du-dv)
+                    clipped.append((u[0]+t*(v[0]-u[0]), u[1]+t*(v[1]-u[1])))
+            if not clipped:
+                raise Refusal("Inconsistent clock markers for the supplied drift and error bounds.")
+            vertices = clipped
+    return vertices
+
+
+def clock_bounds(vertices, elapsed):
+    from math import fsum
+    mapped = [a*elapsed + b for a, b in vertices]
+    return min(mapped), fsum(mapped)/len(mapped), max(mapped)
+
+
+def drift_alignment(s, r, tick):
+    import polars as pl
+    from math import isfinite
+
+    if not r.continuous_channels or r.reference_source.strip() == r.second_source.strip():
+        raise Refusal("Confirm continuous signals and distinct clock sources.")
+    if not all(v.strip() for v in (r.synchronization_record, r.reference_source, r.second_source, r.frame_and_sign)):
+        raise Refusal("Describe synchronization, sources and coordinate conventions.")
+    person = s.person()
+    names = [person, r.trial_column, s.time, r.known_seconds, r.reference_signal, r.second_signal, r.marker_reference]
+    if not s.time or len(set(names)) != 7 or "__ordinal" in names or len(s.frame) > 100000:
+        raise Refusal("Select distinct columns, a time role and at most 100000 rows.")
+    s.category(r.trial_column, 100000)
+    units = [s.columns[s.number(c)]["unit"] for c in names[2:]]
+    if units[:2] != ["s", "s"] or units[-1] != "s" or not all(units):
+        raise Refusal("Use seconds for every clock and specify both signal units.")
+    data = s.frame.select(names).with_row_index("__ordinal").filter(
+        (pl.col(person).cast(pl.String) == r.participant) & (pl.col(r.trial_column).cast(pl.String) == r.trial_value)
+    ).select(["__ordinal", *names[2:]])
+    if not 1 <= len(data) <= 20000:
+        raise Refusal("Select one trial with up to 20000 rows.")
+    markers, ref, device = [], [], []
+    delayed = 0
+    for i, (ordinal, t, known, x, y, marker) in enumerate(data.iter_rows()):
+        if i % 256 == 0:
+            tick(.2*i/len(data))
+        if known is None or not isfinite(known) or known < 0:
+            raise Refusal("Each row needs a reference-clock availability time.")
+        if known > r.cutoff_seconds:
+            delayed += 1
+            continue
+        if t is None or not isfinite(t) or t < 0 or sum(v is not None for v in (x, y, marker)) != 1:
+            raise Refusal("Use a nonnegative timestamp and exactly one signal or marker per row.")
+        series, value = (markers, marker) if marker is not None else (ref, x) if x is not None else (device, y)
+        if not isfinite(value) or (series and t <= series[-1][0]):
+            raise Refusal("Resolve nonfinite values, duplicates or acquisition clock resets.")
+        if (series is ref and t > known) or (series is markers and marker > known):
+            raise Refusal("A reference reading cannot be available before acquisition.")
+        series.append((t, value, known, ordinal+1))
+    if min(len(ref), len(device)) < 2:
+        raise Refusal("Require two available readings per signal.")
+    vertices = clock_region([(t, y) for t, y, _, _ in markers], r.marker_error_seconds, r.maximum_drift_ppm)
+    start = markers[0][0]
+    ready = max(m[2] for m in markers)
+    mapped = []
+    for t, y, known, ordinal in device:
+        if not start <= t <= markers[-1][0]:
+            raise Refusal("No clock extrapolation beyond synchronization markers.")
+        low, centre, high = clock_bounds(vertices, t-start)
+        if low < 0 or high > known:
+            raise Refusal("Clock uncertainty conflicts with the recorded availability time.")
+        if max(high-centre, centre-low) > r.maximum_clock_uncertainty_seconds:
+            raise Refusal("Clock uncertainty exceeds the specified tolerance.")
+        mapped.append((low, centre, high, y, known, ordinal, t))
+    rows, j = [], 0
+    for i, (t, x, known, ordinal) in enumerate(ref):
+        if i % 128 == 0:
+            tick(.2 + .8*i/len(ref))
+        while j+1 < len(mapped) and mapped[j+1][1] < t:
+            j += 1
+        if j+1 == len(mapped) or mapped[j][2] > t or mapped[j+1][0] < t:
+            raise Refusal("No stable bracket across all feasible clock corrections.")
+        left, right = mapped[j], mapped[j+1]
+        gap = (right[6]-left[6]) * max(v[0] for v in vertices)
+        if gap > r.maximum_gap_seconds or right[1] <= left[1]:
+            raise Refusal("The clock-adjusted sampling gap is unsupported.")
+        fraction = (t-left[1])/(right[1]-left[1])
+        value = (1-fraction)*left[3] + fraction*right[3]
+        if not isfinite(value):
+            raise Refusal("Interpolation exceeds numerical range.")
+        rows.append([t, x, value, max(known, left[4], right[4], ready), ordinal, left[5], right[5], gap])
+    tick(1.)
+    result = report(f"{len(rows)} robustly bracketed readings from {len(markers)} synchronization markers.",
+        [("Clock calibration", ["Markers", "Available by (s)", "Min rate", "Max rate", "Delayed"],
+          [[len(markers), ready, min(v[0] for v in vertices), max(v[0] for v in vertices), delayed]]),
+         ("Reference clock", ["Seconds", s.label(r.reference_signal), s.label(r.second_signal), "Known by (s)",
+                              "Reference row", "Left row", "Right row", "Max gap (s)"], rows),
+         ("Device clock bounds", ["Source row", "Device s", "Earliest s", "Nominal s", "Latest s"],
+          [[m[5], m[6], *m[:3]] for m in mapped]),
+         ("Synchronization markers", ["Source row", "Device s", "Reference s", "Known by (s)"],
+          [[idx, t, y, known] for t, y, known, idx in markers])],
+        ["One positive affine clock over this trial. Bounds are conditional on the supplied marker errors and drift.",
+         "Nominal interpolation uses the mean of feasible vertices. Timing bounds are not signal confidence limits.",
+         "No event interpolation, filtering or causal interpretation. Check bandwidth and device calibration."],
+        alignment_version="affine-bounded/1")
+    result["left_out"] = delayed
+    return result
+
+
 def alignment(s, r, tick):
     from bisect import bisect_left
     from math import isfinite
@@ -368,4 +504,4 @@ def sequential(s, r, tick):
                   model_version="sequential-gformula/2")
 
 
-METHODS = dict(sequential=sequential, paired_curve=functional, aipw=standardize, growth=growth, alignment=alignment, functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
+METHODS = dict(drift_alignment=drift_alignment, sequential=sequential, paired_curve=functional, aipw=standardize, growth=growth, alignment=alignment, functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
