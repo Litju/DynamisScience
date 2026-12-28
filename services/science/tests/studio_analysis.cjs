@@ -36,3 +36,8 @@ test('Trace summaries distinguish masks and calibration uncertainty',()=>{
 test('Contrast presents the sensitivity range alongside the ordinary interval',()=>{
   assert.match(render('sequential',[[4,.5,3,5]],[],[],[[1,2,0,8]]),/3 to 5.*0 to 8/);
 });
+
+test('Measurement schedules distinguish net value from the information ceiling',()=>{
+  const html = render('measurement_value',[[0,0,0,0,0,0],[1,2,.5,1.5,2.01,.02]],[[6,4,65536,1]]);
+  assert.match(html,/Perfect information gain 4.*One reading.*Net value after cost.*<b>1.5<small>.*simulation SE 0.02/);
+});
