@@ -332,6 +332,72 @@ def alignment(s, r, tick):
         alignment_version="linear-as-of/1")
 
 
+class RandomSlopes(Request):
+    """One future observation per test person. Calibrate scales independently before reviewing outcomes."""
+    method: Literal["random_slopes"] = "random_slopes"
+    outcome: Ref
+    measurement_sd: Ref
+    known_day: Ref
+    cutoff_day: float = Field(ge=0, le=36500)
+    intercept_mean: float
+    slope_mean: float
+    intercept_prior_sd: float = Field(gt=0, le=1e8)
+    slope_prior_sd: float = Field(gt=0, le=1e8)
+    person_intercept_sd: float = Field(gt=0, le=1e8)
+    person_slope_sd: float = Field(gt=0, le=1e8)
+    intercept_slope_correlation: float = Field(gt=-1, lt=1)
+    residual_sd: float = Field(gt=0, le=1e8)
+    decay_days: float = Field(gt=0, le=36500)
+    calibration_record: str = Field(min_length=8, max_length=400)
+    design_and_missingness_reviewed: bool = False
+
+
+def random_slopes(s, r, tick):
+    from collections import Counter
+    from math import isfinite
+    from .slopes import fit
+
+    if not r.design_and_missingness_reviewed or not r.calibration_record.strip():
+        raise Refusal("Review acquisition timing, ignorable missingness and independent calibration.")
+    if not s.time or any(s.columns[s.number(c)]["unit"] != "day" for c in (s.time, r.known_day)):
+        raise Refusal("Use event and availability days from one common origin.")
+    data, unit = inputs(s, [s.person(), s.time, r.known_day], [r.outcome, r.measurement_sd], 256)
+    train, test, seen = [], [], set()
+    for person, t, known, y, sd in data.iter_rows():
+        who = str(person).strip()
+        if not who or (who, t) in seen or not all(map(isfinite, (t, known, y, sd))):
+            raise Refusal("Require one finite reading per person and time.")
+        if not 0 <= t <= 36500 or known < t or not 0 < sd <= 1e8 or abs(y) > 1e12:
+            raise Refusal("Check elapsed days, measurement scale and availability.")
+        seen.add((who, t))
+        if t <= r.cutoff_day < known:
+            raise Refusal("Remove delayed training readings unavailable at cutoff.")
+        (train if t <= r.cutoff_day else test).append((who, t, y, sd))
+    counts = Counter(row[0] for row in train)
+    if len(counts) < 8 or min(counts.values()) < 3:
+        raise Refusal("Require at least eight training participants with three distinct visits each.")
+    if not test or len({row[0] for row in test}) != len(test):
+        raise Refusal("Supply one future observation per evaluation participant.")
+    tick(.2)
+    estimates, scores, tails = fit(sorted(train), sorted(test), [r.intercept_mean, r.slope_mean],
+        [r.intercept_prior_sd, r.slope_prior_sd], [r.person_intercept_sd, r.person_slope_sd],
+        r.intercept_slope_correlation, r.residual_sd, r.decay_days)
+    tick(.95)
+    warnings = ["Conditional Gaussian intervals assume externally fixed covariance and independent measurement errors.",
+                "Test timing and measurement uncertainty must be known in advance. Higher log score is better.",
+                "No causal or treatment-response interpretation. Individual intervals are marginal."]
+    if any(not .005 <= p <= .995 for p in tails):
+        warnings.append("Predictive diagnostic outside the registered range. Withhold model interpretation.")
+    if estimates[0][-1] < .05:
+        warnings.append("Less than 5% slope variance reduction. The prior dominates this fit.")
+    return report(f"{len(counts)} training participants and {len(test)} future readings. Conditional random slopes.",
+        [(f"Coefficients ({unit}, slopes per day)", ["Level", "Person", "Intercept", "Slope", "Slope SD",
+          "Low 95%", "High 95%", "Slope contraction"], estimates),
+         (f"Future observations ({unit})", ["Group", "Person", "Day", "Actual", "Mean", "Low 95%", "High 95%",
+          "Log score", "Shared mean", "Shared low", "Shared high", "Shared log score"], scores),
+         ("Predictive checks", ["Prior tail", "Replicated residual tail"], [tails])], warnings)
+
+
 class Growth(Request):
     """Estimate a shared smooth over study days with random participant intercepts using R and mgcv."""
     method: Literal["growth"] = "growth"
@@ -663,4 +729,4 @@ def sequential(s, r, tick):
                   model_version="sequential-gformula/2")
 
 
-METHODS = dict(decimate=decimate, drift_alignment=drift_alignment, sequential=sequential, paired_curve=functional, aipw=standardize, growth=growth, alignment=alignment, functional=functional, trace_projection=trace_projection, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
+METHODS = dict(random_slopes=random_slopes, decimate=decimate, drift_alignment=drift_alignment, sequential=sequential, paired_curve=functional, aipw=standardize, growth=growth, alignment=alignment, functional=functional, trace_projection=trace_projection, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
