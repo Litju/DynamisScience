@@ -19,7 +19,7 @@ def test_augmented_precision_and_future_isolation():
                   intercept_mean=100, slope_mean=0, intercept_prior_sd=5, slope_prior_sd=.5,
                   person_intercept_sd=3, person_slope_sd=.3, intercept_slope_correlation=-.3,
                   residual_sd=1.5, decay_days=3, calibration_record="Independent calibration",
-                  design_and_missingness_reviewed=True)
+                  design_and_missingness_reviewed=True, measurement_calibration_verified=True)
 
     def run(values):
         frame = pl.DataFrame(values, schema=list(cols), orient="row")
@@ -51,3 +51,8 @@ def test_augmented_precision_and_future_isolation():
         run(rows[4:]+future)
     with pytest.raises(Refusal, match="one future"):
         run(rows)
+    with pytest.raises(Refusal, match="Predictive diagnostic"):
+        run([(w, t, k, y + 100*(t == 2), sd) for w,t,k,y,sd in rows]+future)
+    config["measurement_calibration_verified"] = False
+    with pytest.raises(Refusal, match="Verify measurement"):
+        run(rows+future)
