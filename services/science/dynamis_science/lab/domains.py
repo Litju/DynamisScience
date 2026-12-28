@@ -104,11 +104,11 @@ def visits(s, r: Visits, tick):
     if not np.isfinite(changes).all():
         raise Refusal("Change exceeds the numeric range.")
     label = "percentage points" if unit == "%" else unit
-    result = s.statistic("descriptive.sample", [label], changes)
+    result = s.statistic("descriptive.sample", [label], values=changes.tolist())
     caution = ["Each person counts once. Trials at one visit are averaged. Observed change alone cannot identify a cause or establish meaningful change."]
     if context:
         caution.append("Linked measurements are shown at both visits. No adjustment or body-mass scaling is assumed.")
-    interval = _mean_ci(changes) if len(spans) == 1 and count >= 3 and changes.std() > 0 else (None, None)
+    interval = _mean_ci(s, changes, label) if len(spans) == 1 and count >= 3 and changes.std() > 0 else (None, None)
     if interval[0] is None:
         caution.append("Interval withheld. It needs equal follow-up, variation and at least three independent people.")
     else:
@@ -148,8 +148,8 @@ def trace(s, r: Trace, tick):
         # Input order is acquisition order. Do not sort away clock resets.
         seconds = g[when].cast(pl.Float64).to_numpy() / (1000 if clock == "ms" else 1)
         series = g[r.outcome].to_numpy()
-        result = s.statistic("simulation.window", ["s", unit], seconds, series,
-                             maximum_gap=np.nextafter(r.maximum_gap_seconds, np.inf))
+        result = s.statistic("simulation.window", ["s", unit], times=seconds.tolist(), values=series.tolist(),
+                             maximum_gap=float(np.nextafter(r.maximum_gap_seconds, np.inf)))
         person, key = str(g[who][0]), str(g[trial][0])
         s.providers[-1].update(person=person, trial=key)
         bounds.add((seconds[0], seconds[-1]))
