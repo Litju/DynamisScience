@@ -1195,7 +1195,7 @@ class Lab:
             body["cautions"].append("Links document evidence dependencies only. Roles are handoffs, not independent approvals.")
         else:
             body["request"].pop("links", None)  # preserve version-one workflow replay
-        return dict(digest=self.store.put("workflow",body,"workflow/"+r.question), **rounded(body))
+        return dict(digest=self.store.put("workflow",body,"workflow/"+r.question), **json.loads(canonical(body)))
 
     def _research(self, r: Research, tick):
         from . import dynamic, mechanics, observations, trial

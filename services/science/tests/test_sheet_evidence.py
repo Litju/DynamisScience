@@ -37,7 +37,13 @@ def test_sheet_evidence_across_routes(tmp_path, method):
     for output in (preview, saved, reopened, json.loads(cli.stdout)):
         assert output["tables"] == manual["tables"]
         assert output["providers"] == manual["providers"]
-    assert reviewed["nodes"][0]["providers"] == manual["providers"]
+    from dynamis_stats.canonical import digest
+    for receipt in (reviewed, Lab(folder).store.get(reviewed["digest"], "workflow")):
+        assert receipt["nodes"][0]["providers"] == manual["providers"]
+        for provider in receipt["nodes"][0]["providers"]:
+            envelope = provider["envelope"]
+            assert digest(envelope["value"]) == envelope["result_sha256"]
+            assert digest({k: v for k, v in envelope.items() if k != "evidence_sha256"}) == envelope["evidence_sha256"]
     assert reviewed["tables"] == [dict(t, title="1. " + t["title"]) for t in manual["tables"]]
     assert lab.call("replay", dict(digest=saved["digest"]))["matches"]
     for provider in manual["providers"]:
