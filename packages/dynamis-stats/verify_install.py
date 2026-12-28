@@ -59,7 +59,7 @@ import json
 from importlib.metadata import version
 from dynamis_stats.registry import REGISTRY, REVISION
 from dynamis_stats.descriptive import describe
-assert version("dynamis-stats") == REVISION == "0.1.0" and describe([1, 2, 2, 5])["variance"] == 3
+assert version("dynamis-stats") == REVISION in ("0.1.0", "0.2.0") and describe([1, 2, 2, 5])["variance"] == 3
 print(json.dumps({"revision": REVISION, "catalogue_sha256": REGISTRY.catalogue()["catalogue_sha256"]}))
 """
 
@@ -91,6 +91,7 @@ def verify(release: Path, previous: Path | None, wheelhouse: Path | None) -> dic
         if previous:
             install(previous)
             steps["rollback"] = run(PREVIOUS)
+            assert steps["rollback"]["revision"] in previous.name
             install(wheel)
             steps["upgrade"] = run(CHECK, vectors, "core")
         if wheelhouse:
