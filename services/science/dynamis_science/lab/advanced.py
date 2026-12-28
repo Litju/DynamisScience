@@ -446,4 +446,73 @@ def exposure_twin(s, r, tick):
                   model_version="dose-ou/1")
 
 
-METHODS = dict(cohort_forecast=exposure_twin, checked_exposure=exposure_twin, aipw=standardize, paired_curve=functional, growth=growth, alignment=alignment, exposure_twin=exposure_twin, functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
+class Sequential(Standardize):
+    """Always versus never over two decisions. One row per person, with numeric times in a common unit.
+    Treatment is the first decision. Retention equals one when the final outcome is observed."""
+    method: Literal["sequential"] = "sequential"
+    intermediate_stratum: Ref
+    second_treatment: Ref
+    retention: Ref
+    first_time: Ref
+    intermediate_time: Ref
+    second_time: Ref
+    follow_up_time: Ref
+    intervention_definition: str = Field(min_length=5, max_length=500)
+    causal_graph: str = Field(min_length=5, max_length=1000)
+    missing_outcome_bound: float = Field(ge=0, le=1e12)
+    sequential_assumptions_reviewed: bool = False
+
+
+def sequential(s, r, tick):
+    from math import isfinite
+    from .sequential import estimate
+
+    if not r.baseline_precedes_treatment or not r.sequential_assumptions_reviewed:
+        raise Refusal("Confirm baseline ordering and review treatment and censoring assumptions.")
+    if any(not text.strip() for text in (r.question, r.eligibility, r.time_zero, r.follow_up,
+                                         r.intervention_definition, r.adjustment_rationale, r.causal_graph)):
+        raise Refusal("Describe the target trial, causal graph and adjustment rationale.")
+    times = [r.first_time, r.intermediate_time, r.second_time, r.follow_up_time]
+    names = [s.person(), r.baseline_stratum, r.treatment, r.intermediate_stratum,
+             r.second_treatment, r.retention, r.outcome, *times]
+    if len(set(names)) != len(names) or not set(names) <= s.columns.keys():
+        raise Refusal("Choose distinct existing columns for the longitudinal design.")
+    if len(s.frame) > 50000:
+        raise Refusal("Use at most 50000 participants.")
+    if any(s.columns[c]["type"] != "integer" for c in (r.treatment, r.second_treatment, r.retention)):
+        raise Refusal("Both decisions and retention must use integer columns.")
+    s.category(r.baseline_stratum)
+    s.category(r.intermediate_stratum)
+    units = {s.columns[s.number(t)]["unit"] for t in times}
+    if len(units) != 1 or not units <= {"day", "s", "ms", "h", "min"}:
+        raise Refusal("Use one declared time unit across all four times.")
+    unit = s.columns[s.number(r.outcome)]["unit"]
+    if not unit or not unit.strip():
+        raise Refusal("Declare a physical unit for the outcome.")
+    rows = []
+    for person, x, a, l, b, retained, y, t0, t1, t2, t3 in s.frame.select(names).iter_rows():
+        if any(t is None or not isfinite(t) for t in (t0, t1, t2, t3)) or not t0 < t1 < t2 < t3:
+            raise Refusal("Require ordered decision, intermediate, second decision and follow-up times.")
+        if person is None or x is None or l is None:
+            raise Refusal("Missing identifier or confounder. Do not impute a history implicitly.")
+        rows.append((str(person), str(x), a, str(l), b, retained, y))
+    fit = estimate(rows, r.missing_outcome_bound, r.bias_bound, tick)
+    return report(f"Always versus never, adjusted difference {fit['estimate']:.4g} {unit} "
+                  f"across {fit['n']} people. {fit['missing']} final outcomes missing.",
+                  [(f"Two-decision difference ({unit})", ["Estimate", "SE", "Low 95%", "High 95%"],
+                    [[fit["estimate"], fit["se"], *fit["interval"]]]),
+                   ("Static regimes", ["Both decisions", "G-formula", "Inverse weighted", "Missing fraction",
+                                       "Retained on regime", "Effective sample size", "Largest weight"], fit["regimes"]),
+                   ("Overlap by history", ["Baseline", "First", "Intermediate", "Second", "People", "Retained",
+                                           "P(first)", "P(second)", "P(retained)", "Weight"], fit["overlap"]),
+                   (f"Sensitivity envelope ({unit})", ["Missing mean shift", "Contrast bias", "Lower", "Upper"],
+                    [[r.missing_outcome_bound, r.bias_bound, *fit["sensitivity"]]])],
+                  ["A causal interpretation requires consistency, no interference and sequential exchangeability.",
+                   "Assumes independent people and conditionally independent censoring in measured histories.",
+                   "The nominal interval uses participant influence functions. Sparse histories can impair coverage.",
+                   "Saturated inverse weighting and g-computation agree algebraically. Neither tests hidden bias.",
+                   "Sensitivity expands the interval by the assumed cellwise missing mean shift and contrast bias."],
+                  model_version="sequential-gformula/1")
+
+
+METHODS = dict(sequential=sequential, cohort_forecast=exposure_twin, checked_exposure=exposure_twin, aipw=standardize, paired_curve=functional, growth=growth, alignment=alignment, exposure_twin=exposure_twin, functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
