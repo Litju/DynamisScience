@@ -583,7 +583,7 @@ class Lab:
         source = self.store.get(r.sheet, "sheet")
         out = analyse.run(*self.sheet(r.sheet), r.run, tick)
         body = dict(sheet=r.sheet, sheet_name=source["name"], origin=source["origin"], method=r.run.method, request=r.model_dump(mode="json"), **out, environment=environment())
-        return dict(digest=self.store.put("analyse", body, f"analyse/{source['name']}/{r.run.method}"), **rounded(body))
+        return dict(digest=self.store.put("analyse", body, f"analyse/{source['name']}/{r.run.method}"), **json.loads(canonical(body)))
 
     # models of any repeated measurement ----------------------------------------------------------
 
@@ -1165,7 +1165,7 @@ class Lab:
         if len({canonical(step.model_dump(mode="json")) for step in r.steps}) != len(r.steps):
             raise Refusal("Remove duplicate analyses from the workflow.")
         for index, step in enumerate(r.steps):
-            if step.run.method not in analyse.advanced.METHODS and step.run.method not in ("describe", "count", "visits", "trace"):
+            if step.run.method not in analyse.RUN:
                 raise Refusal("Choose a supported research analysis for each workflow step.")
             tick(index/len(r.steps))
             out = self.preview("analyse", step, lambda f: tick((index+f)/len(r.steps)))
@@ -1195,7 +1195,7 @@ class Lab:
             body["cautions"].append("Links document evidence dependencies only. Roles are handoffs, not independent approvals.")
         else:
             body["request"].pop("links", None)  # preserve version-one workflow replay
-        return dict(digest=self.store.put("workflow",body,"workflow/"+r.question), **rounded(body))
+        return dict(digest=self.store.put("workflow",body,"workflow/"+r.question), **json.loads(canonical(body)))
 
     def _research(self, r: Research, tick):
         try:

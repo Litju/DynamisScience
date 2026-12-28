@@ -142,7 +142,8 @@ class Workspace:
             db.close()
 
     def put(self, kind: str, body: dict, name: str | None = None) -> str:
-        text = canonical(rounded(body))
+        # New analyses contain exact provider evidence. Historical objects are read verbatim.
+        text = canonical(body if kind in ("analyse", "workflow") else rounded(body))
         digest = hashlib.sha256(f"{kind}\n{text}".encode()).hexdigest()
         with self._connect() as db:
             if not db.in_transaction:
