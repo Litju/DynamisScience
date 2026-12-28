@@ -171,7 +171,7 @@ function workflow(a) {
 }
 const pulse = PulseStudy({post, show, esc, tell, draw, work: (...args) => work(...args), active: () => at === 'pulse'});
 let entries = [], record, checked;
-const workflowMethods = new Set([...Object.keys(ADVANCED), 'describe', 'count', 'visits', 'trace']);
+const workflowMethods = new Set(Object.keys(TITLES));
 let editing = null;
 let planDraft = {question:'',steps:[],handoff:''}, planPreview = null;
 function emptyLink() { return {requires:[], role:'methodologist', note:''}; }

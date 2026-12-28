@@ -1165,7 +1165,7 @@ class Lab:
         if len({canonical(step.model_dump(mode="json")) for step in r.steps}) != len(r.steps):
             raise Refusal("Remove duplicate analyses from the workflow.")
         for index, step in enumerate(r.steps):
-            if step.run.method not in analyse.advanced.METHODS and step.run.method not in ("describe", "count", "visits", "trace"):
+            if step.run.method not in analyse.RUN:
                 raise Refusal("Choose a supported research analysis for each workflow step.")
             tick(index/len(r.steps))
             out = self.preview("analyse", step, lambda f: tick((index+f)/len(r.steps)))
