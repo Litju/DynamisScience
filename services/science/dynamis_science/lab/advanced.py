@@ -8,6 +8,104 @@ from .sheets import Ref
 from .squad import Request
 
 
+class Decimate(Request):
+    """Offline integer rate reduction for one regular trace. Declare the expected grid including gaps."""
+    method: Literal["decimate"] = "decimate"
+    participant: str = Field(min_length=1, max_length=120)
+    trial_column: Ref
+    trial_value: str = Field(min_length=1, max_length=120)
+    known_seconds: Ref
+    signal: Ref
+    grid_start_seconds: float = Field(ge=0, le=1e6)
+    sample_rate_hz: float = Field(gt=0, le=100000)
+    expected_samples: int = Field(ge=129, le=100000)
+    factor: int = Field(ge=2, le=16)
+    cutoff_seconds: float = Field(gt=0)
+    acquisition_record: str = Field(min_length=8, max_length=400)
+
+
+def decimation_kernel(factor):
+    import numpy as np
+    radius = 32*factor
+    taps = np.sinc(np.arange(-radius, radius+1)*(.9/factor))*np.kaiser(2*radius+1, 8.6)
+    return taps/taps.sum()
+
+
+def decimate(s, r, tick):
+    import numpy as np
+    import polars as pl
+    from math import isfinite
+
+    if not s.time or not r.acquisition_record.strip():
+        raise Refusal("Declare a time axis and the acquisition record.")
+    names = [s.person(), s.category(r.trial_column, 100000), s.number(s.time),
+             s.number(r.known_seconds), s.number(r.signal)]
+    unit = s.columns[r.signal]["unit"]
+    if not unit or any(s.columns[c]["unit"] != "s" for c in names[2:4]):
+        raise Refusal("Use seconds for both clocks and specify signal units.")
+    if len(set(names)) != len(names) or len(s.frame) > 100000:
+        raise Refusal("Select distinct columns and at most 100000 input rows.")
+    selected = s.frame.select(names).filter(
+        (pl.col(names[0]).cast(pl.String) == r.participant) &
+        (pl.col(names[1]).cast(pl.String) == r.trial_value))
+    n, d, rate = r.expected_samples, r.factor, r.sample_rate_hz
+    if n < 64*d+1 or (n-1)//d >= 10000 or not isfinite((n-1)/rate):
+        raise Refusal("Require a complete filter window and at most 10000 output times.")
+    if r.grid_start_seconds + (n-1)/rate > r.cutoff_seconds:
+        raise Refusal("End the requested grid at or before the cutoff.")
+    signal = np.full(n, np.nan)
+    availability = np.full(n, np.nan)
+    for i, (_, _, t, known, value) in enumerate(selected.iter_rows()):
+        if i % 1024 == 0:
+            tick(.4*i/len(selected))
+        if known is None or not isfinite(known):
+            raise Refusal("Declare each sample availability.")
+        if known > r.cutoff_seconds:
+            continue
+        if t is None or not isfinite(t) or known < t:
+            raise Refusal("Availability cannot precede acquisition.")
+        index = (t-r.grid_start_seconds)*rate
+        if not isfinite(index) or abs(index-round(index)) > 1e-5 or not 0 <= round(index) < n:
+            raise Refusal("Sample off the declared grid. Resolve drift before rate reduction.")
+        j = round(index)
+        if isfinite(availability[j]):
+            raise Refusal("Duplicate acquisition time.")
+        availability[j] = known
+        if value is not None:
+            if not isfinite(value):
+                raise Refusal("Signal must be finite.")
+            signal[j] = value
+    taps = decimation_kernel(d)
+    radius = len(taps)//2
+    samples, excluded = [], []
+    for j in range(0, n, d):
+        if j % (128*d) == 0:
+            tick(.4+.6*j/n)
+        time = r.grid_start_seconds+j/rate
+        if j < radius or j+radius >= n:
+            excluded.append([j, time, "edge"])
+            continue
+        window = slice(j-radius, j+radius+1)
+        if np.isnan(signal[window]).any():
+            excluded.append([j, time, "gap or unavailable"])
+            continue
+        filtered = float(taps @ signal[window])
+        if not isfinite(filtered):
+            raise Refusal("Filtered signal exceeds numerical range.")
+        samples.append([j, time, filtered, float(availability[window].max()), j-radius, j+radius])
+    if not samples:
+        raise Refusal("No fully observed filter window at cutoff.")
+    return report(f"{len(samples)} filtered readings at {rate/d:g} Hz. {len(excluded)} masked times.",
+                  [("Derived trace", ["Index", "Time (s)", f"Value ({unit})", "Known (s)",
+                                      "First index", "Last index"], samples),
+                   ("Excluded times", ["Index", "Time (s)", "Reason"], excluded),
+                   ("Symmetric FIR", ["Taps", "Cutoff (Hz)", "Look-ahead (s)", "Kaiser beta"],
+                    [[len(taps), .45*rate/d, radius/rate, 8.6]])],
+                  ["Zero-based indices on the declared input grid. No padding or gap filling.",
+                   "Offline smoothing uses future samples. Use the known time for subsequent analysis.",
+                   "Filtering cannot undo aliasing already present in the source."])
+
+
 class Alignment(Request):
     """Align two sampled signals within one participant and trial. Enter the signed correction added to channel B times."""
     method: Literal["alignment"] = "alignment"
@@ -232,6 +330,72 @@ def alignment(s, r, tick):
          "Linear interpolation uses both brackets. Use the latest knowledge time for downstream decisions.",
          "Rows are one-based on the selected sheet revision. No filtering, causal inference or independence assumed."],
         alignment_version="linear-as-of/1")
+
+
+class RandomSlopes(Request):
+    """One future observation per test person. Calibrate scales independently before reviewing outcomes."""
+    method: Literal["random_slopes"] = "random_slopes"
+    outcome: Ref
+    measurement_sd: Ref
+    known_day: Ref
+    cutoff_day: float = Field(ge=0, le=36500)
+    intercept_mean: float
+    slope_mean: float
+    intercept_prior_sd: float = Field(gt=0, le=1e8)
+    slope_prior_sd: float = Field(gt=0, le=1e8)
+    person_intercept_sd: float = Field(gt=0, le=1e8)
+    person_slope_sd: float = Field(gt=0, le=1e8)
+    intercept_slope_correlation: float = Field(gt=-1, lt=1)
+    residual_sd: float = Field(gt=0, le=1e8)
+    decay_days: float = Field(gt=0, le=36500)
+    calibration_record: str = Field(min_length=8, max_length=400)
+    design_and_missingness_reviewed: bool = False
+
+
+def random_slopes(s, r, tick):
+    from collections import Counter
+    from math import isfinite
+    from .slopes import fit
+
+    if not r.design_and_missingness_reviewed or not r.calibration_record.strip():
+        raise Refusal("Review acquisition timing, ignorable missingness and independent calibration.")
+    if not s.time or any(s.columns[s.number(c)]["unit"] != "day" for c in (s.time, r.known_day)):
+        raise Refusal("Use event and availability days from one common origin.")
+    data, unit = inputs(s, [s.person(), s.time, r.known_day], [r.outcome, r.measurement_sd], 256)
+    train, test, seen = [], [], set()
+    for person, t, known, y, sd in data.iter_rows():
+        who = str(person).strip()
+        if not who or (who, t) in seen or not all(map(isfinite, (t, known, y, sd))):
+            raise Refusal("Require one finite reading per person and time.")
+        if not 0 <= t <= 36500 or known < t or not 0 < sd <= 1e8 or abs(y) > 1e12:
+            raise Refusal("Check elapsed days, measurement scale and availability.")
+        seen.add((who, t))
+        if t <= r.cutoff_day < known:
+            raise Refusal("Remove delayed training readings unavailable at cutoff.")
+        (train if t <= r.cutoff_day else test).append((who, t, y, sd))
+    counts = Counter(row[0] for row in train)
+    if len(counts) < 8 or min(counts.values()) < 3:
+        raise Refusal("Require at least eight training participants with three distinct visits each.")
+    if not test or len({row[0] for row in test}) != len(test):
+        raise Refusal("Supply one future observation per evaluation participant.")
+    tick(.2)
+    estimates, scores, tails = fit(sorted(train), sorted(test), [r.intercept_mean, r.slope_mean],
+        [r.intercept_prior_sd, r.slope_prior_sd], [r.person_intercept_sd, r.person_slope_sd],
+        r.intercept_slope_correlation, r.residual_sd, r.decay_days)
+    tick(.95)
+    warnings = ["Conditional Gaussian intervals assume externally fixed covariance and independent measurement errors.",
+                "Test timing and measurement uncertainty must be known in advance. Higher log score is better.",
+                "No causal or treatment-response interpretation. Individual intervals are marginal."]
+    if any(not .005 <= p <= .995 for p in tails):
+        warnings.append("Predictive diagnostic outside the registered range. Withhold model interpretation.")
+    if estimates[0][-1] < .05:
+        warnings.append("Less than 5% slope variance reduction. The prior dominates this fit.")
+    return report(f"{len(counts)} training participants and {len(test)} future readings. Conditional random slopes.",
+        [(f"Coefficients ({unit}, slopes per day)", ["Level", "Person", "Intercept", "Slope", "Slope SD",
+          "Low 95%", "High 95%", "Slope contraction"], estimates),
+         (f"Future observations ({unit})", ["Group", "Person", "Day", "Actual", "Mean", "Low 95%", "High 95%",
+          "Log score", "Shared mean", "Shared low", "Shared high", "Shared log score"], scores),
+         ("Predictive checks", ["Prior tail", "Replicated residual tail"], [tails])], warnings)
 
 
 class Growth(Request):
@@ -712,4 +876,4 @@ def sequential(s, r, tick):
                   model_version="sequential-gformula/2")
 
 
-METHODS = dict(drift_alignment=drift_alignment, sequential=sequential, cohort_forecast=exposure_twin, checked_exposure=exposure_twin, aipw=standardize, paired_curve=functional, growth=growth, alignment=alignment, exposure_twin=exposure_twin, functional=functional, trace_projection=trace_projection, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
+METHODS = dict(random_slopes=random_slopes, decimate=decimate, drift_alignment=drift_alignment, sequential=sequential, cohort_forecast=exposure_twin, checked_exposure=exposure_twin, aipw=standardize, paired_curve=functional, growth=growth, alignment=alignment, exposure_twin=exposure_twin, functional=functional, trace_projection=trace_projection, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
