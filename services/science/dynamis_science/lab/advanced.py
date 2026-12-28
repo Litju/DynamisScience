@@ -397,6 +397,67 @@ class Functional(Request):
     maximum_gap_seconds: float = Field(gt=0)
 
 
+class TraceProjection(Functional):
+    """Project entire test traces on a training mode. Assign each person to train or test before fitting."""
+    method: Literal["trace_projection"] = "trace_projection"
+    partition: Ref
+
+
+def trace_projection(s, r, **_):
+    from math import fsum, isfinite
+
+    if not s.time or s.columns[s.time]["unit"] not in ("s", "ms"):
+        raise Refusal("Require a physical grid in seconds or milliseconds.")
+    keys = [s.person(), s.number(s.time), s.category(r.partition, 2)]
+    data, unit = inputs(s, keys, [r.outcome], 100000)
+    if unit not in ("N", "m/s", "m", "mm"):
+        raise Refusal("Use force, velocity or displacement with supported physical units.")
+    scale = 1000 if s.columns[s.time]["unit"] == "ms" else 1
+    train, test, groups = [], {}, {}
+    for person, time, label, value in data.iter_rows():
+        who, t = str(person).strip(), time/scale
+        if not who or label not in ("train", "test") or not all(map(isfinite, (value, t))):
+            raise Refusal("Use train or test, named people and finite observations.")
+        if groups.setdefault(who, label) != label:
+            raise Refusal("A person cannot occur in both partitions.")
+        if label == "train":
+            train.append((who, t, value))
+        else:
+            trace = test.setdefault(who, {})
+            if t in trace:
+                raise Refusal("Duplicate evaluation time.")
+            trace[t] = value
+    if not 1 <= len(test) <= 128 or not train:
+        raise Refusal("Require training traces and 1 to 128 held-out people.")
+    fit = s.statistic("research.fpca", ["s", unit], train, policy="trapezoid/v1",
+                      maximum_gap=r.maximum_gap_seconds)
+    grid, mean, mode = (fit[k] for k in ("grid", "mean", "mode"))
+    weights = [(grid[min(i+1, len(grid)-1)]-grid[max(i-1, 0)])/2 for i in range(len(grid))]
+    results = []
+    try:
+        for who, trace in sorted(test.items()):
+            if sorted(trace) != grid:
+                raise Refusal("Test times must exactly match the training grid.")
+            delta = [trace[t]-m for t, m in zip(grid, mean)]
+            score = fsum(w*d*f for w, d, f in zip(weights, delta, mode))
+            baseline = fsum(w*d*d for w, d in zip(weights, delta))
+            error = fsum(w*(d-score*f)**2 for w, d, f in zip(weights, delta, mode))
+            if not all(map(isfinite, (score, baseline, error))):
+                raise ArithmeticError
+            results.append([who, score, baseline, error])
+    except ArithmeticError as exc:
+        raise Refusal("Projection exceeds numerical range.") from exc
+    return report(f"First mode trained on {len(fit['people'])} people. Evaluated on {len(test)} others.",
+                  [("Training profile", ["Time (s)", f"Mean ({unit})", "Mode (1/√s)"],
+                    list(map(list, zip(grid, mean, mode)))),
+                   ("Training scores", ["Person", f"Score ({unit}·√s)"],
+                    list(map(list, zip(fit["people"], fit["scores"])))),
+                   (f"Integrated squared errors (({unit})²·s)",
+                    ["Test person", f"Score ({unit}·√s)", "Mean alone", "One mode"], results)],
+                  ["Scores use the full held-out trace. This measures reconstruction, not forecasting.",
+                   "Confirm the split preceded model selection and identities are unique across partitions."])
+
+
 class PairedCurve(Functional):
     """Compare paired registered traces on the same physical grid for each independent person."""
     method: Literal["paired_curve"] = "paired_curve"
@@ -651,4 +712,4 @@ def sequential(s, r, tick):
                   model_version="sequential-gformula/2")
 
 
-METHODS = dict(drift_alignment=drift_alignment, sequential=sequential, cohort_forecast=exposure_twin, checked_exposure=exposure_twin, aipw=standardize, paired_curve=functional, growth=growth, alignment=alignment, exposure_twin=exposure_twin, functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
+METHODS = dict(drift_alignment=drift_alignment, sequential=sequential, cohort_forecast=exposure_twin, checked_exposure=exposure_twin, aipw=standardize, paired_curve=functional, growth=growth, alignment=alignment, exposure_twin=exposure_twin, functional=functional, trace_projection=trace_projection, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
