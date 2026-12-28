@@ -119,7 +119,7 @@ _CHECKED = {
 "change.scoped": " | change_interval mdc",
 "change.shrink": " | shrunk weight",
 "change.shrink_empirical": " | estimates.shrunk prior_variance",
-"contrast.independent": "omnibus.kruskal.p omnibus.kruskal.statistic omnibus.welch.p omnibus.welch.statistic pairs.ci pairs.df pairs.games_howell_ci pairs.games_howell_p pairs.p pairs.rank_p rank_holm | pairs.g_pooled pairs.g_pooled_ci",
+"contrast.independent": "omnibus.kruskal.p omnibus.kruskal.statistic omnibus.welch.p omnibus.welch.statistic pairs.ci pairs.df pairs.p pairs.rank_p rank_holm | pairs.g_pooled pairs.g_pooled_ci pairs.games_howell_ci pairs.games_howell_p",
 "contrast.paired": "ci difference p signed_rank_p | g_difference g_difference_ci g_rms g_rms_ci",
 "contrast.repeated": "omnibus.friedman.p omnibus.friedman.statistic omnibus.gg.p omnibus.gg.statistic p_holm pairs.ci pairs.difference | omnibus.gg.epsilon",
 "descriptive.cv.absolute_mean": " | value",
