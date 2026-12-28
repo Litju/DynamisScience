@@ -6,7 +6,7 @@ separate <- paste0("^(", paste(gsub(" .*", "( .*)?", fixed = TRUE, c("descriptiv
   "association.pearson_spearman .*", "association.pearson_interval .*", "trend.sen_kendall kendall_tau_b", "trend.ols .*",
   "reliability.training_share ms_within", "reliability.* ms_.*", "reliability.* icc reml", "reliability.log_error (log_bias|log_sd|magnitude_error_correlation)",
   "agreement.* bias", "agreement.heteroscedasticity .*", "agreement.limits.repeated within_variance", "agreement.deming .*",
-  "contrast.paired (difference|ci|p|signed_rank_p)", "contrast.independent (pairs.(ci|p|df|rank_p|games_howell_p|games_howell_ci)|rank_holm|omnibus.*)",
+  "contrast.paired (difference|ci|p|signed_rank_p)", "contrast.independent (pairs.(ci|p|df|rank_p)|rank_holm|omnibus.*)",
   "contrast.repeated (omnibus.gg.(statistic|p)|omnibus.friedman.*|pairs.*|p_holm)", "multiplicity.holm .*",
   "simulation.ensemble .*", "simulation.paired_designs .*", "simulation.window time_.*", "uncertainty.normal_mc .*")), collapse = "|"), ")$")
 lines <- grep("^#", readLines(commandArgs(TRUE)[1]), invert = TRUE, value = TRUE)
