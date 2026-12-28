@@ -39,7 +39,7 @@ Four states are reported separately:
 | State | Meaning today |
 | --- | --- |
 | Runtime | Whether the default call runs in the core or needs the inference runtime |
-| Numerical | Lists the outputs checked in R within recorded tolerances. `separate` used another implementation. `formula` rewrote the published formula, which catches coding slips but not a wrong formula. Unlisted outputs have package tests only |
+| Numerical | Lists the outputs checked in R within recorded tolerances. `separate` used another implementation. `formula` rewrote the published formula, which catches coding slips but not a wrong formula. An output in both lists was checked both ways. The lme4 ICC fits agree within 1e-5, the rest within the class in `references/tolerances.json`. Unlisted outputs have package tests only |
 | Scientific | Candidate. Independent human approval is pending |
 | Empirical | Not established for any method |
 
