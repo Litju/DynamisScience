@@ -62,17 +62,17 @@
     },
     "reliability.icc.agreement, 20x2, occasion SD equal to error SD": {
       "replicates": 4000,
-      "withheld": 0,
-      "coverage": 0.9125,
-      "standard_error": 0.0045,
-      "within_target": false
+      "withheld": 4000,
+      "coverage": null,
+      "standard_error": null,
+      "within_target": null
     },
     "reliability.icc.agreement, 20x2, occasion SD twice error SD": {
       "replicates": 4000,
-      "withheld": 0,
-      "coverage": 0.808,
-      "standard_error": 0.0062,
-      "within_target": false
+      "withheld": 4000,
+      "coverage": null,
+      "standard_error": null,
+      "within_target": null
     },
     "reliability.repeatability error SD, 20x2": {
       "replicates": 4000,
@@ -98,30 +98,30 @@
     "contrast.paired g_difference, n=15": {
       "replicates": 4000,
       "withheld": 0,
-      "coverage": 0.9515,
-      "standard_error": 0.0034,
+      "coverage": 0.9467,
+      "standard_error": 0.0036,
       "within_target": true
     },
     "contrast.paired g_difference, n=5, d=2": {
       "replicates": 4000,
       "withheld": 0,
-      "coverage": 0.908,
-      "standard_error": 0.0046,
-      "within_target": false
+      "coverage": 0.9473,
+      "standard_error": 0.0035,
+      "within_target": true
     },
     "contrast.paired g_rms, n=5, rho=0.5, d=0.5": {
       "replicates": 4000,
-      "withheld": 0,
-      "coverage": 0.9087,
-      "standard_error": 0.0046,
-      "within_target": false
+      "withheld": 4000,
+      "coverage": null,
+      "standard_error": null,
+      "within_target": null
     },
     "contrast.paired g_rms, n=5, rho=0.9, d=1": {
       "replicates": 4000,
-      "withheld": 0,
-      "coverage": 0.867,
-      "standard_error": 0.0054,
-      "within_target": false
+      "withheld": 4000,
+      "coverage": null,
+      "standard_error": null,
+      "within_target": null
     },
     "contrast.paired g_rms, n=15, rho=0.9, d=1": {
       "replicates": 4000,

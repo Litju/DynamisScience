@@ -12,7 +12,7 @@ from types import MappingProxyType
 from ._checks import Refusal
 
 SCHEMA_VERSION = "dynamis-stats/local-1"
-REVISION = "0.2.0"
+REVISION = "0.3.0"
 # Point estimates of these kernels run in the core, so binding never needs the runtime.
 CORE_POINT = frozenset({"reliability.repeatability", "reliability.rater_reliability"})
 # Core methods that withhold only this output, with a reason, when the runtime is absent.
@@ -53,7 +53,7 @@ class Method:
 
 
 def digest(value) -> str:
-    """SHA-256 of canonical strict JSON."""
+    """Historical Python JSON identity. Use canonical.digest for result-2 evidence."""
     return sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode()).hexdigest()
 
 
@@ -203,6 +203,9 @@ REGISTRY = Registry((
 
 def historical(revision: str) -> dict:
     """Rebuild the published catalogue of an earlier revision, for consumers pinned to its digest."""
+    if revision == "0.2.0":
+        return _signed([asdict(REGISTRY.methods[key]) | {"implementation_version": revision}
+                        for key in sorted(REGISTRY.methods)])
     if revision != "0.1.0":
         raise Refusal("INCOMPATIBLE_VERSION", "No historical catalogue is recorded for this revision.")
     added = {"descriptive.mean_interval", "trend.ols", "change.personal_variation", "change.shrink",

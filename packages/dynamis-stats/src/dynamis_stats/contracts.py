@@ -10,12 +10,15 @@ from importlib import import_module
 import inspect
 import platform
 
-from ._checks import CODES, Refusal
-from .registry import CORE_POINT, INFERENCE, OPTIONAL_OUTPUT, REGISTRY, REVISION, digest, fixed_arguments
+from . import schema
+from .canonical import PROFILE, digest
 
-CONTRACT_SCHEMA = "dynamis-stats/contract-1"
+from ._checks import CODES, Refusal
+from .registry import CORE_POINT, INFERENCE, OPTIONAL_OUTPUT, REGISTRY, REVISION, fixed_arguments
+
+CONTRACT_SCHEMA = "dynamis-stats/contract-2"
 REQUEST_SCHEMA = "dynamis-stats/request-1"
-RESULT_SCHEMA = "dynamis-stats/result-1"
+RESULT_SCHEMA = "dynamis-stats/result-2"
 IN_PROCESS = frozenset({"uncertainty.normal_mc"})
 RUN_FIELDS = {"design_id", "model_revision", "replicate_id", "seed", "value", "sampling", "status"}
 LEVEL_FIELDS = {"step", "value", "event", "model_revision"}
@@ -49,7 +52,7 @@ _K = {
 "reliability.between_person_share": (TRAINING, "person", "4 people with 3 observations each", "One-way random effects. Within-person variance mixes training change and error and is not a reliability coefficient.",
     "none", "negative_component, k0", "version people n k0 ms_between ms_within between_variance_raw between_share negative_component", "Unbalanced one-way ANOVA estimator; Searle, Casella and McCulloch (1992)"),
 "reliability.repeatability": (MEASUREMENT, "person", "3 people by 2 complete occasions", "Balanced, stable people under one protocol, with normal effects for intervals.",
-    "F interval for ICC, not truncated at the parameter bound; chi-square interval for the error SD. The agreement interval uses Satterthwaite df and covers well below 95% when there are few occasions with large shifts", "mean squares, df. sem is the residual SEM; under agreement it leaves out occasion variance", _ICC, "Shrout and Fleiss (1979); McGraw and Wong (1996)"),
+    "F interval for ICC, not truncated at the parameter bound; chi-square interval for the error SD. The agreement interval uses Satterthwaite df and is withheld for two occasions", "mean squares, df. sem is the residual SEM; under agreement it leaves out occasion variance", _ICC, "Shrout and Fleiss (1979); McGraw and Wong (1996)"),
 "reliability.rater_reliability": (MEASUREMENT, "person", "3 people by 2 identified columns", "Fully crossed inter-rater columns at one occasion, or one rater at distinct occasions.",
     "as reliability.repeatability", "mean squares, df. sem is the residual SEM; under agreement it leaves out variance between raters or occasions", _ICC + " design rater_ids occasion_ids", "Shrout and Fleiss (1979); McGraw and Wong (1996)"),
 "reliability.log_error": (MEASUREMENT, "person", "3 people with 2 positive measurements", "Error is multiplicative and approximately normal on the log scale.",
@@ -80,7 +83,7 @@ _K = {
 "agreement.window_statistics": (DESCRIPTION, "sample in one trace", "2 increasing times within the declared gap", "The signal is linear between samples.", "none", "n, duration",
     "n duration minimum maximum sample_mean sample_rms time_mean time_rms time_integral", "Exact integral of a piecewise-linear signal"),
 "contrasts.paired_change": (EXPERIMENT, "person", "3 complete people; 5 for the average-variance effect", "People are independent and differences approximately normal. Incomplete people are excluded and listed.",
-    "95% t interval; approximate normal intervals for effects. With about five pairs the effect intervals cover below 95%, most of all g_rms with strongly correlated pairs", "excluded, df", "n df difference ci p signed_rank_p difference_sd rms_sd correction g_difference g_difference_ci g_rms g_rms_ci subjects excluded direction effect_intervals",
+    "95% t interval; noncentral t inversion for difference SD, withheld if unresolved or |t| >= 10000. RMS delta approximation withheld below 12 complete pairs", "excluded, df", "n df difference ci p signed_rank_p difference_sd rms_sd correction g_difference g_difference_ci g_rms g_rms_ci subjects excluded direction effect_intervals",
     "Student t; Wilcoxon (1945); Hedges (1981); Cumming (2012) for the average-variance effect"),
 "contrasts.compare_groups": (EXPERIMENT, "person", "3 people in each of 2 to 12 groups", "People are independent and appear in one group. Rank tests concern distributions, not means.",
     "95% Welch interval; approximate normal interval for g_pooled; Games-Howell simultaneous interval for 3 or more groups", "excluded, omnibus, df", "groups pairs omnibus excluded rank_family rank_holm direction intervals", "Welch (1947, 1951); Games and Howell (1976); Mann and Whitney (1947); Kruskal and Wallis (1952)"),
@@ -175,9 +178,16 @@ def contract(method) -> dict:
             arguments[name] = {"required": required} | ({} if required else {"default": _plain(p.default)})
     for name in fixed_arguments(method):
         del arguments[name]
+    for key, spec in arguments.items():
+        spec["schema"] = schema.argument(method.id, key)
+    input_schema = schema.obj({k: a["schema"] for k, a in arguments.items()},
+                              {k for k, a in arguments.items() if not a["required"]})
     point = method.id.endswith(".point")
     core = method.runtime is None and method.id not in OPTIONAL_OUTPUT
     return asdict(method) | dict(
+        input_schema=input_schema, result_schema=schema.result(method.id, outputs),
+        restrictions=dict(claim="candidate", validated_inference=False, empirical=False,
+                          uncertainty="point only" if point else uncertainty),
         category=category, independent_unit=unit, minimum=minimum, assumptions=assumptions,
         uncertainty="none; this reference returns the point estimate only" if point else uncertainty,
         diagnostics=diagnostics, arguments=arguments, outputs=outputs.split() if outputs else "single value or list",
@@ -228,6 +238,33 @@ def _inputs(method, inputs):
     return inputs
 
 
+def qualification(identity=None, value=None):
+    """Only positive evidence may raise an inference or empirical claim."""
+    if identity is None:
+        return dict(execution="refused", scientific="refused", inference="not_validated",
+                    empirical="not_established", intervals={})
+    intervals = {}
+    if identity.endswith("_interval"):
+        intervals["value"] = "nominal"
+
+    def inspect_fields(row, path=""):
+        if not isinstance(row, dict):
+            return
+        for key, v in row.items():
+            if key in ("ci", "interval") or key.endswith(("_interval", "_ci")):
+                intervals[path + key] = "nominal" if v is not None else "withheld"
+            elif key == "summary":
+                inspect_fields(v, path + key + ".")
+            elif key == "pairs":
+                for i, pair in enumerate(v):
+                    inspect_fields(pair, f"pairs.{i}.")
+
+    inspect_fields(value)
+    return dict(execution="succeeded", scientific="restricted" if "withheld" in intervals.values() else "candidate",
+                inference="not_validated", empirical="not_established", intervals=intervals)
+
+
+
 def evaluate(request: dict) -> dict:
     """Run one JSON request against a stable method. Refusals are returned with a stable code, never as a partial result."""
     envelope = dict(schema_version=RESULT_SCHEMA, status="refused", value=None, refusal=None, provenance=None, result_sha256=None)
@@ -238,13 +275,13 @@ def evaluate(request: dict) -> dict:
             raise Refusal("UNSUPPORTED_SCHEMA", "Unsupported request schema version.")
         try:
             identity = digest(request)
-        except (TypeError, ValueError, RecursionError) as error:
+        except (TypeError, ValueError, RecursionError, OverflowError) as error:
             raise Refusal("MALFORMED_REQUEST", "A request must be strict finite JSON.") from error
         method = REGISTRY.resolve(request["reference"])
         envelope["provenance"] = dict(package="dynamis-stats", revision=REVISION, catalogue_sha256=REGISTRY.catalogue()["catalogue_sha256"],
                                       method=method.id, method_version=method.method_version, policy=method.policy,
                                       units=list(request["reference"]["units"]), request_sha256=identity,
-                                      python=platform.python_version(), inference=None)
+                                      python=platform.python_version(), inference=None, canonicalization=PROFILE)
         if method.id in IN_PROCESS:
             raise Refusal("IN_PROCESS_ONLY", "This method needs a trusted local callable. Bind it in process.")
         kernel = REGISTRY.bind(request["reference"])
@@ -255,10 +292,15 @@ def evaluate(request: dict) -> dict:
         units = request["reference"]["units"]
         if "reference_unit" in inputs and [inputs["reference_unit"], inputs["candidate_unit"]] != [units[0], units[-1]]:
             raise Refusal("UNIT_MISMATCH", "Input units must match the units of the method reference.")
+        for name, arg in inputs.items():
+            if (name == "scope" or name.endswith("_scope")) and (not isinstance(arg, str) or not arg.strip()):
+                raise Refusal("INVALID_INPUT", "Scopes must be nonblank strings.")
         value = _plain(kernel(**inputs))
+        if value is None:
+            raise Refusal("INTERVAL_UNDEFINED", "No finite interval is available at this boundary.")
         summary = value.get("summary", value) if isinstance(value, dict) else {}
-        # Point estimates and withheld intervals never touch the optional runtime.
-        point_only = method.kernel in CORE_POINT and value["interval"] is None
+        # A withheld ICC may still have consumed SciPy for the TE interval.
+        point_only = method.kernel in CORE_POINT and value["error_interval"] is None
         if (method.runtime and not point_only) or summary.get("mean_interval"):
             envelope["provenance"]["inference"] = dict(INFERENCE)
         envelope |= dict(status="ok", value=value, result_sha256=digest(value))
@@ -266,4 +308,6 @@ def evaluate(request: dict) -> dict:
         envelope["refusal"] = dict(code=error.code, message=str(error))
     except ImportError as error:
         envelope["refusal"] = dict(code="RUNTIME_UNAVAILABLE", message=str(error))
+    envelope["qualification"] = qualification(method.id, value) if envelope["status"] == "ok" else qualification()
+    envelope["evidence_sha256"] = digest(envelope)
     return envelope

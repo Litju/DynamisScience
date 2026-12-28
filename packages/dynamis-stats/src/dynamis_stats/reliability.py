@@ -100,7 +100,11 @@ def repeatability(values, *, model="consistency", confidence=0.95, interval=True
             raise ImportError("Reliability intervals require SciPy; use interval=False for point estimates.") from exc
 
         a = (1 - confidence) / 2
-        if model == "agreement":
+        restricted = model == "agreement" and k == 2
+        if restricted:
+            # One occasion df cannot support this approximation. TE is separate.
+            pass
+        elif model == "agreement":
             # Satterthwaite approximation for random occasion agreement.
             ratio = msc / mse
             term = n * (1 + (k - 1) * icc) - k * icc
@@ -123,9 +127,10 @@ def repeatability(values, *, model="consistency", confidence=0.95, interval=True
             lower, upper = (lower_f - 1) / (lower_f + k - 1), (upper_f - 1) / (upper_f + k - 1)
             df = (n - 1, d2)
         # With an estimated denominator df near zero the approximation can exclude its own estimate.
-        if not all(isfinite(x) for x in (lower, upper)) or not lower <= icc <= upper:
+        if not restricted and (not all(isfinite(x) for x in (lower, upper)) or not lower <= icc <= upper):
             raise Refusal("INTERVAL_UNDEFINED", "The ICC interval is undefined; use interval=False for a point estimate.")
-        bounds = (float(lower), float(upper))
+        if not restricted:
+            bounds = (float(lower), float(upper))
         # Paired TE uses the variance of differences, independently of fixed shift.
         # For more occasions the residual SEM has the usual ANOVA chi-square interval.
         error_df = n - 1 if k == 2 else (n * (k - 1) if model == "one_way" else (n - 1) * (k - 1))
@@ -144,6 +149,8 @@ def rater_reliability(values, *, rater_ids, occasion_ids, design, model="agreeme
     rows = _matrix(values)
     raters, occasions = tuple(ordered(rater_ids, "Rater identities")), tuple(ordered(occasion_ids, "Occasion identities"))
     k = len(rows[0])
+    if any(type(x) not in (int, str) or not str(x).strip() for x in raters + occasions):
+        raise Refusal("INVALID_INPUT", "Rater and occasion identifiers must be nonblank strings or integers.")
     if len(raters) != k or len(occasions) != k or len(set(zip(raters, occasions))) != k:
         raise Refusal("INVALID_INPUT", "Each column needs a unique rater/occasion identity.")
     if design == "inter" and (len(set(raters)) != k or len(set(occasions)) != 1):
