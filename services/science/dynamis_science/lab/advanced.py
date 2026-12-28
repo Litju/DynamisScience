@@ -362,10 +362,10 @@ def sequential(s, r, tick):
                     [[r.missing_outcome_bound, r.bias_bound, *fit["sensitivity"]]])],
                   ["A causal interpretation requires consistency, no interference and sequential exchangeability.",
                    "Assumes independent people and conditionally independent censoring in measured histories.",
-                   "The nominal interval uses participant influence functions. Sparse histories can impair coverage.",
+                   "Participant jackknife intervals are exploratory. Sparse histories can impair coverage.",
                    "Saturated inverse weighting and g-computation agree algebraically. Neither tests hidden bias.",
-                   "Sensitivity expands the interval by the assumed cellwise missing mean shift and contrast bias."],
-                  model_version="sequential-gformula/1")
+                   "Each sensitivity endpoint includes uncertainty from the estimated missing fractions."],
+                  model_version="sequential-gformula/2")
 
 
 METHODS = dict(sequential=sequential, paired_curve=functional, aipw=standardize, growth=growth, alignment=alignment, functional=functional, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
