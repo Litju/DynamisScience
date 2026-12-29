@@ -34,3 +34,7 @@ Code frozen at `0a341b1` before the first confirmation seed. 2000 replicates eac
 | factorial | first **0.975**, second **0.980**, interaction **0.972** | **Miss, too wide** |
 
 The two misses are on the cautious side: robust (HC3) intervals are wider than needed in small blocks, which costs power but does not raise false alarms. The analysis now says so for blocked designs under 50 persons. The limits were not changed.
+
+## Hidden cause, added afterwards
+
+`hidden_cause` reports how strong an unmeasured cause must be to remove a link (Cinelli and Hazlett 2020). It needs no random study: the formula is an identity. The test compares it with the regression that does include the hidden cause, and the two agree to rounding. It never says whether such a cause exists.
