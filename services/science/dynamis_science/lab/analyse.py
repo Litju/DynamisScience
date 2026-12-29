@@ -17,7 +17,7 @@ from dynamis_stats.descriptive import MAX_VALUES as STATS_SAMPLE_LIMIT
 from pydantic import Field
 from scipy import stats
 
-from . import advanced, domains, methods
+from . import advanced, domains, extensions, methods
 from .response import Refusal
 from .sheets import QUANTITY, UNITS, Ref, one_protocol, role
 from .squad import Request
@@ -136,7 +136,7 @@ class Respond(Request):
 class Analyse(Request):
     """Run one statistical method on a sheet and keep the result with the sheet revision it came from."""
     sheet: str
-    run: Annotated[advanced.MeasurementValue | advanced.RandomSlopes | advanced.Growth | advanced.DriftAlignment | advanced.Decimate | advanced.Alignment | advanced.NewParticipant | advanced.CohortForecast | advanced.ExposureTwin | advanced.PairedCurve | advanced.TraceProjection | advanced.Functional | advanced.Sequential | advanced.Standardize | advanced.Agreement | advanced.Synthesis | Describe | Count | Relate | Compare | Adjust | Place | Regress | Mixed | Reliability | Reduce | Trend | Capacity | Respond | domains.Visits | domains.Trace, Field(discriminator="method")]
+    run: Annotated[extensions.REQUESTS | advanced.MeasurementValue | advanced.RandomSlopes | advanced.Growth | advanced.DriftAlignment | advanced.Decimate | advanced.Alignment | advanced.NewParticipant | advanced.CohortForecast | advanced.ExposureTwin | advanced.PairedCurve | advanced.TraceProjection | advanced.Functional | advanced.Sequential | advanced.Standardize | advanced.Agreement | advanced.Synthesis | Describe | Count | Relate | Compare | Adjust | Place | Regress | Mixed | Reliability | Reduce | Trend | Capacity | Respond | domains.Visits | domains.Trace, Field(discriminator="method")]
 
 
 # shared ----------------------------------------------------------------------------------------------
@@ -941,7 +941,7 @@ def respond(s: Sheet, r: Respond, tick=lambda f: None) -> dict:
     return joint.run(s, r, tick)
 
 
-RUN = dict(**advanced.METHODS, trace=domains.trace, visits=domains.visits, respond=respond, capacity=capacity, describe=describe, count=count, relate=relate, compare=compare, adjust=adjust, place=place, regress=regress, mixed=mixed, reliability=reliability, reduce=reduce, trend=trend)
+RUN = dict(**extensions.METHODS, **advanced.METHODS, trace=domains.trace, visits=domains.visits, respond=respond, capacity=capacity, describe=describe, count=count, relate=relate, compare=compare, adjust=adjust, place=place, regress=regress, mixed=mixed, reliability=reliability, reduce=reduce, trend=trend)
 
 
 def run(frame: pl.DataFrame, columns: dict[str, dict], request, tick=lambda f: None) -> dict:
