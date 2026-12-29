@@ -1,7 +1,7 @@
 name: Windows synthetic installer rehearsal
 on:
   push:
-    branches: [milestone/m5-qualification]
+    branches: [milestone/m5-qualification, v2/qualification]
 permissions:
   contents: read
 jobs:
