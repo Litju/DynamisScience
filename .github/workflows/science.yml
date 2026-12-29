@@ -6,6 +6,10 @@ jobs:
   python-qt-science:
     runs-on: windows-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4]
     defaults:
       run:
         working-directory: services/science
@@ -36,9 +40,12 @@ jobs:
         if: github.event_name == 'pull_request'
         run: git -c core.whitespace=cr-at-eol diff --check '${{ github.event.pull_request.base.sha }}...HEAD' -- '*.py' '*.yml'
       - name: Unit, migration, integration, Qt and scientific regression
-        run: uv run pytest --junitxml=scientific-results.xml
+        run: |
+          $all = @(Get-ChildItem tests -Filter 'test_*.py' | Sort-Object Name)
+          $part = for ($i = ${{ matrix.shard }}; $i -lt $all.Count; $i += ${{ strategy.job-total }}) { "tests/$($all[$i].Name)" }
+          uv run pytest @part --junitxml=scientific-results.xml
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: scientific-regression-results
+          name: scientific-regression-results-${{ matrix.shard }}
           path: services/science/scientific-results.xml
