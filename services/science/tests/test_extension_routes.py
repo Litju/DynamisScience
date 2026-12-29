@@ -51,6 +51,11 @@ def response_spread():
     return dict(who=WHO, g=CAT, y=N), [(f"P{i}", "AB"[i % 2], rng.normal(i % 2, 2 + i % 2)) for i in range(40)], dict(change="y", by="g", without="A", smallest=1)
 
 
+def hidden_cause():
+    return (dict(who=WHO, x=N, dose=N, y=N), [(f"P{i}", x, x + e, 2 * x + e + rng.normal()) for i, (x, e) in enumerate(rng.normal(size=(40, 2)))],
+            dict(outcome="y", exposure="dose", equal=["x"], compare_with="x"))
+
+
 def of(frame, fields):
     return {c: {k: v for k, v in fields[c].items() if v is not None} for c in frame.columns}, frame.rows()
 
