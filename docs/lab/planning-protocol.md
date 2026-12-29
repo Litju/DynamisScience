@@ -13,3 +13,14 @@ Written before any confirmation seed is evaluated. Development seeds start at 29
 * **Acceptance.** `exact` agrees every time. Coverage from 0.93 to 0.97. Refusals at most 1%. A miss is kept, reported and written into the method's restriction.
 
 These are synthetic mechanisms. They say nothing about real training plans.
+
+## Confirmation result
+
+Code frozen at `2e81e51` before the first confirmation seed. 2000 replicates each, no refusals. Monte Carlo SE at most 0.006.
+
+| Mechanism | Result | Verdict |
+| --- | --- | --- |
+| exact | the best plan of all 4096, or the same finding that none exists, 2000 of 2000 times | Pass |
+| fidelity | 0.946 | Pass |
+| moving_together | 0.942, 0.945, 0.943 | Pass |
+| knowing | everything 0.946, one quantity 0.941 | Pass |
