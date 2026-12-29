@@ -137,7 +137,12 @@ class Model:
         if len(P) > step and not parts:
             return np.concatenate([self.evaluate(P[i:i + step]) for i in range(0, len(P), step)])
         K, X = self.blocks(P, q.t, q.c, q.on, self.features(P, q.t, q.doses))
-        half = np.linalg.cholesky(K)
+        try:
+            half = np.linalg.cholesky(K)
+        except np.linalg.LinAlgError:                           # a draw whose noise is lost to rounding: it gets no weight, the others are unchanged
+            if parts:
+                raise
+            return np.concatenate([self.evaluate(p[None]) for p in P]) if len(P) > 1 else np.array([-1e12])
         rhs = np.concatenate([np.broadcast_to(q.y[None, :, :, None], (*X.shape[:3], 1)), X], -1)
         solved = np.linalg.solve(K, rhs)
         cross = np.einsum("mpni,mpnj->mpij", rhs, solved)       # person by person, so that one person's part can be replaced
