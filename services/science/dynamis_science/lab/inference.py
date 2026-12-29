@@ -1,0 +1,406 @@
+"""A change within one series, persons in a full Bayesian hierarchy, outcomes that went missing, and spread in the response to a treatment."""
+from __future__ import annotations
+
+from typing import Annotated, Literal
+
+import numpy as np
+import polars as pl
+from pydantic import Field
+from scipy import linalg, optimize, stats
+
+from .response import Refusal
+from .sheets import Ref
+from .squad import Request
+
+Positive = Annotated[float, Field(gt=1e-9, le=1e12)]
+
+
+class Interrupted(Request):
+    """One person or group followed over time: how far the level and the slope moved when something changed. Neighbouring values may resemble each other, and the uncertainty about how much is included."""
+    method: Literal["interrupted"] = "interrupted"
+    outcome: Ref
+    time: Ref
+    change_at: float                                # first time that belongs to the new period
+
+
+class BayesianPersons(Request):
+    """Everyone's own level in one Bayesian hierarchy with your priors, solved by numerical integration. Persons with few tests lean on the group."""
+    method: Literal["bayesian_persons"] = "bayesian_persons"
+    outcome: Ref
+    prior_mean: float
+    prior_mean_sd: Positive
+    prior_between_sd: Positive            # scale of a half-normal prior
+    prior_within_sd: Positive             # scale of a half-normal prior
+    seed: int = Field(default=1, ge=0, le=2147483647)
+
+
+class MissingOutcomes(Request):
+    """Two groups with outcomes that went missing: multiple imputation, then how much worse the unseen values would have to be before the conclusion changes."""
+    method: Literal["missing_outcomes"] = "missing_outcomes"
+    outcome: Ref
+    by: Ref
+    known_before: Annotated[list[Ref], Field(max_length=5)] = []     # numbers known for everybody, such as the first test
+    shifted_group: Annotated[str, Field(min_length=1, max_length=80)]
+    largest_shift: float                            # in outcome units, added to every imputed value of that group
+    imputations: int = Field(default=50, ge=20, le=500)
+    seed: int = Field(default=1, ge=0, le=2147483647)
+
+
+class ResponseSpread(Request):
+    """Do persons really differ in their response? Compares the spread of change with a treatment against the spread without it."""
+    method: Literal["response_spread"] = "response_spread"
+    change: Ref
+    by: Ref
+    without: Annotated[str, Field(min_length=1, max_length=80)]       # the group that did not get the treatment
+    smallest: Positive
+
+
+def _table(title, head, rows):
+    return dict(title=title, head=head, rows=rows)
+
+
+def mixture(weights, centres, scales, law, level):
+    """Quantile of a weighted mixture; law is a standard cdf."""
+    centres, scales = np.broadcast_arrays(centres, scales)
+    low, high = (centres - 1e3 * scales).min(), (centres + 1e3 * scales).max()
+    return float(optimize.brentq(lambda x: (weights * law((x - centres) / scales)).sum() - level, low, high, xtol=1e-10 * (high - low), rtol=1e-12))
+
+
+# one series --------------------------------------------------------------------------------------------
+
+RHO = np.linspace(-.95, .95, 191)
+
+
+def series_fit(X, y, steps):
+    """Regression with AR(1) errors: flat prior on the correlation, integrated out over a grid; the rest is exact."""
+    n, p = X.shape
+    logs, beta, scale = [], [], []
+    gaps = np.diff(steps)
+    for rho in RHO:
+        keep = np.sqrt(1 - rho ** (2 * gaps))
+        A, b = X.copy(), y.copy()                    # whitened row by row, also over missing times
+        A[1:], b[1:] = (X[1:] - (rho ** gaps)[:, None] * X[:-1]) / keep[:, None], (y[1:] - rho ** gaps * y[:-1]) / keep
+        q, R = np.linalg.qr(A)
+        coef = linalg.solve_triangular(R, q.T @ b)
+        rss = float(((b - A @ coef) ** 2).sum())
+        inverse = linalg.solve_triangular(R, np.eye(p))
+        logs.append(-np.log(keep).sum() - np.log(np.abs(np.diag(R))).sum() - (n - p) / 2 * np.log(rss))
+        beta.append(coef)
+        scale.append(np.sqrt(rss / (n - p) * (inverse ** 2).sum(1)))
+    w = np.exp(np.array(logs) - max(logs))
+    return w / w.sum(), np.array(beta), np.array(scale)
+
+
+def interrupted(s, r, **_):
+    from .analyse import _done
+
+    s.number(r.outcome), s.number(r.time)
+    if r.outcome == r.time:
+        raise Refusal("Choose different columns for the outcome and time.")
+    names = [r.outcome, r.time, *([s.subject] if s.subject else [])]
+    used, lost = s.complete(*names)
+    if s.subject and used[s.subject].n_unique() > 1:
+        raise Refusal("This method follows one person or one group. Filter the sheet to one first.")
+    used = used.sort(r.time)
+    t, y = (used[c].to_numpy().astype(float) for c in (r.time, r.outcome))
+    if not (np.isfinite(t).all() and np.isfinite(y).all()):
+        raise Refusal("Time and outcome must be finite.")
+    if (np.diff(t) <= 0).any():
+        raise Refusal("Every time may appear once.")
+    step = np.diff(t).min()
+    steps = (t - t[0]) / step
+    if np.abs(steps - np.round(steps)).max() > 1e-6:
+        raise Refusal("Times must lie on one regular grid. Gaps are fine.")
+    after = t >= r.change_at - 1e-9 * step
+    if min(after.sum(), (~after).sum()) < 8:
+        raise Refusal(f"At least 8 values are needed before and after the change; there are {int((~after).sum())} and {int(after.sum())}.")
+    X = np.column_stack([np.ones(len(t)), t - r.change_at, after, np.where(after, t - r.change_at, 0)])
+    line = X @ np.linalg.lstsq(X, y, rcond=None)[0]
+    if ((y - line) ** 2).sum() <= 1e-20 * max(1, (y ** 2).sum()):
+        raise Refusal("The values lie exactly on the lines, so there is no error to judge against.")
+    w, beta, scale = series_fit(X, y, np.round(steps))
+    law, df = (lambda z: stats.t.cdf(z, len(y) - 4)), len(y) - 4
+    rows = []
+    unit, clock = s.columns[r.outcome]["unit"] or "units", s.columns[r.time]["unit"] or "step"
+    for j, name in ((2, f"Jump in level ({unit})"), (3, f"Change in slope ({unit} per {clock})"), (1, f"Slope before ({unit} per {clock})")):
+        below = float((w * law(-beta[:, j] / scale[:, j])).sum())
+        rows.append([name, float(w @ beta[:, j]), *(mixture(w, beta[:, j], scale[:, j], law, q) for q in (.025, .975)), 2 * min(below, 1 - below)])
+    ends = [float(RHO[min(np.searchsorted(np.cumsum(w), q), len(RHO) - 1)]) for q in (.025, .975)]
+    jump = rows[0]
+    cautions = ["The change is judged against the line before it. Anything else that happened at the same time is mixed in.",
+                "One series, one change: this cannot show what would happen in others."]
+    if ends[1] > .8:
+        cautions.append("Neighbouring values may be strongly linked. The series could drift this far by itself, and the interval widens for that.")
+    return _done(f"The level moved by {jump[1]:.3g} {unit} at the change, 95% range {jump[2]:.3g} to {jump[3]:.3g}.",
+                 [_table("What changed", ["Effect", "Estimate", "Low 95%", "High 95%", "Two-sided tail"], rows),
+                  _table("Link between neighbouring values", ["Average", "Low 95%", "High 95%"], [[float(w @ RHO), *ends]]),
+                  _table("Series", [r.time, r.outcome, "Fitted lines"], [[float(a), float(b), float(c)] for a, b, c in zip(t, y, X @ (w @ beta))])],
+                 lost, cautions, values=len(y), degrees_of_freedom=df, model_version="segmented-ar1-integrated/1")
+
+
+# persons -----------------------------------------------------------------------------------------------
+
+def hierarchy(n, mean, within, m0, s0, a, b):
+    """Joint posterior of the two SDs on an adaptive grid. Person levels and the group mean are integrated exactly."""
+    persons, rows = len(n), n.sum()
+
+    def surface(tau, sigma):
+        v = tau[:, None, None] ** 2 + sigma[None, :, None] ** 2 / n          # tau x sigma x person
+        h = 1 / v
+        P = h.sum(-1) + 1 / s0 ** 2
+        m = ((h * mean).sum(-1) + m0 / s0 ** 2) / P
+        quad = (h * (mean - m[..., None]) ** 2).sum(-1) + (m - m0) ** 2 / s0 ** 2
+        log = (-.5 * np.log(v).sum(-1) - .5 * np.log(P * s0 ** 2) - .5 * quad - (rows - persons) * np.log(sigma) - within / (2 * sigma ** 2)
+               - tau[:, None] ** 2 / (2 * a * a) - sigma ** 2 / (2 * b * b) + np.log(tau)[:, None] + np.log(sigma))
+        return log, m, 1 / P
+    tau, sigma = np.geomspace(a * 1e-4, a * 10, 120), np.geomspace(b * 1e-4, b * 10, 400)
+    for size in (60, 80, 80):
+        log, m, v = surface(tau, sigma)
+        w = np.exp(log - log.max())
+        i, j = np.flatnonzero(w.max(1) > 1e-9), np.flatnonzero(w.max(0) > 1e-9)
+        tau = np.geomspace(tau[max(i[0] - 1, 0)], tau[min(i[-1] + 1, len(tau) - 1)], size)
+        sigma = np.geomspace(sigma[max(j[0] - 1, 0)], sigma[min(j[-1] + 1, len(sigma) - 1)], size)
+    log, m, v = surface(tau, sigma)
+    top = log.max()
+    w = np.exp(log - top)
+    steps = np.log(tau[1] / tau[0]) * np.log(sigma[1] / sigma[0])
+    for axis in (0, 1):                               # trapezoid ends
+        np.moveaxis(w, axis, 0)[[0, -1]] *= .5
+    evidence = float(top + np.log(w.sum() * steps))
+    T, S = np.meshgrid(tau, sigma, indexing="ij")
+    keep = w > 1e-12 * w.max()
+    return dict(w=w[keep] / w[keep].sum(), tau=T[keep], sigma=S[keep], m=m[keep], v=v[keep], evidence=evidence)
+
+
+def person_level(fit, n, mean):
+    """Centre and spread of one person's level at every grid point."""
+    h = fit["tau"] ** 2 / (fit["tau"] ** 2 + fit["sigma"] ** 2 / n)
+    return h * mean + (1 - h) * fit["m"], np.sqrt((1 - h) * fit["tau"] ** 2 + (1 - h) ** 2 * fit["v"])
+
+
+def _quantile(w, x, q):
+    order = np.argsort(x)
+    return float(np.interp(q, np.cumsum(w[order]) - w[order] / 2, x[order]))
+
+
+def _summary(data, who, y):
+    g = data.group_by(who).agg(pl.len().alias("n"), pl.col(y).mean().alias("m"), ((pl.col(y) - pl.col(y).mean()) ** 2).sum().alias("ss")).sort(who)
+    return g[who].to_list(), g["n"].to_numpy().astype(float), g["m"].to_numpy(), g["ss"].to_numpy()
+
+
+def bayesian_persons(s, r, **_):
+    from .analyse import _done
+
+    y, who = s.number(r.outcome), s.person()
+    used, lost = s.complete(y, who)
+    data = used.select(pl.col(who).cast(pl.String), pl.col(y).cast(pl.Float64))
+    if not data[y].is_finite().all():
+        raise Refusal("The outcome must be finite.")
+    names, n, mean, ss = _summary(data, who, y)
+    k = len(n)
+    if not 4 <= k <= 500:
+        raise Refusal(f"Between 4 and 500 persons are needed; there are {k}.")
+    if n.sum() - k < 4 or ss.sum() <= 0:
+        raise Refusal("At least 4 repeated tests are needed to separate a person from the noise of one test.")
+    priors = (r.prior_mean, r.prior_mean_sd, r.prior_between_sd, r.prior_within_sd)
+    fit = hierarchy(n, mean, ss.sum(), *priors)
+    w, unit = fit["w"], s.columns[y]["unit"] or "units"
+    group = [f"Group average ({unit})", float(w @ fit["m"]), *(mixture(w, fit["m"], np.sqrt(fit["v"]), stats.norm.cdf, q) for q in (.025, .975))]
+    spreads = [[label, float(w @ fit[key]), _quantile(w, fit[key], .025), _quantile(w, fit[key], .975)]
+               for label, key in ((f"SD between persons ({unit})", "tau"), (f"SD of one test ({unit})", "sigma"))]
+    people = []
+    for name, count, average in zip(names, n, mean):
+        c, e = person_level(fit, count, average)
+        people.append([name, int(count), float(average), float(w @ c), *(mixture(w, c, e, stats.norm.cdf, q) for q in (.025, .975))])
+    new = np.sqrt(fit["v"] + fit["tau"] ** 2)
+    ahead = [["Level of a new person", *(mixture(w, fit["m"], new, stats.norm.cdf, q) for q in (.025, .975))],
+             ["One test of a new person", *(mixture(w, fit["m"], np.sqrt(new ** 2 + fit["sigma"] ** 2), stats.norm.cdf, q) for q in (.025, .975))]]
+
+    # Replicated data from the fitted model, against features that the model does not fit by construction.
+    rng, draws = np.random.Generator(np.random.PCG64(r.seed)), 1000
+    pick = rng.choice(len(w), draws, p=w)
+    owner = np.repeat(np.arange(k), n.astype(int))
+    levels = np.column_stack([rng.normal(*(q[pick] for q in person_level(fit, a, b))) for a, b in zip(n, mean)])
+    sheet = data.sort(who, y)[y].to_numpy()
+    many = n >= 3
+
+    def features(values, centre, sigma):
+        z = (values - centre) / sigma
+        out = [np.abs(z).max(), float(stats.skew(z))]
+        if many.sum() >= 2:
+            own = np.array([values[owner == i].std(ddof=1) for i in np.flatnonzero(many)])
+            out.append(own.max() / max(own.min(), 1e-300))
+        return out
+    seen, made = [], []
+    for i, g in enumerate(pick):
+        centre, sigma = levels[i][owner], fit["sigma"][g]
+        seen.append(features(sheet, centre, sigma))
+        made.append(features(rng.normal(centre, sigma), centre, sigma))
+    share = (np.array(made) >= np.array(seen)).mean(0)
+    replicated = [[label, float(v)] for label, v in zip(("Largest residual", "Skew of residuals", "Most against least variable person"), share)]
+    prior_sd = np.sqrt(rng.normal(size=4000) ** 2 * r.prior_between_sd ** 2 + rng.normal(size=4000) ** 2 * r.prior_within_sd ** 2)
+    observed = float(data[y].std())
+    prior_share = float((prior_sd >= observed).mean())
+    sensitive = []
+    for label, factor in (("Half the prior spread between persons", .5), ("Twice the prior spread between persons", 2.)):
+        other = hierarchy(n, mean, ss.sum(), r.prior_mean, r.prior_mean_sd, r.prior_between_sd * factor, r.prior_within_sd)
+        sensitive.append([label, float(other["w"] @ other["m"]), float(other["w"] @ other["tau"]), float(other["evidence"] - fit["evidence"] - np.log(factor))])
+    cautions = ["Ranges are 95% posterior ranges. They depend on the priors you gave and on normal, independent errors."]
+    if any(v < .01 or v > .99 for _, v in replicated):
+        cautions.insert(0, "The data show a feature that this model rarely produces. Look at the model checks before using the ranges.")
+    if prior_share < .01 or prior_share > .99:
+        cautions.insert(0, "The observed spread is far from what your priors expect. Check the units and the priors.")
+    if max(abs(row[2] / spreads[0][1] - 1) for row in sensitive) > .2:
+        cautions.append("The spread between persons depends on its prior: halving or doubling the prior moves it by more than 20%.")
+    return _done(f"Persons differ with an SD of {spreads[0][1]:.3g} {unit}, 95% range {spreads[0][2]:.3g} to {spreads[0][3]:.3g}. One test varies by {spreads[1][1]:.3g} {unit}.",
+                 [_table("Group and spread", ["Quantity", "Posterior mean", "Low 95%", "High 95%"], [group, *spreads]),
+                  _table(f"Each person ({unit})", ["Person", "Tests", "Own average", "Estimate", "Low 95%", "High 95%"], people),
+                  _table(f"Someone new ({unit})", ["Quantity", "Low 95%", "High 95%"], ahead),
+                  _table("Other priors", ["Prior", "Group average", "SD between persons", "Log evidence against yours"], sensitive)],
+                 lost, cautions, [dict(name="Share of model replications at least as extreme as the data", rows=replicated),
+                                  dict(name="Share of prior draws with at least the observed spread", rows=[[prior_share]])],
+                 persons=k, model_version="normal-hierarchy-grid/1")
+
+
+# missing outcomes --------------------------------------------------------------------------------------
+
+def rubin(estimate, variance, complete_df):
+    """Pooled estimate, its SE and degrees of freedom (Barnard and Rubin 1999)."""
+    m, q, u, b = len(estimate), estimate.mean(), variance.mean(), estimate.var(ddof=1)
+    total = u + (1 + 1 / m) * b
+    lam = (1 + 1 / m) * b / total
+    seen = (complete_df + 1) / (complete_df + 3) * complete_df * (1 - lam)
+    df = seen if lam < 1e-12 else 1 / (lam ** 2 / (m - 1) + 1 / seen)
+    return float(q), float(np.sqrt(total)), float(df), float(lam)
+
+
+def missing_outcomes(s, r, tick=lambda f: None):
+    from .analyse import _done
+
+    y, by, who = s.number(r.outcome), s.category(r.by, 2), s.person()
+    before = [s.number(c) for c in r.known_before]
+    if len({y, by, who, *before}) < 3 + len(before):
+        raise Refusal("Use each column once.")
+    frame = s.frame.select(who, by, *before, y)
+    used = frame.drop_nulls([who, by, *before]).sort(who)
+    lost = len(frame) - len(used)
+    if used[who].is_duplicated().any():
+        raise Refusal("Give one row per person, also for persons whose outcome is missing.")
+    group = used[by].cast(pl.String).to_numpy()
+    levels = sorted(set(group))
+    if len(levels) != 2 or r.shifted_group not in levels:
+        raise Refusal("Two groups are needed, and the shifted group must be one of them.")
+    value = used[y].cast(pl.Float64).to_numpy()
+    here = np.isfinite(value)
+    side = (group == levels[1]).astype(float)
+    n, gaps = len(value), int((~here).sum())
+    X = np.column_stack([np.ones(n), side, *((c := used[b].to_numpy().astype(float)) - c.mean() for b in before)])
+    p = X.shape[1]
+    if not np.isfinite(X).all() or np.linalg.matrix_rank(X[here]) < p:
+        raise Refusal("The columns known before must be finite and carry different information.")
+    if min((here & (side == g)).sum() for g in (0, 1)) < max(10, p + 5):
+        raise Refusal(f"Each group needs at least {max(10, p + 5)} persons with an outcome.")
+    moved = ~here & (group == r.shifted_group)
+    if not moved.any():
+        raise Refusal(f"Nobody in {r.shifted_group} has a missing outcome, so there is nothing to shift.")
+    if gaps > .5 * n:
+        raise Refusal("More than half of the outcomes are missing. The answer would come from the model, not from the data.")
+    q, R = np.linalg.qr(X[here])
+    coef = linalg.solve_triangular(R, q.T @ value[here])
+    df = here.sum() - p
+    rss = float(((value[here] - X[here] @ coef) ** 2).sum())
+    if rss <= 1e-20 * max(1, float((value[here] ** 2).sum())):
+        raise Refusal("The outcome does not vary around the model.")
+    rng = np.random.Generator(np.random.PCG64(r.seed))
+    sets = np.tile(np.where(here, value, 0.), (r.imputations, 1))
+    for i in range(r.imputations):
+        sigma = np.sqrt(rss / rng.chisquare(df))
+        beta = coef + sigma * linalg.solve_triangular(R, rng.normal(size=p))
+        sets[i, ~here] = X[~here] @ beta + rng.normal(0, sigma, gaps)
+    pinv = np.linalg.pinv(X)
+    unit_var = float((pinv[1] ** 2).sum())
+
+    def pooled(shift):
+        full = sets + shift * moved
+        b = full @ pinv.T
+        res = ((full - b @ X.T) ** 2).sum(1) / (n - p)
+        est, se, v, lam = rubin(b[:, 1], res * unit_var, n - p)
+        t = stats.t.ppf(.975, v)
+        return est, est - t * se, est + t * se, float(2 * stats.t.sf(abs(est) / se, v)), lam
+    rows = [[float(d), *pooled(d)[:4]] for d in np.linspace(0, r.largest_shift, 11)]
+    base, share = rows[0], pooled(0)[4]
+
+    def verdict(row):
+        return 0 if row[2] <= 0 <= row[3] else np.sign(row[1])
+    turned = next((i for i, row in enumerate(rows) if verdict(row) != verdict(base)), None)
+    tip = None
+    if turned is not None:
+        low, high = rows[turned - 1][0], rows[turned][0]
+        for _ in range(50):
+            mid = (low + high) / 2
+            low, high = (mid, high) if verdict([mid, *pooled(mid)]) == verdict(base) else (low, mid)
+        tip = float(high)
+        tick(1)
+    unit = s.columns[y]["unit"] or "units"
+    more = (f"The conclusion changes once the unseen values in {r.shifted_group} are {tip:.3g} {unit} away from what the model expects."
+            if tip is not None else f"The conclusion stays the same up to a shift of {r.largest_shift:.3g} {unit}.")
+    seen = [[str(v), int((group == v).sum()), int((~here & (group == v)).sum())] for v in levels]
+    return _done(f"{levels[1]} minus {levels[0]}: {base[1]:.3g} {unit}, 95% interval {base[2]:.3g} to {base[3]:.3g}, if the missing values follow the observed pattern. {more}",
+                 [_table(f"Difference for each assumed shift ({unit})", ["Shift of unseen values", "Difference", "Low 95%", "High 95%", "p"], rows),
+                  _table("Who is missing", [by, "Persons", "Without an outcome"], seen)],
+                 lost, ["The data cannot tell which shift is true. Judge whether the tipping shift is believable.",
+                        "Imputation assumes a linear model with normal errors and one slope for both groups."],
+                 [dict(name="Share of the uncertainty that comes from missing values", rows=[[share]])],
+                 persons=n, tipping_shift=tip, model_version="mi-delta/1")
+
+
+# spread of responses -----------------------------------------------------------------------------------
+
+def response_spread(s, r, **_):
+    from .analyse import _done, _normal_p
+
+    y, by, who = s.number(r.change), s.category(r.by, 2), s.person()
+    used, lost = s.complete(y, by, who)
+    if used[who].is_duplicated().any():
+        raise Refusal("Give one change per person.")
+    group = used[by].cast(pl.String).to_numpy()
+    levels = sorted(set(group))
+    if len(levels) != 2 or r.without not in levels:
+        raise Refusal("Two groups are needed, and one of them must be the group without the treatment.")
+    treated = next(v for v in levels if v != r.without)
+    value = used[y].to_numpy().astype(float)
+    a, b = value[group == r.without], value[group == treated]
+    if min(len(a), len(b)) < 10:
+        raise Refusal(f"Each group needs at least 10 persons; there are {len(a)} and {len(b)}.")
+    va, vb = a.var(ddof=1), b.var(ddof=1)
+    if min(va, vb) <= 0:
+        raise Refusal("The changes in a group do not vary.")
+
+    def limits(v, n):
+        return (n - 1) * v / stats.chi2.ppf(.975, n - 1), (n - 1) * v / stats.chi2.ppf(.025, n - 1)
+    (la, ua), (lb, ub) = limits(va, len(a)), limits(vb, len(b))
+    gap = vb - va
+    low, high = gap - np.sqrt((vb - lb) ** 2 + (ua - va) ** 2), gap + np.sqrt((ub - vb) ** 2 + (va - la) ** 2)
+    root = [float(np.sign(v) * np.sqrt(abs(v))) for v in (gap, low, high)]
+    unit = s.columns[y]["unit"] or "units"
+    if root[1] > 0:
+        reading = f"Responses to {treated} truly vary between persons: SD {root[0]:.3g} {unit}, 95% interval {root[1]:.3g} to {root[2]:.3g}."
+    elif root[2] < r.smallest:
+        reading = f"Responses to {treated} vary by less than {r.smallest:.3g} {unit} between persons (upper limit {max(root[2], 0):.3g})."
+    else:
+        reading = f"Unclear whether persons respond differently to {treated}: SD {root[0]:.3g} {unit}, 95% interval {root[1]:.3g} to {root[2]:.3g}."
+    normal = [_normal_p(a), _normal_p(b)]
+    cautions = ["A negative value means the changes varied more without the treatment. It is kept, not set to zero.",
+                "This is spread between persons in one period. It does not say who responds, and it needs groups formed by chance.",
+                "A different error of measurement or attendance in one group looks the same as a varying response."]
+    if any(p is not None and p < .05 for p in normal):
+        cautions.insert(0, "The changes are not normally spread in a group. The interval for a spread relies on that, so it may be wrong here.")
+    return _done(reading, [_table(f"Spread of the response ({unit})", ["SD of responses", "Low 95%", "High 95%", "Smallest that matters"], [[*root, r.smallest]]),
+                           _table("Groups", [by, "Persons", "Mean change", "SD of change"], [[g, len(v), float(v.mean()), float(v.std(ddof=1))] for g, v in ((r.without, a), (treated, b))])],
+                 lost, cautions, [dict(name="Normal spread in each group (Shapiro-Wilk p)", rows=[normal])], persons=len(value), model_version="sd-ir-mover/1")
+
+
+REQUESTS = Interrupted | BayesianPersons | MissingOutcomes | ResponseSpread
+METHODS = dict(interrupted=interrupted, bayesian_persons=bayesian_persons, missing_outcomes=missing_outcomes, response_spread=response_spread)
+TITLES = dict(interrupted="One series before and after a change", bayesian_persons="Bayesian levels of persons",
+              missing_outcomes="Missing outcomes, stress-tested", response_spread="Do responses really differ")
