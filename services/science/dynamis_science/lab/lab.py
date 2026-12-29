@@ -175,8 +175,60 @@ class SummaryStep(Request):
     run: ResultSummary
 
 
+class ResultTable(Request):
+    """One whole result table of an earlier analysis, with the type, role and unit of every column that is passed on."""
+    source: int = Field(strict=True, ge=1, le=5)
+    table: int = Field(strict=True, ge=1, le=20)
+    columns: dict[str, sheets.Column] = Field(min_length=1, max_length=40)
+
+
+class TableStep(Request):
+    """Any analysis, run on a result table of an earlier step instead of on the sheet."""
+    sheet: str = Field(min_length=1, max_length=128)
+    input: ResultTable
+    run: analyse.Analyse.model_fields["run"].annotation = Field(discriminator="method")
+
+
+def table_port(step, parent, result, tick):
+    """The declared columns must match what the earlier step produced. Nothing is converted or guessed."""
+    port = step.input
+    if step.sheet != parent.sheet:
+        raise Refusal("Use the same frozen sheet as the numerical source.")
+    if port.table > len(result["tables"]):
+        raise Refusal(f"Step {port.source} has {len(result['tables'])} tables.")
+    table = result["tables"][port.table - 1]
+    if missing := sorted(set(port.columns) - set(table["head"])):
+        raise Refusal(f"{table['title']} has no column {missing[0]!r}.")
+    kinds = dict(number=(int, float), integer=(int, float), category=str, boolean=bool)
+    data, fields = {}, {}
+    for name, column in port.columns.items():
+        if table["head"].count(name) > 1 or column.type not in kinds:
+            raise Refusal(f"{name} cannot be passed on: a column needs a name of its own and a type of number, integer, category or boolean.")
+        at = table["head"].index(name)
+        values = [row[at] for row in table["rows"]]
+        known = [v for v in values if v is not None]
+        if (any(not isinstance(v, kinds[column.type]) or column.type != "boolean" and isinstance(v, bool) for v in known)
+                or column.type == "integer" and any(v != int(v) for v in known)):
+            raise Refusal(f"{name} does not hold values of the type {column.type}.")
+        written = name[name.rfind("(") + 1:-1] if name.endswith(")") else None
+        if written in sheets.QUANTITY and column.unit != written:
+            raise Refusal(f"{name} is in {written}, so that must be its unit.")
+        data[name] = pl.Series(name, values, dtype=sheets.POLARS[column.type], strict=False)
+        fields[name] = column.model_dump()
+    frame = pl.DataFrame(data)
+    if len(frame) < 2:
+        raise Refusal("A later analysis needs a table with at least two rows.")
+    out = analyse.run(frame, fields, step.run, tick)
+    out["figure"] = None        # figures read the sheet, and these rows are not in it
+    out["cautions"].append(f"The rows are results of step {port.source}, not new observations. Their own uncertainty is not carried into this step.")
+    return dict(sheet=step.sheet, sheet_name=result["sheet_name"], origin=result["origin"],
+                method=step.run.method, request=step.model_dump(mode="json"), **out)
+
+
 def summarize_port(step, parent, result, columns, tick):
     """Consume only typed same-revision results. No inferred subjects or independent-sample intervals."""
+    if isinstance(parent, TableStep):
+        raise Refusal("Pass on the result table itself.")
     port = step.run.port
     method = parent.run.method
     if step.sheet != parent.sheet:
@@ -219,7 +271,7 @@ def summarize_port(step, parent, result, columns, tick):
 class Workflow(Request):
     """Run an ordered set of reviewed analyses on frozen sheet revisions and preserve the handoff."""
     question: str = Field(min_length=5, max_length=500)
-    steps: list[analyse.Analyse | SummaryStep] = Field(min_length=1, max_length=6)
+    steps: list[analyse.Analyse | SummaryStep | TableStep] = Field(min_length=1, max_length=6)
     handoff: str = Field(default="", max_length=1500)
     links: list[EvidenceLink] | None = Field(default=None, min_length=1, max_length=6)
 
@@ -1209,7 +1261,7 @@ class Lab:
         # Preserve exact inputs and outputs together. A refused node publishes nothing.
         outputs, tables, cautions = [], [], []
         graph, results = [], []
-        numerical = any(isinstance(step, SummaryStep) for step in r.steps)
+        numerical = any(isinstance(step, (SummaryStep, TableStep)) for step in r.steps)
         if r.links is not None:
             if len(r.links) != len(r.steps):
                 raise Refusal("Assign one evidence record to each analysis.")
@@ -1222,11 +1274,13 @@ class Lab:
             tick(index/len(r.steps))
             def progress(f):
                 tick((index+f)/len(r.steps))
-            if isinstance(step, SummaryStep):
-                source = step.run.source-1
+            port = step.run if isinstance(step, SummaryStep) else getattr(step, "input", None)
+            if port:
+                source = port.source-1
                 if source >= index or r.links is None or source+1 not in r.links[index].requires:
                     raise Refusal("Declare the earlier numerical source as a dependency.")
-                out = summarize_port(step, r.steps[source], results[source], self.sheet(step.sheet)[1], progress)
+                out = (table_port(step, r.steps[source], results[source], progress) if isinstance(step, TableStep) else
+                       summarize_port(step, r.steps[source], results[source], self.sheet(step.sheet)[1], progress))
             else:
                 if step.run.method not in analyse.RUN:
                     raise Refusal("Choose a supported research analysis for each workflow step.")
@@ -1239,9 +1293,9 @@ class Lab:
                 # Include upstream receipts so a change invalidates every descendant.
                 node = dict(step=index+1, method=step.run.method, revision=step.sheet,
                             handoff=link.model_dump(), dependencies=[graph[j-1]["receipt"] for j in link.requires])
-                if isinstance(step, SummaryStep):
-                    node["input"] = dict(source=step.run.source, port=step.run.port,
-                                         receipt=graph[step.run.source-1]["receipt"])
+                if port:
+                    node["input"] = dict(source=port.source, port=port.port if isinstance(step, SummaryStep) else results[source]["tables"][port.table-1]["title"],
+                                         receipt=graph[port.source-1]["receipt"])
                 payload = dict(node=node, analysis={k:v for k,v in out.items() if k not in ("digest","environment")})
                 node["receipt"] = hashlib.sha256(canonical(payload).encode()).hexdigest()
                 graph.append(node)
