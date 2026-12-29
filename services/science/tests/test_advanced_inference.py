@@ -5,7 +5,7 @@ import pytest
 import statsmodels.api as sm
 from scipy import stats
 
-from dynamis_science.lab import experiment, inference
+from dynamis_science.lab import analyse, experiment, inference
 from dynamis_science.lab.response import Refusal
 from scripts.qualify_general import ask
 from scripts.qualify_inference import registered
@@ -143,3 +143,33 @@ def test_factorial_effects_match_robust_regression():
     ref = sm.OLS(y, np.column_stack([np.ones(24), a, b, a * b, np.array(blocks) == "b"]).astype(float)).fit(cov_type="HC3", use_t=True)
     assert [mean, low, high, p] == pytest.approx([ref.params[1], *ref.conf_int()[1], ref.pvalues[1]], rel=1e-8)
     assert extras[0]["rows"][1][1:5] == pytest.approx([ref.params[3], *ref.conf_int()[3], ref.pvalues[3]], rel=1e-8)
+
+
+def test_hidden_cause_formula_equals_the_regression_that_measured_it():
+    rng = np.random.default_rng(21)
+    n = 60
+    x, u = rng.normal(size=n), rng.normal(size=n)
+    d = x + .8 * u + rng.normal(size=n)
+    y = d + x + 1.5 * u + rng.normal(size=n)
+
+    def fit(y, *columns):
+        X = np.column_stack([np.ones(n), *columns])
+        q = np.linalg.lstsq(X, y, rcond=None)[0]
+        rss = ((y - X @ q) ** 2).sum()
+        return q[1], np.sqrt(rss / (n - X.shape[1]) * np.linalg.inv(X.T @ X)[1, 1]), rss
+    short, long = fit(y, d, x), fit(y, d, x, u)
+    of_y, of_d = 1 - long[2] / short[2], 1 - fit(d, x, u)[2] / fit(d, x)[2]
+    assert inference.shifted(short[0], short[1], n - 3, of_y, of_d) == pytest.approx(long[:2])
+    frame = pl.DataFrame(dict(who=[f"P{i}" for i in range(n)], y=y, dose=d, x=x))
+    columns = {c: dict(type="category" if c == "who" else "number", role="subject" if c == "who" else None, unit=None) for c in frame.columns}
+
+    def ask(frame, **run):
+        return analyse.run(frame, columns, analyse.Analyse(sheet="s", run=run).run)["tables"]
+    out = ask(frame, method="hidden_cause", outcome="y", exposure="dose", equal=["x"], compare_with="x")
+    unsure, gone = (v / 100 for v in out[1]["rows"][0])
+    assert out[0]["rows"][0][0] == pytest.approx(short[0])
+    assert inference.shifted(short[0], short[1], n - 3, gone, gone)[0] == pytest.approx(0, abs=1e-9)
+    moved, wide = inference.shifted(short[0], short[1], n - 3, unsure, unsure)
+    assert moved - stats.t.ppf(.975, n - 4) * wide == pytest.approx(0, abs=1e-9)
+    with pytest.raises(Refusal, match="one row per person"):
+        ask(pl.concat([frame, frame]), method="hidden_cause", outcome="y", exposure="dose", equal=["x"], compare_with="x")
