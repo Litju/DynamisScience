@@ -226,9 +226,9 @@ const kindOf = values => { const known = values.filter(v => v !== null); return 
 function takeTable(k) { const t = port.tables[k]; port.table = k; port.columns = Object.fromEntries(t.head.map((h, i) => { const unit = /\(([^()]*)\)$/.exec(h)?.[1]; return [h, {type: kindOf(t.rows.map(r => r[i])), role: null, unit: START.units.includes(unit) ? unit : null}]; })); }
 const portPanel = () => `<div class="rule"><h2>Use a result table of step ${port.source}</h2>
   <label>Table<select data-port-table>${pick(port.tables.map((t, i) => [i, t.title]), port.table)}</select></label>
-  ${Object.entries(port.columns).map(([c, x]) => `<fieldset><legend>${esc(c)}, ${esc(x.type)}</legend>
+  <details><summary>Roles and units of ${many(Object.keys(port.columns).length, 'column')}</summary>${Object.entries(port.columns).map(([c, x]) => `<fieldset><legend>${esc(c)}, ${esc(x.type)}</legend>
     <label>Role<select data-port-role="${esc(c)}">${pick(['subject', 'time', 'group', 'outcome'].map(v => [v, human(v)]), x.role, 'none')}</select></label>
-    ${numeric([c, x]) ? `<label>Unit<input list="units" autocomplete="off" data-port-unit="${esc(c)}" value="${esc(x.unit || '')}"></label>` : ''}</fieldset>`).join('')}
+    ${numeric([c, x]) ? `<label>Unit<input list="units" autocomplete="off" data-port-unit="${esc(c)}" value="${esc(x.unit || '')}"></label>` : ''}</fieldset>`).join('')}</details>
   <p class="fine">Choose a method below, then add it as a step. It reads this table, not the sheet.</p>
   <button class="quiet" data-wf="unport">Cancel</button></div>`;
 const resultPorts = {
