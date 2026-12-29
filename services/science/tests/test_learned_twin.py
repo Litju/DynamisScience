@@ -42,6 +42,18 @@ def dense(model, p, rows, doses, extra=()):
     return K
 
 
+def test_a_draw_lost_to_rounding_gets_no_weight_and_changes_no_other():
+    model, _, _, p = small(1)
+    lost = p.copy()
+    lost[model.names.index("level")], lost[model.names.index("state")] = 12, -60
+    lost[[i for i, n in enumerate(model.names) if n.startswith("noise")]] = -60
+    with pytest.raises(np.linalg.LinAlgError):
+        model.evaluate(lost[None], parts=True)
+    alone = model.evaluate(p[None])[0]
+    together = model.evaluate(np.stack([p, lost, p]))
+    assert together[0] == together[2] == pytest.approx(alone, abs=1e-12) and together[1] == -1e12
+
+
 @pytest.mark.parametrize("kind", [0, 1, 2, 3])
 def test_likelihood_and_forecast_match_the_full_joint_normal(kind):
     model, rows, doses, p = small(kind)
