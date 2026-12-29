@@ -315,8 +315,17 @@ A column can be marked as **protocol** (device, surface, test version). Values f
 | Registered experiments | Verified on synthetic data | Real experiments; blocks, carry-over |
 | Critical power, W′ | Verified against R; coverage measured on synthetic data | Real maximal efforts |
 | Several outcomes in one model, effects that differ by group | Partial | Built for up to three outcomes and two groupings. Not qualified for more than two groups; no real data, no independent review |
+| Yes/no outcomes and rates, three or more conditions, combining studies | Error rates measured on fresh synthetic seeds; all pass | Independent review; real tables |
+| Resampled difference (`resample`) | Verified; **failed for skewed values in small groups** (coverage 0.927) | At least 50 persons a group when values are skewed |
+| Change after a known date, Bayesian levels, missing outcomes, spread of response | Error rates measured on fresh synthetic seeds; all pass | Real records |
+| Strength a hidden cause would need (`hidden_cause`) | Verified against the full regression | Judgement of a person about real causes |
+| Blocked and factorial experiments | Verified; ranges wider than needed under 50 persons | Real experiments |
+| Curves lined up at events, several sensors in one estimate, device drift | Error rates measured on fresh synthetic seeds; all pass | Real devices |
+| Timetable, cheap and accurate runs together, what drives an outcome, value of measuring | The timetable matches every one of 2000 full searches; the rest pass on fresh synthetic seeds | A model that is itself qualified. The answer is only as good as its inputs |
+| Endurance capacity (`capacity`) | Coverage 0.934 to 0.956 on fresh synthetic seeds | Real maximal efforts |
 | Heart-rate variability | Researched only (evidence-methods §4) | Own data and qualification |
-| Force–time curves, video, wearables | Researched only (§6) | Separate modality issues |
+| Force–time curves | Comparison and lining up verified on synthetic curves | Real recordings |
+| Video and wearables | Any exported column can be used as a sheet; no device is supported by name | Device files with permission |
 | Neural ODEs, physics-informed networks | Rejected for now: need far more data or a trusted governing equation | — |
 | Acute:chronic workload ratio, injury risk, readiness score, automatic optimum | Rejected | — |
 

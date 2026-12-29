@@ -12,6 +12,7 @@ To reproduce a result, keep the sheet revision, units, protocol and method reque
 | [preservation.md](preservation.md) | What happened to each earlier branch, issue and component |
 | [use-cases.md](use-cases.md) | The questions performance staff ask, and what the lab does about each |
 | [robustness.md](robustness.md) | Every failed check, whether it repeats, and what the app refuses or warns about |
+| [build-and-move.md](build-and-move.md) | Building, backing up, moving to another computer, and the merge order |
 | [acceptance-matrix.md](acceptance-matrix.md) | The 58 open issues: where each one is built, how it is checked, and what it still needs |
 | [design.md](design.md) | The design language: colour, type, and the rules every chart follows |
 | [concept/index.html](concept/index.html) | The first mock-up, with an invented squad; opens in a browser, nothing to install |
