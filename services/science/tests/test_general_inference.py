@@ -8,8 +8,9 @@ from scipy import stats
 from statsmodels.stats.anova import AnovaRM
 from statsmodels.stats.meta_analysis import combine_effects
 
+from dynamis_science.lab import analyse
 from dynamis_science.lab.response import Refusal
-from scripts.qualify_general import ask
+from scripts.qualify_general import COLUMNS, ask
 
 
 def test_rates_and_odds_match_statsmodels_and_a_two_by_two_table():
@@ -80,6 +81,8 @@ def test_resampling_reproduces_and_agrees_with_scipy():
     frame = pl.DataFrame(dict(who=np.arange(45).astype(str), g=["A"] * 20 + ["B"] * 25, y=np.r_[a, b]))
     run = dict(method="resample", outcome="y", by="g", draws=19999, seed=9)
     row = ask(frame, **run)[0]["rows"][0]
+    out = analyse.run(frame, {c: COLUMNS[c] for c in frame.columns}, analyse.Analyse(sheet="s", run=run).run)
+    assert any("8% false alarms" in c for c in out["cautions"])
     assert row == ask(frame.sample(fraction=1, shuffle=True, seed=1), **run)[0]["rows"][0]
     ref = stats.permutation_test((a, b), lambda u, v, axis: stats.ttest_ind(v, u, equal_var=False, axis=axis).statistic, vectorized=True, n_resamples=19999, rng=5).pvalue
     assert row[4] == pytest.approx(ref, abs=5 * np.sqrt(2) * row[5])

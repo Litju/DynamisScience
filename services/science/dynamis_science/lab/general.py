@@ -211,6 +211,8 @@ def resample(s, r, tick=lambda f: None):
     cautions = [NOT_CAUSAL, "Persons are resampled, never rows. The test asks whether the means differ, also when the spreads do."]
     if len(persons) < len(used):
         cautions.append("Several rows of one person were averaged first.")
+    if min(len(a), len(b)) < 50:       # registered miss, docs/lab/general-protocol.md
+        cautions.append("Small groups: with strongly skewed values in groups of 16 and 24, this test gave 8% false alarms at the 5% limit and its interval held the true difference 92.7% of the time. Read a borderline result as unclear.")
     if (p < .05) != (low > 0 or high < 0):
         cautions.insert(0, "The test and the interval disagree at the 5% limit. Treat the result as unclear.")
     return _done(f"{levels[1]} minus {levels[0]}: {gap:.4g} {unit}, 95% interval {low:.4g} to {high:.4g}, p {p:.3g}.",

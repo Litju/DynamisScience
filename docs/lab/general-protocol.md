@@ -15,3 +15,17 @@ Written before any confirmation seed is evaluated. Development seeds are 2100000
 * **Acceptance.** Coverage from 0.93 to 0.97. Rejection from 0.03 to 0.07. Refusals at most 1%. A miss is kept, reported and written into the method's restriction.
 
 These are synthetic designs. They say nothing about real athletes.
+
+## Confirmation result
+
+Code frozen at `bf92b5b` before the first confirmation seed. 2000 replicates each, no refusals.
+
+| Mechanism | Coverage (MCSE) | Rejection at 5% (MCSE) | Bias | Verdict |
+| --- | --- | --- | --- | --- |
+| binary | 0.964 (0.004) | | -0.001 | Pass |
+| count | 0.939 (0.005) | | -0.001 | Pass |
+| conditions | | 0.0435 (0.005) | | Pass |
+| skewed | **0.927** (0.006) | **0.0805** (0.006) | -0.012 | **Miss** |
+| studies | 0.949 (0.005), spread 0.944 (0.005) | | 0.000 | Pass |
+
+The miss stays. `resample` is not qualified for strongly skewed values in small groups. The method now says so whenever a group has fewer than 50 persons. The acceptance limits were not changed and no replacement was tuned on these seeds.
