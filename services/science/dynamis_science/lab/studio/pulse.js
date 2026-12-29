@@ -56,7 +56,7 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
   });
   function controls() {
     const q = run.request;
-    const range = (key, title, lo, hi) => `<label><span>${title} <output>${q[key]}</output></span>
+    const range = (key, title, lo, hi) => `<label><span>${title} <small class="hint">${q[key]}</small></span>
       <input type="range" aria-label="${title}" min="${lo}" max="${hi}" value="${q[key]}" data-pulse-field="${key}"></label>`;
     return `<h2>Study</h2><div class="plans">${Object.entries(views).filter(([k]) => k !== 'velocity' || q.velocity).map(([k,v]) =>
       `<button data-pulse-view="${k}" aria-pressed="${k===view}">${v}</button>`).join('')}</div>
@@ -78,7 +78,7 @@ function PulseStudy({post, show, esc, tell, draw, work, active}) {
       ${history.length ? `<label><span>Frozen studies</span><select data-pulse-field="run" aria-label="Frozen studies"><option value="">Reopen…</option>${history.map(h=>`<option value="${esc(h.digest)}" ${h.digest===run.digest?'selected':''}>v${h.version} · ${esc(h.digest.slice(0,10))}</option>`).join('')}</select></label>`:''}</div>`;
   }
   document.addEventListener('input', e => {
-    if (e.target.type === 'range' && e.target.dataset.pulseField) e.target.closest('label').querySelector('output').value=e.target.value;
+    if (e.target.type === 'range' && e.target.dataset.pulseField) e.target.closest('label').querySelector('.hint').value=e.target.value;
   });
   function screen() {
     if (!run) return {say:'<h1 class="big">Synthetic twin study</h1><p>Preview the model with synthetic observations.</p><button class="go" data-at="pulse">Load study</button>',panel:''};

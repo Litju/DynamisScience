@@ -41,3 +41,20 @@ test('Measurement schedules distinguish net value from the information ceiling',
   const html = render('measurement_value',[[0,0,0,0,0,0],[1,2,.5,1.5,2.01,.02]],[[6,4,65536,1]]);
   assert.match(html,/Perfect information gain 4.*One reading.*Net value after cost.*<b>1.5<small>.*simulation SE 0.02/);
 });
+
+test('A hint inside a label does not take the label away from its field',()=>{
+  for (const file of ['live.js','pulse.js','research.js','studio.js'])
+    for (const label of read(file).match(/<label[\s\S]*?<\/label>/g)) assert.doesNotMatch(label,/<(output|button|meter|progress)\b/,file);
+});
+
+test('Every listener of the data page can reach the page state',()=>{
+  const source=read('research.js');
+  assert.doesNotMatch(source.slice(source.lastIndexOf('})().catch(')),/addEventListener/);
+});
+
+test('No chart of the future is split at the usual level',()=>{
+  const source=read('studio.js'), terrain=source.slice(source.indexOf('function terrain('),source.indexOf('SCENES.twin'));
+  assert.doesNotMatch(source,/below (their )?own usual/);
+  assert.match(terrain,/tint: ABOVE, cut: 0,/);
+  assert.doesNotMatch(terrain,/>= 0 \? ABOVE/);
+});
