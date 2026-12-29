@@ -104,3 +104,20 @@ def test_a_registration_cannot_be_changed_and_everything_replays(tmp_path):
     assert lab.call("export", dict(digest=out["digest"], path=str(tmp_path / "e.zip")))["objects"] == 3
     with pytest.raises(Refusal, match="registration is in W"):
         lab.call("analyse_experiment", ask | dict(sheet=lab.call("change_sheet", dict(sheet=sheet, steps=[dict(do="convert", column="power", to="kW")]))["digest"]))
+
+
+def test_registered_parallel_contrast_uses_frozen_order_and_provider():
+    request = GROUPS | dict(conditions=["Heat", "Cool"])
+    plan = dict(request=request) | ex.register(ex.RegisterExperiment(**request))
+    frame = fill(plan, 7., np.random.default_rng(994), between=2.)
+    output = ex.analyse(plan, frame, COLUMNS, ASK, FUTURE)
+    samples = [frame.filter(pl.col("given") == group)["power"].to_numpy() for group in request["conditions"]]
+    ref = stats.ttest_ind(samples[1], samples[0], equal_var=False)
+    ci = ref.confidence_interval()
+    assert output["tables"][0]["rows"][0][1:5] == pytest.approx(
+        [samples[1].mean()-samples[0].mean(), ci.low, ci.high, ref.pvalue], abs=1e-10)
+    assert [p["reference"]["method"] for p in output["providers"]] == [
+        "contrast.independent", "descriptive.mean_interval", "descriptive.mean_interval"]
+    assert output["providers"][0]["levels"] == request["conditions"]
+    reverse = ex.analyse(plan, frame.reverse(), COLUMNS, ASK, FUTURE)
+    assert reverse["providers"] == output["providers"]
