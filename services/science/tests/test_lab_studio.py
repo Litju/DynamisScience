@@ -2,6 +2,8 @@
 import base64
 import http.client
 import json
+import shutil
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -206,3 +208,10 @@ def test_a_model_is_fitted_kept_asked_and_checked_from_the_page(served):
     preview = research(ask, do="ask", capability="project_model", request=request)
     out = research(ask, do="ask", keep=True, capability="project_model", request=request, preview=preview["preview"])
     assert out["tables"][2]["title"].startswith("What the uncertainty") and [c["plan"] for c in out["curves"]] == ["As usual", "Less"] and research(ask, do="start")["plans"][0]["digest"] == out["digest"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node is not on this computer")
+@pytest.mark.parametrize("name", ["studio_analysis", "studio_fallback"])
+def test_the_pages_pass_their_own_checks(name):
+    done = subprocess.run(["node", "--test", str(Path(__file__).with_name(f"{name}.cjs"))], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert done.returncode == 0, done.stdout[-3000:]

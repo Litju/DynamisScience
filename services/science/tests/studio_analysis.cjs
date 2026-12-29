@@ -51,3 +51,10 @@ test('Every listener of the data page can reach the page state',()=>{
   const source=read('research.js');
   assert.doesNotMatch(source.slice(source.lastIndexOf('})().catch(')),/addEventListener/);
 });
+
+test('No chart of the future is split at the usual level',()=>{
+  const source=read('studio.js'), terrain=source.slice(source.indexOf('function terrain('),source.indexOf('SCENES.twin'));
+  assert.doesNotMatch(source,/below (their )?own usual/);
+  assert.match(terrain,/tint: ABOVE, cut: 0,/);
+  assert.doesNotMatch(terrain,/>= 0 \? ABOVE/);
+});
