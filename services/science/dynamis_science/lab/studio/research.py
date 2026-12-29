@@ -9,7 +9,7 @@ import numpy as np
 import polars as pl
 from pydantic import TypeAdapter
 
-from .. import analyse, brief, engines, experiment, models, search, sheets
+from .. import analyse, brief, engines, experiment, extensions, models, search, sheets
 from ..lab import presentation
 from ..response import Refusal
 from ..sheets import rows
@@ -32,7 +32,7 @@ def start(lab) -> dict:
     plans = sorted((dict(digest=e["digest"], at=e["created_at"], kind=kind, name=e["name"][len(prefix):]) for prefix, kind in (("projection/", "project_model"), ("search/", "search_plans")) for e in lab.store.history(prefix)[:50]), key=lambda p: p["at"], reverse=True)
     return dict(sheets=out, results=results, models=kept, plans=plans, experiments=[dict(digest=e["digest"], at=e["created_at"], name=e["name"][len("experiment/"):]) for e in lab.store.history("experiment/")], outcomes=[dict(digest=e["digest"], at=e["created_at"], name=e["name"][len("outcome/"):]) for e in lab.store.history("outcome/")[:50]],
                 briefs=[dict(digest=e["digest"], at=e["created_at"], name=e["name"][len("brief/"):]) for e in lab.store.history("brief/")], write=brief.WriteBrief.model_json_schema(),
-                register=experiment.RegisterExperiment.model_json_schema(), judge=experiment.AnalyseExperiment.model_json_schema(), fit=models.FitModel.model_json_schema(), project=models.ProjectModel.model_json_schema(), search=search.SearchPlans.model_json_schema(), steps=TypeAdapter(sheets.Step).json_schema(), methods=analyse.Analyse.model_json_schema(), units=sorted(sheets.QUANTITY), engines=engines.status())
+                register=experiment.RegisterExperiment.model_json_schema(), judge=experiment.AnalyseExperiment.model_json_schema(), fit=models.FitModel.model_json_schema(), project=models.ProjectModel.model_json_schema(), search=search.SearchPlans.model_json_schema(), steps=TypeAdapter(sheets.Step).json_schema(), methods=analyse.Analyse.model_json_schema(), titles=extensions.TITLES, units=sorted(sheets.QUANTITY), engines=engines.status())
 
 
 def from_file(lab, body: dict) -> dict:
