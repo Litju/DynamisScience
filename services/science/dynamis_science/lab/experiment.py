@@ -356,6 +356,8 @@ def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment
     if early:
         cautions.append(f"{early} tests are dated before the registration. This is an exploration, not a registered experiment.")
     cautions.extend(departures)
+    if q.blocks and len(drawn) < 50:        # registered miss, docs/lab/inference-protocol.md
+        cautions.append("With few persons per block the interval is a little wider than it needs to be: it held the true difference 97 to 98% of the time in the registered check, not 95%.")
     if q.masking == "open":
         cautions.append("An open design cannot rule out expectation or assessor bias.")
     if lost:
