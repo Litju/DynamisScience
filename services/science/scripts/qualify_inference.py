@@ -111,9 +111,13 @@ def summary(parts):
     return dict(mechanism=parts[0]["mechanism"], phase=parts[0]["phase"], n=n, refused=refused, **out)
 
 
-if __name__ == "__main__":
-    if sys.argv[1] == "summary":
-        for name in sys.argv[2:]:
+def main(args):
+    if args[0] == "summary":
+        for name in args[1:]:
             print(json.dumps(summary([json.loads(line) for line in open(name, encoding="utf8")])))
     else:
-        print(json.dumps(study(sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]))))
+        print(json.dumps(study(args[0], args[1], int(args[2]), int(args[3]))))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
