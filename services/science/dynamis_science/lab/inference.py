@@ -46,6 +46,15 @@ class MissingOutcomes(Request):
     seed: int = Field(default=1, ge=0, le=2147483647)
 
 
+class HiddenCause(Request):
+    """How strong would something nobody measured have to be before a link disappears? Straight-line model with the measured causes held equal."""
+    method: Literal["hidden_cause"] = "hidden_cause"
+    outcome: Ref
+    exposure: Ref
+    equal: Annotated[list[Ref], Field(min_length=1, max_length=8)]           # measured causes, held equal
+    compare_with: Ref                                                        # the measured cause that the hidden one is compared with
+
+
 class ResponseSpread(Request):
     """Do persons really differ in their response? Compares the spread of change with a treatment against the spread without it."""
     method: Literal["response_spread"] = "response_spread"
@@ -400,7 +409,81 @@ def response_spread(s, r, **_):
                  lost, cautions, [dict(name="Normal spread in each group (Shapiro-Wilk p)", rows=[normal])], persons=len(value), model_version="sd-ir-mover/1")
 
 
-REQUESTS = Interrupted | BayesianPersons | MissingOutcomes | ResponseSpread
-METHODS = dict(interrupted=interrupted, bayesian_persons=bayesian_persons, missing_outcomes=missing_outcomes, response_spread=response_spread)
+def shifted(estimate, se, df, with_outcome, with_exposure):
+    """Estimate and SE after also holding equal a hidden cause with these partial R² (Cinelli and Hazlett 2020). Moved towards zero and past it."""
+    bias = se * np.sqrt(df * with_outcome * with_exposure / (1 - with_exposure))
+    return estimate - np.sign(estimate) * bias, se * np.sqrt((1 - with_outcome) / (1 - with_exposure) * df / (df - 1))
+
+
+def hidden_cause(s, r, **_):
+    from .analyse import _done
+
+    names = [s.number(c) for c in (r.outcome, r.exposure, *r.equal)]
+    who = s.person()
+    if len(set(names)) < len(names) or r.compare_with not in r.equal:
+        raise Refusal("Use each column once, and compare with one of the causes held equal.")
+    used, lost = s.complete(*names, who)
+    if used[who].is_duplicated().any():
+        raise Refusal("Give one row per person. Repeated rows would make the link look surer than it is.")
+    D = used.select(names).to_numpy().astype(float)
+    n, k = len(D), len(names)               # intercept, exposure and the causes
+    df = n - k
+    if df < 20 or not np.isfinite(D).all():
+        raise Refusal(f"At least {k + 20} persons with every value are needed; there are {n}.")
+    y, X = D[:, 0], np.column_stack([np.ones(n), D[:, 1:]])
+    size = X.std(0)
+    size[0] = 1
+    if (size <= 0).any() or np.linalg.cond(X / size) > 1e6:
+        raise Refusal("Every cause must vary, and none may repeat the others.")
+
+    def fit(X, y):
+        q = np.linalg.lstsq(X, y, rcond=None)[0]
+        rss = float(((y - X @ q) ** 2).sum())
+        return q, rss
+    q, rss = fit(X, y)
+    if rss <= 1e-20 * ((y - y.mean()) ** 2).sum():
+        raise Refusal("The outcome is reproduced exactly, so there is no scatter to judge against.")
+    se = float(np.sqrt(rss / df * np.linalg.inv(X.T @ X)[1, 1]))
+    b = float(q[1])
+    half, f = float(stats.t.ppf(.975, df)) * se, abs(b) / se / np.sqrt(df)
+
+    def needed(f):
+        return float(.5 * (np.sqrt(f ** 4 + 4 * f ** 2) - f ** 2)) if f > 0 else 0.
+    f_edge = f - stats.t.ppf(.975, df - 1) / np.sqrt(df - 1)
+    zero, unsure = needed(f), needed(f_edge)
+    j = 2 + r.equal.index(r.compare_with)
+    rest = np.delete(X, 1, 1)
+    r2_d = 1 - fit(rest, D[:, 1])[1] / fit(np.delete(rest, j - 1, 1), D[:, 1])[1]             # partial R² of the measured cause with the exposure
+    r2_y = 1 - rss / fit(np.delete(X, j, 1), y)[1]                                            # and with the outcome, exposure held equal
+    rows = []
+    for times in (1, 2, 3):
+        d = times * r2_d / (1 - r2_d)
+        link = times * r2_d ** 2 / ((1 - times * r2_d) * (1 - r2_d)) if times * r2_d < 1 else np.inf
+        if d >= 1 or link >= 1:
+            rows.append([times, None, None, None, None, None])
+            continue
+        o = min(1., ((np.sqrt(times) + np.sqrt(link)) / np.sqrt(1 - link)) ** 2 * r2_y / (1 - r2_y))
+        moved, wide = shifted(b, se, df, o, d)
+        edge = stats.t.ppf(.975, df - 1) * wide
+        rows.append([times, 100 * d, 100 * o, float(moved), float(moved - edge), float(moved + edge)])
+    unit = f"{s.columns[names[0]]['unit'] or 'units'} per {s.columns[names[1]]['unit'] or 'unit'}"
+    clear = abs(b) > half
+    turns = next((row[0] for row in rows if row[1] is None or (row[4] <= 0 <= row[5]) or row[3] * b <= 0), None)
+    reading = (f"{b:.3g} {unit} of {r.exposure}, 95% interval {b - half:.3g} to {b + half:.3g}. " +
+               (f"A hidden cause that explains {100 * unsure:.0f}% of what is left of both would make this unclear; {100 * zero:.0f}% would remove it." if clear else "The link is unclear even without a hidden cause."))
+    cautions = ["Nothing in the data can show whether such a hidden cause exists. Only knowledge of the setting, or an experiment, can.",
+                "The comparison uses a measured cause as a yardstick. It does not prove that hidden causes are weaker.",
+                "It holds for a straight-line link with the listed causes held equal, and equal scatter for everybody."]
+    if clear and turns:
+        cautions.insert(0, f"A hidden cause {'as strong as' if turns == 1 else f'{turns} times as strong as'} {r.compare_with} could be enough to change this conclusion.")
+    return _done(reading, [_table(f"Link with the measured causes held equal ({unit})", ["Estimate", "Low 95%", "High 95%", "Persons"], [[b, b - half, b + half, n]]),
+                           _table("Strength a hidden cause needs", ["To make it unclear, %", "To remove it, %"], [[100 * unsure if clear else 0., 100 * zero]]),
+                           _table(f"If a hidden cause were as strong as {r.compare_with}", ["Times as strong", "Of the exposure, %", "Of the outcome, %", "Estimate at worst", "Low 95%", "High 95%"], rows)],
+                 lost, cautions, persons=n, model_version="ovb-robustness/1")
+
+
+REQUESTS = Interrupted | BayesianPersons | MissingOutcomes | ResponseSpread | HiddenCause
+METHODS = dict(interrupted=interrupted, bayesian_persons=bayesian_persons, missing_outcomes=missing_outcomes, response_spread=response_spread, hidden_cause=hidden_cause)
 TITLES = dict(interrupted="One series before and after a change", bayesian_persons="Bayesian levels of persons",
-              missing_outcomes="Missing outcomes, stress-tested", response_spread="Do responses really differ")
+              missing_outcomes="Missing outcomes, stress-tested", response_spread="Do responses really differ",
+              hidden_cause="How strong must a hidden cause be")
