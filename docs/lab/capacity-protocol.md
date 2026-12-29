@@ -13,3 +13,18 @@ Written before any confirmation seed is evaluated. Development seeds start at 31
 * **Acceptance.** Coverage from 0.93 to 0.97 in the first three. Refusals at most 1%. A miss is kept, reported and written into the restrictions.
 
 These are synthetic mechanisms. They do not show that the two-parameter relation holds for real athletes.
+
+## Confirmation result
+
+2000 replicates per mechanism from 3200000, no refusals. Coverage with its Monte Carlo SE.
+
+| Mechanism | Critical power | W′ | 10-minute power | Page warns |
+|---|---|---|---|---|
+| squad | 0.934 (0.006) | 0.937 (0.005) | 0.936 (0.006) | 0.91 |
+| one_person | 0.956 (0.005) | 0.955 (0.005) | 0.953 (0.005) | 0.16 |
+| three_efforts | 0.945 (0.005) | 0.950 (0.005) | 0.942 (0.005) | 0.88 |
+| not_maximal, not judged | 0.964 (0.004) | 0.939 (0.005) | 0.951 (0.005) | 1.00 |
+
+All three judged mechanisms meet the preset standard.
+
+Two limits follow. The warning that two ways of fitting disagree also appears for about nine in ten healthy groups, so it cannot tell a poor effort from noise. The page now says so. And with one effort 10% short, the ranges still cover mainly because the poor fit widens them for everybody; they do not show that the efforts were maximal.
