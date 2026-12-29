@@ -14,3 +14,15 @@ Written before any confirmation seed is evaluated. Development seeds start at 25
 * **Acceptance.** Coverage from 0.93 to 0.97. In `fusion`, false flags below 0.05. In `fusion_triple`, flags above 0.90. Refusals at most 1%. A miss is kept, reported and written into the method's restriction.
 
 These are synthetic mechanisms. They say nothing about real athletes.
+
+## Confirmation result
+
+Code frozen at `e40223d` before the first confirmation seed. 2000 replicates each, no refusals.
+
+| Mechanism | Result (MCSE) | Verdict |
+| --- | --- | --- |
+| curve | 0.948 (0.005) | Pass |
+| curves_equal | 0.945 (0.005) | Pass |
+| fusion | 0.953 (0.005), false flags 0.014 (0.003) | Pass |
+| fusion_triple | flagged 0.994 (0.002) | Pass |
+| device | 0.943 (0.005) | Pass |
