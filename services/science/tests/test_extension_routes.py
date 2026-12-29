@@ -10,6 +10,7 @@ import pytest
 from dynamis_science.lab import extensions
 from dynamis_science.lab.lab import Lab
 from dynamis_science.lab.studio import research
+from scripts import qualify_learned, qualify_multimodal, qualify_planning
 
 rng = np.random.default_rng(11)
 WHO, N, CAT = dict(type="category", role="subject"), dict(type="number", unit="N"), dict(type="category")
@@ -30,6 +31,65 @@ def resample():
 
 def random_effects():
     return dict(study=CAT, y=N, se=N), [(f"S{i}", rng.normal(1, .5), .2 + i / 50) for i in range(8)], dict(study="study", estimate="y", standard_error="se", independent_studies=True)
+
+
+def interrupted():
+    return dict(t=dict(type="number", role="time", unit="day"), y=N), [(i, rng.normal() + (i >= 12)) for i in range(24)], dict(outcome="y", time="t", change_at=12)
+
+
+def bayesian_persons():
+    return dict(who=WHO, y=N), [(f"P{i}", rng.normal(100 + i, 3)) for i in range(8) for _ in range(3)], dict(outcome="y", prior_mean=100, prior_mean_sd=20, prior_between_sd=10, prior_within_sd=5)
+
+
+def missing_outcomes():
+    first = rng.normal(50, 5, 40)
+    return (dict(who=WHO, g=CAT, x=N, y=N), [(f"P{i}", "AB"[i % 2], v, None if i % 9 == 4 else v + rng.normal() + i % 2) for i, v in enumerate(first)],
+            dict(outcome="y", by="g", known_before=["x"], shifted_group="B", largest_shift=-3))
+
+
+def response_spread():
+    return dict(who=WHO, g=CAT, y=N), [(f"P{i}", "AB"[i % 2], rng.normal(i % 2, 2 + i % 2)) for i in range(40)], dict(change="y", by="g", without="A", smallest=1)
+
+
+def of(frame, fields):
+    return {c: {k: v for k, v in fields[c].items() if v is not None} for c in frame.columns}, frame.rows()
+
+
+def registered_curves():
+    return *of(qualify_multimodal.traces(rng, [("A", 1.)] * 10).drop("g"), qualify_multimodal.COLUMNS), dict(outcome="y", landmarks=["p1", "p2"], maximum_gap=.02, draws=1000)
+
+
+def sensor_fusion():
+    rows = [("P", i / 2, i / 2 + .5, c, 50 + rng.normal(0, sd), sd) for i in range(30) for c, sd in (("a", .5), ("b", 1.))]
+    return (dict(who=WHO, t=dict(type="number", role="time", unit="day"), known=dict(type="number", unit="day"), channel=CAT, y=N, sd=N), rows,
+            dict(participant="P", value="y", channel="channel", known="known", noise_sd="sd", start_mean=50, start_sd=5, drift_sd=1, every=1, maximum_age=5, channels_calibrated_to_one_scale=True))
+
+
+def device_drift():
+    return (dict(t=dict(type="number", role="time", unit="day"), ref=N, y=N), [(d, v, 1 + 1.03 * v + .02 * d + rng.normal(0, .5)) for d in (0, 30, 60, 90) for v in (20, 40, 60, 80)],
+            dict(device="y", reference="ref", correct_at=45, device_reading=50, allowed_error=2))
+
+
+def learned_twin():
+    return *of(qualify_learned.squad(rng, persons=6, days=36), qualify_learned.COLUMNS), dict(participant="P00", outcomes=["force"], daily_dose="dose", known_day="known", check_from_day=22, cutoff_day=32, forecast_day=34, planned_daily_dose=210)
+
+
+def timetable():
+    frame = qualify_planning.options(rng)
+    return dict(who=WHO, day=dict(type="integer", role="time", unit="day"), session=CAT, world=CAT, gain=N, load=N), frame.rows(), {k: v for k, v in qualify_planning.PLAN.items() if k != "method"} | dict(hard_sessions=["hard"])
+
+
+def multifidelity():
+    z = rng.normal(size=80)
+    return dict(z=N, cheap=N, accurate=N), [(v, v + .1 * v * v, 1 + v + rng.normal(0, .2) if i < 20 else None) for i, v in enumerate(z)], dict(cheap="cheap", accurate="accurate", inputs=["z"], independent_runs=True)
+
+
+def input_shares():
+    return dict(a=N, b=N, y=N), [(a, b + a / 2, a + b + rng.normal()) for a, b in rng.normal(size=(80, 2))], dict(outcome="y", inputs=["a", "b"])
+
+
+def information_value():
+    return dict(stay=N, go=N, q=N), [(0, .3 + q + rng.normal(), q) for q in rng.normal(size=600)], dict(options=["stay", "go"], quantities=["q"])
 
 
 @pytest.mark.parametrize("method", list(extensions.METHODS))
