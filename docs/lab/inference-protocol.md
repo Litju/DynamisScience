@@ -15,3 +15,22 @@ Written before any confirmation seed is evaluated. Development seeds start at 23
 * **Acceptance.** Coverage of 95% ranges from 0.93 to 0.97, and of 50% ranges from 0.46 to 0.54. Kolmogorov-Smirnov distance below 0.0436 (the 0.1% limit for 2000). Refusals at most 1%. A miss is kept, reported and written into the method's restriction.
 
 These are synthetic mechanisms. They say nothing about real athletes.
+
+## Confirmation result
+
+Code frozen at `0a341b1` before the first confirmation seed. 2000 replicates each, no refusals. Monte Carlo SE at most 0.006, and 0.011 for 50% ranges.
+
+| Mechanism | Coverage of 95% ranges | Verdict |
+| --- | --- | --- |
+| series_0 | jump 0.955, slope 0.961 | Pass |
+| series_4 | jump 0.947, slope 0.963 | Pass |
+| series_7 | jump 0.935, slope 0.948 | Pass |
+| calibration | mean 0.945, between 0.942, within 0.949, person 0.949 | Pass |
+| calibration, 50% ranges | 0.501, 0.494, 0.498, 0.506 | Pass |
+| calibration, distance from uniform | 0.015, 0.037, 0.015, 0.024 (limit 0.0436) | Pass |
+| missing | 0.948 | Pass |
+| spread | 0.950 | Pass |
+| blocked | **0.972** | **Miss, too wide** |
+| factorial | first **0.975**, second **0.980**, interaction **0.972** | **Miss, too wide** |
+
+The two misses are on the cautious side: robust (HC3) intervals are wider than needed in small blocks, which costs power but does not raise false alarms. The analysis now says so for blocked designs under 50 persons. The limits were not changed.
