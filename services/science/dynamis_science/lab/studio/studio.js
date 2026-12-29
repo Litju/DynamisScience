@@ -34,7 +34,7 @@ const idTag = (i, extra = '') => `<button class="tag-id${S.who === 'one:' + R[i]
 
 // what every plan screen shares -----------------------------------------------------------------------
 const without = c => !c.out.length ? '' : `<p><b>${c.out.length === 1 ? R[c.out[0][0]].athlete + ' is' : many(c.out.length, 'player') + ' are'} left out.</b> ${esc(R[c.out[0][0]].athlete)}: ${esc(c.out[0][1])} ${c.out.some(x => x[2]) ? '<button class="quiet" data-explore>Include anyway, as exploratory</button>' : ''}</p>`;
-const slider = (id, text, v, a, b, s, show) => `<label><span>${text}<output>${show}</output></span><input type="range" data-dial="${id}" min="${a}" max="${b}" step="${s}" value="${v}" style="--v:${(v - a) / (b - a) * 100}%" aria-label="${text}"></label>`;
+const slider = (id, text, v, a, b, s, show) => `<label><span>${text}<small class="hint">${show}</small></span><input type="range" data-dial="${id}" min="${a}" max="${b}" step="${s}" value="${v}" style="--v:${(v - a) / (b - a) * 100}%" aria-label="${text}"></label>`;
 const SENDS = {plan: ['Training app', 'Coach reports'], match: ['Coach reports', 'Match video'], twin: ['Athlete app', 'Wearables and GPS'], season: ['Medical records', 'Coach reports'], sim: ['Model bench', 'Coach reports']};
 const beyondIt = (c, title) => ({num: c.acceptable ? 'Too far' : '–', title: c.acceptable ? title : esc(c.refused), sub: c.acceptable ? esc(c.refused) : '', acts: c.acceptable ? '<button class="quiet" data-explore>Look anyway, as exploratory</button>' : '', world: {cam: view([0, 5, 12], [0, 1, 0])}});
 const slots = at => `<div class="rule"><h2>Send to, or bring in from</h2>${SENDS[at].map(n => `<button class="slot" data-dock="${n}">${n}</button>`).join('')}</div>`;

@@ -22,7 +22,7 @@ const WANT = {body_mass: numeric, observed_exposure: numeric, outcome: numeric, 
 /** One field of a request type. `data-kind` says how to read it back. */
 function field(key, s, root, need, given) {
   s = flat(s, root); if (s.const !== undefined) return ''; const label = NAMES[key] || human(key), opt = !need && !('default' in s && s.default !== null), v = given ?? s.default, a = `data-f="${key}"`;
-  const cols = (['only', 'exposure'].includes(key) && [START.project, START.search].includes(root) ? model.body.exposures.map(n => [n, {}]) : key === 'column' && root === START.fit && other ? Object.entries(other) : columns()).filter(c => (root === START.fit && key === 'column' ? numeric : root !== START.steps && WANT[key] || (() => true))(c)).map(c => [c[0], c[0]]), box = (html, kind) => `<label ${a} data-kind="${kind}"><span>${esc(label)}${opt ? '<output>optional</output>' : ''}</span>${html}</label>`;
+  const cols = (['only', 'exposure'].includes(key) && [START.project, START.search].includes(root) ? model.body.exposures.map(n => [n, {}]) : key === 'column' && root === START.fit && other ? Object.entries(other) : columns()).filter(c => (root === START.fit && key === 'column' ? numeric : root !== START.steps && WANT[key] || (() => true))(c)).map(c => [c[0], c[0]]), box = (html, kind) => `<label ${a} data-kind="${kind}"><span>${esc(label)}${opt ? '<small class="hint">optional</small>' : ''}</span>${html}</label>`;
   if (s.ref === 'model') return box(`<select>${pick(Object.entries(START.models).filter(([n]) => n !== model?.body.name).map(([n, q]) => [q[0].digest, n]), given)}</select>`, 'text');
   if (s.ref === 'column') return box(`<select>${pick(cols, given ?? (key === 'column' ? col : opt ? '' : cols[0]?.[0]), opt ? 'none' : undefined)}</select>`, 'text');
   if (s.ref === 'sheet') return box(`<select>${pick(Object.entries(START.sheets).filter(([n]) => n !== name).map(([n, r]) => [r[0].digest, n]), given, s.optional ? 'in this sheet' : undefined)}</select>`, 'text');
@@ -192,7 +192,7 @@ const table = t => `<h2 style="margin:18px 0 8px">${esc(t.title)}</h2><table><th
 /** The first sentence is the answer; the rest explains it. */
 const headline = t => { const i = t.length > 110 ? t.indexOf('. ') : -1; return i < 0 ? `<h1 class="h1b">${esc(t)}</h1>` : `<h1 class="h1b">${esc(t.slice(0, i + 1))}</h1><p>${esc(t.slice(i + 2))}</p>`; };
 const exits = (d, kinds) => `<div class="rule"><h2>Take it with you</h2><div class="row">${kinds.map(([k, t]) => `<button class="quiet" data-export="${k}" data-digest="${d}">${t}</button>`).join('')}</div></div>`;
-const bring = () => `<form id="bring"><label><span>${V ? 'Bring in another file' : 'File'}<output>CSV, Excel or Parquet. One row per measurement works best.</output></span><input type="file" name="file" accept=".csv,.tsv,.txt,.xlsx,.parquet" required></label></form>`;
+const bring = () => `<form id="bring"><label><span>${V ? 'Bring in another file' : 'File'}<small class="hint">CSV, Excel or Parquet. One row per measurement works best.</small></span><input type="file" name="file" accept=".csv,.tsv,.txt,.xlsx,.parquet" required></label></form>`;
 let paper = null, asked = null, draft = null, trial = null, found = null, hunt = false, model = null, other = null, making = null, planned = null, told = null, numbers = !World.ok, step = 'filter', method = 'describe', given = {};
 function workflow(a) {
   if (a.capability === 'calibrate') {
@@ -515,6 +515,10 @@ document.addEventListener('submit', e => { e.preventDefault(); const t = e.targe
   else if (t.id === 'admission') { const cols = Object.fromEntries([...document.querySelectorAll('#admit tbody tr')].filter(r => r.querySelector('input').checked).map(r => { const [ty, ro] = r.querySelectorAll('select'), u = r.querySelectorAll('input')[1].value.trim(); return [r.dataset.c, {type: ty.value, role: ro.value || null, unit: u || null}]; })); const f = t.elements; const request = {path: file.name, name: f.name.value.trim(), origin: f.origin.value, rights: f.rights.value.trim(), allow_export: f.allow_export.checked, columns: cols, ...file.seen.parts.length > 1 && {part: file.part}}; work(async () => { const o = await post({do: 'file', capability: 'add_sheet', file: file.name, data: file.data, request}); file = null; await reload(); await open(o.digest); }); }
   else if (t.id === 'sql') { const q = t.elements.q.value, tables = SCREENS.sql().tables, used = Object.fromEntries(Object.entries(tables).filter(([n]) => new RegExp(`\\b${n}\\b`, 'i').test(q))); SCREENS.text = q; work(async () => { sql = {...await post({do: 'ask', capability: 'query_sheets', request: {sheets: Object.keys(used).length ? used : tables, sql: q, limit: 1000}}), q, used}; cell = [0, 0]; }); }
   else if (t.id === 'saveq') { const n = t.elements.name.value.trim(); work(async () => { const o = await post({do: 'ask', keep: true, capability: 'save_query', request: {sheets: Object.keys(sql.used).length ? sql.used : SCREENS.sql().tables, sql: sql.q, name: n}}); await reload(); await open(o.digest); at = 'sheet'; }); } });
+addEventListener('studio-flat', () => { numbers=true; if (!document.activeElement?.closest('form')) draw(); });
+addEventListener('keydown', e => {
+  if (e.key==='Escape' && numbers && !$('numbers').hidden) { numbers=false; draw(); $('numbers').focus(); }
+});
 let sized; addEventListener('resize', () => { clearTimeout(sized); sized = setTimeout(() => { if (!document.activeElement?.closest('form')) draw(); }, 150); });
 document.body.insertAdjacentHTML('beforeend', `<datalist id="units">${START.units.map(u => `<option value="${esc(u)}">`).join('')}</datalist>`);
 if (Kit.night()) Kit.lamp(true);
@@ -522,8 +526,3 @@ const newest = Object.values(START.sheets).map(r => r[0]).sort((a, b) => a.at < 
 if (location.hash === '#pulse') { at = 'pulse'; await pulse.review(false); }
 draw(); document.fonts?.ready.then(() => draw()); window.Research = {get state() { return {at, name, digest, V, answer, sql}; }};
 })().catch(e => { document.getElementById('say').innerHTML = '<h1 class="big">This page could not start</h1><p></p>'; document.querySelector('#say p').textContent = e.message; });
-
-addEventListener('studio-flat', () => { numbers=true; if (!document.activeElement?.closest('form')) draw(); });
-addEventListener('keydown', e => {
-  if (e.key==='Escape' && numbers && !$('numbers').hidden) { numbers=false; draw(); $('numbers').focus(); }
-});
