@@ -213,13 +213,15 @@ class Workspace:
     def latest(self, name: str) -> str | None:
         return next((r["digest"] for r in self.history(name) if r["name"] == name), None)
 
-    def verify(self) -> dict:
+    def verify(self, tick=lambda _: None) -> dict:
         """Re-hash everything; also reports damage SQLite itself can detect."""
+        tick(0.)
         with self._connect() as db:
             sqlite = db.execute("PRAGMA integrity_check").fetchone()[0]
             digests = dict(db.execute("SELECT digest, kind FROM objects"))
         bad, needed = [], set()
-        for digest in digests:
+        for i, digest in enumerate(digests):
+            tick(.5 * i / len(digests))
             try:
                 body = self.get(digest)
                 needed |= _files(body)
@@ -227,11 +229,18 @@ class Workspace:
             except (IntegrityError, KeyError, TypeError, AttributeError, ValueError):
                 bad.append(digest)
         blobs = [p for p in (self.folder / "blobs").iterdir() if p.suffix != ".partial"]
-        for path in blobs:
+        for i, path in enumerate(blobs):
+            progress = .5 + .5*i/len(blobs)
+            tick(progress)
             if path.is_symlink() or not path.is_file():
                 bad.append(path.name)
                 continue
             with path.open("rb") as stream:
-                if hashlib.file_digest(stream, "sha256").hexdigest() != path.name:
+                h = hashlib.sha256()
+                while block := stream.read(1024*1024):
+                    tick(progress)
+                    h.update(block)
+                if h.hexdigest() != path.name:
                     bad.append(path.name)
+        tick(1.)
         return dict(sqlite=sqlite, objects=len(digests), files=len(blobs), damaged=bad, missing=sorted(needed - {p.name for p in blobs}))
