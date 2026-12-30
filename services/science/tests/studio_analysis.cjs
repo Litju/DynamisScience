@@ -442,3 +442,16 @@ test('present failed recovery validation alongside the actual errors',()=>{
   r.diagnostics.recovery.outside=3;
   assert.equal(showCheck(r),'');
 });
+
+test('spectral inspection warns at the fixed boundary and rejects altered grids',()=>{
+  const check=vm.runInNewContext(source.slice(source.indexOf('function spectrumCheck('),source.indexOf('function recoveryCheck('))+';spectrumCheck',{card:x=>x,show:String});
+  const rows=Array.from({length:44},(_,i)=>[(i+5)/120,i===13?10:1]);
+  const r={tables:[{head:['Frequency (Hz)','Density (ms²/Hz)'],rows},{}]};
+  assert.match(check(r).note,/both bands/);
+  assert.equal(check(r).value,'0.15');
+  rows[25][1]=11;
+  assert.equal(check(r).value,'0.25');
+  assert.match(check(r).foot,/attenuate/);
+  rows[2][0]=.5;
+  assert.equal(check(r),'');
+});

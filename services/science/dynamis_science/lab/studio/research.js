@@ -178,8 +178,23 @@ function scientificPanels(r) {
   if (!data || data.schema!=='scientific-panels/1' || data.method!==r.method || r.withdrawn?.length || r.estimates_withheld ||
       !Array.isArray(data.plots)) return '';
   const plots=data.plots.map(scientificPlot).join('');
+  if (plots && r.method === 'heart_variability' && r.model_version === 'rr-welch/1')
+    return spectrumCheck(r)+plots;
   if (plots && r.method === 'work_balance') return recoveryCheck(r)+plots;
   return plots && ['aipw','standardize','sequential'].includes(r.method) ? plots+sensitivityBounds(r) : plots;
+}
+function spectrumCheck(r) {
+  const table=r.tables?.at(-2);
+  if (table?.head?.join('|')!=='Frequency (Hz)|Density (ms²/Hz)' || !Array.isArray(table.rows) ||
+      table.rows.length!==44 || !table.rows.every((v,i)=>Array.isArray(v) && v.length===2 &&
+        Number.isFinite(v[0]) && Math.abs(v[0]-(i+5)/120)<1e-12 && Number.isFinite(v[1]) && v[1]>=0)) return '';
+  const peak=table.rows.reduce((best,row)=>row[1]>best[1]?row:best);
+  if (!peak[1]) return '';
+  const near=Math.abs(peak[0]-.15)<=1/120+1e-12;
+  return card({name:'Highest measured spectral bin',value:show(peak[0]),unit:' Hz',
+    note:near?'Near the 0.15 Hz boundary. Power can spread across both bands. Avoid assigning the peak to one band.':
+      'A 120 s segment separates bins by 1/120 Hz. Nearby frequencies can share power.',
+    foot:'Interpolation can attenuate higher frequencies. Overlapping segments share beats.'});
 }
 function recoveryCheck(r) {
   const d=r.diagnostics, q=d?.recovery;
