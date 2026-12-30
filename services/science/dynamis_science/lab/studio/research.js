@@ -357,6 +357,19 @@ function workflowControls() {
       <button class="go" data-wf="freeze">${planPreview.inputs?'Approve reviewed workflow':'Freeze workflow'}</button>`:''}`:''}</div>`;
 }
 document.addEventListener('input', e=>{
+  if(e.target.closest('#twin-work')) {
+    const form=e.target.closest('form');
+    if(e.target.name!=='explore') form.elements.explore.checked=false;
+    twinDraft=Object.fromEntries(new FormData(form)); twinPending=twinResult=null;
+    form.parentElement.querySelector('[data-save-twin]')?.remove();
+    if(e.target.name==='tool') draw();
+    else if(!form.parentElement.querySelector('[role=status]') && form.nextElementSibling) {
+      const note=document.createElement('p'); note.setAttribute('role','status');
+      note.textContent='Inputs changed. Preview again to update the previous result below.';
+      form.after(note);
+    }
+    return;
+  }
   if(e.target.closest('#register')) designDraft=read($('register').querySelector('[data-group]'));
   const p = e.target.dataset;
   if (p.portTable !== undefined) { takeTable(+e.target.value); given = {}; return draw(); }
@@ -463,6 +476,74 @@ function programmeForm() {
     <label>Smallest change · %<input type="number" name="smallest" min="0.01" max="50" step="any" value="5" required></label>
     <button class="go">Compare and save</button></form></details>`;
 }
+const twinOptions={simulate:'Compare plans',sensitivity:'Sensitivity',sweep:'Taper grid',stress:'Missed sessions'};
+let twinDraft={tool:'simulate'}, twinResult=null, twinPending=null;
+function twinTable(head,rows) {
+  return `<div style="overflow:auto" tabindex="0"><table><thead><tr>${head.map(k=>'<th scope="col">'+esc(k)+'</th>').join('')}</tr></thead>
+    <tbody>${rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v==null?'Unavailable':show(v))+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`;
+}
+function twinReadout(tool,r) {
+  const result=r.result, unit=esc(r.unit||''), summary=r.summary;
+  let view='';
+  if(tool==='simulate') {
+    view=`<p>Day ${summary.day} · ${summary.draws} draws. Expected level and difference from ${esc(summary.reference)} (${unit}). Ranges are central model draw intervals.</p>`+
+      twinTable(['Plan','Mean','Low 95%','High 95%','Difference','Low 95%','High 95%','MCSE'],
+        summary.rows.map(x=>[x.scenario,x.mean,x.expected_low95,x.expected_high95,x.delta_mean,x.delta_low95,x.delta_high95,x.mcse_delta]))+
+      '<p>One simulated test includes measurement scatter.</p>'+twinTable(['Plan','Median','Low 95%','High 95%'],
+        summary.rows.map(x=>[x.scenario,x.test_median,x.test_low95,x.test_high95]));
+  } else if(tool==='sensitivity') {
+    view=`<p>Sobol indices under independent design ranges. First-order and total contributions need not add to one. 95% ranges describe simulation error across ${result.replicates} replicates.</p>`+
+      twinTable(['Input','First','Low','High','Total','Low','High'],result.inputs.map(x=>[x.name,x.first,x.first_low,x.first_high,x.total,x.total_low,x.total_high]))+
+      `<p>SD (${unit}) · model ${show(result.sd.model)} · drift ${show(result.sd.drift)} · one test ${show(result.sd.single_test)}</p>`;
+  } else if(tool==='sweep') {
+    view=`<p>Mean difference from repeating the usual week (${unit}). Columns show taper days, rows show the fraction cut. * Outside recorded loads.</p>`+
+      twinTable(['Cut',...result.x],result.y.map((v,i)=>[v,...result.delta[i].map((x,j)=>
+        (x===null?'Withheld':show(x))+(result.outside[i][j]?' *':''))]));
+  } else if(tool==='stress') {
+    view=`<p>Worst modeled loss in posterior mean (${unit}) · ${show(result.loss)}. From missed sessions ${show(result.loss_from_missed)}, from dose deviation ${show(result.loss_from_deviation)}.</p>
+      <p>Missed day indices · ${result.missed_days.join(', ')||'none'}. The first day is index 0.</p>`+
+      twinTable(['Day index','Modeled contribution'],result.session_effects.map(x=>[x.day,x.effect]));
+  }
+  return `<h2>${esc(twinOptions[tool])}</h2><p>${esc(r.status)} · ${esc(r.origin)} · twin ${esc(r.twin.slice(0,12))}</p>
+    ${r.limits.map(l=>'<p>'+esc(l.message)+'</p>').join('')}${view}
+    <p>Conditional simulations only. No causal effect or training prescription follows.</p>
+    <details><summary>Engine inputs and full output</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(r,null,2))}</pre></details>`;
+}
+function twinWork() {
+  if(!START.twins?.length) return '';
+  const t=twinDraft.tool, option=x=>[x.digest,String(x.name)+' · v'+x.version+' · '+x.digest.slice(0,8)];
+  const number=(k,label,v,min,max,step='1')=>`<label>${label}<input type="number" required name="${k}" value="${esc(twinDraft[k]??v)}" min="${min}" max="${max}" step="${step}"></label>`;
+  return `<details${twinResult||twinDraft.twin?' open':''}><summary>Individual twin simulations</summary>
+    <form id="twin-work">
+      <label>Twin and measure<select name="twin">${pick(START.twins.map(option),twinDraft.twin)}</select></label>
+      <label>Use a supported squad fit<select name="pool">${pick(START.pools.map(option),twinDraft.pool,'Individual fit')}</select></label>
+      <label>Question<select name="tool" data-twin-tool>${pick(Object.entries(twinOptions),t)}</select></label>
+      ${number('weeks','Horizon in weeks',4,1,12)}
+      ${t==='sensitivity'?'<p>Independent lower and upper limits</p>'+number('vlow','Volume multiplier · low',.95,0,5,'any')+number('vhigh','Volume multiplier · high',1.05,0,5,'any')+number('alow','Adherence · low',.95,0,1,'any')+number('ahigh','Adherence · high',1,0,1,'any'):
+        number('volume','Volume relative to usual',1,.01,5,'any')+(t==='sweep'?
+        `<label>Taper days<input required name="lengths" value="${esc(twinDraft.lengths||'0,3,7,14')}"></label><label>Fractions cut<input required name="cuts" value="${esc(twinDraft.cuts||'0.2,0.4,0.6')}"></label>`:
+        number('taper_days','Days of final taper',3,0,42)+number('taper_cut','Fraction cut',.2,0,1,'any')+
+        (t==='stress'?number('missed','Maximum missed sessions',1,0,20)+number('deviation','Dose deviation fraction',.1,0,1,'any'):
+        number('adherence','Alternative adherence',1,0,1,'any')+number('dose_cv','Alternative dose CV',0,0,1,'any')))}
+      ${t==='stress'?'':number('seed','Draw seed',1,0,2147483647)}
+      <label><input type="checkbox" name="explore">Allow exploratory results outside support for this preview</label>
+      <button class="go"${busy?' disabled':''}>Preview</button>
+    </form>
+    ${twinResult?twinReadout(t,twinResult)+(twinResult.digest?exits(twinResult.digest,[['.zip','Complete record']]):'<button class="quiet" data-save-twin>Save reviewed simulation</button>'):''}
+  </details>`;
+}
+function twinInputs(d) {
+  const design={tool:d.tool,twin:d.twin,pool:d.pool||null,accept_exploratory:!!d.explore};
+  for(const k of ['weeks','volume','taper_days','taper_cut','adherence','dose_cv','missed','deviation','seed'])
+    if(k in d) design[k]=Number(d[k]);
+  if(d.tool==='sensitivity') design.ranges={volume:[+d.vlow,+d.vhigh],adherence:[+d.alow,+d.ahigh]};
+  if(d.tool==='sweep') for(const k of ['lengths','cuts']) {
+    const values=d[k].split(',').map(x=>x.trim());
+    if(values.some(x=>!x || !Number.isFinite(Number(x)))) throw Error('Supply comma-separated numbers.');
+    design[k]=values.map(Number);
+  }
+  return design;
+}
 const freshDesign=()=>({seed:crypto.getRandomValues(new Uint32Array(1))[0] >>> 1});
 let designDraft=freshDesign(), designCheck=null;
 function registrationPanel() {
@@ -530,13 +611,13 @@ const SCREENS = {
   models() { const all = Object.entries(START.models), julia = START.engines.find(e => e.engine === 'julia')?.available, less = t => `<p class="fine">${esc(t)}</p>`, p = planned?.model === model?.digest ? planned : null, b = model?.body;
     const list = all.length ? `<div class="scope"><select data-model aria-label="Model">${all.map(([n, r]) => `<option value="${r[0].digest}"${model && n === b.name ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>` : '';
     if (making || !model) return {say: V ? `<div class="scope">Tests in <select data-open aria-label="Sheet with the tests">${pick(Object.entries(START.sheets).map(([n, r]) => [r[0].digest, n]), digest)}</select></div><h1 class="big">What would happen if?</h1><p>Describe who was tested, and what they were exposed to: training, matches, heat, sleep. The model learns how much each person responds and how fast it fades. Then it has to forecast later tests it has not seen.</p>${all.length ? `<button class="quiet" data-model="${all[0][1][0].digest}">Back to the models</button>` : ''}` : '<h1 class="big">No sheet yet</h1><p>A model needs repeated tests of at least five persons.</p><button class="go" data-at="sheet">Bring in a table</button>',
-      panel: V ? studyTasks()+`<form id="fit"><h2>New model of ${esc(name)}</h2>${group(START.fit, START.fit, making || {name: name}, ['sheet', 'seed'])}${julia ? '' : less('Julia is not installed here, so models cannot run.')}<button class="go"${busy || !julia ? ' disabled' : ''}>Fit and judge it</button>${less('This takes about half a minute.')}</form>` : ''};
+      panel: twinWork()+(V ? studyTasks()+`<form id="fit"><h2>New model of ${esc(name)}</h2>${group(START.fit, START.fit, making || {name: name}, ['sheet', 'seed'])}${julia ? '' : less('Julia is not installed here, so models cannot run.')}<button class="go"${busy || !julia ? ' disabled' : ''}>Fit and judge it</button>${less('This takes about half a minute.')}</form>` : '')};
     const revs = START.models[b.name] || [], i = revs.findIndex(r => r.digest === model.digest), old = revs[i + 1], r = told || p || b, why = model.now.why;
     return {stage: true, table: r, picture: told ? null : p, cards: told ? changes(told) : p ? null : estimates(b), key: told ? {t: 'Older and newer', n: 'Dots: the two estimates. Lines hold 95%.', i: [[MUTE, 'older'], [INK[1], 'newer']]} : p ? null : {t: 'What the model found', n: 'Every range holds 95%. Dots are persons.'},
       say: `${list}${headline(r.reading)}${!told && !p && why.length ? `<p><b>Not current.</b> ${why.map(w => esc(w.text)).join(' ')}</p>${why.some(w => w.reason !== 'revision') ? `<button class="quiet" data-refit${busy ? ' disabled' : ''}>Fit again with what is new</button>` : ''}` : ''}${p && !told ? `<div class="cards">${differences(p)}</div>` : ''}<ul>${r.cautions.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
         <div class="row">${told || p ? '<button class="quiet" data-findings>What the model found</button>' : ''}${old && !told ? `<button class="quiet" data-changed="${old.digest}">What changed since the one before</button>` : ''}<button class="quiet" data-new>New model</button></div>
         ${revs.length > 1 ? `<details><summary>${many(revs.length, 'revision')}</summary><div class="shelf">${revs.map(x => `<button data-model="${x.digest}">${x.digest.slice(0, 8)}${x.digest === model.digest ? ', shown' : ''}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : ''}${START.plans.length ? `<details><summary>${many(START.plans.length, 'saved plan')}</summary><div class="shelf">${START.plans.map(x => `<button data-plan="${x.digest}" data-kind="${x.kind}">${esc(x.name)}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : ''}`,
-      panel: (b.exposures.length ? `<form id="${hunt ? 'hunt' : 'plan'}"><div class="row"><button type="button" class="quiet" data-hunt="" aria-pressed="${!hunt}">Compare plans</button><button type="button" class="quiet" data-hunt="1" aria-pressed="${hunt}">Find a plan</button></div>${less(`In percent of what each person usually does. Recorded: ${Object.entries(b.support).map(([k, s]) => `${b.exposures[k]} ${s[0].toFixed(0)} to ${s[1].toFixed(0)}%`).join(', ')}.`)}${hunt ? group(START.search, START.search, p?.plan ? p.request : draft || {}, ['model', 'seed']) : group(START.project, START.project, p && !p.plan ? p.request : draft ? draft : {days: 28, plans: [{name: 'As usual', phases: [{days: 28, percent: 100}]}, {name: 'A fifth more', phases: [{days: 28, percent: 120}]}]}, ['model', 'seed'])}<button class="go"${busy ? ' disabled' : ''}>${hunt ? 'Find' : 'Compare'}</button></form>` : less('This model has no exposure, so there is nothing to plan with.')) + `<div class="rule">${p ? p.digest ? less(`Saved as ${p.digest.slice(0, 12)}.`) : '<button class="quiet" data-keepplan>Save this plan</button>' : ''}</div>${exits(p?.digest || model.digest, [['.zip', 'Complete record']])}`}; },
+      panel: twinWork()+(b.exposures.length ? `<form id="${hunt ? 'hunt' : 'plan'}"><div class="row"><button type="button" class="quiet" data-hunt="" aria-pressed="${!hunt}">Compare plans</button><button type="button" class="quiet" data-hunt="1" aria-pressed="${hunt}">Find a plan</button></div>${less(`In percent of what each person usually does. Recorded: ${Object.entries(b.support).map(([k, s]) => `${b.exposures[k]} ${s[0].toFixed(0)} to ${s[1].toFixed(0)}%`).join(', ')}.`)}${hunt ? group(START.search, START.search, p?.plan ? p.request : draft || {}, ['model', 'seed']) : group(START.project, START.project, p && !p.plan ? p.request : draft ? draft : {days: 28, plans: [{name: 'As usual', phases: [{days: 28, percent: 100}]}, {name: 'A fifth more', phases: [{days: 28, percent: 120}]}]}, ['model', 'seed'])}<button class="go"${busy ? ' disabled' : ''}>${hunt ? 'Find' : 'Compare'}</button></form>` : less('This model has no exposure, so there is nothing to plan with.')) + `<div class="rule">${p ? p.digest ? less(`Saved as ${p.digest.slice(0, 12)}.`) : '<button class="quiet" data-keepplan>Save this plan</button>' : ''}</div>${exits(p?.digest || model.digest, [['.zip', 'Complete record']])}`}; },
   trials() { const list = START.experiments, shelf = (t, items, key) => items.length ? `<details><summary>${t}</summary><div class="shelf">${items.map(x => `<button data-${key}="${x.digest}">${esc(x.name)}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : '', shelves = shelf(many(list.length, 'registered experiment'), list, 'trial') + shelf(many(START.outcomes.length, 'result'), START.outcomes, 'found');
     if (!trial) return {say: `<h1 class="big">Does it work?</h1><p>Write it down first: who, what, how often, and which difference matters. Chance then decides who gets what and when. Use a fresh random seed for an independent allocation. Keep assignments concealed. An effect requires adherence and valid design assumptions.</p>${shelves}`, panel: registrationPanel()};
     const q = trial.request, r = found || trial, u = esc(q.unit || ''), c = trial.tables[1].rows;
@@ -676,6 +757,14 @@ const look = async (part) => { file.seen = await post({do: 'file', capability: '
 
 // hands ------------------------------------------------------------------------------------------------
 document.addEventListener('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt && cellAt.closest('#grid')) { cell = cellAt.dataset.at.split(',').map(Number); fill(); return; } const b = e.target.closest?.('button'); if (!b || b.disabled) return; const d = b.dataset;
+  if ('saveTwin' in d && twinPending && twinResult?.preview) {
+    const design=twinPending, preview=twinResult.preview;
+    return work(async()=>{
+      const result=await post({do:'twin_experiment',design,preview,keep:true});
+      if(twinPending===design) twinResult=result;
+      await reload();
+    });
+  }
   if ('cohort' in d) {
     designDraft=read($('register').querySelector('[data-group]'));
     return work(async()=>{
@@ -772,6 +861,15 @@ document.addEventListener('submit', e => { e.preventDefault(); const t = e.targe
   else if (t.id === 'method') { given = read(t.querySelector('[data-group]')); work(async () => { answer = await post({do: 'ask', capability: 'analyse', request: {sheet: digest, run: {method, ...given}}}); }); }
   else if (t.id === 'brief') { const request = {...read(t.querySelector('[data-group]')), results: [...t.querySelectorAll('[name=rests]:checked')].map(x => x.value)}; work(async () => { paper = await post({do: 'ask', keep: true, capability: 'write_brief', request}); await reload(); }); }
   else if (t.id === 'wonder') askQuestion(t.elements.q.value.trim(), model?.digest);
+  else if (t.id === 'twin-work') {
+    twinDraft=Object.fromEntries(new FormData(t));
+    work(async()=>{
+      const design=twinPending=twinInputs(twinDraft);
+      twinResult=null;
+      const result=await post({do:'twin_experiment',design});
+      if(twinPending===design) twinResult=result;
+    });
+  }
   else if (t.id === 'register') {
     designDraft=read(t.querySelector('[data-group]'));
     const request=designDraft;

@@ -192,6 +192,9 @@ class Studio:
                     self._proposal = None
                     reviewed = True
                 return research.pulse(self.lab, body, tick, reviewed=reviewed)
+            if task == "twin_experiment":
+                from .twin_lab import run
+                return run(self.lab, body, tick)
             if task == "design":
                 return research.design(self.lab, body, tick)
             if task == "cohort":

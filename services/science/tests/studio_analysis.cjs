@@ -106,3 +106,18 @@ test('Numeric rows alone cannot authorize validation claims',()=>{
     assert.equal(observed({method,tables,diagnostics:{schema:'validation-summary/1',method:'other'}}),'');
   }
 });
+
+test('Twin experiments preserve masked grid cells and explicit exploration',()=>{
+  const tools=vm.runInNewContext(source.slice(source.indexOf('const twinOptions='),source.indexOf('const freshDesign='))+
+    '\n({twinInputs,twinReadout})',{esc:String,show:String});
+  const draft={tool:'sweep',weeks:'4',lengths:'0,7',cuts:'0.2,0.4',twin:'A'};
+  const design=tools.twinInputs(draft);
+  assert.equal(design.accept_exploratory,false);
+  assert.deepEqual(Array.from(design.lengths),[0,7]);
+  assert.throws(()=>tools.twinInputs({...draft,cuts:'0.2,,0.6'}));
+  assert.equal(tools.twinInputs({...draft,explore:'on'}).accept_exploratory,true);
+  const result=tools.twinReadout('sweep',{twin:'A',origin:'SYNTHETIC',status:'EXPLORATORY',limits:[],
+    result:{x:[0,7],y:[.2],delta:[[0,null]],outside:[[false,true]]}});
+  assert.match(result,/Withheld \*/);
+  assert.match(result,/EXPLORATORY/);
+});
