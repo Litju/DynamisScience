@@ -38,6 +38,7 @@ class RegisterExperiment(Request):
     smallest: Annotated[float, Field(gt=0)]        # the smallest difference that matters
     noise: Annotated[float, Field(gt=0)]        # SD of one test of the same person on another day (typical error)
     between: Annotated[float, Field(gt=0)] | None = None        # SD between persons, for groups; or SD of persons' own responses, for a crossover
+    carryover_bound: float | None = Field(default=None, gt=1e-9, le=1e12)
     population_prior_sd: float | None = Field(default=None, gt=1e-9, le=1e12)
     measurement_dates: Annotated[list[date], Field(max_length=120)] = Field(default_factory=list)
     masking: Literal["unspecified", "open", "assessor", "double"] = "unspecified"
@@ -65,6 +66,8 @@ class RegisterExperiment(Request):
             size = min(self.blocks.count(b) for b in set(self.blocks))
             if len(self.blocks) != len(self.persons) or len(set(self.blocks)) < 2 or size < (4 if self.second else 2):
                 raise ValueError("name the block of every person: at least two blocks, each with room for every combination of conditions")
+        if self.carryover_bound is not None and self.population_prior_sd is None:
+            raise ValueError("Register a balanced hierarchical crossover before bounding residual carryover.")
         if self.population_prior_sd is not None and (
                 self.design != "crossover" or self.pairs != 1 or len(self.persons) % 2 or
                 not self.unit or not self.between or self.washout_days is None or self.washout_days < 1
@@ -162,6 +165,10 @@ def register(r: RegisterExperiment) -> dict:
         analysis += (f" Secondary normal hierarchy with zero-centred population prior SD {r.population_prior_sd}, "
                      f"known response SD {r.between} and independent single-test noise SD {r.noise}. "
                      "Requires complete adherence and no carryover or period effect.")
+    if r.carryover_bound is not None:
+        analysis += (f" Sensitivity subtracts period-two shifts after each condition independently "
+                     f"within +/-{r.carryover_bound:g} {r.unit} and refits the population posterior at all four corners.")
+        cautions.append("The sensitivity bound is an assumption. Power and primary inference assume no carryover.")
     if r.design == "one person" and r.pairs > EXACT:
         analysis = analysis.replace("exact test of all orders that chance could have drawn", "Monte Carlo test of 20,000 orders with a plus-one correction")
     return dict(reading=reading, tables=[table("Who gets what", ["Person", "Session", "Condition", *(["Second condition"] if r.second else [])], rows), table("Chance of seeing a true difference", [f"True difference{f' ({r.unit})' if r.unit else ''}", "Chance, %"], curve)],
@@ -221,6 +228,25 @@ def _adjusted(q: RegisterExperiment, both: pl.DataFrame, sheet: Sheet):
                             [[*row, v] for row, v in zip(found[1:], holm(sheet, [row[4] for row in found[1:]]))]))
     detail = table("Each combination", ["Condition", *(["Second condition"] if q.second else []), f"Mean {q.outcome}", "Persons"], cells.rows())
     return *found[0][1:], n, detail, extras, _normal_p(left)
+
+
+def shifted_posterior(rows, fit, after_a, after_b):
+    """Re-evaluate the frozen hierarchy for a specified second-period contamination."""
+    adjusted = []
+    for person, order, received, first, second, noise in rows:
+        shift = after_a if order == "AB" else after_b
+        if shift and second-shift == second:
+            raise Refusal("The carryover bound is below the resolution of the second measurement.")
+        adjusted.append([person, order, received, first, second-shift, noise])
+    try:
+        result = fit(adjusted)
+    except (ValueError, ImportError) as error:
+        raise Refusal(str(error)) from error
+    mean = result["posterior_mean"]
+    half = float(stats.norm.ppf(.975))*result["posterior_sd"]
+    if not np.isfinite([mean, half, mean-half, mean+half]).all() or not mean-half < mean < mean+half:
+        raise Refusal("The conditional population interval cannot be resolved.")
+    return [after_a, after_b, mean, mean-half, mean+half]
 
 
 def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment, registered: str) -> dict:
@@ -403,6 +429,26 @@ def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment
                        for person, values in fit["people"].items()])])
             out["cautions"].append("Conditional on prespecified variances and absence of period and carryover effects. "
                                    "Individual posterior contrasts do not establish individual causal response.")
+            if q.carryover_bound is not None:
+                bound = q.carryover_bound
+                kernel = RESEARCH.bind(ref)
+
+                def refit(data):
+                    return kernel(data, tau=q.between, prior_sd=q.population_prior_sd)
+
+                corners = [shifted_posterior(rows, refit, x, y)
+                           for x, y in itertools.product((-bound, bound), repeat=2)]
+                out["tables"].append(table(f"Period-two sensitivity ({q.unit})",
+                    [f"Shift after {a}", f"Shift after {b}", "Posterior mean", "Low 95%", "High 95%"], corners))
+                mn, mx = min(row[3] for row in corners), max(row[4] for row in corners)
+                out["reading"] = (f"Assuming no carryover, the primary paired difference "
+                                   f"({b} minus {a}) is {_fmt(mean)}{unit}, {span}. "
+                                   f"Across registered shifts the outer population limits are "
+                                   f"{_fmt(mn)} to {_fmt(mx)} {q.unit}.")
+                out["providers"][0]["sensitivity"] = dict(policy="period-two-shifts/1", bound=bound, refits=4)
+                out["cautions"].append("Each interval conditions on its shifts. The envelope has no posterior "
+                                       "probability of its own. A common period shift cannot be distinguished "
+                                       "from common residual carryover. Primary results remain unadjusted.")
     analysis = plan["analysis"]
     if q.design == "one person" and q.pairs > EXACT and units <= EXACT:
         analysis = ANALYSIS[q.design]
