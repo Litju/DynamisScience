@@ -1,0 +1,7 @@
+# Independent verification of paired local runs
+
+This protocol fixes the test before implementation. The estimand is the mean output of the named fine model over a prespecified distribution of one input. It is not a physiological forecast.
+
+Use 64 seeds from 391800 to 391863. Fit the slope only on 20 calibration pairs spanning 0 to 1, with two other independent samples of 24 confirmation pairs and 120 coarse runs. Draw these inputs uniformly from 0 to 1. Coarse force is 10 + 2x N. Fine force is 3 + 1.5 times coarse force plus independent Gaussian error with SD 0.05 N. The true fine mean is 19.5 N. Use simulated costs of 1 and 100 seconds per coarse and fine run respectively, including refinement in the fine run. Allow 0.3 N absolute discrepancy including 0.01 N uncertainty and a refinement change of 0.005 N.
+
+Compare the mean and its variance with scalar sums, tolerance 1e-10. Report coverage and refusals without tuning. Withhold the surrogate when confirmation errors exceed budget, refuse unsupported inputs, failed refinement, missing lineage, duplicate inputs and invalid partitions. Separately add 1 N to the confirmation values and require rejection on every seed, without changing calibration. Report total cost against fine evaluation of the entire 120-run target sample, including both paired subsets in the cost of the estimator. This cost ratio is not a measured runtime speedup or an equal-precision comparison.
