@@ -254,7 +254,7 @@ def scenario_controls(page, address, individual):
         page.locator('#sheet h2', has_text="Chance of the top").wait_for()
         page.locator("#say[aria-busy=true]").wait_for(state="detached")
         header = page.locator('#sheet thead th').nth(3)
-        assert header.inner_text() == "Expected (" + outcome["unit"] + ")"
+        assert header.is_visible() and header.text_content() == "Expected (" + outcome["unit"] + ")"
         for i, row in enumerate(ranked):
             cells = page.locator("#sheet tbody tr").nth(i).locator("td").all_text_contents()
             assert cells[0] == row["athlete"]
