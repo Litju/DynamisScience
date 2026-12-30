@@ -121,3 +121,24 @@ test('Twin experiments preserve masked grid cells and explicit exploration',()=>
   assert.match(result,/Withheld \*/);
   assert.match(result,/EXPLORATORY/);
 });
+
+test('Edit numerical ancestors atomically and reject a changed table at the same ordinal', async()=>{
+  const start=source.indexOf('async function reviseSource(');
+  const revise=vm.runInNewContext(source.slice(start,source.indexOf('\n}',start)+2)+'; reviseSource',{structuredClone});
+  const plan={question:'Use the current recording',steps:[
+    {sheet:'old',run:{method:'trace'}},
+    {sheet:'old',input:{source:1,table:1},run:{method:'describe'}},
+    {sheet:'other',run:{method:'describe'}},
+    {sheet:'old',input:{source:2,table:1},run:{method:'describe'}}]};
+  const replacement={sheet:'new',run:{method:'trace'}};
+  const preview=()=>({tables:[{title:'1. Windows',head:['Mean']},{title:'2. Summary',head:['Value']}]});
+  const result=await revise(plan,0,replacement,preview);
+  assert.deepEqual(result.steps.map(s=>s.sheet),['new','new','other','new']);
+  await assert.rejects(revise(plan,0,replacement,p=>{
+    const out=preview();
+    if(p.steps[0].sheet==='new') out.tables[1].head=['Different value'];
+    return out;
+  }),/changed/);
+  await assert.rejects(revise(plan,0,replacement,()=>{throw Error('Not eligible')}),/Not eligible/);
+  assert.deepEqual(plan.steps.map(s=>s.sheet),['old','old','other','old']);
+});

@@ -351,6 +351,36 @@ const resultPorts = {
   decimate: 'filtered_signal', drift_alignment: 'aligned_signal',
   trace_projection: 'reconstruction_error', random_slopes: 'score_gain'
 };
+async function reviseSource(draft, index, request, preview) {
+  const next=structuredClone(draft);
+  const changed=new Set([index+1]);
+  next.steps[index]=structuredClone(request);
+  for (const [i,step] of next.steps.entries()) {
+    const source=(step.input || step.run).source;
+    if (!changed.has(source)) continue;
+    if (draft.steps[index].run.method!==request.run.method)
+      throw Error('The method changed. Reconnect its numerical outputs before replacing it.');
+    step.sheet=next.steps[source-1].sheet;
+    changed.add(i+1);
+  }
+  if (changed.size>1) {
+    // Validate all descendants on a copy. Never retain a binding by ordinal alone.
+    const inspect=async plan=>{
+      const result=await preview({...plan,question:plan.question.trim().length>=5?plan.question:'Check numerical dependencies'});
+      return plan.steps.map(step=>{
+        if (!step.input || !changed.has(step.input.source)) return null;
+        const {source,table}=step.input;
+        const output=result.tables.filter(t=>t.title.startsWith(source+'. '))[table-1];
+        if (!output) throw Error('A connected result table is unavailable.');
+        return [output.title,output.head];
+      });
+    };
+    const before=await inspect(draft), after=await inspect(next);
+    if (JSON.stringify(before)!==JSON.stringify(after))
+      throw Error('A connected table changed. Review its columns and reconnect it first.');
+  }
+  return next;
+}
 function workflowControls() {
   const eligible = workflowMethods.has(answer?.method);
   if (!planDraft.steps.length && !eligible) return '';
@@ -456,11 +486,12 @@ document.addEventListener('click', e=>{
     }
     if (action==='cancel') editing=null;
     if (action==='replace' && editing!==null) {
-      if (planDraft.steps.some(step=>step.input?.source===editing+1)) throw Error('Remove the steps that read its tables first.');
-      const children=planDraft.steps.filter(step=>step.run.source===editing+1);
-      if (children.some(step=>step.run.port!==resultPorts[answer.method])) throw Error('Remove incompatible summaries first.');
-      for (const child of children) child.sheet=answer.request.sheet;
-      planDraft.steps[editing]=structuredClone(answer.request);
+      const original=structuredClone(planDraft);
+      const next=await reviseSource(original,editing,answer.request,
+        request=>post({do:'ask',capability:'workflow',request}));
+      if (JSON.stringify(original)!==JSON.stringify(planDraft)) throw Error('The workflow changed. Review your edit again.');
+      planDraft=next;
+      tell('Step updated. Preview all dependent results again before freezing.');
       editing=null;
     }
     if (action==='remove') {
