@@ -66,7 +66,7 @@ foreach ($phase in @("cold", "warm")) {
         $studio.Refresh()
         $steps.Add(@{step=$phase; wall_ms=$timer.ElapsedMilliseconds; sampled_peak_bytes=$studio.PeakWorkingSet64})
         if ($phase -eq "warm") {
-            & $python -B "$PSScriptRoot/verify_installed_studio.py" $workspace "$root/studio.json"
+            & $python -B "$PSScriptRoot/verify_installed_studio.py" $workspace "$root/studio.json" --registry
             if ($LASTEXITCODE) { throw "Installed scientific parity failed" }
             $previousPythonPath = $env:PYTHONPATH
             try {

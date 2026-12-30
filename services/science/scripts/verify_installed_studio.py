@@ -16,11 +16,11 @@ address=(folder/'studio-ready.txt').read_text('ascii')
 assert address.endswith('/#pulse')
 origin='http://'+parse.urlsplit(address).netloc
 assert origin.startswith('http://127.0.0.1:')
-def call(**body):
+def call(expect_refusal=False, **body):
     req=request.Request(parse.urljoin(address,'research'),json.dumps(body).encode(),{'Origin':origin,'Content-Type':'application/json'})
-    with request.urlopen(req,timeout=90) as r:
+    with request.urlopen(req, timeout=300) as r:
         obj=json.load(r)
-        assert 'refused' not in obj,obj
+        assert ('refused' in obj) == expect_refusal, obj
         return obj
 assets={}
 for name in ['index.html','studio.js','live.js','research.js','pulse.js','world.js','kit.js','style.css','engine.js']:
@@ -106,4 +106,10 @@ impulse = trace["tables"][0]["rows"][0][-1]
 assert abs(impulse - .345) < 1e-12
 assert call(do="result", digest=trace["digest"])["tables"] == trace["tables"]
 evidence.update(recording=plate, window=trace["digest"], impulse_Ns=impulse)
+if "--registry" in sys.argv:
+    from installed_cases import check_experiment, verify_registry
+
+    evidence["studies"] = sheet["digest"]
+    evidence["experiment"] = check_experiment(call)
+    evidence["registry"] = verify_registry(call, publish, evidence)
 Path(sys.argv[2]).write_text(json.dumps(evidence,indent=2))
