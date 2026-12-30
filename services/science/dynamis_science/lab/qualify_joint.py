@@ -66,16 +66,14 @@ def study(seed: int, c: dict) -> tuple[pl.DataFrame, dict]:
 
 KINDS = {"who": dict(type="category", role="subject", unit=None), "day": dict(type="date", role="time", unit=None), "role": dict(type="category", role=None, unit=None), "weight": dict(type="number", role=None, unit="kg"),
          "x": dict(type="number", role=None, unit="min"), "jump": dict(type="number", role=None, unit="cm"), "sprint": dict(type="number", role=None, unit="s")}
-JUDGE = joint._judge
 
 
 def once(seed: int, c: dict, judged: bool = True) -> dict:
-    joint._judge = JUDGE if judged else lambda *_: dict(done=False, why="left out of this study")       # judging takes most of the time; the first five studies of a case have it
     frame, truth = study(seed, c)
     number = c["weight"] > 0
     ask = dict(method="respond", outcomes=["jump", "sprint"], exposures=["x"], moderators=["weight" if number else "role"], fades_from=5, fades_to=80, seed=seed % 1000 + 1)
     try:
-        out = analyse.run(frame, KINDS, analyse.Analyse(sheet="x", run=ask).run)
+        out = joint._compute(analyse.Sheet(frame, KINDS), analyse.Analyse(sheet="x", run=ask).run, study_only=True, judge=judged)
     except joint.Refusal as why:
         return dict(seed=seed, refused=str(why))
     T = {t["title"]: t["rows"] for t in out["tables"]}
