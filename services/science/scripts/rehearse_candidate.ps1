@@ -42,7 +42,12 @@ function Invoke-CandidateProcess([string]$Label, [string]$Program, [string[]]$Pa
         if (-not $process.HasExited) { $peak = [Math]::Max($peak, $process.PeakWorkingSet64) }
         if ($timer.Elapsed.TotalSeconds -gt 240) { throw "$Label timed out" }
     }
-    if ($process.ExitCode -ne 0) { throw "$Label failed with exit $($process.ExitCode)" }
+    if ($process.ExitCode -ne 0) {
+        if ($Label -eq "lab-recovery" -and (Test-Path -LiteralPath "$root/lab.json.failure.json")) {
+            Get-Content -LiteralPath "$root/lab.json.failure.json" -Raw | Write-Host
+        }
+        throw "$Label failed with exit $($process.ExitCode)"
+    }
     $steps.Add(@{step=$Label; wall_ms=$timer.ElapsedMilliseconds; sampled_peak_bytes=$peak})
 }
 $settings = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", ('/DIR="{0}"' -f $install))
