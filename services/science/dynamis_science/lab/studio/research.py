@@ -112,7 +112,14 @@ def ask(lab, body: dict, tick=lambda _: None) -> dict:
         out = lab.look(kind, request, tick)
         if kind in WRITES:
             out["preview"] = lab.preview_id(kind, out)
-    return out | dict(drawing=drawing(lab, out), estimates=estimates(lab, out)) if kind == "analyse" else out
+    return _analysis_view(lab, out) if kind == "analyse" else out
+
+
+def _analysis_view(lab, body: dict) -> dict:
+    view = body | dict(drawing=drawing(lab, body))
+    if figure := estimates(lab, body):
+        view["estimates"] = figure
+    return view
 
 
 def result(lab, digest: str, kind: str = "analyse") -> dict:
@@ -120,7 +127,7 @@ def result(lab, digest: str, kind: str = "analyse") -> dict:
         raise Refusal("The studio has no such action.")
     body = presentation(lab.store.get(digest, kind))
     if kind == "analyse":
-        body = body | dict(estimates=estimates(lab, body))
+        return dict(digest=digest, **_analysis_view(lab, body))
     return dict(digest=digest, **body, drawing=drawing(lab, body))
 
 
