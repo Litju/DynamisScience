@@ -49,7 +49,7 @@ const STEPS = variants(START.steps), METHODS = variants(START.methods, 'run');
 // the sheet -------------------------------------------------------------------------------------------
 const RH = 30, PAGE = 200, MOST = 12e6; let HEAD = 92, pages = new Map(), cell = [0, 0];
 const total = () => (sql ? sql.head.length : V?.found ?? 0), rowsHigh = () => Math.min(total() * RH, MOST);
-async function open(d, keep) { port = null; if (digest !== d) answer=null; digest = d; sql = null; pages = new Map(); V = await post({do: 'ask', capability: 'view_sheet', request: {sheet: d, limit: PAGE}}); pages.set(0, V); name = V.name; if (!keep || !(col in V.columns)) col = Object.keys(V.columns)[0]; cell = [0, 0]; }
+async function open(d, keep) { recordingView=null; port = null; if (digest !== d) answer=null; digest = d; sql = null; pages = new Map(); V = await post({do: 'ask', capability: 'view_sheet', request: {sheet: d, limit: PAGE}}); pages.set(0, V); name = V.name; if (!keep || !(col in V.columns)) col = Object.keys(V.columns)[0]; cell = [0, 0]; }
 async function want(p) { if (pages.has(p) || sql) return; pages.set(p, null); try { pages.set(p, await post({do: 'ask', capability: 'view_sheet', request: {sheet: digest, offset: p * PAGE, limit: PAGE}})); fill(); } catch (e) { pages.delete(p); tell(e.message); } }
 const row = i => { if (sql) return [i + 1, sql.head[i]]; const p = Math.floor(i / PAGE), g = pages.get(p); if (!g) { want(p); return [null, null]; } const k = i - p * PAGE; return [g.numbers ? g.numbers[k] : i + 1, g.head[k]]; };
 /** How the values of a column are spread: from lowest to highest, or the most common categories first. */
@@ -128,7 +128,7 @@ function described(r) { const T = r.tables[0], at = h => T.head.indexOf(h), by =
   return q.map(c => { const g = T.rows.filter(x => x[0] === c && x[at('Mean')] !== null), key = columns().find(([n, x]) => [n, x.label].some(t => t && (t === c || `${t} (${x.unit})` === c))), title = c.replace(/ \([^()]*\)$/, key?.[1].unit ? '' : '$&'), u = esc(key?.[1].unit || ''), get = (x, h) => x[at(h)]; if (!g.length) return card({name: esc(title), value: '–', foot: 'No values'});
     if (!by) { const x = g[0]; return card({name: esc(title), note: `${show(get(x, 'Rows'))} rows`, value: show(get(x, 'Mean')), unit: u, side: 'mean', plot: one && key ? shape(key[0], 44) : '', foot: `${show(get(x, 'Lowest'))} to ${show(get(x, 'Highest'))}, SD ${show(get(x, 'SD'))}${get(x, 'Missing') ? `, ${get(x, 'Missing')} missing` : ''}`}); }
     const m = g.map(x => get(x, 'Mean')), lo = g[m.indexOf(Math.min(...m))], hi = g[m.indexOf(Math.max(...m))], ci = h => g.map(x => get(x, h)); return card({name: esc(title), note: `${g.length} groups`, value: `${show(Math.min(...m))} to ${show(Math.max(...m))}`, unit: u, plot: micro.spans({v: m, low: ci('Mean of persons, low 95%'), high: ci('high 95%'), tint: () => INK[1], label: `Mean of ${c} in ${g.length} groups`}), foot: `lowest ${esc(lo[1])}, highest ${esc(hi[1])}`}); }).join(''); }
-function grid() { const g = $('grid'), names = sql ? sql.columns.map(c => [c, null]) : columns(); g.hidden = !(at === 'sql' ? sql : at === 'sheet' && V && !file); if (g.hidden) return; g.setAttribute('aria-rowcount', total() + 1); g.setAttribute('aria-colcount', names.length);
+function grid() { const g = $('grid'), names = sql ? sql.columns.map(c => [c, null]) : columns(); g.hidden = !(at === 'sql' ? sql : at === 'sheet' && V && !file && !recordingView); if (g.hidden) return; g.setAttribute('aria-rowcount', total() + 1); g.setAttribute('aria-colcount', names.length);
   HEAD = sql ? 52 : 92; g.classList.toggle('bare', !!sql); const sub = c => c ? [c.unit, c.role || c.type].filter(Boolean).join(', ') : ''; g.innerHTML = `<div class="r h" role="row" style="width:${74 + names.length * 138}px"><span>Row</span>${names.map(([n, c]) => `<button role="columnheader" data-col="${esc(n)}" class="${!sql && n === col ? 'col' : ''}" title="${esc(n)}">${esc(n)}<small>${esc(sub(c))}</small>${sql ? '' : shape(n)}</button>`).join('')}</div><div id="body" style="position:relative;height:${rowsHigh()}px;width:${74 + names.length * 138}px"></div>`; fill(); }
 const first = () => { const g = $('grid'), h = rowsHigh(), room = g.clientHeight - HEAD; return total() * RH <= MOST ? Math.floor(g.scrollTop / RH) : Math.round(g.scrollTop / Math.max(1, h - room) * (total() - Math.floor(room / RH))); };
 function fill() { const b = $('body'); if (!b || $('grid').hidden) return; const n = Math.ceil(($('grid').clientHeight - HEAD) / RH) + 2, from = Math.max(0, Math.min(first(), total() - 1)), top = total() * RH <= MOST ? from * RH : $('grid').scrollTop, names = sql ? sql.columns : Object.keys(V.columns); let h = '';
@@ -381,8 +381,10 @@ const SCREENS = {
   pulse: pulse.screen,
   ask() { return {say: `<h1 class="big">What do you want to know?</h1><p>Try <button class="quiet" data-at="pulse">Synthetic twin study</button> or ask about your data.</p><form id="wonder"><textarea name="q" rows="3" maxlength="500" required aria-label="Your question" placeholder="${Object.keys(START.models).length ? 'What would happen if they did 20% more for 6 weeks?' : 'Compare peak power between squads'}">${esc(asked?.q || '')}</textarea><button class="go"${busy ? ' disabled' : ''}>Turn it into a request</button></form>${asked ? `<h2>${asked.completed ? 'Calibration saved' : asked.understood ? 'This is what would run' : asked.declined ? 'The lab does not answer this' : 'Not understood'}</h2><p>${esc(asked.say)}</p>${asked.missing.length ? `<p><b>Still to choose:</b> ${esc(asked.missing.join(', '))}.</p>` : ''}${asked.model_choices?.length ? `<label><span>Choose a model</span><select data-ask-model><option value="">Select a model</option>${pick(asked.model_choices.map(m => [m.digest, m.name]))}</select></label>` : workflow(asked)}` : ''}${asked?.review ? `<details open><summary>Review ${esc(asked.review.tool)}</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(asked.review.inputs, null, 2))}</pre><button class="go" data-execute>Run and save evidence</button></details>` : ''}<p class="fine">Your words only fill in a form. Nothing runs before you have seen it, and nothing leaves this computer.</p>`, panel: ''}; },
   sheet() { if (file) return admission(); if (!V) return {say: `<h1 class="big">Bring in a table</h1><p>Any subjects, any measurements, at any times. You see what was understood before anything is stored, and the file itself is kept unchanged.</p>${bring()}`, panel: ''};
+    if (recordingView) return signalScreen(recordingView);
     const q = V.quality.columns.find(c => c.name === col), revs = START.sheets[name] || [], made = V.made;
     return {say: `<div class="scope"><select data-open aria-label="Sheet">${pick(Object.entries(START.sheets).map(([n, r]) => [r[0].digest, n]), digest)}${revs[0]?.digest !== digest ? `<option selected value="${digest}">${esc(name)}, earlier revision</option>` : ''}</select></div><h1 class="h1b">${many(V.rows, 'row')}, ${many(columns().length, 'column')}</h1><p>${V.origin === 'SYNTHETIC' ? 'Synthetic data.' : V.origin === 'EMPIRICAL' ? 'Measured data.' : 'Where the data comes from is not stated.'} ${made.how === 'file' ? `From ${esc(made.file)}.` : made.how === 'sql' ? 'From an SQL question.' : `From an earlier revision, ${many(made.steps.length, 'step')}.`}</p>
+      ${waveformChoice()}
       ${V.set_aside.length ? `<details><summary>${many(V.set_aside.length, 'cell')} could not be read and are missing now</summary><ul>${V.set_aside.slice(0, 30).map(x => `<li>Row ${x.row}, ${esc(x.column)}: “${esc(x.value)}” is ${esc(x.reason)}</li>`).join('')}</ul></details>` : ''}
       ${V.quality.issues.length ? `<details open><summary>${many(V.quality.issues.length, 'thing')} to look at</summary><ul>${V.quality.issues.map(i => `<li>${esc(i.message)}</li>`).join('')}</ul></details>` : '<p>No quality problem was found.</p>'}
       ${made.how === 'steps' ? `<details><summary>What was done</summary><ul>${made.report.map(x => `<li>${STEP[x.do]}: ${x.rows_before.toLocaleString('en-GB')} to ${x.rows_after.toLocaleString('en-GB')} rows${x.note ? `. ${esc(x.note)}` : ''}</li>`).join('')}</ul></details>` : ''}
@@ -416,6 +418,47 @@ const SCREENS = {
   sql() { const names = Object.entries(START.sheets); if (!names.length) return SCREENS.stats(); const slug = n => n.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '').slice(0, 30) || 't';
     return {say: `<h1 class="h1b">Ask in SQL</h1><p>Questions only read. A sheet is changed with steps, which are recorded.</p><form id="sql"><textarea name="q" rows="7" aria-label="SQL" spellcheck="false">${esc(SCREENS.text ?? `SELECT *\nFROM ${slug(name || names[0][0])}\nLIMIT 100`)}</textarea><div class="row"><button class="go"${busy ? ' disabled' : ''}>Ask</button></div></form>${sql ? `<p>${sql.more ? 'The first ' : ''}${many(sql.head.length, 'row')}.</p><form id="saveq" class="row"><input name="name" required maxlength="80" placeholder="Name of a new sheet" aria-label="Name of a new sheet" style="flex:1;min-width:120px;border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:none"><button class="quiet">Keep as a sheet</button></form>` : ''}`,
       panel: `<h2>Tables</h2>${names.map(([n]) => `<p class="fine"><b>${slug(n)}</b><br>${esc(n)}</p>`).join('')}`, tables: Object.fromEntries(names.map(([n, r]) => [slug(n), r[0].digest]))}; }};
+let recordingView = null;
+function wavePlot(w, channel, i, fields) {
+  const samples = w.rows.filter(r=>Number.isFinite(r[i+1])), values = samples.map(r=>r[i+1]);
+  const unit = fields[channel].unit, clockUnit = fields[w.clock].unit;
+  const label = channel+' ('+unit+')', title = '<h2>'+esc(label)+'</h2>';
+  if (!values.length) return title+'<p>No recorded values in this window.</p>';
+  const a=w.rows[0][0], b=w.rows.at(-1)[0], lo=Math.min(...values), hi=Math.max(...values);
+  const x=v=>a===b?310:80+495*(v-a)/(b-a), y=v=>hi===lo?75:120-94*(v-lo)/(hi-lo);
+  const dots=samples.map(r=>`<circle cx="${x(r[0])}" cy="${y(r[i+1])}" r="2" fill="currentColor"><title>${esc(r[0]+' '+clockUnit+' · '+r[i+1]+' '+unit)}</title></circle>`).join('');
+  return title+`<svg viewBox="0 0 600 157" width="100%" role="img" aria-label="${esc(label+' against '+w.clock+' in '+clockUnit)}">
+    <path d="M76 16V129H580" fill="none" stroke="currentColor" opacity=".45"/>
+    <g fill="currentColor" font-size="13"><text x="70" y="${y(hi)+4}" text-anchor="end">${show(hi)}</text>
+    ${lo===hi?'':'<text x="70" y="124" text-anchor="end">'+show(lo)+'</text>'}
+    <text x="80" y="148">${esc(a+' '+clockUnit)}</text><text x="575" y="148" text-anchor="end">${esc(b+' '+clockUnit)}</text></g>${dots}</svg>
+    <p class="fine">${samples.length} measured · ${w.rows.length-samples.length} missing</p>`;
+}
+function waveformChoice() {
+  const force=V.made.force;
+  if (!force && !columns().some(([,v])=>v.role==='trial')) return '';
+  const trial=force ? '<select name="trial">'+pick(force.trials.map(t=>[t.trial,[t.subject,t.session,t.trial].join(' · ')]),recordingView?.trial)+'</select>' : '<input name="trial" required maxlength="80">';
+  return `<form id="waveform"><label>Inspect trial${trial}</label><button class="quiet">Show samples</button></form>`;
+}
+async function inspectTrial(trial, offset) {
+  const result=await post({do:'ask',capability:'view_sheet',request:{sheet:digest,waveform_trial:trial,offset}});
+  if (result.sheet===digest) recordingView=result.waveform;
+}
+function signalScreen(w) {
+  const stop=w.offset+w.rows.length, page=(i,title)=>`<button class="quiet" data-window-start="${i}">${title}</button>`;
+  const channels=w.channels.map((c,i)=>wavePlot(w,c,i,V.columns)).join('');
+  const table=`<table><thead><tr>${[w.clock,...w.channels].map(c=>`<th scope="col">${esc(c)} (${esc(V.columns[c].unit)})</th>`).join('')}</tr></thead>
+    <tbody>${w.rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v??'Missing')+'</td>').join('')+'</tr>').join('')}</tbody></table>`;
+  return {say:`<h1 class="h1b">Trial ${esc(w.trial)}</h1><p>${esc(name)} · ${digest.slice(0,12)}</p>
+    ${waveformChoice()}${V.made.force ? forceSummary(V.made.force) : ''}`,
+    sheet:`<header><h2 tabindex="-1" id="wave-range">Samples ${w.offset+1}–${stop} of ${w.count}</h2>
+      ${w.offset?page(Math.max(0,w.offset-500),'Previous'):''}${stop<w.count?page(stop,'Next'):''}</header>
+      <p>Each dot is a measured sample. Channels share the recorded clock. Each vertical scale is independent.</p>${channels}
+      <details><summary>Sample values</summary>${table}</details>`,
+    panel:`<button class="quiet" data-wave-close>Back to data</button><h2>Window analysis</h2>
+      <p>Use only processed, aligned windows. The analysis includes every trial in this revision. Filter the sheet first to restrict it. No zero or baseline correction is applied.</p>
+      ${w.channels.filter(c=>['N','m/s'].includes(V.columns[c].unit)).map(c=>`<button class="quiet" data-wave-analysis="${esc(c)}">Configure ${esc(c)}</button>`).join('')}`};
+}
 const forceChannels = {force_z_n:'Vertical', force_left_n:'Left', force_right_n:'Right', force_combined_n:'Combined'};
 function forceSpec(fields) {
   const spec = {channels:{}, constants:{}, clock:fields.clock, clock_unit:fields.clock_unit,
@@ -501,6 +544,11 @@ const look = async (part) => { file.seen = await post({do: 'file', capability: '
 
 // hands ------------------------------------------------------------------------------------------------
 document.addEventListener('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt && cellAt.closest('#grid')) { cell = cellAt.dataset.at.split(',').map(Number); fill(); return; } const b = e.target.closest?.('button'); if (!b || b.disabled) return; const d = b.dataset;
+  if ('waveClose' in d) { recordingView=null; draw(); return; }
+  if ('windowStart' in d) { work(()=>inspectTrial(recordingView.trial,+d.windowStart)).then(()=>$('wave-range')?.focus()); return; }
+  if ('waveAnalysis' in d) {
+    at='stats'; method='trace'; given={outcome:d.waveAnalysis}; answer=null; port=null; recordingView=null; draw(); return;
+  }
   if (file && ('force' in d || 'forceBack' in d || 'forceEdit' in d)) {
     file.force = !('forceBack' in d); file.review = null; draw(); return;
   }
@@ -576,6 +624,7 @@ document.addEventListener('submit', e => { e.preventDefault(); const t = e.targe
   else if (t.id === 'judge') { const request = {experiment: trial.digest, sheet: digest, ...read(t.querySelector('[data-group]'))}; work(async () => { found = await post({do: 'ask', keep: true, capability: 'analyse_experiment', request}); await reload(); }); }
   else if (t.id === 'fit') { making = read(t.querySelector('[data-group]')); work(() => fit({sheet: digest, ...making})); }
   else if (t.id === 'plan' || t.id === 'hunt') { const capability = t.id === 'hunt' ? 'search_plans' : 'project_model'; const request = {model: model.digest, ...read(t.querySelector('[data-group]'))}; work(async () => { told = null; planned = await post({do: 'ask', capability, request}); }); }
+  else if (t.id === 'waveform') work(()=>inspectTrial(t.elements.trial.value,0));
   else if (t.id === 'force-review' || t.id === 'force-save') work(()=>forceSubmit(t));
   else if (t.id === 'admission') { const cols = Object.fromEntries([...document.querySelectorAll('#admit tbody tr')].filter(r => r.querySelector('input').checked).map(r => { const [ty, ro] = r.querySelectorAll('select'), u = r.querySelectorAll('input')[1].value.trim(); return [r.dataset.c, {type: ty.value, role: ro.value || null, unit: u || null}]; })); const f = t.elements; const request = {path: file.name, name: f.name.value.trim(), origin: f.origin.value, rights: f.rights.value.trim(), allow_export: f.allow_export.checked, columns: cols, ...file.seen.parts.length > 1 && {part: file.part}}; work(async () => { const o = await post({do: 'file', capability: 'add_sheet', file: file.name, data: file.data, request}); file = null; await reload(); await open(o.digest); }); }
   else if (t.id === 'sql') { const q = t.elements.q.value, tables = SCREENS.sql().tables, used = Object.fromEntries(Object.entries(tables).filter(([n]) => new RegExp(`\\b${n}\\b`, 'i').test(q))); SCREENS.text = q; work(async () => { sql = {...await post({do: 'ask', capability: 'query_sheets', request: {sheets: Object.keys(used).length ? used : tables, sql: q, limit: 1000}}), q, used}; cell = [0, 0]; }); }

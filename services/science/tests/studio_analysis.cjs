@@ -58,3 +58,19 @@ test('No chart of the future is split at the usual level',()=>{
   assert.match(terrain,/tint: ABOVE, cut: 0,/);
   assert.doesNotMatch(terrain,/>= 0 \? ABOVE/);
 });
+
+test('Force mapping and trial inspection preserve units, gaps and exact sample times',()=>{
+  const {forceSpec,wavePlot}=vm.runInNewContext(source.slice(source.indexOf('let recordingView ='),source.indexOf('function forceAdmission('))+'\n({forceSpec,wavePlot})',{esc:String,show:String});
+  const spec=forceSpec({subject:'Who',subject_id:'',session:'',session_id:'v',trial:'Trial',trial_id:'',
+    clock:'time',clock_unit:'ms',instrument:'plate',protocol:'test',calibration:'date',orientation:'up',hz:'100',
+    force_left_n:'left',force_left_n_unit:'kN'});
+  assert.equal(spec.channels.force_left_n.unit,'kN');
+  assert.equal(spec.constants.session_id,'v');
+  assert.equal(spec.sampling_hz,100);
+  const fields={time:{unit:'ms'},left:{unit:'N'}};
+  const html=wavePlot({clock:'time',rows:[[0,1],[1,2],[2,null],[5,2]]},'left',0,fields);
+  assert.match(html,/cx="179"/);
+  assert.match(html,/3 measured · 1 missing/);
+  assert.equal(html.match(/<circle/g).length,3);
+  assert.doesNotMatch(wavePlot({clock:'time',rows:[[0,1]]},'left',0,fields),/NaN|Infinity/);
+});
