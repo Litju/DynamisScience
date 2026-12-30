@@ -161,6 +161,8 @@ def qualify_variants():
     from installed_cases import source
     from scripts.qualify_gaps import COLUMNS
     from test_mi_delta import sample, OPTIONS as delta
+    from test_positive_filter import sample as sensors, OPTIONS as positive
+    from scripts.qualify_multimodal import COLUMNS as sensor_fields
     from test_nn_spectrum import series
     from test_partitions import observations, OPTIONS as changes
     from test_recovery_trials import trials, OPTIONS as recovery, FIELDS
@@ -170,8 +172,10 @@ def qualify_variants():
     fields["protocol"] = dict(type="category", role="protocol")
     beats = dict(interval="rr", recording="day", beat="beat", welch_spectrum=True,
                  stationary_resting_nn_reviewed=True)
+    sensor_data, _ = sensors()
     variants = {}
     for method, frame, columns, options in (
+            ("sensor_fusion", sensor_data, {k: sensor_fields[k] for k in sensor_data.columns}, positive),
             ("imputed", sample(), {k: COLUMNS[k] for k in ("who", "x", "y")}, delta),
             ("heart_variability", nn, fields, beats),
             ("change_point", observations(), {k: COLUMNS[k] for k in ("t","y")}, changes),

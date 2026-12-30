@@ -170,6 +170,11 @@ def check_interfaces(tmp_path, method, fields, rows, options):
             assert [[p["x"], p["estimate"]] for p in spectrum["points"]] == manual["tables"][-2]["rows"]
         if method == "multifidelity":
             assert charts["plots"][0]["points"][-1]["lower"] is None
+        if method == "sensor_fusion" and options.get("positive_filter_reviewed"):
+            series = charts["plots"][0]
+            assert series["title"].startswith("Exploratory positive")
+            assert [[p["x"], p["estimate"], p["lower"], p["upper"]] for p in series["points"]] == [
+                row[:4] for row in manual["tables"][0]["rows"]]
         if method == "imputed" and options.get("outcome_shift"):
             points = charts["plots"][-1]["points"]
             assert [[p["x"], p["estimate"], p["lower"], p["upper"]] for p in points] == [
@@ -186,3 +191,10 @@ def check_interfaces(tmp_path, method, fields, rows, options):
 
 def test_every_method_is_named_in_the_studio():
     assert set(extensions.TITLES) == set(extensions.METHODS)
+
+
+def test_positive_filter_interfaces(tmp_path):
+    from scripts.qualify_multimodal import COLUMNS
+    from test_positive_filter import OPTIONS, sample
+    frame, _ = sample()
+    check_interfaces(tmp_path, "sensor_fusion", {key: COLUMNS[key] for key in frame.columns}, frame.rows(), OPTIONS)

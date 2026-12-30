@@ -210,10 +210,11 @@ def panels(lab, body: dict) -> list[Panel]:
                 emit(f"{name} · day {run['forecast_day']} · {support}", first[j:j+1], unit(name), "Predictive", bounds=2)
                 emit(f"{name} · hypothetical load versus rest", tables[1]["rows"][j:j+1], unit(name),
                      "Conditional model", bounds=2)
-        elif method == "sensor_fusion" and version == "as-of-walk/1":
+        elif method == "sensor_fusion" and version in {"as-of-walk/1", "as-of-positive/1"}:
             units = unit(run["value"])
             axis = "Time " + unit(clock)
-            emit("State using readings available then", first, units, "Conditional model", axis=axis, bounds=2)
+            title = "Exploratory positive state" if version == "as-of-positive/1" else "State"
+            emit(title + " using readings available then", first, units, "Conditional model", axis=axis, bounds=2)
             emit("Retrospective estimate with delayed readings", first, units, axis=axis, estimate=7)
         elif method == "registered_curves" and version == "landmark-supt/1":
             emit("Aligned difference" if run.get("by") else "Aligned mean", first, unit(run["outcome"]),
