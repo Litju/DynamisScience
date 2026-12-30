@@ -73,7 +73,17 @@ def spread(r: RegisterExperiment) -> tuple[float, float, int]:
 
 def power(effect: float, error: float, df: float) -> float:
     crit = stats.t.ppf(.975, df)
-    return float(stats.nct.sf(crit, df, effect / error) + stats.nct.cdf(-crit, df, effect / error))
+    delta = effect / error
+    if not np.isfinite(delta) or abs(delta) > 1e6:
+        raise Refusal("Planning effect exceeds the supported numerical range relative to the error.")
+    value = float(stats.nct.sf(crit, df, delta) + stats.nct.cdf(-crit, df, delta))
+    if not 0 <= value <= 1:
+        # For large positive shifts the lower noncentral t tail can return NaN.
+        # T squared has a noncentral F distribution with one numerator degree of freedom.
+        value = float(stats.ncf.sf(crit*crit, 1, df, delta*delta))
+    if not 0 <= value <= 1:
+        raise Refusal("The two-sided planning power could not be resolved.")
+    return value
 
 
 def register(r: RegisterExperiment) -> dict:
