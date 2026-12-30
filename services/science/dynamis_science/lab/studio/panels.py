@@ -122,7 +122,7 @@ def panels(lab, body: dict) -> list[Panel]:
             if tables[0]["head"] == head + ["Low 95%", "High 95%"] and len(first) == 1:
                 emit(title + " under stated assumptions", [[run["outcome"], *first[0]]],
                      unit(run["outcome"]), kind, bounds=len(head)+1)
-        elif method == "learned_twin" and version == "learned-state-space/1":
+        elif method == "learned_twin" and version in {"learned-state-space/1", "learned-state-space/2"}:
             if len(first) != len(run["outcomes"]):
                 return []
             for j, name in enumerate(run["outcomes"]):
@@ -133,10 +133,11 @@ def panels(lab, body: dict) -> list[Panel]:
                 emit(f"{name} · day {run['forecast_day']} · {support}", first[j:j+1], unit(name), "Predictive", bounds=2)
                 emit(f"{name} · hypothetical load versus rest", tables[1]["rows"][j:j+1], unit(name),
                      "Conditional model", bounds=2)
-        elif method == "sensor_fusion" and version == "as-of-walk/1":
+        elif method == "sensor_fusion" and version in {"as-of-walk/1", "as-of-positive/1"}:
             units = unit(run["value"])
             axis = "Time " + unit(clock)
-            emit("State using readings available then", first, units, "Conditional model", axis=axis, bounds=2)
+            title = "Exploratory positive state" if version == "as-of-positive/1" else "State"
+            emit(title + " using readings available then", first, units, "Conditional model", axis=axis, bounds=2)
             emit("Retrospective estimate with delayed readings", first, units, axis=axis, estimate=7)
         elif method == "registered_curves" and version == "landmark-supt/1":
             emit("Aligned difference" if run.get("by") else "Aligned mean", first, unit(run["outcome"]),
