@@ -98,4 +98,18 @@ test('variable summary separates unknown missing counts from zero and prevents s
   assert.doesNotMatch(render(q,sheet),/Mean|tbody/);
   assert.match(render({...q,missing:0},sheet),/Present 10, missing 0 \(0.0%\)/);
   assert.match(render({...q,missing:5},{...sheet,rows:100}),/Present 95, missing 5 \(5.0%\)/);
+
+test('Boolean filters send exact user entries for validation including unknown values', () => {
+  const read = vm.runInNewContext(source.slice(source.indexOf('function read(el)'),source.indexOf('const variants ='))+'read',{V:{columns:{flag:{type:'boolean'}}}});
+  const field=(f,kind,value)=>({dataset:{f,kind},querySelector:()=>({value})});
+  const result = read({querySelectorAll:()=>[field('column','text','flag'),field('op','text','in'),field('value','value','0, false, unknown')]});
+  assert.deepEqual(Array.from(result.value),['0','false','unknown']);
+});
+
+test('per-exposure phase edits preserve assignments and refuse duplicate or broken lines', () => {
+  const {assignments,assignmentText} = vm.runInNewContext(source.slice(source.indexOf('function assignmentText('),source.indexOf("document.addEventListener('submit', event =>"))+'({assignments,assignmentText})');
+  const mapping={'running = 1':'110','Name "A"':'left=right',other:' x ',empty:''};
+  assert.deepEqual({...assignments(assignmentText(mapping))},mapping);
+  assert.deepEqual({...assignments('minutes = 120')},{minutes:'120'});
+  for (const invalid of ['missing value','a=1\na=2','a=','  = value']) assert.throws(()=>assignments(invalid));
 });

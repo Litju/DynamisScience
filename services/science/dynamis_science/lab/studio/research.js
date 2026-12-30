@@ -104,17 +104,46 @@ function field(key, s, root, need, given) {
     if (it.ref === 'column') return `<fieldset ${a} data-kind="ticks"><legend>${esc(label)}</legend><div class="ticks">${cols.map(([c,text]) => `<label><input type="checkbox" value="${esc(c)}"${given?.includes(c) ? ' checked' : ''}>${esc(text)}</label>`).join('')}</div></fieldset>`;
     if (it.type === 'object') { const one = g => `<div>${group(it, root, g)}<button type="button" class="less" data-less aria-label="Remove this one">Remove</button></div>`, all = given?.length ? given : s.default?.length ? s.default : s.minItems || key === 'exposures' ? [{}] : []; return `<fieldset ${a} data-kind="many"><legend>${esc(label)}</legend><div class="many" data-least="${s.minItems || 0}">${all.map(one).join('')}</div><template>${one({})}</template><button type="button" class="quiet" data-more="${key}">${all.length ? 'Add another' : 'Add one'}</button></fieldset>`; }
     return box(`<input autocomplete="off" value="${esc((v || []).join(', '))}">`, it.type === 'string' ? 'words' : 'numbers'); }
-  if (s.type === 'object') return box(`<textarea placeholder="${key === 'each' ? 'minutes = 120' : 'old spelling = new spelling'}"></textarea>`, 'pairs');
+  if (s.type === 'object') return box(`<textarea placeholder="${key === 'each' ? 'minutes = 120' : 'old spelling = new spelling'}">${esc(assignmentText(v))}</textarea>`, 'pairs');
   return box(`<input autocomplete="off" value="${esc(v)}">`, s.type === 'value' ? 'value' : 'text');
 }
 const CORE = new Set(['exposures', 'pairs', 'by', 'unit', 'exposure_sheet']); // optional, but never folded away
 /** What a request needs comes first; three or more optional fields fold away until they are wanted. */
 const group = (s, root, given = {}, hide = []) => { const need = [], more = []; for (const [k, x] of Object.entries(s.properties)) if (!hide.includes(k)) { const html = field(k, x, root, s.required?.includes(k), given?.[k]); if (html) (s.required?.includes(k) || given?.[k] !== undefined || CORE.has(k) ? need : more).push(html); }
   return `<div data-group>${need.join('')}${more.length > 2 && need.length ? `<details class="more"><summary>${more.length} more choices</summary>${more.join('')}</details>` : more.join('')}</div>`; };
+function assignmentText(mapping) {
+  const quote = x => /[="\n\r]/.test(x) || x.trim()!==x || !x ? JSON.stringify(x) : x;
+  return Object.entries(mapping || {}).map(([k,v])=>quote(k)+' = '+quote(String(v))).join('\n');
+}
+function assignments(text) {
+  const values = new Map();
+  for (const [i,raw] of text.split('\n').entries()) {
+    if (!raw.trim()) continue;
+    const pair = raw.match(/^\s*("(?:[^"\\]|\\.)*"|[^"=]+?)\s*=\s*("(?:[^"\\]|\\.)*"|[^"]+?)\s*$/);
+    const decode = s => s.startsWith('"') ? JSON.parse(s) : s.trim();
+    if (!pair) throw Error('Line '+(i+1)+' needs a name = value pair.');
+    const name=decode(pair[1]), value=decode(pair[2]);
+    if (!name || (!value && pair[2]!=='""') || values.has(name)) throw Error('Check the name and value on line '+(i+1)+'. Use each name once.');
+    values.set(name,value);
+  }
+  return Object.fromEntries(values);
+}
+document.addEventListener('submit', event => {
+  for (const input of event.target.querySelectorAll('[data-kind="pairs"] textarea')) {
+    try { assignments(input.value); }
+    catch (error) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      input.closest('details')?.setAttribute('open','');
+      input.setCustomValidity(error instanceof SyntaxError ? 'Check the quoted spelling.' : error.message);
+      input.reportValidity(); input.setCustomValidity('');
+      return;
+    }
+  }
+}, true);
 function read(el) { const out = {}; for (const f of el.querySelectorAll(':scope > [data-f], :scope > details > [data-f]')) { const k = f.dataset.f, i = f.querySelector('input,select,textarea'), v = i?.value.trim(); switch (f.dataset.kind) {
   case 'bool': out[k] = i.checked; break; case 'number': if (v !== '') out[k] = +v; break; case 'ticks': { const t = [...f.querySelectorAll('input:checked')].map(x => x.value); if (t.length) out[k] = t; break; }
-  case 'many': out[k] = [...f.querySelectorAll(':scope>.many>div>[data-group]')].map(read); break; case 'numbers': out[k] = v ? v.split(/[,;\s]+/).map(Number) : []; break; case 'words': if (v) out[k] = v.split(/\s*,\s*/).filter(Boolean); break; case 'pairs': out[k] = Object.fromEntries(v.split('\n').filter(l => l.includes('=')).map(l => l.split(/\s*=\s*/).map(x => x.trim()))); break;
-  case 'value': if (v !== '') { const c = out.column && V.columns[out.column]?.type, one = x => c === 'number' || c === 'integer' ? +x : c === 'boolean' ? /^(yes|true|1)$/i.test(x) : x; out[k] = ['in', 'not_in'].includes(out.op) ? v.split(',').map(x => one(x.trim())) : one(v); } break; default: if (v !== '') out[k] = v; } } return out; }
+  case 'many': out[k] = [...f.querySelectorAll(':scope>.many>div>[data-group]')].map(read); break; case 'numbers': out[k] = v ? v.split(/[,;\s]+/).map(Number) : []; break; case 'words': if (v) out[k] = v.split(/\s*,\s*/).filter(Boolean); break; case 'pairs': if (v) out[k] = assignments(v); break;
+  case 'value': if (v !== '') { const c = out.column && V.columns[out.column]?.type, one = x => c === 'number' || c === 'integer' ? (x === '' ? null : +x) : x; out[k] = ['in', 'not_in'].includes(out.op) ? v.split(',').map(x => one(x.trim())) : one(v); } break; default: if (v !== '') out[k] = v; } } return out; }
 const variants = (root, key) => { const u = root.discriminator ? root : root.$defs ? flat(root.properties[key], root) : root; return Object.fromEntries(Object.entries(u.discriminator.mapping).map(([k, ref]) => [k, root.$defs[ref.split('/').at(-1)]])); };
 const STEPS = variants(START.steps), METHODS = variants(START.methods, 'run');
 
