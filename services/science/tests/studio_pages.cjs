@@ -68,3 +68,11 @@ test('Boolean filters send exact user entries for validation including unknown v
   const result = read({querySelectorAll:()=>[field('column','text','flag'),field('op','text','in'),field('value','value','0, false, unknown')]});
   assert.deepEqual(Array.from(result.value),['0','false','unknown']);
 });
+
+test('per-exposure phase edits preserve assignments and refuse duplicate or broken lines', () => {
+  const {assignments,assignmentText} = vm.runInNewContext(source.slice(source.indexOf('function assignmentText('),source.indexOf("document.addEventListener('submit', event =>"))+'({assignments,assignmentText})');
+  const mapping={'running = 1':'110','Name "A"':'left=right',other:' x ',empty:''};
+  assert.deepEqual({...assignments(assignmentText(mapping))},mapping);
+  assert.deepEqual({...assignments('minutes = 120')},{minutes:'120'});
+  for (const invalid of ['missing value','a=1\na=2','a=','  = value']) assert.throws(()=>assignments(invalid));
+});
