@@ -192,6 +192,9 @@ class Studio:
                     self._proposal = None
                     reviewed = True
                 return research.pulse(self.lab, body, tick, reviewed=reviewed)
+            if task == "frozen_reports":
+                from .archive import reports
+                return reports(body)
             if task == "design":
                 return research.design(self.lab, body, tick)
             if task == "cohort":

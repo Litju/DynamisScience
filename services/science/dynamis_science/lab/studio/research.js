@@ -732,6 +732,27 @@ hear('click', e=>{
     }
   });
 });
+let archivePage=null, archiveSelection=null;
+function reportShelf() {
+  if(!archivePage) return '<button class="quiet" data-archive-page="0">Browse local frozen reports</button>';
+  const {items,offset,next}=archivePage;
+  return `<div class="rule"><h2>Frozen reports</h2><p>Read-only · configured local research archive</p>
+    <div class="shelf">${items.map((x,i)=>`<button data-archive-index="${i}">${esc(x.entity_id)} · v${x.version}<small>${when(x.created_at)} · ${esc(x.content_hash.slice(0,12))}</small></button>`).join('')||'<p>No frozen reports here.</p>'}</div>
+    <div class="row">${offset?`<button class="quiet" data-archive-page="${offset-50}">Previous</button>`:''}
+    ${next?`<button class="quiet" data-archive-page="${next}">Next</button>`:''}
+    <button class="quiet" data-close-archive>Back to evidence</button></div></div>`;
+}
+function reportView({identity,report}) {
+  return {say:`<div class="scope">Historical report · v${identity.version}</div><h1 class="h1b">${esc(report.title)}</h1>
+    <p>Frozen ${when(identity.created_at)}. Historical claims retain their original scope. No analysis was rerun.</p>
+    <p class="fine" style="overflow-wrap:anywhere">Frozen content · ${esc(identity.content_hash)}</p>
+    <div class="row">${report.html?`<button class="quiet" data-report-download="html">Export HTML</button>`:''}
+    <button class="quiet" data-report-download="document">Export stored JSON</button></div>
+    ${report.sha256?`<p class="fine" style="overflow-wrap:anywhere">Rendered HTML SHA-256 · ${esc(report.sha256)}</p>`:''}
+    <div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(report.text)}</div>
+    <details><summary>Stored document</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(report.document)}</pre></details>`,
+    panel:reportShelf()};
+}
 let evidenceQuery='';
 function filterEvidence(value) {
   evidenceQuery=value;
@@ -772,6 +793,7 @@ function sheetRevision(d,other) {
       ${changes?'<ul>'+changes+'</ul>':'<p>Same variable names, types, roles and units. Values may differ.</p>'}`:''}`;
 }
 async function ledger(id) {
+  archiveSelection=archivePage=null;
   entries = (await post({do:'records'})).entries;
   checked = comparison = null;
   record = id ? await post({do:'records', digest:id}) : null;
@@ -865,6 +887,7 @@ function conductPanel(q) {
 const SCREENS = {
   localPlan:()=>studyLab(false), localSim:()=>studyLab(true),
   records() {
+    if(archiveSelection) return reportView(archiveSelection);
     const e=record?.entry, p=record?.programme, effect=p?.effect, d=record?.details;
     const previous = entries.filter(a=>e && d.tables && a.kind===e.kind && a.name===e.name && a.digest!==e.digest);
     const compared = comparison?.details;
@@ -887,7 +910,7 @@ const SCREENS = {
       <details><summary>Evidence</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(d,null,2))}</pre></details>
       <div class="row"><button class="quiet" data-at="records">All of History</button></div>`
       : `<h1 class="h1b">Evidence</h1><div class="num">${show(entries.length)}</div><p>saved versions. Nothing is overwritten: a change makes a new version, and any of them can be calculated again.</p>${programmeForm()}`;
-    return {say, stage:true, render:timeline, table:tables.length ? {tables,checks:versionsShown.flatMap(({entry,details})=>(details.checks || []).map(c=>({...c,name:'v'+entry.version+' · '+c.name})))} : null, panel:`<div id="evidence-index"><label>Find saved evidence<input type="search" data-evidence-search value="${esc(evidenceQuery)}"></label><p role="status"></p>${kinds.map(shelf).join('')}</div>`,
+    return {say, stage:true, render:timeline, table:tables.length ? {tables,checks:versionsShown.flatMap(({entry,details})=>(details.checks || []).map(c=>({...c,name:'v'+entry.version+' · '+c.name})))} : null, panel:reportShelf()+`<div id="evidence-index"><label>Find saved evidence<input type="search" data-evidence-search value="${esc(evidenceQuery)}"></label><p role="status"></p>${kinds.map(shelf).join('')}</div>`,
       cards:p?.athletes.map(a=>Kit.card({name:esc(a.athlete),foot:show(a.before)+' → '+show(a.after)+' · '+show(a.change)+'%'})).join('')};
   },
   pulse: pulse.screen,
@@ -1059,7 +1082,7 @@ function draw() {
   displayedTables = s.table?.tables || [];
   $('sheet').className = s.sheet ? 'admit' : ''; if (on) $('sheet').innerHTML = s.sheet || `<header><h2>Numbers</h2><button class="quiet" data-numbers style="margin-left:auto">Close</button></header>${s.table.tables.map(table).join('')}${s.table.checks.length ? '<h2 style="margin:22px 0 4px">Checks</h2>' + s.table.checks.map(c => `<p>${esc(c.name)}: ${esc(c.rows.map(r => r.map(show).join(' ')).join('; '))}</p>`).join('') : ''}`;
   const cards = !!s.cards; $('board').hidden = !cards; root.classList.toggle('boarded', cards); root.classList.toggle('home', !!s.home); if (cards) $('board').innerHTML = `${SPLIT && s.key?.n ? `<p class="fine">${s.key.n}</p>` : ''}<div class="cards">${s.cards}</div>`;
-  if (at==='records') filterEvidence(evidenceQuery);
+  if (at==='records' && !archiveSelection) filterEvidence(evidenceQuery);
   if (s.render) s.render(); else if (s.picture && !(cards && !SPLIT)) { if (!cards) picture(s.picture); else if (['describe', 'visits', 'trace'].includes(s.picture.method) || !solid(s.picture)) landscape((s.picture.sheet || s.picture.request?.sheet) === digest); } else landscape(!!s.landscape && !cards, !!s.home); if (cards && !SPLIT) Kit.tell(s.key); grid(); }
 async function showPaper(p) { rests = []; for (const digest of p.request?.results || []) { const kind = START.outcomes.some(x => x.digest === digest) ? 'analyse_experiment' : START.results.some(x => x.digest === digest) ? 'analyse' : START.plans.find(x => x.digest === digest)?.kind || 'fit_model'; try { rests.push([kind, await post({do: 'result', kind, digest})]); } catch { /* its own words stay in the brief even when the record cannot be opened */ } } paper = p; }
 /** A saved result, together with the sheet it was calculated from and the form that asked for it. */
@@ -1072,6 +1095,24 @@ const look = async (part) => { file.seen = await post({do: 'file', capability: '
 
 // hands ------------------------------------------------------------------------------------------------
 hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt && cellAt.closest('#grid')) { cell = cellAt.dataset.at.split(',').map(Number); fill(); return; } const b = e.target.closest?.('button'); if (!b || b.disabled) return; const d = b.dataset;
+  if ('archivePage' in d) return work(async()=>{
+    archivePage=await post({do:'frozen_reports',offset:Number(d.archivePage)});
+    archiveSelection=null;
+  });
+  if ('archiveIndex' in d) return work(async()=>{
+    const identity=archivePage.items[Number(d.archiveIndex)];
+    const report=await post({do:'frozen_reports',identity});
+    archiveSelection={identity,report};
+  });
+  if ('closeArchive' in d) { archiveSelection=archivePage=null; draw(); return; }
+  if (archiveSelection && ['html','document'].includes(d.reportDownload)) {
+    const {identity,report}=archiveSelection, html=d.reportDownload==='html';
+    if(!report[d.reportDownload]) return;
+    const anchor=document.createElement('a'), file=new Blob([report[d.reportDownload]],{type:html?'text/html;charset=utf-8':'application/json'});
+    anchor.download='report-v'+identity.version+'-'+identity.content_hash.slice(0,12)+(html?'.html':'.json');
+    anchor.href=URL.createObjectURL(file); anchor.click(); setTimeout(()=>URL.revokeObjectURL(anchor.href),30000);
+    return;
+  }
   if ('cohort' in d) {
     designDraft=read($('register').querySelector('[data-group]'));
     return work(async()=>{

@@ -225,3 +225,22 @@ def test_no_backdated_imported_redrawn_or_posthoc_allocation(service,prospective
     p=plan(); p['testing_dates']=[(datetime.fromisoformat(d)-timedelta(days=3650)).isoformat() for d in p['testing_dates']]
     with pytest.raises(store.ResearchValidation,match='future at allocation'):
         service.save_protocol(other['id'],p,other['version'])
+
+
+def test_studio_historical_report_matches_export_without_selecting_revision(service, prospective, tmp_path, monkeypatch):
+    from dynamis_science.lab.studio.__main__ import Studio
+
+    s = prospective
+    revision = conduct(service, s, monkeypatch)
+    saved = run(service, s, s["athletes"][0], revision)
+    original = service.export_workspace_report(s["id"], saved["id"], str(tmp_path / "original.html")).read_bytes()
+    versions = store.report_versions(s["id"])
+    studio = Studio(tmp_path / "studio")
+    archive = studio.post("research", dict(do="frozen_reports"))
+    identity = next(row for row in archive["items"] if row["entity_id"] == s["id"])
+    report = studio.post("research", dict(do="frozen_reports", identity=identity))
+    assert "Exact randomized onset" in report["text"]
+    assert "1/26" in report["text"] and "participant P01" in report["text"]
+    assert report["html"].encode() == original
+    assert store.report_versions(s["id"]) == versions
+    assert service.get_study_detail(s["id"])["active_data_revision_id"] == revision
