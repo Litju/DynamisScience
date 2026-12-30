@@ -29,6 +29,12 @@ $exe = Join-Path $install "DynamisScience.exe"
 $privateRoot = Join-Path $root "private"
 $env:QT_QPA_PLATFORM = "offscreen"
 $env:DYNAMISSCIENCE_SETTINGS_FILE = Join-Path $root "settings.json"
+# Keep the browser driver outside both packaged environments.
+$driver = Join-Path $root "browser-tools"
+$python = Join-Path $env:UV_PROJECT_ENVIRONMENT "Scripts/python.exe"
+uv pip install --python $python --target $driver "playwright==1.51.0"
+if ($LASTEXITCODE) { throw "Browser driver setup failed" }
+$env:NO_PROXY = "127.0.0.1,localhost"
 $env:HTTP_PROXY = $env:HTTPS_PROXY = "http://127.0.0.1:9"
 $env:UV_OFFLINE = "1"
 $steps = [System.Collections.Generic.List[object]]::new()
@@ -48,10 +54,32 @@ function Invoke-CandidateProcess([string]$Label, [string]$Program, [string[]]$Pa
 $settings = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", ('/DIR="{0}"' -f $install))
 Invoke-CandidateProcess "clean-install" $package.installer $settings
 if ((Get-FileHash -LiteralPath $exe).Hash -ne $package.executable_sha256) { throw "Installed binary mismatch" }
+& $python -B "$PSScriptRoot/windows_inventory.py" ($receipt[0].FullName) $install "$root/windows.cdx.json"
+if ($LASTEXITCODE) { throw "Installed inventory verification failed" }
+$paths.inventory_sha256 = (Get-FileHash -LiteralPath "$root/windows.cdx.json").Hash
 foreach ($phase in @("cold", "warm")) {
-    $ready = Join-Path $root "$phase-ready.txt"
-    Invoke-CandidateProcess $phase $exe @("--data-root", $privateRoot, "--benchmark-ready-file", $ready, "--benchmark-exit-after-ready")
-    if (-not (Test-Path -LiteralPath $ready)) { throw "Catalogue did not open." }
+    $workspace = Join-Path $root "$phase-studio"
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $studio = Start-Process -FilePath $exe -ArgumentList @("--studio", $workspace, "--quiet", "--write-ready") -PassThru -WindowStyle Hidden
+    try {
+        while (-not (Test-Path -LiteralPath "$workspace/studio-ready.txt")) {
+            if ($studio.HasExited -or $timer.Elapsed.TotalSeconds -gt 240) { throw "Studio did not open ($phase)." }
+            Start-Sleep -Milliseconds 100
+        }
+        $studio.Refresh()
+        $steps.Add(@{step=$phase; wall_ms=$timer.ElapsedMilliseconds; sampled_peak_bytes=$studio.PeakWorkingSet64})
+        if ($phase -eq "warm") {
+            & $python -B "$PSScriptRoot/verify_installed_studio.py" $workspace "$root/studio.json" --registry
+            if ($LASTEXITCODE) { throw "Installed scientific parity failed" }
+            $previousPythonPath = $env:PYTHONPATH
+            try {
+                $env:PYTHONPATH = $driver
+                & $python -B "$PSScriptRoot/walk_installed_studio.py" $workspace "$root/studio.json"
+                if ($LASTEXITCODE) { throw "Installed Studio browser journey failed" }
+            } finally { $env:PYTHONPATH = $previousPythonPath }
+        }
+    }
+    finally { if (-not $studio.HasExited) { $studio.Kill(); $studio.WaitForExit() } }
 }
 Invoke-CandidateProcess "research-recovery" $exe @("--database-smoke", $privateRoot, "$root/research.json")
 Invoke-CandidateProcess "lab-recovery" $exe @("--lab-recovery-smoke", "$root/trial", "$root/lab.json")
@@ -74,7 +102,7 @@ Invoke-CandidateProcess "uninstall" "$install/unins000.exe" @("/VERYSILENT", "/S
 if (Test-Path -LiteralPath $exe) { throw "Uninstall left the program behind." }
 $after = @($files | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash })
 if (($before -join ",") -ne ($after -join ",")) { throw "Private data changed." }
-$clean = $paths + @{installed_path=$exe; steps=$steps; lab=$lab; research=$db.verification.logical_sha256;
+$clean = $paths + @{studio=(Get-Content -LiteralPath "$root/studio.json" -Raw | ConvertFrom-Json); installed_path=$exe; steps=$steps; lab=$lab; research=$db.verification.logical_sha256;
     records=$db.verification.record_counts; preserved=$after;
     limits="Closed HTTP and HTTPS loopback proxy. No air gap. Peak memory samples cover only the launched process."}
 $clean | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath "$root/rehearsal.json" -Encoding utf8

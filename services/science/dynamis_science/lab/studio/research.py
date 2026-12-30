@@ -28,12 +28,12 @@ MOST_POINTS = 1500
 
 def requirements() -> dict:
     """Necessary role and worker checks only. The registered provider decides eligibility."""
-    timed = {"random_slopes", "trace", "visits", "learned_twin", "registered_curves", "sensor_fusion", "growth",
+    timed = {"timetable", "respond", "random_slopes", "trace", "visits", "learned_twin", "registered_curves", "sensor_fusion", "growth",
              "trend", "paired_curve", "functional", "trace_projection", "exposure_twin",
-             "checked_exposure", "cohort_forecast", "new_participant"}
-    subjects = timed | {"paired_agreement", "standardize", "aipw", "sequential"}
+             "checked_exposure", "cohort_forecast", "new_participant", "alignment", "drift_alignment"}
+    subjects = timed | {"bayesian_persons", "capacity", "place", "mixed", "reliability", "load_velocity", "heart_variability", "paired_agreement", "standardize", "aipw", "sequential"}
     workers = {"growth": "r", "mixed": "r", "trend": "julia", "respond": "julia"}
-    roles = {"subject": subjects, "time": timed, "protocol": {"trace", "visits"}, "trial": {"trace"}}
+    roles = {"subject": subjects, "time": timed | {"device_drift"}, "protocol": {"trace", "visits"}, "trial": {"trace"}}
     return {name: dict(roles=[k for k, methods in roles.items() if name in methods], worker=workers.get(name))
             for name in analyse.RUN}
 
@@ -95,7 +95,27 @@ def records(lab, body: dict, tick=lambda _: None) -> dict:
     keys = ("status", "origin", "request", "limits", "withdrawn", "providers", "environment", "nodes", "handoff")
     if entry["kind"] in KINDS and not record.get("withdrawn") and isinstance(record.get("tables"), list):
         keys += ("tables", "checks", "cautions", "reading", "sheet", "left_out", "method")
-    return {"entry": entry, "details": {k: record[k] for k in keys if k in record},
+    details = {k: record[k] for k in keys if k in record}
+    if not record.get("withdrawn"):
+        if entry["kind"] == "sheet":
+            lab._check_source(record)
+            quality = record.get("quality", {})
+            details.update(rows=record["rows"], columns=record["columns"], issues=quality.get("issues", []),
+                           transformation=record.get("made", {}).get("how"),
+                           tables=[dict(title="Variables and completeness",
+                                        head=["Variable", "Role", "Unit", "Type", "Missing", "Distinct"],
+                                        rows=[[c["name"], c.get("role"), c.get("unit"), c["type"],
+                                               c.get("missing"), c.get("distinct")] for c in quality.get("columns", [])])])
+        request = record.get("request") or {}
+        if isinstance(request, dict):
+            sources = [*record.get("parents", []), record.get("sheet"), record.get("model"),
+                       record.get("experiment"), record.get("twin"), request.get("pool"), request.get("sheet"), request.get("exposure_sheet")]
+            sources += [s.get("sheet") for s in request.get("steps") or [] if isinstance(s, dict)]
+            sources += list(request.get("results") or [])
+            by_digest = {e["digest"]: e for e in entries}
+            details["sources"] = [by_digest[d] for d in dict.fromkeys(x for x in sources if isinstance(x, str))
+                                  if d in by_digest and d != digest]
+    return {"entry": entry, "details": details,
             "programme": record.get("result") if entry["kind"] == "programme" else None}
 
 

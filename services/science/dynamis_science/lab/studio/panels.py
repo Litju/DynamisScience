@@ -44,7 +44,10 @@ def panels(lab, body: dict) -> list[Panel]:
     if not tables or not body.get("sheet"):
         return []
     supported = {"learned_twin", "sensor_fusion", "interrupted", "registered_curves",
-                 "missing_outcomes", "paired_curve", "functional", "device_drift"}
+                 "missing_outcomes", "paired_curve", "functional", "device_drift",
+                 "load_velocity", "work_balance", "heart_variability", "response_spread",
+                 "hidden_cause", "negative_control", "timetable", "change_point", "imputed",
+                 "weighted", "reliability", "capacity", "reduce"}
     supported.update({"respond", "count", "relate", "place", "standardize", "aipw", "sequential"})
     if method not in supported and method not in FORESTS:
         return []
@@ -86,6 +89,64 @@ def panels(lab, body: dict) -> list[Panel]:
                 emit(title, tables[1]["rows"], units, interval, estimate=3, bounds=4, observation=2)
             else:
                 emit(title, first, units, interval, bounds=2)
+        elif method == "response_spread" and version == "sd-ir-mover/1":
+            emit("Signed root of the between-group variance difference", [["Spread", *first[0]]],
+                 unit(run["change"]), "MOVER", bounds=2)
+        elif method == "hidden_cause" and version == "ovb-robustness/1":
+            exposure = unit(run["exposure"])
+            units = unit(run["outcome"]) + (f" per {exposure}" if exposure else "")
+            emit("Adjusted association", [["Exposure", *first[0]]], units, "Regression", bounds=2)
+            if run.get("compare_with"):
+                emit("Worst-case association", tables[2]["rows"], units, "Sensitivity",
+                     axis="Strength relative to " + run["compare_with"], estimate=3, bounds=4)
+        elif method == "negative_control" and version == "negative-control-hc3/1":
+            exposure = unit(run["exposure"])
+            for i, key in enumerate(("outcome", "control_outcome")):
+                units = unit(run[key]) + (f" per {exposure}" if exposure else "")
+                emit("Primary association" if i == 0 else "Negative control", first[i:i+1], units, "HC3", bounds=2)
+        elif method == "timetable" and version == "milp-cvar/1":
+            units = unit(run["gain"])
+            tail = f"Worst {100*run['bad_share']:g}%"
+            emit("Average gain on fresh scenarios", tables[1]["rows"], units, estimate=5)
+            emit(tail + " on fresh scenarios", tables[1]["rows"], units, estimate=6)
+            axis = "Total load " + unit(run["load"])
+            emit("Average gain at each load", tables[2]["rows"], units, axis=axis, estimate=2)
+            emit(tail + " at each load", tables[2]["rows"], units, axis=axis, estimate=3)
+        elif method == "change_point" and version == "sup-ar1-one-change/1" and len(tables) == 4:
+            emit("Fitted level at the selected change", tables[3]["rows"], unit(run["outcome"]),
+                 axis=run["time"] + " " + unit(run["time"]), estimate=2, observation=1)
+        elif method in {"weighted", "imputed"} and version == {
+                "weighted": "meta-regression-pm-hk/1", "imputed": "gaussian-mi-barnard-rubin/1"}[method]:
+            for row in first:
+                emit(f"{run['outcome']} · {row[0]}", [row], unit(run["outcome"]),
+                     "Hartung–Knapp" if method == "weighted" else "Multiple imputation", bounds=2)
+        elif method == "reliability" and tables[0]["head"] == ["Measure", "Value", "Low 95%", "High 95%"]:
+            units = "%" if run.get("log") else unit(run["outcome"])
+            emit("Test–retest error and detectable change", first[:2], units, "Confidence", bounds=2)
+            # Absolute agreement was requested as a point only.
+            emit("Consistency ICC (3,1)", first[2:3], "", "Confidence", bounds=2)
+            emit("Agreement ICC (2,1)", first[3:4], "")
+            emit("Mean change between trials", tables[1]["rows"], units, "Confidence", bounds=2)
+        elif method == "capacity" and tables[0]["head"][:2] == ["Person", "Efforts"]:
+            intensity = unit(run["intensity"])
+            units = {"W": "kJ", "W/kg": "J/kg", "m/s": "m", "km/h": "m"}[intensity]
+            speed = units == "m"
+            emit("Critical speed" if speed else "Critical power", first, intensity, "Regression", estimate=2, bounds=3)
+            emit("D′" if speed else "W′", first, units, "Regression", estimate=5, bounds=6)
+        elif method == "reduce" and tables[0]["head"] == ["Component", "Size", "Share %", "Size expected by chance, 95%", "Kept"]:
+            emit("Variation by principal component", first, "%", estimate=2)
+            emit("Variation explained by displayed loadings", tables[1]["rows"], "%", estimate=-1)
+        elif method == "load_velocity" and version == "load-velocity-fieller/1":
+            emit("Estimated maximum single lift", first, unit(run["load"]), "Fieller", estimate=2, bounds=3)
+        elif method == "work_balance" and version == "differential-balance/1":
+            units = {"W": "J", "W/kg": "J/kg", "m/s": "m", "km/h": "m"}[unit(run["intensity"])]
+            emit("Remaining capacity", tables[2]["rows"], units, "Input uncertainty only",
+                 axis="Time " + unit(run["time"]), bounds=2)
+            emit("Lowest balance by recovery speed", tables[1]["rows"], units)
+            emit("Final balance by recovery speed", tables[1]["rows"], units, estimate=2)
+        elif method == "heart_variability" and version == "rr-time-domain/1":
+            recordings = [[f"{r[0]} · {r[1]}", *r[5:8]] for r in first]
+            emit("RMSSD by recording", recordings, "ms", "Approximate block-based", bounds=2)
         elif method == "respond" and body.get("version") == "joint@1.1.0":
             limits = ["Estimate", "Low 95%", "High 95%"]
             for table in tables:

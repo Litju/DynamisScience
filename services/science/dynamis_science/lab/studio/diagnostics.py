@@ -13,6 +13,18 @@ def diagnostics(body: dict) -> dict | None:
     data = dict(schema="validation-summary/1", method=method)
     try:
         tables = body["tables"]
+        if method in {"aipw", "standardize", "sequential"}:
+            tail = tables[-1]
+            sequential = method == "sequential"
+            header = (["Missing mean shift", "Contrast bias", "Lower", "Upper"]
+                      if sequential else ["Bound", "Lower", "Upper"])
+            if tail["head"] != header or len(tail["rows"]) != 1:
+                return None
+            row = tail["rows"][0]
+            if len(row) != len(header) or not all(map(finite, row)) or row[-2] > row[-1]:
+                return None
+            return dict(data, sensitivity=dict(lower=row[-2], upper=row[-1],
+                        assumptions=dict(zip(header[:-2], row[:-2], strict=True))))
         if method == "random_slopes":
             coefficients, scores, checks = tables
             if (coefficients["head"] != ["Level", "Person", "Intercept", "Slope", "Slope SD",

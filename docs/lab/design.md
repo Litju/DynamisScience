@@ -67,10 +67,11 @@ And:
 
 - The large number and the sentence at the left are the answer; the chart is the reason.
 - Where values are read off, the camera looks from far away with a long lens, so equal amounts look equal. Free perspective is only for surfaces and for the opening picture.
+- Every place has a picture of its own. Where a table or cards are needed, the picture takes the upper half and they take the lower half.
 - A scale fits the data and includes its reference. It never has two units.
 - Text is ink, never the colour of its series. The mark beside it carries the colour.
 - Results of models are sentences: "With each extra unit of week, grip is 0.87 N higher". When the interval includes zero the sentence starts with "No clear link".
 
 ## Where it lives
 
-`studio/style.css` names every colour once. `studio/kit.js` turns them into light for the stage and draws scales, legends, pointer readings, cards and micro plots for both pages. The native window uses the same values in `ui/look.py`. `docs/lab/concept` keeps the earlier terracotta mock-up as a record.
+`studio/style.css` names every colour once. `studio/kit.js` turns them into light for the stage and draws scales, legends, pointer readings, cards and micro plots for every place. `studio/research.js` holds the statistics and experiments, on the same stage and rail. `docs/lab/concept` keeps the earlier terracotta mock-up as a record.

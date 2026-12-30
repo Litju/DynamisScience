@@ -151,6 +151,15 @@ The person is the unit of independence: methods that need one row per person ave
 | Components | Principal components, one row per person |
 | Trend (Julia) | A drifting level at uneven times, with a forecast |
 | Critical power or speed | The intensity that hard efforts of 2 to 15 minutes settle towards, and W′ or D′. At least three efforts per person; checked against R |
+| Load–velocity | The maximum lift predicted from lighter lifts, with a stated speed at the maximum and its spread between persons |
+| Work balance | How much W′ is left during a session, with the error of critical power and W′ carried through |
+| Heart-rate variability | RMSSD and related measures from beat intervals; wrong beats are left out and counted. Time domain only |
+| Regression with known errors | Studies or persons measured with different precision, plus scatter the errors do not explain |
+| Multiple imputation | Missing terms filled in many times from the other columns, then combined (Rubin). Assumes that missingness depends on what was recorded |
+| Change point | One moment at which a series shifts, with the set of moments it may be. Linked values are allowed for |
+| Negative control | An outcome the exposure cannot affect, used to flag and correct a shared hidden cause. The correction assumes that the cause acts equally on both |
+
+The last seven were checked on known truth in [gaps-protocol.md](gaps-protocol.md): coverage 0.94 to 0.95, false alarms 0.04 to 0.06.
 
 **False alarms** with no true effect, 400 studies at the 5% level: two groups 6.8%, four groups 5.8%, paired 7.0%, regression 5.8%. The simulation error of such a figure is about 1.1 points, so paired and two-group results are at the upper edge of what chance explains.
 
@@ -285,7 +294,7 @@ The general methods work on any column with a unit. That does not make them qual
 | Domain | State | What works | What is missing |
 |---|---|---|---|
 | Strength and neuromuscular (jump, sprint, force, bar speed as one value per trial) | Partial | All sheet methods, models, plans, experiments; the football twins | Load–velocity and one-repetition models; force–time curves |
-| Endurance and cardiorespiratory | Partial | Critical power or speed with W′ or D′, checked against R; VO₂max or heart rate as any repeated measurement | Intermittent recovery of W′; heart-rate variability; altitude and heat models |
+| Endurance and cardiorespiratory | Partial | Critical power or speed with W′ or D′, checked against R; VO₂max or heart rate as any repeated measurement | A recovery speed of W′ per person; frequency-domain heart-rate variability; altitude and heat models |
 | Mobility and functional tests | Partial | Description, reliability, trend and comparison of angles, distances and times | Norms; scores made of several tests |
 | Body composition | Partial | As a measurement, or held equal in a comparison; own size exponent | Models of weight change |
 | Processed tracking and biomechanics | Partial | One value per session, as outcome or exposure | Raw signals, video, physical simulation: out of scope |
@@ -315,8 +324,18 @@ A column can be marked as **protocol** (device, surface, test version). Values f
 | Registered experiments | Verified on synthetic data | Real experiments; blocks, carry-over |
 | Critical power, W′ | Verified against R; coverage measured on synthetic data | Real maximal efforts |
 | Several outcomes in one model, effects that differ by group | Partial | Built for up to three outcomes and two groupings. Not qualified for more than two groups; no real data, no independent review |
-| Heart-rate variability | Researched only (evidence-methods §4) | Own data and qualification |
-| Force–time curves, video, wearables | Researched only (§6) | Separate modality issues |
+| Yes/no outcomes and rates, three or more conditions, combining studies | Error rates measured on fresh synthetic seeds; all pass | Independent review; real tables |
+| Resampled difference (`resample`) | Verified; **failed for skewed values in small groups** (coverage 0.927) | At least 50 persons a group when values are skewed |
+| Change after a known date, Bayesian levels, missing outcomes, spread of response | Error rates measured on fresh synthetic seeds; all pass | Real records |
+| Strength a hidden cause would need (`hidden_cause`) | Verified against the full regression | Judgement of a person about real causes |
+| Blocked and factorial experiments | Verified; ranges wider than needed under 50 persons | Real experiments |
+| Curves lined up at events, several sensors in one estimate, device drift | Error rates measured on fresh synthetic seeds; all pass | Real devices |
+| Twin that learns its own noise (`learned_twin`) | Forecast ranges hold 0.954 to 0.958 on 500 fresh synthetic squads, also with three times the noise | Prospective forecasts on real athletes |
+| Timetable, cheap and accurate runs together, what drives an outcome, value of measuring | The timetable matches every one of 2000 full searches; the rest pass on fresh synthetic seeds | A model that is itself qualified. The answer is only as good as its inputs |
+| Endurance capacity (`capacity`) | Coverage 0.934 to 0.956 on fresh synthetic seeds | Real maximal efforts |
+| Heart-rate variability | Time domain built and checked on synthetic beats | Real recordings, artefact rules per device, frequency domain |
+| Force–time curves | Comparison and lining up verified on synthetic curves | Real recordings |
+| Video and wearables | Any exported column can be used as a sheet; no device is supported by name | Device files with permission |
 | Neural ODEs, physics-informed networks | Rejected for now: need far more data or a trusted governing equation | — |
 | Acute:chronic workload ratio, injury risk, readiness score, automatic optimum | Rejected | — |
 

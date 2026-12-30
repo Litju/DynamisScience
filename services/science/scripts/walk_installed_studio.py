@@ -1,0 +1,163 @@
+"""Hosted Windows installed Studio browser qualification. Only synthetic rehearsal data."""
+import json
+import sys
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+
+def reopen_registry(page, registry):
+    """Use visible Studio controls and the immutable identities returned by this same install."""
+    reopened = []
+    for method, receipt in registry.items():
+        if receipt.get("unavailable"):
+            continue
+        digest = receipt["digest"]
+        print("Reopening", method, digest[:12], flush=True)
+        page.locator('#rail [data-go="records"]').click()
+        field = page.locator("[data-evidence-search]")
+        field.fill(digest)
+        page.locator(f'#evidence-index [data-record="{digest}"]').click()
+        def action(name):
+            return lambda response: (response.url.endswith("/research") and response.request.method == "POST"
+                                     and response.request.post_data_json.get("do") == name)
+        with page.expect_response(action("result")) as stored:
+            page.locator(f'[data-open-record="{digest}"]').click()
+        original = stored.value.json()
+        assert original["digest"] == digest
+        page.locator("#method").wait_for()
+        page.locator("#panel").get_by_text("Saved as " + digest[:12] + ".", exact=True).wait_for()
+        numbers = page.locator("#numbers")
+        if numbers.get_attribute("aria-pressed") != "true":
+            numbers.click()
+        page.locator("#sheet [data-result-table]").first.wait_for()
+        count = page.locator("#sheet [data-result-table]").count()
+        assert count >= 1 and count == receipt.get("tables", count), (method, count)
+        page.keyboard.press("Escape")
+        with page.expect_response(action("ask"), timeout=240000) as computed:
+            page.locator("#method button.go").click()
+        fresh = computed.value.json()
+        assert "refused" not in fresh, (method, fresh.get("refused"))
+        for key in ("sheet", "method", "request", "tables", "checks", "cautions", "left_out",
+                    "estimates", "levels", "panels", "description", "diagnostics"):
+            assert original.get(key) == fresh.get(key), (method, key)
+        page.locator("[data-keep]").wait_for()
+        receipt["form_recalculation_matches"] = True
+        reopened.append(method)
+    return reopened
+
+
+def reopen_studies(page, evidence):
+    experiment, cycling = evidence["experiment"], evidence["cycling"]
+    studies = {**{key: experiment[key] for key in ("registration", "result")},
+               **{key: cycling[key] for key in ("model", "search", "comparison")}}
+    for name, digest in studies.items():
+        print("Opening installed study", name, flush=True)
+        page.locator('#rail [data-go="records"]').click()
+        page.locator("[data-evidence-search]").fill(digest)
+        page.locator(f'#evidence-index [data-record="{digest}"]').click()
+        page.locator(f'[data-open-record="{digest}"]').click()
+        page.locator(f'#panel [data-export][data-digest="{digest}"]').first.wait_for(state="attached")
+        if name in {"registration", "result"}:
+            page.locator("[data-fork-design]").wait_for()
+            if name == "result":
+                assert page.locator("#judge [data-open]").input_value() == experiment["sheet"]
+                for key, value in {"session": "session", "outcome": "power", "received": "given"}.items():
+                    assert page.locator(f'#judge [data-f="{key}"] select').input_value() == value
+                assert not page.locator('#judge [data-f="masking_confirmed"] input').is_checked()
+                page.locator('[data-trial="'+experiment["registration"]+'"]').first.wait_for(state="attached")
+        else:
+            page.get_by_text("Validation · "+cycling["model"][:12], exact=True).wait_for(state="attached")
+            if name != "model":
+                page.get_by_text("Scenario assumptions · "+cycling["model"][:12], exact=True).wait_for(state="attached")
+        if page.locator("#numbers").get_attribute("aria-pressed") != "true":
+            page.locator("#numbers").click()
+        page.locator("#sheet [data-result-table]").first.wait_for()
+        page.keyboard.press("Escape")
+    return list(studies)
+
+
+def walk(folder, evidence):
+    address = (folder / "studio-ready.txt").read_text("ascii")
+    assert address.startswith("http://127.0.0.1:") and address.endswith("#pulse")
+    errors = []
+    with sync_playwright() as driver:
+        browser = driver.chromium.launch(channel="msedge", args=["--disable-webgl"])
+        try:
+            page = browser.new_page(viewport={"width": 911, "height": 480}, reduced_motion="reduce")
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.set_default_timeout(20000)
+            page.goto(address.removesuffix("#pulse") + "#sheet")
+            page.locator("#grid").wait_for()
+            picker = page.locator("#say select[data-open]").first
+            if picker.input_value() != evidence["recording"]:
+                picker.select_option(value=evidence["recording"])
+            page.locator("#waveform button").click()
+            page.locator("#wave-range").wait_for()
+            page.locator("#sheet summary", has_text="Sample values").click()
+            assert page.locator("#sheet tbody tr").count() == 4
+            page.locator('[data-wave-analysis="force_left_n"]').click()
+            assert page.locator('#method [data-f="outcome"] select').input_value() == "force_left_n"
+            gap = page.locator('#method [data-f="maximum_gap_seconds"] input')
+            gap.fill("0.0011")
+            gap.press("Enter")
+            page.locator("[data-keep]").wait_for()
+            page.locator("[data-keep]").click()
+            page.get_by_text("Saved as ", exact=False).first.wait_for()
+            if page.locator("#numbers").get_attribute("aria-pressed") != "true":
+                page.locator("#numbers").click()
+            page.locator("#sheet tbody").first.wait_for()
+            assert "0.345" in page.locator("#sheet").inner_text()
+            page.keyboard.press("Escape")
+            page.locator('button[data-way=""]').click()
+            page.get_by_text("Search all methods", exact=True).click()
+            search = page.locator("[data-method-search]")
+            search.fill("sensor_fusion")
+            hits = page.locator('details [data-way]:not([hidden])')
+            assert hits.count() == 1 and hits.first.get_attribute("data-way") == "sensor_fusion"
+            hits.first.click()
+            page.locator('#method [data-f="channel"]').wait_for(state="attached")
+            for key in ["localPlan", "localSim", "models", "trials", "canvas", "records"]:
+                button = page.locator(f'#rail [data-go="{key}"]')
+                button.focus()
+                page.keyboard.press("Enter")
+                page.locator(f'#rail [data-go="{key}"][aria-current="true"]').wait_for(state="attached")
+                assert "Statistics could not start" not in page.locator("#say").inner_text()
+            page.locator('[data-evidence-search]').wait_for()
+            reopened = reopen_registry(page, evidence["registry"])
+            linked = reopen_studies(page, evidence)
+            from installed_twins import twin_checks
+
+            evidence["individual"] = twin_checks(folder, address)
+            for tool, digest in evidence["individual"]["results"].items():
+                page.locator('#rail [data-go="records"]').click()
+                field = page.locator("[data-evidence-search]")
+                field.fill(digest)
+                page.locator(f'#evidence-index [data-record="{digest}"]').click()
+                page.locator(f'[data-saved-twin="{digest}"]').click()
+                page.get_by_text("Conditional simulations only. No causal effect or training prescription follows.",
+                                 exact=True).wait_for()
+                page.get_by_text("Engine inputs and full output", exact=True).click()
+                page.locator("details[open] pre").filter(has_text=digest).first.wait_for()
+                print("Reopened installed", tool, flush=True)
+                page.locator('#rail [data-go="canvas"]').click()
+                page.locator("[data-evidence-search]").wait_for(state="detached")
+            assert not errors, errors
+            return dict(browser=browser.version, viewport=page.viewport_size, reduced_motion=True,
+                        webgl=False, sample_rows=4, saved_window=True, method_search=True, keyboard_routes=6,
+                        reopened=reopened, linked=linked)
+        except Exception:
+            print("Studio page errors", ascii(errors))
+            print("Studio screen", ascii(page.locator("body").inner_text()[:1800]))
+            raise
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("Assertions must be enabled")
+    path = Path(sys.argv[2])
+    evidence = json.loads(path.read_text())
+    evidence["browser"] = walk(Path(sys.argv[1]), evidence)
+    path.write_text(json.dumps(evidence, indent=2))

@@ -1,4 +1,4 @@
-"""PyInstaller entry point for the native GUI and its hidden worker mode."""
+"""PyInstaller entry point: the Studio, and the hidden modes that checks and recovery use."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 
 def _database_smoke(data_root: str, response_path: str) -> int:
     os.environ["DYNAMISSCIENCE_DATA_ROOT"] = data_root
-    from dynamis_science.desktop.services import DynamisAppService
+    from dynamis_science.service import DynamisAppService
 
     try:
         service = DynamisAppService()
@@ -92,6 +92,8 @@ def _lab_recovery_smoke(folder: str, response: str) -> int:
 
 
 def main() -> int:
+    if len(sys.argv) == 1:
+        sys.argv.append("--studio")
     if len(sys.argv) == 4 and sys.argv[1] == "--lab-recovery-smoke":
         return _lab_recovery_smoke(sys.argv[2], sys.argv[3])
     if len(sys.argv) == 5 and sys.argv[1] in ("--lab-backup", "--lab-restore"):
@@ -101,33 +103,28 @@ def main() -> int:
         with report.open("x", encoding="utf-8") as output:
             json.dump(action(Path(sys.argv[2]), Path(sys.argv[3]), "lab"), output)
         return 0
-    if len(sys.argv) > 2 and sys.argv[1] == "--qualification-walkthrough":
-        import runpy
-        sys.argv = ["res647_walkthrough", *sys.argv[2:]]
-        runpy.run_module("scripts.res647_walkthrough", run_name="__main__")
-        return 0
     if len(sys.argv) == 4 and sys.argv[1] == "--worker":
-        from dynamis_science.desktop.worker import run_files
+        from dynamis_science.worker import run_files
 
         return run_files(sys.argv[2], sys.argv[3])
     if len(sys.argv) == 4 and sys.argv[1] == "--database-smoke":
         return _database_smoke(sys.argv[2], sys.argv[3])
     if len(sys.argv) == 3 and sys.argv[1] == "--lab-provenance-smoke":
         return _lab_provenance_smoke(sys.argv[2])
-    if len(sys.argv) > 1 and sys.argv[1] == "--studio":
+    if sys.argv[1] == "--studio":
         from dynamis_science.lab.studio.__main__ import main as studio_main
 
         if len(sys.argv) == 2:  # started from the Start menu
-            from dynamis_science.desktop.__main__ import chosen_root
+            from dynamis_science.lab.studio.folder import chosen_root
 
             root = chosen_root()
             if root is None:
                 return 0
             sys.argv.append(str(root / "lab"))
         return studio_main(sys.argv[2:])
-    from dynamis_science.desktop.__main__ import main as desktop_main
-
-    return desktop_main(sys.argv[1:])
+    if sys.stderr:
+        print(f"Unknown option: {sys.argv[1]}", file=sys.stderr)
+    return 2
 
 
 if __name__ == "__main__":

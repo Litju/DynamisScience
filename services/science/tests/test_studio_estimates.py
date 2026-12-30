@@ -40,3 +40,28 @@ def test_growth_does_not_join_across_a_withheld_band():
                  rows=[[0, 10, 9, 11, 10], [1, 13, None, None, 12]])
     figure = estimates(lab, dict(sheet="s", method=run["method"], request=dict(run=run), tables=[table]))
     assert figure["level"] is None and all(mark["low"] is None for mark in figure["items"])
+
+
+def test_agreement_point_does_not_inherit_consistency_or_change_limits():
+    from dynamis_science.lab.studio.panels import panels
+    lab = SimpleNamespace(store=SimpleNamespace(get=lambda *_: {"columns": {"force": {"unit": "N"}}}))
+    run = dict(method="reliability", outcome="force")
+    result = dict(sheet="s", method="reliability", request=dict(run=run), tables=[
+        dict(head=["Measure", "Value", "Low 95%", "High 95%"],
+             rows=[["TE", 1, .9, 1.2], ["MDC", 3, 2, 4], ["Consistency", .8, .5, .9],
+                   ["Agreement", .7, None, None]]),
+        dict(rows=[["B minus A", 1, -.1, 2, -9, 11]])])
+    error, consistency, agreement, change = panels(lab, result)
+    assert error["unit"] == change["unit"] == "N" and not consistency["unit"]
+    assert agreement["level"] is None and agreement["points"][0]["lower"] is None
+    assert consistency["points"][0]["lower"] == .5
+    assert change["points"][0]["lower"] == -.1 and change["points"][0]["upper"] == 2
+
+
+def test_change_point_without_provider_fit_has_no_selected_level_or_interval():
+    from dynamis_science.lab.studio.panels import panels
+    lab = SimpleNamespace(store=SimpleNamespace(get=lambda *_: {"columns": {}}))
+    run = dict(method="change_point", outcome="power", time="day")
+    result = dict(sheet="s", method="change_point", model_version="sup-ar1-one-change/1",
+                  request=dict(run=run), tables=[dict(rows=[[.4, 12]]), dict(rows=[[1, 250], [2, 260]])])
+    assert not panels(lab, result)

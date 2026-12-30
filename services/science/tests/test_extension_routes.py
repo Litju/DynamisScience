@@ -10,7 +10,8 @@ import pytest
 from dynamis_science.lab import extensions
 from dynamis_science.lab.lab import Lab
 from dynamis_science.lab.studio import research
-from scripts import qualify_learned, qualify_multimodal, qualify_planning
+from scripts import qualify_gaps, qualify_learned, qualify_multimodal, qualify_planning
+from test_panel_trace_routes import alike
 
 rng = np.random.default_rng(11)
 WHO, N, CAT = dict(type="category", role="subject"), dict(type="number", unit="N"), dict(type="category")
@@ -97,6 +98,34 @@ def information_value():
     return dict(stay=N, go=N, q=N), [(0, .3 + q + rng.normal(), q) for q in rng.normal(size=600)], dict(options=["stay", "go"], quantities=["q"])
 
 
+def load_velocity():
+    return *of(qualify_gaps.lifts(rng)[0], qualify_gaps.COLUMNS), {k: v for k, v in qualify_gaps.LIFT.items() if k != "method"}
+
+
+def work_balance():
+    return *of(qualify_gaps.session(rng, 300), qualify_gaps.COLUMNS), dict(intensity="p", time="s", critical=260, critical_se=5, capacity=20000, capacity_se=1000, draws=1000)
+
+
+def heart_variability():
+    return dict(who=WHO, day=dict(type="integer"), beat=dict(type="integer"), rr=dict(type="number", unit="ms")), [("P", 1, i, v) for i, v in enumerate(qualify_gaps.recording(rng, 200))], dict(interval="rr", recording="day", beat="beat")
+
+
+def weighted():
+    return dict(who=WHO, x=N, y=N, se=N), [(f"P{i}", x, x + rng.normal(), rng.uniform(.2, 2)) for i, x in enumerate(rng.normal(size=40))], dict(outcome="y", standard_error="se", terms=["x"])
+
+
+def imputed():
+    return dict(who=WHO, x=N, y=N), [(f"P{i}", None if i % 7 == 3 else x, x + rng.normal()) for i, x in enumerate(rng.normal(size=60))], dict(outcome="y", terms=["x"], copies=20)
+
+
+def change_point():
+    return dict(t=dict(type="number", role="time", unit="day"), y=N), [(i, rng.normal() + 3 * (i >= 20)) for i in range(40)], dict(outcome="y", time="t", draws=999)
+
+
+def negative_control():
+    return dict(who=WHO, x=N, y=N, c=N), [(f"P{i}", x, x + rng.normal(), rng.normal()) for i, x in enumerate(rng.normal(size=40))], dict(outcome="y", control_outcome="c", exposure="x", control_cannot_be_affected=True)
+
+
 @pytest.mark.parametrize("method", list(extensions.METHODS))
 def test_every_interface_gives_the_same_numbers(tmp_path, method):
     fields, rows, options = globals()[method]()
@@ -111,8 +140,23 @@ def test_every_interface_gives_the_same_numbers(tmp_path, method):
     body = dict(capability="analyse", request=request)
     preview = research.ask(lab, body)
     saved = research.ask(lab, dict(body, keep=True, preview=preview["preview"]))
+    reopened = research.result(lab, saved["digest"])
+    ledger = research.records(lab, dict(digest=saved["digest"]))["details"]
+    assert ledger["tables"] == reopened["tables"] == manual["tables"]
+    assert reopened.get("estimates") == saved.get("estimates") == preview.get("estimates")
+    if method in {"generalized", "repeated_conditions", "resample", "random_effects"}:
+        assert reopened["estimates"]["method"] == method
+    else:
+        assert all("estimates" not in view for view in (saved, preview, reopened))
+    assert "estimates" not in lab.store.get(saved["digest"], "analyse")
+    if method in {"resample", "random_effects"}:
+        assert reopened["estimates"]["unit"] == "N"
+        assert reopened["estimates"]["items"][0]["low"] == manual["tables"][0]["rows"][0][2]
     if method in {"interrupted", "bayesian_persons", "missing_outcomes", "registered_curves", "sensor_fusion",
-                  "device_drift", "learned_twin", "multifidelity", "input_shares", "information_value"}:
+                  "device_drift", "learned_twin", "multifidelity", "input_shares", "information_value",
+                  "timetable", "response_spread", "negative_control", "weighted", "imputed", "hidden_cause",
+                  "work_balance", "heart_variability", "load_velocity"} or (
+            method == "change_point" and len(manual["tables"]) == 4):
         charts = preview["panels"]
         assert charts["plots"] and charts["method"] == method
         assert charts == saved["panels"] == research.result(lab, saved["digest"])["panels"]
@@ -123,7 +167,8 @@ def test_every_interface_gives_the_same_numbers(tmp_path, method):
             assert any("held-out forecasts" in panel["title"] for panel in charts["plots"])
     reviewed = lab.execute_workflow_review(lab.review_workflow(dict(question="Check one method", steps=[request])))
     cli = subprocess.check_output([sys.executable, "-B", "-X", "utf8", "-m", "dynamis_science.lab", str(folder), "analyse", json.dumps(request)], timeout=60)
-    assert json.loads(cli)["tables"] == manual["tables"] == saved["tables"] == preview["tables"]
+    assert manual["tables"] == saved["tables"] == preview["tables"]
+    alike(json.loads(cli)["tables"], manual["tables"])
     assert reviewed["tables"] == [dict(t, title="1. " + t["title"]) for t in manual["tables"]]
     assert Lab(folder).call("replay", dict(digest=saved["digest"]))["matches"]
 

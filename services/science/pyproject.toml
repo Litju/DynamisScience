@@ -1,7 +1,7 @@
 [project]
 name = "dynamis-science-service"
-version = "0.1.0"
-description = "Native scientific research workstation and Performance OS for DynamisScience"
+version = "2.0.0.dev1"
+description = "Local scientific research workstation: the DynamisScience Studio"
 requires-python = ">=3.12"
 license = { text = "Proprietary. All rights reserved. See LICENSE." }
 dependencies = [
@@ -14,10 +14,8 @@ dependencies = [
   "scipy>=1.15,<2",
   "statsmodels>=0.14,<1",
   "PySide6-Essentials>=6.8,<7",
-  "pyqtgraph>=0.13,<1",
   "matplotlib>=3.9,<4",
   "openpyxl>=3.1,<4",
-  "pyopengl>=3.1,<4",
 ]
 
 [tool.uv.sources]
@@ -26,7 +24,6 @@ dynamis-stats = { path = "../../packages/dynamis-stats" }
 [dependency-groups]
 dev = [
   "pytest>=8.3,<9",
-  "pytest-qt>=4.4,<5",
   "pyinstaller>=6.22,<7",
 ]
 

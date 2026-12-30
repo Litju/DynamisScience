@@ -1,6 +1,15 @@
-param([switch]$TestIdentity)
+param([switch]$TestIdentity, [switch]$Rehearsal, [string]$CandidateServiceRoot, [switch]$SyntheticRehearsal)
+if ($SyntheticRehearsal -and !$Rehearsal) { throw "Synthetic checks require an isolated rehearsal identity." }
+if ($Rehearsal) { $TestIdentity = $true }
 $ErrorActionPreference = "Stop"
+# Run an updated verifier against a clean, separately checked out candidate.
+# The build receipt must still match that candidate byte for byte.
 $serviceRoot = Split-Path -Parent $PSScriptRoot
+if ($CandidateServiceRoot) {
+    if (!$Rehearsal) { throw "Use an isolated rehearsal identity for separate candidate verification." }
+    $serviceRoot = (Resolve-Path -LiteralPath $CandidateServiceRoot).Path
+}
+$candidateScripts = Join-Path $serviceRoot "scripts"
 $qaRunRoot = $env:DYNAMISSCIENCE_QA_RUN_ROOT
 $qaRunId = $env:DYNAMISSCIENCE_QA_RUN_ID
 if (-not $qaRunRoot -or -not $qaRunId) {
@@ -14,12 +23,16 @@ if ($runMarker.run_id -ne $qaRunId -or $runMarker.state -ne "RUNNING") {
     throw "QA scratch ownership marker does not match the active run."
 }
 $sourceDataRoot = $env:DYNAMISSCIENCE_DATA_ROOT
+if ($SyntheticRehearsal) {
+    $sourceDataRoot = Join-Path $qaRunRoot "synthetic-installer-input"
+    New-Item -ItemType Directory -Path $sourceDataRoot -ErrorAction Stop | Out-Null
+}
 if (-not $sourceDataRoot) { throw "A disposable research source copy is required for installer verification." }
 $sourceDataRoot = [System.IO.Path]::GetFullPath($sourceDataRoot).TrimEnd([char] '\', [char] '/')
 if (-not $sourceDataRoot.StartsWith($qaRunRoot + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "Installer verification research input must be copied beneath the active QA scratch root."
 }
-if (-not (Test-Path -LiteralPath (Join-Path $sourceDataRoot "research\research.db"))) {
+if (!$SyntheticRehearsal -and -not (Test-Path -LiteralPath (Join-Path $sourceDataRoot "research\research.db"))) {
     throw "Verified Mendeley/MoveSmart source data is required for packaged scientific regression."
 }
 $packagingRoot = Join-Path $qaRunRoot "build"
@@ -33,12 +46,16 @@ $unpackedExe = Join-Path $packagingRecord.FullName "dist\DynamisScience\DynamisS
 if (-not (Test-Path -LiteralPath $installer) -or -not (Test-Path -LiteralPath $unpackedExe)) {
     throw "The PyInstaller bundle or Inno Setup installer is missing."
 }
-$packagingMeasurements = Get-Content -LiteralPath (Join-Path $packagingRecord.FullName "packaging-measurements.json") -Raw | ConvertFrom-Json
+$receiptName = if ($Rehearsal) { "rehearsal.json" } else { "packaging-measurements.json" }
+$packagingMeasurements = Get-Content -LiteralPath (Join-Path $packagingRecord.FullName $receiptName) -Raw | ConvertFrom-Json
 if ($packagingMeasurements.source_commit -notmatch '^[0-9a-f]{40}$' -or -not $packagingMeasurements.source_diff_sha256) {
     throw "The package does not record an exact source commit and working-tree fingerprint."
 }
-$packageReceipt = Join-Path $packagingRecord.FullName "packaging-measurements.json"
-uv --quiet run --directory $serviceRoot --no-project --offline --no-python-downloads python (Join-Path $PSScriptRoot "qa_run.py") source-state --receipt $packageReceipt | Out-Null
+$packageReceipt = Join-Path $packagingRecord.FullName $receiptName
+if ($Rehearsal -and -not [guid]::TryParseExact($packagingMeasurements.run_identity, "D", [ref]([guid]::Empty))) {
+    throw "Missing rehearsal identity."
+}
+uv --quiet run --directory $serviceRoot --no-project --offline --no-python-downloads python (Join-Path $candidateScripts "qa_run.py") source-state --receipt $packageReceipt | Out-Null
 if ($LASTEXITCODE -ne 0) {
     throw "Package source-state verification failed. Historical packages without this receipt must be rebuilt."
 }
@@ -48,7 +65,7 @@ if ($installerHash -ne $packagingMeasurements.installer_sha256 -or
     throw "The candidate executables differ from the package receipt."
 }
 
-$testRoot = Join-Path $env:TEMP ("dynamis-g4-installer-" + [guid]::NewGuid().ToString("N"))
+$testRoot = Join-Path $env:TEMP ("ds-" + [guid]::NewGuid().ToString("N"))
 $onedirDataRoot = Join-Path $testRoot "onedir-data"
 $installedDataRoot = Join-Path $testRoot "installed-data"
 $realDataRoot = Join-Path $testRoot "isolated-real-data"
@@ -73,70 +90,89 @@ $env:HTTPS_PROXY = "http://127.0.0.1:9"
 $env:DYNAMISSCIENCE_SOURCE_ROOT = $sourceDataRoot
 $env:DYNAMISSCIENCE_REAL_TEST_ROOT = $realDataRoot
 
-function Invoke-PackagedSmoke(
-    [string]$Executable,
-    [string]$Label,
-    [string]$DataRoot,
-    [string]$PerformancePage = ""
-) {
-    $env:DYNAMISSCIENCE_DATA_ROOT = $DataRoot
-    $env:DYNAMISSCIENCE_SETTINGS_FILE = Join-Path $testRoot ($Label + "-settings.json")
-    $ready = Join-Path $testRoot ($Label + "-ready.txt")
+function Invoke-StudioSmoke([string]$Executable, [string]$Label) {
+    $workspace = Join-Path $testRoot ($Label + "-studio")
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
-    $launchArgs = @("--data-root", $DataRoot, "--benchmark-ready-file", $ready, "--benchmark-exit-after-ready")
-    if ($PerformancePage) { $launchArgs += @("--benchmark-performance-page", $PerformancePage) }
-    $process = Start-Process -FilePath $Executable -ArgumentList $launchArgs -PassThru
+    $process = Start-Process -FilePath $Executable -ArgumentList @("--studio", $workspace, "--quiet", "--write-ready") -PassThru -WindowStyle Hidden
     $peakWorkingSet = 0L
-    $listeners = [System.Collections.Generic.HashSet[int]]::new()
     try {
         $deadline = [DateTime]::UtcNow.AddSeconds(180)
-        while (-not (Test-Path -LiteralPath $ready) -and [DateTime]::UtcNow -lt $deadline) {
+        while (-not (Test-Path -LiteralPath "$workspace/studio-ready.txt")) {
             $process.Refresh()
-            if ($process.HasExited) { throw "$Label smoke process exited before catalogue readiness ($($process.ExitCode))." }
+            if ($process.HasExited) { throw "$Label Studio exited before it was ready ($($process.ExitCode))." }
+            if ([DateTime]::UtcNow -gt $deadline) { throw "$Label Studio was not ready in 180 seconds." }
             $peakWorkingSet = [Math]::Max($peakWorkingSet, [long]$process.WorkingSet64)
-            try {
-                Get-NetTCPConnection -State Listen -OwningProcess $process.Id -ErrorAction Stop |
-                    ForEach-Object { [void]$listeners.Add([int]$_.LocalPort) }
-            } catch { }
             Start-Sleep -Milliseconds 25
         }
-        if (-not (Test-Path -LiteralPath $ready)) { throw "$Label did not reach catalogue readiness in 180 seconds." }
         $clock.Stop()
-        $process.WaitForExit(30000) | Out-Null
-        if (-not $process.HasExited) { throw "$Label did not exit after the smoke measurement." }
-        if ($listeners.Count) { throw "$Label opened listening TCP ports: $($listeners -join ', ')" }
+        $listeners = @(Get-NetTCPConnection -State Listen -OwningProcess $process.Id -ErrorAction SilentlyContinue)
+        if ($listeners | Where-Object LocalAddress -ne "127.0.0.1") { throw "$Label Studio can be reached from another computer." }
         return @{
             label = $Label
-            startup_to_catalogue_ms = $clock.Elapsed.TotalMilliseconds
+            startup_ms = $clock.Elapsed.TotalMilliseconds
             peak_working_set_mb = [Math]::Round($peakWorkingSet / 1MB, 2)
-            listener_count = $listeners.Count
-            process_exit_code = $process.ExitCode
+            loopback_listeners = $listeners.Count
         }
     }
     finally {
-        $process.Refresh()
-        if (-not $process.HasExited) {
-            [void]$process.CloseMainWindow()
-            if (-not $process.WaitForExit(3000)) { Stop-Process -Id $process.Id -Force }
-        }
+        if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
     }
 }
 
 try {
-    $benchmarks.runs += Invoke-PackagedSmoke $unpackedExe "onedir" $onedirDataRoot
+    $benchmarks.runs += Invoke-StudioSmoke $unpackedExe "onedir"
 
+    $installLog = Join-Path $qaRunRoot "install.log"
     $installerProcess = Start-Process -FilePath $installer `
-        -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=$installRoot") `
+        -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", ('/DIR="{0}"' -f $installRoot), ('/LOG="{0}"' -f $installLog)) `
         -PassThru -Wait -WindowStyle Hidden
     if ($installerProcess.ExitCode -ne 0) { throw "Inno Setup installation failed ($($installerProcess.ExitCode))." }
     $installedExe = Join-Path $installRoot "DynamisScience.exe"
     if (-not (Test-Path -LiteralPath $installedExe)) { throw "The installer did not place DynamisScience.exe in the selected install directory." }
+    if ((Get-FileHash -LiteralPath $installedExe).Hash -ne $packagingMeasurements.executable_sha256) {
+        throw "Installed application differs from the measured executable."
+    }
+    if ($Rehearsal) {
+        $benchmarks.run_identity = $packagingMeasurements.run_identity
+        $benchmarks.executable_sha256 = $packagingMeasurements.executable_sha256
+        $labRoot = Join-Path $testRoot "studio"
+        $env:DYNAMISSCIENCE_DATA_ROOT = $installedDataRoot
+        $env:NO_PROXY = "127.0.0.1,localhost"
+        $recovery = Start-Process -FilePath $installedExe -WindowStyle Hidden -Wait -PassThru -ArgumentList @(
+            "--lab-recovery-smoke", "$testRoot/recovery", "$qaRunRoot/recovery.json")
+        if ($recovery.ExitCode -ne 0 -or !(Get-Content -LiteralPath "$qaRunRoot/recovery.json" -Raw | ConvertFrom-Json).replay) {
+            throw "Installed workspace recovery failed."
+        }
+        $studio = Start-Process -FilePath $installedExe -WindowStyle Hidden -PassThru -ArgumentList @(
+            "--studio", $labRoot, "--quiet", "--write-ready")
+        try {
+            $limit = (Get-Date).AddSeconds(90)
+            while (!(Test-Path -LiteralPath "$labRoot/studio-ready.txt")) {
+                if ($studio.HasExited -or (Get-Date) -gt $limit) { throw "Studio failed to open." }
+                Start-Sleep -Milliseconds 200
+            }
+            & python -B "$candidateScripts/verify_installed_studio.py" $labRoot "$qaRunRoot/studio.json"
+            if ($LASTEXITCODE) { throw "Installed Studio verification failed." }
+        } finally {
+            if (!$studio.HasExited) { $studio.Kill(); $studio.WaitForExit() }
+        }
+        $asset = Join-Path $installRoot "_internal/dynamis_science/lab/studio/research.js"
+        $expected = (Get-FileHash -LiteralPath $asset).Hash
+        Remove-Item -LiteralPath $asset
+        $installLog = Join-Path $qaRunRoot "repair.log"
+        $repair = Start-Process -FilePath $installer -WindowStyle Hidden -PassThru -Wait -ArgumentList @(
+            "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", ('/DIR="{0}"' -f $installRoot), ('/LOG="{0}"' -f $installLog))
+        if ($repair.ExitCode -ne 0 -or (Get-FileHash -LiteralPath $asset).Hash -ne $expected -or
+            (Get-FileHash -LiteralPath $installedExe).Hash -ne $benchmarks.executable_sha256) {
+            throw "Reinstall did not restore measured application files."
+        }
+        $benchmarks.repaired_asset_sha256 = $expected
+    }
+    $installedRevision = Get-Content -LiteralPath "$installRoot/_internal/dynamis_science/source-revision.txt" -Raw
+    if ($installedRevision.Trim() -ne $packagingMeasurements.source_commit) { throw "Installed revision differs." }
     $requiredInstalledPaths = @(
+        "_internal\dynamis_science\method_catalogue.py",
         "_internal\PySide6\QtWidgets.pyd",
-        "_internal\PySide6\QtOpenGL.pyd",
-        "_internal\PySide6\QtOpenGLWidgets.pyd",
-        "_internal\pyqtgraph",
-        "_internal\OpenGL",
         "_internal\THIRD_PARTY_LICENSES.md",
         "_internal\THIRD_PARTY_NOTICES.txt",
         "_internal\licenses\LGPL-3.0.txt",
@@ -151,8 +187,10 @@ try {
     if (-not (Get-ChildItem -LiteralPath (Join-Path $installRoot "_internal\matplotlib\backends") -Filter "_backend_agg*.pyd" -File)) {
         throw "The installer omitted the Matplotlib Agg backend."
     }
-    $benchmarks.runs += Invoke-PackagedSmoke $installedExe "installed" $installedDataRoot
-    $benchmarks.runs += Invoke-PackagedSmoke $installedExe "installed-performance" $installedDataRoot "today"
+    $benchmarks.runs += Invoke-StudioSmoke $installedExe "installed"
+    # No window creates this folder any more, and the probes below write into it.
+    $env:DYNAMISSCIENCE_DATA_ROOT = $installedDataRoot
+    New-Item -ItemType Directory -Path (Join-Path $installedDataRoot "tmp") -Force | Out-Null
     $labProvenancePath = Join-Path $installedDataRoot "tmp\packaged-lab-provenance.json"
     $labProcess = Start-Process -FilePath $installedExe `
         -ArgumentList @("--lab-provenance-smoke", ('"{0}"' -f $labProvenancePath)) -PassThru -Wait -WindowStyle Hidden
@@ -175,7 +213,7 @@ try {
 import hashlib, json, os, shutil, sqlite3
 from pathlib import Path
 import polars as pl
-from dynamis_science.desktop.services import DynamisAppService
+from dynamis_science.service import DynamisAppService
 s = DynamisAppService()
 project = s.create_project({"title": "Packaged worker smoke", "dataset_snapshot_ids": ["DS-SYNTH-001"]})
 study = s.create_study(project["id"], {"title": "Worker run", "research_question": "Does the measured outcome change?", "dataset_snapshot_id": "DS-SYNTH-001", "primary_metric_id": "MET-CMJ-IMPULSE", "design": "OBSERVATIONAL_LONGITUDINAL"})["study"]
@@ -191,6 +229,9 @@ base = Path(os.environ["DYNAMISSCIENCE_DATA_ROOT"]) / "tmp"
 (base / "figure-worker-request.json").write_text(json.dumps({"operation": "figure_export", "data_root": os.environ["DYNAMISSCIENCE_DATA_ROOT"], "output_dir": str(base / "packaged-figures"), "run": run}, default=str), encoding="utf-8")
 (base / "qualification-worker-request.json").write_text(json.dumps({"operation": "real_qualification", "data_root": os.environ["DYNAMISSCIENCE_DATA_ROOT"]}), encoding="utf-8")
 
+'@
+    if (!$SyntheticRehearsal) {
+        $seedCode += [Environment]::NewLine + @'
 source_root = Path(os.environ["DYNAMISSCIENCE_SOURCE_ROOT"])
 real_root = Path(os.environ["DYNAMISSCIENCE_REAL_TEST_ROOT"])
 (real_root / "snapshots").mkdir(parents=True)
@@ -264,6 +305,7 @@ for activity, prefix in {"Walking": "walk", "Running": "run", "Heel drop": "heel
             raise RuntimeError(f"MoveSmart source copy check failed: {source_file.name}")
 (real_tmp / "real-qualification-request.json").write_text(json.dumps({"operation": "real_qualification", "data_root": str(real_root)}), encoding="utf-8")
 '@
+    }
     Push-Location $serviceRoot
     try {
         $seedCode | uv run python -
@@ -275,7 +317,12 @@ for activity, prefix in {"Walking": "walk", "Running": "run", "Heel drop": "heel
         -ArgumentList @("--worker", $workerRequestPath, $workerResponsePath) `
         -PassThru -Wait -WindowStyle Hidden
     $workerClock.Stop()
-    if ($workerProcess.ExitCode -ne 0) { throw "The packaged scientific worker failed ($($workerProcess.ExitCode))." }
+    if ($workerProcess.ExitCode -ne 0) {
+        if (Test-Path -LiteralPath $workerResponsePath) {
+            Copy-Item -LiteralPath $workerResponsePath -Destination "$qaRunRoot/synthetic-worker-failure.json"
+        }
+        throw "The packaged scientific worker failed ($($workerProcess.ExitCode))."
+    }
     $workerResult = Get-Content -LiteralPath $workerResponsePath -Raw | ConvertFrom-Json
     $workerExpected = Get-Content -LiteralPath $workerExpectedPath -Raw | ConvertFrom-Json
     if ($workerResult.status -ne "COMPLETED" -or $workerResult.result_digest -ne $workerExpected.result_digest) {
@@ -289,79 +336,88 @@ for activity, prefix in {"Walking": "walk", "Running": "run", "Heel drop": "heel
         elapsed_ms = [Math]::Round($workerClock.Elapsed.TotalMilliseconds, 2)
     }
 
-    $realWorkerResults = [ordered]@{}
-    foreach ($label in @("mendeley-trend", "movesmart-reliability", "movesmart-signal")) {
-        $requestPath = Join-Path $realDataRoot "tmp\$label-request.json"
-        $responsePath = Join-Path $realDataRoot "tmp\$label-response.json"
-        $expectedPath = Join-Path $realDataRoot "tmp\$label-expected.json"
-        $workerClock = [System.Diagnostics.Stopwatch]::StartNew()
-        $realWorker = Start-Process -FilePath $installedExe `
-            -ArgumentList @("--worker", $requestPath, $responsePath) `
+    if ($SyntheticRehearsal) {
+        $benchmarks.scope = "SYNTHETIC_ONLY"
+        $benchmarks.real_data_qualification = "NOT_EXECUTED"
+        $benchmarks.release_qualified = $false
+    }
+    else {
+        $realWorkerResults = [ordered]@{}
+        foreach ($label in @("mendeley-trend", "movesmart-reliability", "movesmart-signal")) {
+            $requestPath = Join-Path $realDataRoot "tmp\$label-request.json"
+            $responsePath = Join-Path $realDataRoot "tmp\$label-response.json"
+            $expectedPath = Join-Path $realDataRoot "tmp\$label-expected.json"
+            $workerClock = [System.Diagnostics.Stopwatch]::StartNew()
+            $realWorker = Start-Process -FilePath $installedExe `
+                -ArgumentList @("--worker", $requestPath, $responsePath) `
+                -PassThru -Wait -WindowStyle Hidden
+            $workerClock.Stop()
+            if ($realWorker.ExitCode -ne 0) { throw "The packaged $label worker failed ($($realWorker.ExitCode))." }
+            $result = Get-Content -LiteralPath $responsePath -Raw | ConvertFrom-Json
+            $expected = Get-Content -LiteralPath $expectedPath -Raw | ConvertFrom-Json
+            if ($result.status -ne "COMPLETED" -or $result.method_id -ne $expected.method_id -or
+                $result.result_digest -ne $expected.result_digest) {
+                throw "The packaged $label worker did not reproduce the direct scientific result."
+            }
+            $realWorkerResults[$label] = @{
+                method_id = $result.method_id
+                result_digest = $result.result_digest
+                result_digest_matches_direct = $true
+                elapsed_ms = [Math]::Round($workerClock.Elapsed.TotalMilliseconds, 2)
+            }
+        }
+        $benchmarks.real_scientific_workers = $realWorkerResults
+        # RES-619: the installed engine must produce the corrected, versioned values (R aov / lme4 references).
+        $reliability = Get-Content -LiteralPath (Join-Path $realDataRoot "tmp\movesmart-reliability-response.json") -Raw | ConvertFrom-Json
+        $trend = Get-Content -LiteralPath (Join-Path $realDataRoot "tmp\mendeley-trend-response.json") -Raw | ConvertFrom-Json
+        if ($reliability.method_version -ne "1.1.0" -or $reliability.method_status.state -ne "CURRENT" -or
+            [Math]::Abs([double]$reliability.result.icc_3_1 - 0.888726587162) -gt 1e-9 -or
+            [Math]::Abs([double]$reliability.result.icc_3_1_ci_low - 0.745195377614) -gt 1e-9 -or
+            [Math]::Abs([double]$reliability.result.typical_error - 75.782605988) -gt 1e-6) {
+            throw "The packaged reliability worker did not reproduce the RES-619 ICC(3,1) reference."
+        }
+        # Version 1.1.0 is withdrawn because it could estimate change without repeated athletes.
+        if ($trend.method_version -ne "1.2.0" -or $trend.method_status.state -ne "CURRENT" -or
+            $trend.diagnostics.residual_qq_type -ne "CONDITIONAL_PEARSON") {
+            throw "Expected current MixedLM 1.2.0 with conditional Pearson residuals. Received $($trend.method_version), $($trend.method_status.state), $($trend.diagnostics.residual_qq_type)."
+        }
+        $benchmarks.res619_scientific_values = @{
+            reliability_method_version = $reliability.method_version
+            icc_3_1 = $reliability.result.icc_3_1
+            icc_3_1_ci = @($reliability.result.icc_3_1_ci_low, $reliability.result.icc_3_1_ci_high)
+            typical_error_n = $reliability.result.typical_error
+            minimal_detectable_change_95_n = $reliability.result.minimal_detectable_change_95
+            trend_method_version = $trend.method_version
+            trend_slope_cm_per_occasion = $trend.result.coefficients.occasion_slope.estimate
+            trend_residual_qq_type = $trend.diagnostics.residual_qq_type
+        }
+
+        $realQualificationRequestPath = Join-Path $realDataRoot "tmp\real-qualification-request.json"
+        $realQualificationResponsePath = Join-Path $realDataRoot "tmp\real-qualification-response.json"
+        $realQualificationProcess = Start-Process -FilePath $installedExe `
+            -ArgumentList @("--worker", $realQualificationRequestPath, $realQualificationResponsePath) `
             -PassThru -Wait -WindowStyle Hidden
-        $workerClock.Stop()
-        if ($realWorker.ExitCode -ne 0) { throw "The packaged $label worker failed ($($realWorker.ExitCode))." }
-        $result = Get-Content -LiteralPath $responsePath -Raw | ConvertFrom-Json
-        $expected = Get-Content -LiteralPath $expectedPath -Raw | ConvertFrom-Json
-        if ($result.status -ne "COMPLETED" -or $result.method_id -ne $expected.method_id -or
-            $result.result_digest -ne $expected.result_digest) {
-            throw "The packaged $label worker did not reproduce the direct scientific result."
+        if ($realQualificationProcess.ExitCode -ne 0) {
+            throw "The packaged real-data qualification worker failed ($($realQualificationProcess.ExitCode))."
         }
-        $realWorkerResults[$label] = @{
-            method_id = $result.method_id
-            result_digest = $result.result_digest
-            result_digest_matches_direct = $true
-            elapsed_ms = [Math]::Round($workerClock.Elapsed.TotalMilliseconds, 2)
+        $realQualifications = Get-Content -LiteralPath $realQualificationResponsePath -Raw | ConvertFrom-Json
+        $qualificationStatuses = @{}
+        $qualificationSummary = @()
+        foreach ($qualification in $realQualifications) {
+            $qualificationStatuses[$qualification.id] = $qualification.status
+            $summary = @{ id = $qualification.id; status = $qualification.status }
+            if ($qualification.status -eq "BLOCKED") { $summary.reason = $qualification.reason }
+            $qualificationSummary += $summary
         }
-    }
-    $benchmarks.real_scientific_workers = $realWorkerResults
-    # RES-619: the installed engine must produce the corrected, versioned values (R aov / lme4 references).
-    $reliability = Get-Content -LiteralPath (Join-Path $realDataRoot "tmp\movesmart-reliability-response.json") -Raw | ConvertFrom-Json
-    $trend = Get-Content -LiteralPath (Join-Path $realDataRoot "tmp\mendeley-trend-response.json") -Raw | ConvertFrom-Json
-    if ($reliability.method_version -ne "1.1.0" -or $reliability.method_status.state -ne "CURRENT" -or
-        [Math]::Abs([double]$reliability.result.icc_3_1 - 0.888726587162) -gt 1e-9 -or
-        [Math]::Abs([double]$reliability.result.icc_3_1_ci_low - 0.745195377614) -gt 1e-9 -or
-        [Math]::Abs([double]$reliability.result.typical_error - 75.782605988) -gt 1e-6) {
-        throw "The packaged reliability worker did not reproduce the RES-619 ICC(3,1) reference."
-    }
-    if ($trend.method_version -ne "1.1.0" -or $trend.diagnostics.residual_qq_type -ne "CONDITIONAL_PEARSON") {
-        throw "The packaged MixedLM worker did not record the RES-619 residual definition."
-    }
-    $benchmarks.res619_scientific_values = @{
-        reliability_method_version = $reliability.method_version
-        icc_3_1 = $reliability.result.icc_3_1
-        icc_3_1_ci = @($reliability.result.icc_3_1_ci_low, $reliability.result.icc_3_1_ci_high)
-        typical_error_n = $reliability.result.typical_error
-        minimal_detectable_change_95_n = $reliability.result.minimal_detectable_change_95
-        trend_method_version = $trend.method_version
-        trend_slope_cm_per_occasion = $trend.result.coefficients.occasion_slope.estimate
-        trend_residual_qq_type = $trend.diagnostics.residual_qq_type
-    }
+        if ($qualificationStatuses["QUAL-REAL-RELIABILITY"] -ne "QUALIFIED" -or
+            $qualificationStatuses["QUAL-REAL-SIGNAL"] -ne "QUALIFIED" -or
+            $qualificationStatuses["QUAL-REAL-MIXEDLM"] -notin @("QUALIFIED", "BLOCKED")) {
+            throw "The packaged real-data qualification did not pass or report an honest unavailable state."
+        }
+        $benchmarks.real_data_qualification = $qualificationSummary
 
-    $realQualificationRequestPath = Join-Path $realDataRoot "tmp\real-qualification-request.json"
-    $realQualificationResponsePath = Join-Path $realDataRoot "tmp\real-qualification-response.json"
-    $realQualificationProcess = Start-Process -FilePath $installedExe `
-        -ArgumentList @("--worker", $realQualificationRequestPath, $realQualificationResponsePath) `
-        -PassThru -Wait -WindowStyle Hidden
-    if ($realQualificationProcess.ExitCode -ne 0) {
-        throw "The packaged real-data qualification worker failed ($($realQualificationProcess.ExitCode))."
     }
-    $realQualifications = Get-Content -LiteralPath $realQualificationResponsePath -Raw | ConvertFrom-Json
-    $qualificationStatuses = @{}
-    $qualificationSummary = @()
-    foreach ($qualification in $realQualifications) {
-        $qualificationStatuses[$qualification.id] = $qualification.status
-        $summary = @{ id = $qualification.id; status = $qualification.status }
-        if ($qualification.status -eq "BLOCKED") { $summary.reason = $qualification.reason }
-        $qualificationSummary += $summary
-    }
-    if ($qualificationStatuses["QUAL-REAL-RELIABILITY"] -ne "QUALIFIED" -or
-        $qualificationStatuses["QUAL-REAL-SIGNAL"] -ne "QUALIFIED" -or
-        $qualificationStatuses["QUAL-REAL-MIXEDLM"] -notin @("QUALIFIED", "BLOCKED")) {
-        throw "The packaged real-data qualification did not pass or report an honest unavailable state."
-    }
-    $benchmarks.real_data_qualification = $qualificationSummary
-
-    $benchmarks.runs += Invoke-PackagedSmoke $installedExe "installed-reopen" $installedDataRoot
+    $benchmarks.runs += Invoke-StudioSmoke $installedExe "installed-reopen"
 
     $figureRequestPath = Join-Path $installedDataRoot "tmp\figure-worker-request.json"
     $figureResponsePath = Join-Path $installedDataRoot "tmp\figure-worker-response.json"
@@ -431,7 +487,7 @@ for activity, prefix in {"Walking": "walk", "Running": "run", "Heel drop": "heel
         operational_database_unchanged = $true
         elapsed_ms = [Math]::Round($databaseClock.Elapsed.TotalMilliseconds, 2)
     }
-    $benchmarks.runs += Invoke-PackagedSmoke $installedExe "installed-after-restore" $installedDataRoot
+    $benchmarks.runs += Invoke-StudioSmoke $installedExe "installed-after-restore"
     $databaseHashBeforeUninstall = (Get-FileHash -LiteralPath $database -Algorithm SHA256).Hash
     $uninstaller = Join-Path $installRoot "unins000.exe"
     $uninstallProcess = Start-Process -FilePath $uninstaller `
@@ -466,15 +522,16 @@ finally {
     $tempRootPath = [System.IO.Path]::GetFullPath($env:TEMP).TrimEnd([char]'\')
     $testRootPath = [System.IO.Path]::GetFullPath($testRoot).TrimEnd([char]'\')
     $testRootName = Split-Path -Leaf $testRootPath
-    $expectedPrefix = $tempRootPath + [System.IO.Path]::DirectorySeparatorChar + 'dynamis-g4-installer-'
+    $expectedPrefix = $tempRootPath + [System.IO.Path]::DirectorySeparatorChar + 'ds-'
     if (-not $testRootPath.StartsWith($expectedPrefix, [System.StringComparison]::OrdinalIgnoreCase) -or
-        $testRootName -notmatch '^dynamis-g4-installer-[0-9a-f]{32}$') {
+        $testRootName -notmatch '^ds-[0-9a-f]{32}$') {
         throw "Refusing to remove an unexpected installer test directory."
     }
     Remove-Item -LiteralPath $testRootPath -Recurse
 }
 $benchmarks.temporary_test_root_removed = -not (Test-Path -LiteralPath $testRootPath)
 if (-not $benchmarks.temporary_test_root_removed) { throw "The disposable installer test data was not removed." }
-$outputPath = Join-Path $qaRunRoot "installer-test-result.json"
+$resultName = if ($SyntheticRehearsal) { "synthetic-rehearsal.json" } else { "installer-test-result.json" }
+$outputPath = Join-Path $qaRunRoot $resultName
 $benchmarks | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $outputPath -Encoding utf8
 Get-Content -LiteralPath $outputPath -Raw

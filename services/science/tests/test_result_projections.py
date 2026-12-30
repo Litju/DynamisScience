@@ -42,6 +42,10 @@ def test_assumption_bound_contrast_excludes_se_and_sensitivity_bounds():
     r = result("standardize", ["Difference", "SE", "Welch df", "Low 95%", "High 95%"],
                [[2, .2, 25, 1.5, 2.5]], outcome="y")
     r["tables"].append(dict(head=["Bound", "Lower", "Upper"], rows=[[1, .5, 3.5]]))
+    from dynamis_science.lab.studio.diagnostics import diagnostics
+    assert diagnostics(r)["sensitivity"] == dict(lower=.5, upper=3.5, assumptions={"Bound": 1})
+    assert diagnostics(dict(r, estimates_withheld=True)) is None
+    assert diagnostics(dict(r, tables=r["tables"][:1])) is None
     p, = panels(lab(), r)
     assert p["points"] == [dict(x=0, label="y", estimate=2, lower=1.5, upper=2.5, observation=None)]
     assert p["unit"] == "N" and not panels(lab(), dict(r, estimates_withheld=True))

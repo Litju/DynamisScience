@@ -1,4 +1,4 @@
-"""The one governed interface to the lab. The desktop, the command line and the assistant all call it.
+"""The one governed interface to the lab. The Studio, the command line and the assistant all call it.
 
 Each capability has a typed request, runs deterministic code, stores its result by content digest
 and appends an event naming who asked. Refusals are results too: they are logged with their reasons.
@@ -1345,7 +1345,10 @@ class Lab:
         return dict(digest=self.store.put("workflow",body,"workflow/"+r.question), **json.loads(canonical(body)))
 
     def _research(self, r: Research, tick):
-        from . import dynamic, mechanics, observations, trial
+        try:
+            from . import dynamic, mechanics, observations, trial
+        except ImportError as exc:
+            raise Refusal("The matching DynamisStats research provider is unavailable.") from exc
 
         protocol = trial.register(r.seed+3)
         plan = dict(origin="SYNTHETIC", protocol=protocol)

@@ -6,6 +6,7 @@ from scipy.optimize import linprog
 from dynamis_science.lab.advanced import clock_bounds, clock_region
 from dynamis_science.lab.lab import Lab
 from dynamis_science.lab.response import Refusal
+from test_panel_trace_routes import alike
 
 
 def test_marker_bounds_against_linear_programs():
@@ -66,6 +67,23 @@ A,T,4.003,5,90,,
     assert [row[2] for row in rows] == pytest.approx([5.002, 9.006], abs=1e-10)
     assert [row[3] for row in rows] == [7, 7]
     assert lab.call("replay", dict(digest=result["digest"]))["matches"]
+    import json
+    import subprocess
+    import sys
+    from dynamis_science.lab.studio import research
+
+    req = dict(sheet=sheet["digest"], run=config)
+    body = dict(capability="analyse", request=req)
+    preview = research.ask(lab, body)
+    saved = research.ask(lab, dict(body, keep=True, preview=preview["preview"]))
+    reviewed = lab.execute_workflow_review(lab.review_workflow(dict(question="Align trial T", steps=[req])))
+    folder = tmp_path/"workspace"
+    cli = subprocess.check_output([sys.executable, "-B", "-X", "utf8", "-m", "dynamis_science.lab",
+                                   str(folder), "analyse", json.dumps(req)], timeout=60)
+    assert saved["tables"] == preview["tables"] == result["tables"]
+    alike(json.loads(cli)["tables"], result["tables"])
+    assert reviewed["tables"] == [dict(t, title="1. " + t["title"]) for t in saved["tables"]]
+    assert Lab(folder).call("replay", dict(digest=saved["digest"]))["matches"]
     for changes, reason in [
         (dict(cutoff_seconds=6), "markers"), (dict(cutoff_seconds=50), "Inconsistent"),
         (dict(maximum_drift_ppm=100), "Inconsistent"), (dict(maximum_gap_seconds=2), "gap"),

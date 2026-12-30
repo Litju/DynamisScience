@@ -1,0 +1,41 @@
+{
+  "checks": {
+    "beats_last": true,
+    "bias": true,
+    "complete": true,
+    "coverage": true,
+    "repeat": true
+  },
+  "counts": {
+    "average": 640,
+    "combined": 640,
+    "force": 640,
+    "last": 640
+  },
+  "crossover": {
+    "bias": -0.013459692192491577,
+    "coverage": 0.9453125,
+    "n": 128
+  },
+  "delta_nll": -0.0029879779643472416,
+  "gaussian": {
+    "combined": {
+      "coverage": 0.9484375,
+      "nll": 4.350649981403203,
+      "width": 73.07532924673133
+    },
+    "force": {
+      "coverage": 0.9484375,
+      "nll": 4.353637959367551,
+      "width": 73.21260451072912
+    }
+  },
+  "paired_se": 0.0023308624401150824,
+  "rmse": {
+    "average": 22.333457231989357,
+    "combined": 18.758972390111538,
+    "force": 18.814825174139525,
+    "last": 21.636405466762042
+  },
+  "subjects": 128
+}

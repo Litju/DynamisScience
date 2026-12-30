@@ -89,7 +89,7 @@ def test_pulse_tail_against_exact_normal_law():
         compare(twin, 0, 2)
 
 
-def test_shared_study_replay_and_export(tmp_path):
+def test_shared_study_replay_and_export(tmp_path, capsys):
     import json
     import zipfile
     from dynamis_science.lab.lab import Lab
@@ -97,7 +97,17 @@ def test_shared_study_replay_and_export(tmp_path):
     lab = Lab(tmp_path/"study")
     preview = lab.look("research", {})
     assert not lab.store.history()
-    saved = lab.call("research", {}, actor="local-agent")
+    from dynamis_science.lab import guide
+    proposal = guide.Proposal("Fixture", "Synthetic study", (guide.Step("research", {}, "Test replay"),))
+    assert not lab.store.events()
+    saved, = guide.approve(lab, proposal)
+    assert lab.store.events()[0]["actor"] == guide.ACTOR
+    assert saved == lab.call("research", {})
+    assert lab.store.events()[0]["actor"] == "researcher"
+    from dynamis_science.lab.__main__ import main
+    assert main([str(tmp_path/"study"), "research", "{}"]) == 0
+    assert json.loads(capsys.readouterr().out) == saved
+    assert lab.store.events()[0]["actor"] == "command line"
     assert preview["result"] == saved["result"]
     assert lab.call("replay", {"digest": saved["digest"]})["matches"]
     package = tmp_path/"study.zip"
@@ -109,25 +119,11 @@ def test_shared_study_replay_and_export(tmp_path):
         lab.call("research", {"cutoff": 50})
 
 
-def test_existing_lab_navigation_with_saved_research(qtbot, tmp_path):
-    from dynamis_science.lab.lab import Lab
-    from dynamis_science.lab.ui.window import Window
-
-    folder = tmp_path / "ui"
-    lab = Lab(folder)
-    saved = lab.call("research", {})
-    window = Window(str(folder))
-    qtbot.addWidget(window)
-    window.resize(1024, 720)
-    window.show()
-    assert window.here == "data"
-    assert list(window.navigation) == ["data", "questions", "twin", "scenario", "sim", "evidence"]
-    assert [button.text() for button in window.navigation.values()] == [
-        "Data", "Questions", "Twin lab", "Scenario lab", "Simulation lab", "Evidence"
-    ]
-    window.go("evidence")
-    assert window.book.currentWidget() is window.pages["evidence"].view
-    assert lab.store.get(saved["digest"])["result"] == saved["result"]
+def test_prespecified_reference_study():
+    from scripts.qualify_research import evaluate
+    report = evaluate()
+    assert report == evaluate()
+    assert all(report["checks"].values()), report
 
 
 def test_tail_sensitivity_fixed_design_and_independent_quadrature():

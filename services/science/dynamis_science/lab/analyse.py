@@ -923,7 +923,7 @@ def capacity(s: Sheet, r: Capacity, **_) -> dict:
     if df < 5:
         cautions.insert(0, "Very few efforts, so the ranges are wide and rest on little.")
     if any(abs(a[2] / a[1] - 1) > .03 or abs(a[4] / a[3] - 1) > .2 for a in apart):
-        cautions.insert(0, "Two ways to fit the same relation disagree for some persons (see the table). Repeat the efforts that do not fit.")
+        cautions.insert(0, "Two ways to fit the same relation disagree for some persons (see the table). Ordinary test noise often does this in a group, so it does not show that an effort was not maximal. Repeat the efforts that stand out.")
     if any(c[6] <= 0 for c in rows):
         cautions.insert(0, f"For some persons the range of {name} includes zero, so it is not usable.")
     if dropped := len(used) - len(inside):

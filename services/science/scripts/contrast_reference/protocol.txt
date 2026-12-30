@@ -1,0 +1,4 @@
+RES-1070 deterministic adoption check 1
+Target integrated application 51408974f20d121f39e3a5c5a9430ffaf7db9adf. Fixed fixtures, no tuning.
+R datasets sleep (20 rows, group 2 minus 1), Student paired and Welch independent re-identification, check difference, 95% bounds and two-sided p, tolerance 1e-10 absolute plus 1e-8 relative for cross-runtime t quantiles. Compare PlantGrowth independent Welch F and p. Check Holm rank p family using R wilcox.test with continuity correction and exact eligibility only if no ties. Retain all errors.
+Julia using only scalar arithmetic on the same sleep rows, compare mean change, paired change SD-standardized g with specified finite-sample correction, Welch df at absolute plus relative 1e-12. Require unchanged evidence on row reversal, withheld paired RMS limits at ten pairs, exact result-3 qualification. No empirical, calibration or decision claims.

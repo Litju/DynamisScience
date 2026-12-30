@@ -155,3 +155,23 @@ def test_existing_mixedlm_and_icc_execution_contracts_on_synthetic_rows(tmp_path
     assert reliability["execution"]["method_binding"]["method_version"] == "1.1.0"
     with pytest.raises(ValueError, match="peak vertical force"):
         realanalysis.execute(realanalysis.STUDY_MOVESMART, "METH-REAL-RELIABILITY", "MET-REAL-IMU-ACCEL", [], {})
+
+
+def test_frozen_native_source_binding_uses_packaged_revision(tmp_path, monkeypatch):
+    import shutil
+    from pathlib import Path
+    args = ("METH-U-MEASUREMENT-TRUST", METRIC, {}, dict(id="synthetic"), None, [], [])
+    direct = mc.execution_binding(*args)["source_revision"]
+    for name in mc.ANALYSIS_SOURCES + mc.TRUST_SOURCES:
+        shutil.copyfile(Path(mc.__file__).parent/name,tmp_path/name)
+    stamp = tmp_path/"source-revision.txt"
+    stamp.write_text(direct["git_head"],encoding="ascii")
+    monkeypatch.setattr(mc,"__file__",str(tmp_path/"method_catalogue.py"))
+    monkeypatch.setattr(mc.sys,"frozen",True,raising=False)
+    assert mc.execution_binding(*args)["source_revision"] == direct
+    stamp.write_text("unknown")
+    with pytest.raises(ValueError,match="revision"):
+        mc.execution_binding(*args)
+    (tmp_path/"method_catalogue.py").unlink()
+    with pytest.raises(FileNotFoundError):
+        mc.execution_binding(*args)

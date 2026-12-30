@@ -1,0 +1,152 @@
+"""Exercise the installed loopback Studio using synthetic inputs only."""
+import base64
+import hashlib
+import json
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+from urllib import parse, request
+
+
+if not __debug__:
+    raise RuntimeError("Assertions must be enabled")
+folder=Path(sys.argv[1])
+address=(folder/'studio-ready.txt').read_text('ascii')
+assert address.endswith('/#pulse')
+origin='http://'+parse.urlsplit(address).netloc
+assert origin.startswith('http://127.0.0.1:')
+def call(expect_refusal=False, **body):
+    req=request.Request(parse.urljoin(address,'research'),json.dumps(body).encode(),{'Origin':origin,'Content-Type':'application/json'})
+    with request.urlopen(req, timeout=300) as r:
+        obj=json.load(r)
+        assert ('refused' in obj) == expect_refusal, obj
+        return obj
+assets={}
+for name in ['index.html','studio.js','live.js','research.js','pulse.js','world.js','kit.js','style.css','engine.js']:
+    with request.urlopen(parse.urljoin(address,name)) as res:
+        content=res.read()
+        src=(Path(__file__).resolve().parents[1]/'dynamis_science/lab/studio'/name).read_text('utf8')
+        if name=='index.html': src=src.replace('<html lang="en">','<html lang="en" data-live="1">')
+        assert content==src.encode(),name
+        assets[name]=hashlib.sha256(content).hexdigest()
+print('Studio assets match')
+call(do='start')
+p=call(do='pulse',action='preview',request={})
+assert not call(do='pulse',action='history')['runs']
+r=call(do='pulse',action='freeze',request=p['request'],preview=p['preview'])
+assert p['result']==r['result']
+d=r['digest']
+assert call(do='pulse',action='open',digest=d)['result']==r['result']
+a=call(do='pulse',action='replay',digest=d)
+assert a['matches'] and a['same_code']
+path=call(do='export',digest=d,kind='.zip')['path']
+with zipfile.ZipFile(path) as z:
+    assert json.loads(z.read('objects/research-'+d+'.json'))['result']==r['result']
+print('Study matched')
+s=call(do='file',capability='add_sheet',file='grip.csv',data=base64.b64encode(b'grip\n10\n20\n30\n').decode(),request=dict(name='Grip',origin='SYNTHETIC',rights='Test',columns=dict(grip=dict(type='number',unit='N'))))
+def publish(capability, inputs):
+    body = dict(do="ask", capability=capability, request=inputs)
+    preview = call(**body)
+    saved = call(**body, keep=True, preview=preview["preview"])
+    assert saved["tables"] == preview["tables"]
+    assert call(do="records",action="replay",digest=saved["digest"])["matches"]
+    return saved
+
+
+step = dict(sheet=s["digest"],run=dict(method="describe",columns=["grip"]))
+v = publish("analyse", step)
+t = v["tables"][0]
+assert t["rows"][0][t["head"].index("Mean")] == 20
+sheet = call(do="file", capability="add_sheet", file="effects.csv",
+             data=base64.b64encode(b"study,estimate,se\nA,0,1\nB,10,2\n").decode(),
+             request=dict(name="Studies", origin="SYNTHETIC", rights="Synthetic fixture",
+                          columns=dict(study=dict(type="category"), estimate=dict(type="number",unit="N"),
+                                       se=dict(type="number",unit="N"))))
+pool = dict(sheet=sheet["digest"], run=dict(method="synthesis",study="study",estimate="estimate",
+            standard_error="se",independent_studies=True,heterogeneity=0))
+plan = dict(question="Do the synthetic analyses reproduce?", steps=[step,pool])
+flow = publish("workflow",plan)
+review = call(do="review_workflow",request=plan)
+assert flow == call(do="execute_workflow_review",review=review)
+
+
+def cli(command, payload):
+    source = folder / "cli-input.json"
+    source.write_text(json.dumps(payload),encoding="utf-8")
+    reply = subprocess.check_output([sys.executable, "-B", "-m", "dynamis_science.lab",
+                                     str(folder), command, "@"+str(source)], timeout=90)
+    return json.loads(reply)
+
+
+assert cli("workflow",plan) == flow
+assert cli("review_workflow",plan) == review
+assert cli("execute_workflow_review",review) == flow
+assert flow["tables"][-2]["rows"][0][0] == 2
+with zipfile.ZipFile(call(do="export", digest=flow["digest"], kind=".zip")["path"]) as archive:
+    for item in (sheet,s):
+        assert "objects/sheet-" + item["digest"] + ".json" in archive.namelist()
+evidence = dict(studio=assets,study=d,analysis=v["digest"],mean=20,workflow=flow["digest"],
+                pooled=2,reviewed_cli_studio_parity=True,all_replayed=True,study_same_code=True)
+mapping = dict(subject="id", session="visit", trial="attempt", clock="t", clock_unit="ms",
+               channels=dict(force_left_n=dict(source="left", unit="kN"), force_right_n=dict(source="right", unit="N")),
+               sampling_hz=1000, instrument="Test plate", protocol="Static", calibration="Synthetic scale",
+               orientation="Vertical positive, zero unloaded")
+samples = "id,visit,attempt,t,left,right\n" + "".join(f"007,01,003,{i},{.1+i/100},150\n" for i in range(4))
+raw = dict(do="file", file="plate.csv", data=base64.b64encode(samples.encode()).decode())
+seen = call(**raw, capability="read_file", request=dict(force=mapping))
+admission = dict(force=mapping, force_review=seen["force"]["review"], name="Synthetic plate",
+                 origin="SYNTHETIC", rights="Synthetic fixture", allow_export=False)
+plate = call(**raw, capability="add_sheet", request=admission)["digest"]
+wave = call(do="ask", capability="view_sheet", request=dict(sheet=plate, waveform_trial="003"))["waveform"]
+assert wave["rows"][-1] == [.003, 130, 150]
+trace = publish("analyse", dict(sheet=plate, run=dict(method="trace", outcome="force_left_n",
+                                                     maximum_gap_seconds=.0011)))
+impulse = trace["tables"][0]["rows"][0][-1]
+assert abs(impulse - .345) < 1e-12
+assert call(do="result", digest=trace["digest"])["tables"] == trace["tables"]
+evidence.update(recording=plate, window=trace["digest"], impulse_Ns=impulse)
+def qualify_routes(call, report):
+    """Cross the installed HTTP surface and source CLI entry point on the same synthetic workspace."""
+    import hashlib
+    import io
+    from contextlib import redirect_stdout
+    from dynamis_science.lab.__main__ import main
+
+    for method, item in report.items():
+        print("Reviewing", method, flush=True)
+        digest = item["digest"]
+        opened = call(do="result", digest=digest)
+        step = opened["request"]
+        invalid = dict(step, run=dict(step["run"], unsupported_option=True))
+        refusal = call(do="ask", capability="analyse", request=invalid, expect_refusal=True)
+        assert "unsupported_option" in refusal["refused"], refusal
+        plan = dict(question="Reproduce the synthetic "+method+" result", steps=[step])
+        review = call(do="review_workflow", request=plan)
+        stream = io.StringIO()
+        with redirect_stdout(stream):
+            assert main([str(folder), "review_workflow", json.dumps(plan)]) == 0
+        assert json.loads(stream.getvalue()) == review, method
+        flow = call(do="execute_workflow_review", review=review)
+        assert [t["rows"] for t in flow["tables"]] == [t["rows"] for t in opened["tables"]]
+        assert call(do="records", action="replay", digest=flow["digest"])["matches"]
+        archive = Path(call(do="export", digest=digest, kind=".zip")["path"])
+        with zipfile.ZipFile(archive) as z:
+            assert "objects/sheet-"+item["sheet"]+".json" in z.namelist()
+            assert json.loads(z.read("objects/analyse-"+digest+".json"))["tables"] == opened["tables"]
+            assert z.testzip() is None
+        item.update(workflow=flow["digest"], cli_review_matches=True, unknown_option_refused=True,
+                    export_sha256=hashlib.sha256(archive.read_bytes()).hexdigest())
+
+
+if "--registry" in sys.argv:
+    from installed_cases import check_experiment, check_model_plans, verify_registry
+
+    evidence["studies"] = sheet["digest"]
+    evidence["experiment"] = check_experiment(call)
+    evidence["registry"] = verify_registry(call, publish, evidence)
+    unavailable = {name: case["refusal"] for name, case in evidence["registry"].items() if case.get("unavailable")}
+    assert not unavailable, unavailable
+    evidence["cycling"] = check_model_plans(call, publish)
+    qualify_routes(call, evidence["registry"])
+Path(sys.argv[2]).write_text(json.dumps(evidence,indent=2))
