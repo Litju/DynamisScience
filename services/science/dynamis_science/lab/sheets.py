@@ -24,6 +24,7 @@ MAX_ROWS, MAX_COLUMNS, MAX_CELLS = 2_000_000, 500, 20_000_000
 MAX_ANSWER, SQL_SECONDS, SQL_MEMORY = 200_000, 20, "1GB"
 TYPES = Literal["number", "integer", "category", "date", "datetime", "boolean"]
 ROLES = Literal["subject", "time", "group", "condition", "trial", "outcome", "exposure", "covariate", "protocol", "note"]
+BOOLEAN_VALUES = {"true": True, "yes": True, "1": True, "false": False, "no": False, "0": False}
 POLARS = dict(number=pl.Float64, integer=pl.Int64, category=pl.String, date=pl.Date, datetime=pl.Datetime("us"), boolean=pl.Boolean)
 UNITS = {  # quantity -> unit -> size in the quantity's base unit; degrees Celsius and Fahrenheit also have an offset
     "length": {"m": 1, "cm": 0.01, "mm": 0.001, "km": 1000, "in": 0.0254, "ft": 0.3048}, "mass": {"kg": 1, "g": 0.001, "lb": 0.45359237},
@@ -315,7 +316,7 @@ def _values(series: pl.Series, kind: str, *, legacy_time: bool = False) -> tuple
                 # The source blob keeps the original offset and text.
                 out = zoned
     else:
-        out = text.str.to_lowercase().replace_strict({"true": True, "yes": True, "1": True, "false": False, "no": False, "0": False}, default=None, return_dtype=pl.Boolean)
+        out = text.str.to_lowercase().replace_strict(BOOLEAN_VALUES, default=None, return_dtype=pl.Boolean)
     return out, text.is_not_null() & out.is_null()
 
 
@@ -449,7 +450,12 @@ def condition(c: Condition, columns: dict[str, dict]) -> pl.Expr:
         try:
             if value is None or isinstance(value, list):
                 raise ValueError
-            return {"date": lambda v: date.fromisoformat(str(v)), "datetime": lambda v: datetime.fromisoformat(str(v)), "category": str, "boolean": bool, "integer": float, "number": float}[kind](value)
+            if kind == "boolean":
+                key = str(value).strip().lower()
+                if key not in BOOLEAN_VALUES:
+                    raise ValueError
+                return BOOLEAN_VALUES[key]
+            return {"date": lambda v: date.fromisoformat(str(v)), "datetime": lambda v: datetime.fromisoformat(str(v)), "category": str, "integer": float, "number": float}[kind](value)
         except ValueError:
             raise Refusal(f"{value!r} cannot be compared with {c.column}, which is a {kind}.") from None
     if c.op in ("in", "not_in"):
