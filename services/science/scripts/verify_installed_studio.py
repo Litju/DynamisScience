@@ -157,6 +157,23 @@ def qualify_routes(call, report):
                     export_sha256=hashlib.sha256(archive.read_bytes()).hexdigest())
 
 
+def table_workflow():
+    payload = b"group,force\nA,1\nA,2\nA,3\nB,4\nB,6\nB,8\nC,5\nC,8\nC,11\n"
+    source = call(do="file", capability="add_sheet", file="groups.csv", data=base64.b64encode(payload).decode(),
+                  request=dict(name="Canvas groups", origin="SYNTHETIC", rights="Synthetic fixture",
+                               columns=dict(group=dict(type="category"), force=dict(type="number", unit="N"))))["digest"]
+    first = dict(sheet=source, run=dict(method="describe", columns=["force"], by="group"))
+    second = dict(sheet=source, input=dict(source=1, table=1, columns={key: dict(type="number", unit="N") for key in ("Mean", "SD")}),
+                  run=dict(method="describe", columns=["Mean"]))
+    plan = dict(question="Summarize three synthetic groups", steps=[first, second],
+                links=[dict(role="methodologist", note="", requires=[]),
+                       dict(role="computational", note="Retain the frozen units", requires=[1])])
+    saved = publish("workflow", plan)
+    table = saved["tables"][-1]
+    assert abs(table["rows"][0][table["head"].index("Mean")]-16/3) < 1e-12
+    return saved["digest"]
+
+
 def qualify_variants():
     from installed_cases import source
     from scripts.qualify_gaps import COLUMNS
@@ -203,4 +220,5 @@ if "--registry" in sys.argv:
     evidence["cycling"] = check_model_plans(call, publish)
     qualify_routes(call, evidence["registry"])
     evidence["variants"] = qualify_variants()
+    evidence["table_workflow"] = table_workflow()
 Path(sys.argv[2]).write_text(json.dumps(evidence,indent=2))

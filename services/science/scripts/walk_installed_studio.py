@@ -104,6 +104,39 @@ def canvas_review(page, digest):
     return dict(parent=digest, fork=body["digest"], invalidated=True, reviewed=True, replayed=True)
 
 
+def edit_table_step(page, digest):
+    page.locator('#rail [data-go="records"]').click()
+    page.locator("[data-evidence-search]").fill(digest)
+    page.locator(f'#evidence-index [data-record="{digest}"]').click()
+    page.locator('[data-wf="fork"]').click()
+    page.locator('[data-wf="choose"][data-index="1"]').click()
+    page.locator('[data-wf="editTable"]').click()
+    method = page.locator("[data-port-method]")
+    assert method.input_value() == "describe"
+    assert page.locator('#method [data-f="columns"] input[value="Mean"]').is_checked()
+    method.select_option(value="count")
+    page.locator('#method [data-f="columns"] input[value="Mean"]').wait_for(state="detached")
+    method.select_option(value="describe")
+    page.locator('#method [data-f="columns"] input[value="SD"]').check()
+    page.get_by_role("button", name="Apply table edit").click()
+    page.locator('[data-wf="review"]').click()
+    with page.expect_response(lambda response: response.url.endswith("/research") and
+                              response.request.method == "POST" and
+                              response.request.post_data_json.get("do") == "execute_workflow_review") as frozen:
+        page.get_by_role("button", name="Approve reviewed workflow").click()
+    saved = frozen.value.json()
+    assert saved["digest"] != digest and len(saved["request"]["steps"]) == 2
+    assert saved["request"]["steps"][1]["run"]["columns"] == ["SD"]
+    assert saved["request"]["links"][1]["note"] == "Retain the frozen units"
+    table = saved["tables"][-1]
+    assert table["rows"][0][table["head"].index("Mean")] == 2
+    nodes = saved["evidence_graph"]["analyses"]
+    assert nodes[1]["input"]["receipt"] == nodes[0]["receipt"]
+    page.locator(f'[data-recompute="{saved["digest"]}"]').click()
+    page.get_by_text("Scientific payload matches exactly", exact=True).wait_for()
+    return dict(parent=digest, fork=saved["digest"], source_receipt=nodes[0]["receipt"], mean_sd=2, replayed=True)
+
+
 def workspace_controls(page, output):
     """Check the installed shell from Data Studio, without relying on service responses."""
     import hashlib
@@ -190,6 +223,7 @@ def walk(folder, evidence, output):
             evidence["variant_forms"] = reopen_registry(page, evidence["variants"])
             linked = reopen_studies(page, evidence)
             evidence["canvas_review"] = canvas_review(page, evidence["workflow"])
+            evidence["table_edit"] = edit_table_step(page, evidence["table_workflow"])
             from installed_twins import twin_checks
 
             evidence["individual"] = twin_checks(folder, address)
