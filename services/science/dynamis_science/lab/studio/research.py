@@ -15,6 +15,7 @@ from ..lab import presentation
 from .diagnostics import diagnostics
 from .estimates import estimates
 from .panels import panels
+from .projections import projections
 from ..store import canonical
 from ..response import Refusal
 from ..sheets import rows
@@ -155,7 +156,7 @@ def ask(lab, body: dict, tick=lambda _: None) -> dict:
 
 
 def _analysis_view(lab, body: dict) -> dict:
-    view = body | dict(drawing=drawing(lab, body))
+    view = body | dict(drawing=drawing(lab, body)) | projections(lab, body)
     if figure := estimates(lab, body):
         view["estimates"] = figure
     if summary := diagnostics(body):

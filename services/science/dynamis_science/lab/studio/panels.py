@@ -45,6 +45,7 @@ def panels(lab, body: dict) -> list[Panel]:
         return []
     supported = {"learned_twin", "sensor_fusion", "interrupted", "registered_curves",
                  "missing_outcomes", "paired_curve", "functional", "device_drift"}
+    supported.update({"respond", "count", "relate", "place", "standardize", "aipw", "sequential"})
     if method not in supported and method not in FORESTS:
         return []
     fields = lab.store.get(body["sheet"], "sheet")["columns"]
@@ -85,6 +86,42 @@ def panels(lab, body: dict) -> list[Panel]:
                 emit(title, tables[1]["rows"], units, interval, estimate=3, bounds=4, observation=2)
             else:
                 emit(title, first, units, interval, bounds=2)
+        elif method == "respond" and body.get("version") == "joint@1.1.0":
+            limits = ["Estimate", "Low 95%", "High 95%"]
+            for table in tables:
+                if table["head"] == ["Outcome", "Exposure", "Persons who", "Persons", *limits]:
+                    index, title = 4, "Response to sustained 10% more"
+                elif table["head"] == ["Outcome", "Exposure", "Difference", *limits]:
+                    index, title = 3, "Difference in modeled response to 10% more"
+                elif table["head"] == ["Outcomes", "Link", "Persons with both", *limits]:
+                    emit("Posterior correlations", [[f"{q[0]} · {q[1]}", *q[3:]] for q in table["rows"]],
+                         "", "Posterior credible", bounds=2)
+                    continue
+                else:
+                    continue
+                for col in run["outcomes"]:
+                    name = f"{col} ({unit(col)})" if unit(col) else col
+                    for exposure in run["exposures"]:
+                        group = [q for q in table["rows"] if q[:2] == [name, exposure]]
+                        emit(f"{col} · {title} {exposure}", group, unit(col), "Posterior credible",
+                             label=2, estimate=index, bounds=index+1)
+        elif method == "count" and not run.get("by") and tables[0]["head"] == [run["column"], "Rows", "Share %"]:
+            emit(f"Share of counted rows · {run['column']}", first, "%", estimate=2)
+        elif method == "relate" and tables[0]["head"] == ["A", "B", "Rows", "r", "Low 95%", "High 95%", "p", "p, adjusted"]:
+            emit(tables[0]["title"], [[f"{q[0]} · {q[1]}", *q[3:6]] for q in first], "", "Confidence", bounds=2)
+        elif method == "place" and tables[0]["head"][2:] == [
+                "Expected", "Low 95%", "High 95%", "Difference", "Place of 100, lowest first", "Persons compared with"]:
+            emit("Expected among comparable people", first, unit(run["outcome"]), "Prediction",
+                 estimate=2, bounds=3, observation=1)
+        elif method in {"standardize", "aipw", "sequential"}:
+            head, title, kind = {
+                "standardize": (["Difference", "SE", "Welch df"], "Standardized contrast", "Welch"),
+                "aipw": (["Difference", "SE"], "Augmented inverse probability weighted contrast", "Confidence"),
+                "sequential": (["Estimate", "SE"], "Sequential regime contrast", "Confidence"),
+            }[method]
+            if tables[0]["head"] == head + ["Low 95%", "High 95%"] and len(first) == 1:
+                emit(title + " under stated assumptions", [[run["outcome"], *first[0]]],
+                     unit(run["outcome"]), kind, bounds=len(head)+1)
         elif method == "learned_twin" and version == "learned-state-space/1":
             if len(first) != len(run["outcomes"]):
                 return []
