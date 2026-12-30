@@ -88,7 +88,7 @@ class Workspace:
             db.close()
 
     def put(self, kind: str, body: dict, name: str | None = None) -> str:
-        text = canonical(rounded(body))
+        text = canonical(body if body.get("precision") == "canonical-json/1" else rounded(body))
         digest = hashlib.sha256(f"{kind}\n{text}".encode()).hexdigest()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
