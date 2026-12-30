@@ -24,6 +24,7 @@ from dynamis_stats.registry import REGISTRY as STATS_REGISTRY, REVISION as STATS
 from pydantic import Field, ValidationError, field_validator
 
 from . import analyse, availability, brief, comeback, data, experiment, models, monitor, pool, question, response, search, sheets, simulate, squad
+from . import recordings
 from .availability import Availability
 from .comeback import Comeback
 from .monitor import AfterMatch, Loads, Programme, RealChange
@@ -312,7 +313,10 @@ class Lab:
         return dict(digest=self.store.put("sheet", body, f"sheet/{name}"), **rounded(body))
 
     def _read_file(self, r: sheets.ReadFile, tick) -> dict:
-        frame, _ = data.read(r.path, r.part)
+        frame, raw = data.read(r.path, r.part, preserve_text=r.force is not None)
+        if r.force:
+            _, _, summary = recordings.prepare(frame, r.force, raw, r.part)
+            return dict(force=summary)
         proposal = sheets.propose(frame)
         parts = []
         if Path(r.path).suffix.lower() == ".xlsx":
@@ -323,15 +327,33 @@ class Lab:
         return dict(rows=len(frame), columns=proposal, parts=parts, head=[[None if v is None else str(v) for v in row] for row in frame.head(20).iter_rows()])
 
     def _add_sheet(self, r: sheets.AddSheet, tick) -> dict:
-        frame, raw = data.read(r.path, r.part)
-        columns = r.columns or {k: sheets.Column(**v) for k, v in sheets.propose(frame).items()}
-        table, aside = sheets.admit(frame, columns)
+        frame, raw = data.read(r.path, r.part, preserve_text=r.force is not None)
+        detail = {}
+        if r.force:
+            if r.columns is not None:
+                raise Refusal("Choose a force mapping or a general sheet, not both.")
+            if r.origin == "EMPIRICAL" and not r.rights.strip():
+                raise Refusal("Supply permission for the recording.")
+            table, columns, summary = recordings.prepare(frame, r.force, raw, r.part)
+            if r.force_review != summary["review"]:
+                raise Refusal("Review the force recording again before admission.")
+            aside = []
+            detail = dict(force=summary, force_request=canonical(r.force.model_dump()))
+        else:
+            if r.force_review is not None:
+                raise Refusal("The reviewed recording needs its force mapping.")
+            columns = r.columns or {k: sheets.Column(**v) for k, v in sheets.propose(frame).items()}
+            table, aside = sheets.admit(frame, columns)
         return self._put_sheet(r.name, table, {k: v.model_dump() for k, v in columns.items()}, parents=[], origin=r.origin, rights=r.rights or "Not stated", set_aside=aside,
-                               made=dict(how="file", file=Path(r.path).name, part=r.part, sha256=self.store.put_blob(raw), rows=len(frame), preserve_time=True))
+                               made=dict(how="file", file=Path(r.path).name, part=r.part, sha256=self.store.put_blob(raw), rows=len(frame), preserve_time=True, **detail))
 
     def _view_sheet(self, r: sheets.ViewSheet, tick) -> dict:
         body = self.store.get(r.sheet, "sheet")
         frame, columns = self.sheet(r.sheet)
+        if r.waveform_trial is not None:
+            if r.where or r.by or r.descending:
+                raise Refusal("Inspect a complete trial in acquisition order without row filters.")
+            return dict(sheet=r.sheet, waveform=recordings.waveform(frame, columns, r.waveform_trial, r.offset))
         if r.where:
             frame = frame.filter(pl.all_horizontal([sheets.condition(c, columns).fill_null(False) for c in r.where]))
         if r.by:
@@ -946,7 +968,13 @@ class Lab:
         body, reader = self.store.get(digest, "sheet"), copy.copy(self)
         reader.store = _ReadOnly(self.store)
         made, (stored, columns) = body["made"], self.sheet(digest)
-        if made["how"] == "file":
+        if made.get("force_request"):
+            raw = self.store.get_blob(made["sha256"])
+            frame, _ = data.read_bytes(raw, made["file"], made["part"], preserve_text=True)
+            spec = sheets.ForceRecording.model_validate_json(made["force_request"])
+            again, fields, summary = recordings.prepare(frame, spec, raw, made["part"])
+            now = {k: v.model_dump() for k, v in fields.items()} if summary["review"] == made["force"]["review"] else {}
+        elif made["how"] == "file":
             frame, _ = data.read_bytes(self.store.get_blob(made["sha256"]), made["file"], made["part"])
             again, now = sheets.admit(frame, {k: sheets.Column(**v) for k, v in columns.items()}, legacy_time=not made.get("preserve_time"))[0], columns
         elif made["how"] == "steps":
