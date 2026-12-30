@@ -1,5 +1,6 @@
 """Everything the studio draws from: the current models of one dataset, named and counted for the page, and the record statistics."""
 from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 from datetime import timedelta
 
 import numpy as np
@@ -19,15 +20,20 @@ def build(lab: Lab, dataset: str, tick=lambda share: None, workers: int = 3) -> 
     jobs = [(a, m) for m in sorted(tests["metric"].unique()) for a in people]
     ready = {measure: sum(r["ready"] for r in lab.call("check_data", dict(dataset=dataset, dose=measure))["rows"]) for measure in ("session_rpe", "volume_load")}
     dose = max(ready, key=ready.get)   # the load measure this dataset supports for more athletes
-    refused, done = [], [0]
+    refused, done, lock = [], [0], Lock()
 
     def one(job):
+        def checkpoint(_):
+            with lock:
+                tick(.95 * done[0] / len(jobs))
+        checkpoint(0)
         try:
-            lab.call("calibrate", dict(dataset=dataset, athlete=job[0], metric=job[1], dose=dose))
+            lab.call("calibrate", dict(dataset=dataset, athlete=job[0], metric=job[1], dose=dose), tick=checkpoint)
         except Refusal as error:   # one athlete without enough data must not stop the others
             refused.append(f"{job[0]}, {job[1]}: {error}")
-        done[0] += 1
-        tick(0.95 * done[0] / len(jobs))
+        with lock:
+            done[0] += 1
+            tick(0.95 * done[0] / len(jobs))
 
     with ThreadPoolExecutor(workers) as threads:
         list(threads.map(one, jobs))
@@ -36,7 +42,7 @@ def build(lab: Lab, dataset: str, tick=lambda share: None, workers: int = 3) -> 
     for metric, twins in s.models.items():
         if len(twins) >= pool.MIN_ATHLETES:
             try:
-                lab.call("pool", dict(twins=list(twins.values())))
+                lab.call("pool", dict(twins=list(twins.values())), tick=lambda _: tick(.95))
             except Refusal as error:
                 refused.append(f"Squad model of {metric}: {error}")
     return sorted(refused)
