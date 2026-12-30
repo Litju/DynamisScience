@@ -154,10 +154,17 @@ def _with(r: RegisterExperiment, m: int) -> tuple[float, float, int]:
 
 def flip_p(d: np.ndarray, rng) -> float:
     """Share of all equally likely orders that give a mean difference at least as far from zero."""
-    n, seen = len(d), abs(d.mean())
-    signs = np.array(list(itertools.product((1, -1), repeat=n))) if n <= EXACT else rng.choice((1, -1), (20000, n))
-    far = np.abs(signs @ d / n) >= seen - 1e-12 * max(1., np.abs(d).max())
-    return float(far.mean()) if n <= EXACT else float((far.sum() + 1) / (len(far) + 1))
+    # Binary floats have power-of-two denominators. Compare the exact signed
+    # totals of the submitted differences, without a tolerance in outcome units.
+    ratios = [float(x).as_integer_ratio() for x in d]
+    denominator = max(q for _, q in ratios)
+    values = [p * (denominator // q) for p, q in ratios]
+    seen, n = abs(sum(values)), len(values)
+    exact = n <= EXACT
+    signs = (itertools.product((1, -1), repeat=n) if exact
+             else rng.choice((1, -1), (20000, n)).tolist())
+    far = sum(abs(sum(x * sign for x, sign in zip(values, row))) >= seen for row in signs)
+    return far / (1 << n) if exact else (far + 1) / (len(signs) + 1)
 
 
 def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment, registered: str) -> dict:
@@ -233,7 +240,7 @@ def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment
             if len(v) < 6:
                 raise Refusal(f"Only {len(v)} persons have a complete pair; 6 are needed.")
             detail = table("Each person", ["Person", f"{b} minus {a}", "Pairs"], each.rows())
-        if v.std() <= 1e-12 * max(1., np.abs(v).max()):
+        if v.std() <= 1e-12 * np.abs(v).max():
             raise Refusal("The differences are all the same, so there is no error to judge against.")
         late, soon = d.filter(pl.col("first") < 0)["d"].to_numpy(), d.filter(pl.col("first") > 0)["d"].to_numpy()       # order drawn at random, so it should not matter
         checks.append(dict(name=f"Does the order matter? Difference when {a} came first and when {b} came first", rows=[[float(late.mean()) if len(late) else None, float(soon.mean()) if len(soon) else None]]))
