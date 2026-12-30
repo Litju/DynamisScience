@@ -136,5 +136,3 @@ def test_mapping_suggests_unambiguous_headers_and_does_not_guess_athletes(worksp
     ambiguous = context_import.mapping_preview(identity, revision, file)
     assert "participant" not in ambiguous["columns"]
     assert ambiguous["problems"] == ["Choose columns for Athlete."]
-
-

@@ -113,5 +113,3 @@ def test_saved_queries_are_versioned_readonly_and_persist(service, tmp_path):
     reopened.ensure_initialized()
     assert reopened.list_saved_queries()[0]["sql"].startswith("SELECT MAX")
     assert reopened.delete_saved_query("Mean force") == 2 and not reopened.list_saved_queries()
-
-

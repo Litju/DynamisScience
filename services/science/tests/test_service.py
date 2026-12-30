@@ -537,5 +537,3 @@ def test_performance_domain_imports_without_http_or_webengine():
         check=False,
     )
     assert process.returncode == 0, process.stderr
-
-

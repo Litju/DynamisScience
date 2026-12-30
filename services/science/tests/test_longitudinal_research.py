@@ -259,5 +259,3 @@ def test_reports_bind_original_investigation_version(service, study, tmp_path):
     assert section["investigation"]["version"] == inv["version"]
     assert section["investigation"]["question"] == inv["question"]
     assert section["investigation_context"] == "Captured at analysis execution"
-
-
