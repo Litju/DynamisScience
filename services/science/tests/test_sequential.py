@@ -78,7 +78,7 @@ def test_sequential_refuses_unidentified_designs():
         estimate([(*rows[0][:6], None), *rows[1:]], 0., 0.)
 
 
-def test_sequential_sheet():
+def test_sequential_sheet(tmp_path):
     names = ["person", "x", "a", "l", "b", "retained", "y", "start", "middle", "next", "end"]
     frame = pl.DataFrame([(*row, 0, 1, 2, 3) for row in balanced()], schema=names, orient="row")
     cols = {name: dict(type="integer", role=None, unit="day" if name in names[7:] else None) for name in names}
@@ -106,3 +106,25 @@ def test_sequential_sheet():
         run(frame.with_columns(l=pl.lit(None)))
     with pytest.raises(Refusal, match="Confirm"):
         run(frame, sequential_assumptions_reviewed=False)
+
+    import json
+    import subprocess
+    import sys
+    from dynamis_science.lab.lab import Lab
+    from dynamis_science.lab.studio import research
+
+    path = tmp_path / "panel.csv"
+    frame.write_csv(path)
+    folder = tmp_path / "workspace"
+    lab = Lab(folder)
+    sheet = lab.call("add_sheet", dict(path=str(path), name="Follow-up", origin="SYNTHETIC", columns=cols))
+    req = dict(sheet=sheet["digest"], run=config)
+    body = dict(capability="analyse", request=req)
+    preview = research.ask(lab, body)
+    saved = research.ask(lab, dict(body, keep=True, preview=preview["preview"]))
+    reviewed = lab.execute_workflow_review(lab.review_workflow(dict(question=config["question"], steps=[req])))
+    cli = subprocess.check_output([sys.executable, "-B", "-X", "utf8", "-m", "dynamis_science.lab",
+                                   str(folder), "analyse", json.dumps(req)], timeout=60)
+    assert json.loads(cli)["tables"] == saved["tables"] == preview["tables"] == run(frame)["tables"]
+    assert reviewed["tables"] == [dict(t, title="1. " + t["title"]) for t in saved["tables"]]
+    assert Lab(folder).call("replay", dict(digest=saved["digest"]))["matches"]
