@@ -480,3 +480,11 @@ test('table columns are individually selectable and cannot hide mixed or missing
   api.toggleColumn('Who',true);
   assert.equal(port.columns.Who.role,'subject');
 });
+
+test('assumed graph identifies selected columns and cannot promote archived results', () => {
+  const view = vm.runInNewContext(source.slice(source.indexOf('function adjustmentView('),source.indexOf('function scientificPlot('))+'\nadjustmentView', {esc:s=>s.replaceAll('<','&lt;')});
+  const r = {method:'aipw', adjustment_graph:{schema:'baseline-backdoor/1',mapping:{X:'<group>',Y:'y',Z:'z'},edges:[['Z','X']]}};
+  assert.match(view(r),/X = &lt;group>.*Z → X.*cannot verify/);
+  assert.equal(view({...r,withdrawn:true}),'');
+  assert.equal(view({method:'standardize'}),'');
+});

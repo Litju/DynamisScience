@@ -603,9 +603,7 @@ def synthesis(s, r, **_):
                    "The prediction interval excludes sampling error in a new study. Assess study bias separately."])
 
 
-class Standardize(Request):
-    """Fixed-population standardization. Use one row per person, exposure 0 or 1 and baseline strata."""
-    method: Literal["standardize"] = "standardize"
+class TargetTrial(Request):
     question: str = Field(min_length=5, max_length=500)
     eligibility: str = Field(min_length=3, max_length=500)
     time_zero: str = Field(min_length=3, max_length=200)
@@ -618,6 +616,12 @@ class Standardize(Request):
     baseline_precedes_treatment: bool = False
 
 
+class Standardize(TargetTrial):
+    """Fixed-population standardization. Use one row per person, exposure 0 or 1 and baseline strata."""
+    method: Literal["standardize"] = "standardize"
+    adjustment_graph: str | None = Field(default=None, min_length=4, max_length=2048)
+
+
 class Augmented(Standardize):
     """Two-fold population contrast under a fixed baseline adjustment set."""
     method: Literal["aipw"] = "aipw"
@@ -627,6 +631,19 @@ class Augmented(Standardize):
 
 
 def standardize(s, r, **_):
+    from .backdoor import adjustment
+    graph = (adjustment(r.adjustment_graph, r.treatment, r.outcome, r.baseline_stratum)
+             if r.adjustment_graph is not None else None)
+    result = _contrast(s, r)
+    if graph:
+        result["adjustment_graph"] = graph
+        result["tables"].insert(-1, dict(title="Assumed causal arrows", head=["From", "To"], rows=graph["edges"]))
+        result["cautions"].append(
+            "Z blocks back-door paths in the declared graph only. The data cannot verify missing causes.")
+    return result
+
+
+def _contrast(s, r):
     if not r.baseline_precedes_treatment:
         raise Refusal("Confirm the adjustment stratum was measured before treatment.")
     if s.columns.get(r.treatment, {}).get("type") != "integer":
@@ -935,7 +952,7 @@ def exposure_twin(s, r, tick):
                   model_version="dose-ou/1")
 
 
-class Sequential(Standardize):
+class Sequential(TargetTrial):
     """Always versus never over two decisions. One row per person, with numeric times in a common unit.
     Treatment is the first decision. Retention equals one when the final outcome is observed."""
     method: Literal["sequential"] = "sequential"

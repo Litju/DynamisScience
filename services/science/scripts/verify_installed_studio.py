@@ -177,6 +177,7 @@ def table_workflow():
 def qualify_variants():
     from installed_cases import source
     from scripts.qualify_gaps import COLUMNS
+    from test_adjustment_graph import sample as contrasts, FIELDS as cf, OPTIONS as co, GRAPH
     from test_mi_delta import sample, OPTIONS as delta
     from test_positive_filter import sample as sensors, OPTIONS as positive
     from scripts.qualify_multimodal import COLUMNS as sensor_fields
@@ -203,6 +204,7 @@ def qualify_variants():
     sensor_data, _ = sensors()
     variants = {}
     for method, frame, columns, options in (
+            ("standardize", contrasts(), cf, dict(co, adjustment_graph=GRAPH)),
             ("bayesian_persons", people_sample(), person_fields, person_options),
             ("growth", growth, growth_fields,
              dict(common_time_origin=True, outcome="height", conditional_posterior=True)),

@@ -203,6 +203,13 @@ def panels(lab, body: dict) -> list[Panel]:
             if tables[0]["head"] == head + ["Low 95%", "High 95%"] and len(first) == 1:
                 emit(title + " under stated assumptions", [[run["outcome"], *first[0]]],
                      unit(run["outcome"]), kind, bounds=len(head)+1)
+                overlap = tables[1]
+                if method == "standardize" and overlap["head"] == ["Stratum","Controls","Treated","Treated fraction","Weight","Difference"]:
+                    emit("Observed treated fraction by baseline stratum", overlap["rows"], "fraction", estimate=3)
+                    emit("Observed difference by baseline stratum", overlap["rows"], unit(run["outcome"]), estimate=5)
+                if method == "aipw" and overlap["head"] == ["Held-out fold","Stratum","Controls","Treated","Propensity"]:
+                    emit("Training propensity by held-out fold and stratum",
+                         [[f"{fold} · {z}", prop] for fold,z,_,_,prop in overlap["rows"]], "probability")
         elif method == "growth" and version == "conditional-growth-mh/1":
             units = unit(run["outcome"])
             emit("Shared smooth, fixed REML scales", first, units, "Conditional posterior", axis="Day", bounds=2)
