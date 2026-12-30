@@ -808,6 +808,17 @@ hear('click', e=>{
   });
 });
 let archivePage=null, archiveSelection=null, savedTwin=null;
+function replayReceipt(check) {
+  const strict=check.comparison==='exact-scientific-payload';
+  const verdict=strict ? (check.matches?'Scientific payload matches exactly':'Scientific payload differs') :
+    (check.matches?'Recorded comparison passed':'Recorded comparison failed');
+  const context=check.same_environment===undefined ? '' :
+    (check.same_environment?'Recorded environment matches.':'Recorded environment differs or is incomplete.');
+  const delta=check.largest_relative_difference;
+  return `<p role="status"><b>${verdict}</b> ${context}</p>
+    ${check.where?`<p>Largest difference at ${esc(check.where)}${Number.isFinite(delta)?' · relative difference '+esc(String(delta)):''}</p>`:''}
+    ${check.recorded?`<details><summary>Replay environments</summary><pre>${esc(JSON.stringify({recorded:check.recorded,current:check.current},null,2))}</pre></details>`:''}`;
+}
 function reportShelf() {
   if(!archivePage) return '<button class="quiet" data-archive-page="0">Browse local frozen reports</button>';
   const {items,offset,next}=archivePage;
@@ -1058,7 +1069,7 @@ const SCREENS = {
       ${effect?`<h2>${p.compared?'Adjusted difference in change':'Mean change'}</h2><div class="num">${effect.mean>0?'+':''}${show(+effect.mean.toPrecision(3))}<small>%</small></div><p>95% interval ${show(effect.low95)} to ${show(effect.high95)}%</p><p>${d.limits.map(l=>esc(l.message)).join(' ')}</p><p>${p.left_out.length} excluded</p>`:''}
       <div class="row">${['analyse','sheet','fit_model','register_experiment','analyse_experiment','write_brief','project_model','search_plans'].includes(e.kind) ? `<button class="go" data-open-record="${e.digest}">Reopen</button>` : ''}${e.kind==='workflow'?'<button class="quiet" data-wf="fork">Fork workflow</button>':''}
       <button class="quiet" data-recompute="${e.digest}">Replay</button><button class="quiet" data-export=".zip" data-digest="${e.digest}">Export ZIP</button></div>
-      ${checked ? `<p><b>${checked.matches?'Numbers match':'Numbers differ'}</b></p>` : ''}
+      ${checked ? replayReceipt(checked) : ''}
       ${d.reading?`<p>${esc(d.reading)}</p>`:''}${(d.cautions || []).map(c=>`<p>${esc(c)}</p>`).join('')}
       ${['simulation','stress','sensitivity','sweep'].includes(e.kind)&&!d.withdrawn?.length?`<button class="quiet" data-saved-twin="${e.digest}">Inspect simulation</button>`:''}
       ${savedTwin?.digest===e.digest?twinReadout(e.kind==='simulation'?'simulate':e.kind,savedTwin):''}

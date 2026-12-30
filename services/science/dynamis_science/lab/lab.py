@@ -335,6 +335,25 @@ def environment() -> dict:
                 dynamis_stats=dict(version=STATS_VERSION, catalogue_sha256=catalogue_sha, source_sha256=stats_sha))
 
 
+def _analysis_environment():
+    """Retain settings, not an assertion that every runtime obeyed them."""
+    import os
+    import scipy
+    settings = ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS",
+                "POLARS_MAX_THREADS", "JULIA_NUM_THREADS", "OPENBLAS_CORETYPE")
+    builds = {}
+    for package in (np, scipy):
+        config = getattr(getattr(package, "__config__", None), "CONFIG", {})
+        libs = config.get("Build Dependencies", {})
+        builds[package.__name__] = {key: {name: libs.get(key, {}).get(name)
+                                            for name in ("name", "version", "openblas configuration")}
+                                     for key in ("blas", "lapack")}
+    return dict(environment(), architecture=platform.machine(), processor=platform.processor(),
+                os=platform.system(), os_release=platform.release(), polars=pl.__version__,
+                polars_threads=pl.thread_pool_size(), numerical_libraries=builds,
+                thread_settings={k: os.getenv(k) for k in settings})
+
+
 def _same_code(recorded: dict, current: dict) -> bool:
     return (recorded["code"] == current["code"]
             and recorded.get("dynamis_stats") == current["dynamis_stats"])
@@ -711,7 +730,7 @@ class Lab:
     def _analyse(self, r: analyse.Analyse, tick) -> dict:
         source = self.store.get(r.sheet, "sheet")
         out = analyse.run(*self.sheet(r.sheet), r.run, tick)
-        body = dict(sheet=r.sheet, sheet_name=source["name"], origin=source["origin"], method=r.run.method, request=r.model_dump(mode="json"), **out, environment=environment())
+        body = dict(sheet=r.sheet, sheet_name=source["name"], origin=source["origin"], method=r.run.method, request=r.model_dump(mode="json"), **out, environment=_analysis_environment())
         return dict(digest=self.store.put("analyse", body, f"analyse/{source['name']}/{r.run.method}"), **json.loads(canonical(body)))
 
     # models of any repeated measurement ----------------------------------------------------------
@@ -1329,7 +1348,7 @@ class Lab:
         tick(1.)
         origins = {out["origin"] for out in outputs}
         body = dict(question=r.question, request=r.model_dump(mode="json"), status="EXPLORATORY",
-                    origin=origins.pop() if len(origins)==1 else "MIXED", environment=environment(),
+                    origin=origins.pop() if len(origins)==1 else "MIXED", environment=_analysis_environment(),
                     parents=list(dict.fromkeys(step.sheet for step in r.steps)), nodes=outputs,
                     tables=tables, cautions=cautions, left_out=0, checks=[], figure=None,
                     reading=r.question + " " + " ".join(node["reading"] for node in outputs),
@@ -1400,9 +1419,17 @@ class Lab:
         if withdrawn:   # an older record holds numbers the lab no longer computes; the rest must still match
             ignore |= {"withheld"}
             stored = _without_withdrawn_probabilities(stored)
-        worst, path = _difference({k: v for k, v in stored.items() if k not in ignore}, {k: v for k, v in again.items() if k not in ignore})
-        current = environment()
-        return dict(replayed=r.digest, kind=kind, withdrawn=withdrawn, matches=worst <= 1e-6, largest_relative_difference=worst, where=path,
+        before = {k: v for k, v in stored.items() if k not in ignore}
+        after = {k: v for k, v in again.items() if k not in ignore}
+        worst, path = _difference(before, after)
+        current = again.get("environment") or environment()
+        exact = canonical(before) == canonical(after)
+        strict = kind in ("analyse", "workflow")
+        return dict(replayed=r.digest, kind=kind, withdrawn=withdrawn,
+                    comparison="exact-scientific-payload" if strict else "legacy-relative",
+                    exact_payload=exact, same_environment=stored["environment"] == current,
+                    matches=exact if strict else worst <= 1e-6,
+                    largest_relative_difference=worst if np.isfinite(worst) else None, where=path,
                     same_code=_same_code(stored["environment"], current), recorded=stored["environment"], current=current)
 
     def _replay_sheet(self, digest: str) -> dict:
