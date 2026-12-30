@@ -48,9 +48,22 @@ def compare(folder, plan, installed, cli, opened):
                                           differences=list(differences(installed, result))))
         dest.write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf8")
     record("cli", cli)
+    from dynamis_science.lab.lab import Lab
+    from installed_cases import cases
+    from slopes_reference import assess
+    readings = next(rows for name, _, rows, _ in cases() if name == "random_slopes")
+    source = Lab(folder).look("analyse", plan["steps"][0])
+    report.update(observations=readings, tables=opened["tables"], cautions=opened["cautions"],
+                  numerical_differences=list(differences(opened["tables"], source["tables"])),
+                  caution_differences=list(differences(opened["cautions"], source["cautions"])))
+    dest.write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf8")
+    report["decimal_reference"] = assess(opened["tables"], readings)
+    dest.write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf8")
     for i in range(3):
         output = subprocess.check_output([sys.executable, "-B", "-m", "dynamis_science.lab",
                                           str(folder), "review_workflow", json.dumps(plan)], timeout=120)
         record(f"fresh-{i}", json.loads(output))
-    if any(row["differences"] for row in report["comparisons"]):
+    if (report["numerical_differences"] or report["caution_differences"]
+            or not all(item["within"] for item in report["decimal_reference"])
+            or any(row["differences"] for row in report["comparisons"])):
         raise AssertionError("random_slopes review mismatch, see review-parity.json")
