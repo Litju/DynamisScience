@@ -27,10 +27,10 @@ MOST_POINTS = 1500
 
 def requirements() -> dict:
     """Necessary role and worker checks only. The registered provider decides eligibility."""
-    timed = {"random_slopes", "trace", "visits", "learned_twin", "registered_curves", "sensor_fusion", "growth",
+    timed = {"timetable", "respond", "random_slopes", "trace", "visits", "learned_twin", "registered_curves", "sensor_fusion", "growth",
              "trend", "paired_curve", "functional", "trace_projection", "exposure_twin",
              "checked_exposure", "cohort_forecast", "new_participant", "alignment", "drift_alignment"}
-    subjects = timed | {"load_velocity", "heart_variability", "paired_agreement", "standardize", "aipw", "sequential"}
+    subjects = timed | {"bayesian_persons", "capacity", "place", "mixed", "reliability", "load_velocity", "heart_variability", "paired_agreement", "standardize", "aipw", "sequential"}
     workers = {"growth": "r", "mixed": "r", "trend": "julia", "respond": "julia"}
     roles = {"subject": subjects, "time": timed | {"device_drift"}, "protocol": {"trace", "visits"}, "trial": {"trace"}}
     return {name: dict(roles=[k for k, methods in roles.items() if name in methods], worker=workers.get(name))

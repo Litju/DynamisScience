@@ -153,7 +153,10 @@ def test_every_interface_gives_the_same_numbers(tmp_path, method):
         assert reopened["estimates"]["unit"] == "N"
         assert reopened["estimates"]["items"][0]["low"] == manual["tables"][0]["rows"][0][2]
     if method in {"interrupted", "bayesian_persons", "missing_outcomes", "registered_curves", "sensor_fusion",
-                  "device_drift", "learned_twin", "multifidelity", "input_shares", "information_value"}:
+                  "device_drift", "learned_twin", "multifidelity", "input_shares", "information_value",
+                  "timetable", "response_spread", "negative_control", "weighted", "imputed", "hidden_cause",
+                  "work_balance", "heart_variability", "load_velocity"} or (
+            method == "change_point" and len(manual["tables"]) == 4):
         charts = preview["panels"]
         assert charts["plots"] and charts["method"] == method
         assert charts == saved["panels"] == research.result(lab, saved["digest"])["panels"]
