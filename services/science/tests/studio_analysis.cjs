@@ -72,3 +72,39 @@ test('The workflow graph puts every step to the right of what it uses',()=>{
   assert.equal(html.match(/<path class="evidence" d=/g).length,1);       // the data line of step 2 is not drawn twice
   assert.match(html,/Step 3, c\. Reads Sheet Jumps\. Uses evidence from step 2\./);
 });
+
+// The picture and the big number both come from these.
+const {shapeOf, lead, read: request, group} = vm.runInNewContext([
+  ...source.split('\n').filter(line=>/^const (FACE|unitOf|LEAD|CORE) =/.test(line)),
+  source.slice(source.indexOf('function shapeOf('),source.indexOf('/** One solid per estimate')),
+  source.slice(source.indexOf('function lead('),source.indexOf('const hero =')),
+  source.slice(source.indexOf('const group ='),source.indexOf('const variants =')),
+  '({shapeOf, lead, read, group})'
+].join('\n'), {START:{units:['cm']}, field: k=>`<i>${k}</i>`});
+const table = (head, rows, title = 'Size (cm)') => ({method:'other', tables:[{head, rows, title}]});
+
+test('A result draws the estimate, range and sign that its table holds',()=>{
+  const ranged = table(['Comparison','Difference','Low 95%','High 95%'],[['B minus A',2,1,3],['C minus A',null,null,null]]);
+  assert.equal(JSON.stringify(shapeOf(ranged).items),JSON.stringify([{name:'B minus A',v:2,low:1,high:3}]));
+  assert.equal(JSON.stringify(lead(ranged)),JSON.stringify({v:2,unit:'cm',signed:true,words:'B minus A'}));
+  assert.equal(shapeOf(table(['Term','Estimate','SE'],[['Intercept',9,1],['x',1,.5]])).items[0].low,1-1.96*.5);
+  assert.equal(shapeOf(table(['Name','Value'],[['a',1]])),null);
+  assert.equal(shapeOf({method:'other',tables:[]}),null);
+  assert.equal(lead(table(['Name','Value'],[['a',1]])),null);
+});
+
+test('An ordered course is drawn as a line and an unordered one is not',()=>{
+  const rows = Array.from({length:12},(_,i)=>[i,i*2,i,i*3]), head = ['Day','Level','Low 95%','High 95%'];
+  assert.equal(JSON.stringify(shapeOf(table(head,rows)).line),JSON.stringify({v:1,lo:2,hi:3}));
+  assert.equal(shapeOf(table(head,[...rows].reverse())).line,undefined);
+});
+
+test('Optional choices fold away, required ones stay, and folded values are still sent',()=>{
+  const html = group({required:['need'],properties:{need:{},a:{},b:{},c:{}}},{},{b:1});
+  assert.doesNotMatch(html,/<details/);
+  const folded = group({required:['need'],properties:{need:{},a:{},b:{},c:{}}},{});
+  assert.match(folded,/<i>need<\/i><details.*3 more choices.*<i>a<\/i><i>b<\/i><i>c<\/i>/);
+  const part = (f,value)=>({dataset:{f,kind:'number'},querySelector:()=>({value})});
+  const form = {querySelectorAll:q=>q.includes('> details >')?[part('need','3'),part('a','0')]:[part('need','3')]};
+  assert.equal(JSON.stringify(request(form)),'{"need":3,"a":0}');
+});

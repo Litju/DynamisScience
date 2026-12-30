@@ -6,6 +6,7 @@ from scipy.optimize import linprog
 from dynamis_science.lab.advanced import clock_bounds, clock_region
 from dynamis_science.lab.lab import Lab
 from dynamis_science.lab.response import Refusal
+from test_panel_trace_routes import alike
 
 
 def test_marker_bounds_against_linear_programs():
@@ -75,7 +76,8 @@ A,T,4.003,5,90,,
     folder = tmp_path/"workspace"
     cli = subprocess.check_output([sys.executable, "-B", "-X", "utf8", "-m", "dynamis_science.lab",
                                    str(folder), "analyse", json.dumps(req)], timeout=60)
-    assert json.loads(cli)["tables"] == saved["tables"] == preview["tables"] == result["tables"]
+    assert saved["tables"] == preview["tables"] == result["tables"]
+    alike(json.loads(cli)["tables"], result["tables"])
     assert reviewed["tables"] == [dict(t, title="1. " + t["title"]) for t in saved["tables"]]
     assert Lab(folder).call("replay", dict(digest=saved["digest"]))["matches"]
     for changes, reason in [

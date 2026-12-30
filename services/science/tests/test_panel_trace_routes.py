@@ -61,6 +61,20 @@ def fixture(method):
         design_and_missingness_reviewed=True, measurement_calibration_verified=True)
 
 
+def alike(a, b):
+    """The same result from another process, which may round the last digits differently."""
+    if isinstance(a, dict):
+        assert a.keys() == b.keys()
+        for k in a:
+            alike(a[k], b[k])
+    elif isinstance(a, list):
+        assert len(a) == len(b)
+        for x, y in zip(a, b):
+            alike(x, y)
+    else:
+        assert type(a) is type(b) and a == (pytest.approx(b, rel=1e-9, abs=1e-12, nan_ok=True) if isinstance(b, float) else b)
+
+
 @pytest.mark.parametrize("method", ["new_participant", "decimate", "trace_projection", "random_slopes", "measurement_value"])
 def test_panel_and_trace_routes(tmp_path, method):
     fields, rows, options = fixture(method)
@@ -92,7 +106,8 @@ def test_panel_and_trace_routes(tmp_path, method):
     reviewed = lab.execute_workflow_review(review)
     cli = subprocess.check_output([sys.executable, "-B", "-X", "utf8", "-m", "dynamis_science.lab",
                                    str(folder), "analyse", json.dumps(request)], timeout=60)
-    assert json.loads(cli)["tables"] == manual["tables"] == saved["tables"] == preview["tables"]
+    assert manual["tables"] == saved["tables"] == preview["tables"]
+    alike(json.loads(cli)["tables"], manual["tables"])
     assert reviewed["tables"] == [dict(t, title="1. "+t["title"]) for t in manual["tables"]]
     reopened = Lab(folder)
     assert research.result(reopened, saved["digest"])["tables"] == manual["tables"]
@@ -109,5 +124,6 @@ def test_panel_and_trace_routes(tmp_path, method):
         frozen = lab.execute_workflow_review(lab.review_workflow(flow))
         cli = subprocess.check_output([sys.executable, "-B", "-X", "utf8", "-m", "dynamis_science.lab",
                                        str(folder), "workflow", json.dumps(flow)], timeout=60)
-        assert json.loads(cli)["tables"] == preview["tables"] == frozen["tables"]
+        assert preview["tables"] == frozen["tables"]
+        alike(json.loads(cli)["tables"], preview["tables"])
         assert Lab(folder).call("replay", dict(digest=frozen["digest"]))["matches"]

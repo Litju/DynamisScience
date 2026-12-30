@@ -11,6 +11,7 @@ from dynamis_science.lab import extensions
 from dynamis_science.lab.lab import Lab
 from dynamis_science.lab.studio import research
 from scripts import qualify_gaps, qualify_learned, qualify_multimodal, qualify_planning
+from test_panel_trace_routes import alike
 
 rng = np.random.default_rng(11)
 WHO, N, CAT = dict(type="category", role="subject"), dict(type="number", unit="N"), dict(type="category")
@@ -141,7 +142,8 @@ def test_every_interface_gives_the_same_numbers(tmp_path, method):
     saved = research.ask(lab, dict(body, keep=True, preview=preview["preview"]))
     reviewed = lab.execute_workflow_review(lab.review_workflow(dict(question="Check one method", steps=[request])))
     cli = subprocess.check_output([sys.executable, "-B", "-X", "utf8", "-m", "dynamis_science.lab", str(folder), "analyse", json.dumps(request)], timeout=60)
-    assert json.loads(cli)["tables"] == manual["tables"] == saved["tables"] == preview["tables"]
+    assert manual["tables"] == saved["tables"] == preview["tables"]
+    alike(json.loads(cli)["tables"], manual["tables"])
     assert reviewed["tables"] == [dict(t, title="1. " + t["title"]) for t in manual["tables"]]
     assert Lab(folder).call("replay", dict(digest=saved["digest"]))["matches"]
 
