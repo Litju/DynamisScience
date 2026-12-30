@@ -37,3 +37,14 @@ def test_cutoff_uses_no_late_value_channel_or_diagnostic():
     assert grid[-1][1:4] == pytest.approx([centre,centre-radius,centre+radius])
     with pytest.raises(Refusal, match="stale"):
         ask(frame, **(OPTIONS | dict(fusion_cutoff=5.1)))
+
+
+def test_positive_cutoff_excludes_future_diagnostics():
+    options = OPTIONS | dict(positive_filter_reviewed=True)
+    frame = data()
+    fit = ask(frame, **options)
+    assert fit == ask(future(frame), **options)
+    assert fit["tables"][0]["rows"][-1][0] == 3.25
+    assert fit["model_version"] == "as-of-positive/2"
+    with pytest.raises(Refusal, match="stale"):
+        ask(frame, **(options | dict(fusion_cutoff=6.)))

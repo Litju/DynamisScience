@@ -35,7 +35,7 @@ from .store import IntegrityError, Workspace, _files, canonical, references, rou
 
 RANGE_MARGIN = 0.15   # tolerated departure from the athlete's observed 7- and 28-day dose range
 MAX_HORIZON = 84
-SOURCES = ("multimodal.py", "inference.py", "domains.py", "advanced.py", "sequential.py", "slopes.py", "data.py", "response.py", "simulate.py", "pool.py", "squad.py", "sheets.py", "analyse.py", "models.py", "joint.py", "search.py", "experiment.py", "question.py", "brief.py", "methods.py", "engines.py", "monitor.py", "availability.py", "comeback.py", "lab.py")
+SOURCES = ("learned.py", "multimodal.py", "inference.py", "domains.py", "advanced.py", "sequential.py", "slopes.py", "data.py", "response.py", "simulate.py", "pool.py", "squad.py", "sheets.py", "analyse.py", "models.py", "joint.py", "search.py", "experiment.py", "question.py", "brief.py", "methods.py", "engines.py", "monitor.py", "availability.py", "comeback.py", "lab.py", "observations.py", "dynamic.py", "saturation.py")
 
 
 class Cancelled(Exception):
@@ -720,8 +720,9 @@ class Lab:
                         fitted=fitted.mean.tolist()),
             forecasts={f: [x for x in validation[f]["forecasts"] if x["step"] == 1] for f in (r.family, gate["baseline"])},
             environment=environment())
+        body["precision"] = "canonical-json/1"
         digest = self.store.put("twin", body, f"twin/{r.athlete}/{r.metric}/{r.dose}")
-        return dict(digest=digest, **rounded(body))
+        return dict(digest=digest, **json.loads(canonical(body)))
 
     def _pool(self, r: Pool, tick) -> dict:
         members, twins, _ = self.members(sorted(set(r.twins)))
@@ -745,7 +746,8 @@ class Lab:
                     dose=t[0]["dose"], status="SUPPORTED" if gate["supported"] else "NOT SUPPORTED", gate=gate, effective=found["effective"], athletes=rows,
                     squad={name: dict(mean=interval(found["mean"][:, k]), spread=interval(found["omega"][:, k])) for k, name in enumerate(("slow", "fast"))},
                     draws_file=self.store.put_blob(buffer.getvalue()), version=pool.VERSION, environment=environment())
-        return dict(digest=self.store.put("pool", body, f"pool/{t[0]['metric']}/{t[0]['dose']}"), **rounded(body))
+        body["precision"] = "canonical-json/1"
+        return dict(digest=self.store.put("pool", body, f"pool/{t[0]['metric']}/{t[0]['dose']}"), **json.loads(canonical(body)))
 
     def model(self, twin: str, pooled: str | None = None) -> tuple[dict, simulate.Draws]:
         """An athlete's model and draws, informed by the squad model when one is given and supported."""
@@ -1060,10 +1062,10 @@ class Lab:
                                  "sweep": ("_sweep", Sweep), "stress": ("_stress", Stress)}[kind]
             again = self._without_storing(capability, model(twin=stored["twin"], **stored["request"]), tick)
         ignore = {"digest", "environment", "draws_file", "worker", "earlier_looks", "changed"}
-        if kind in ("fit_model", "project_model", "search_plans"):
+        if kind in ("fit_model", "project_model", "search_plans", "twin", "pool"):
             if "precision" not in stored:
                 ignore.add("precision")  # ten-significant-digit history remains a relative comparison
-            elif kind == "fit_model":
+            elif kind in ("fit_model", "twin", "pool"):
                 ignore.discard("draws_file")  # the draw archive feeds subsequent projections
         if kind == "analyse" and "providers" not in stored:
             ignore.add("providers")  # compare historical numbers without attributing new providers
@@ -1129,6 +1131,8 @@ class Lab:
             if digest not in kinds:
                 raise Refusal(f"No object {digest[:12]} in this workspace.")
             chain[digest] = self.store.get(digest)
+            if archived_forecast(chain[digest]):
+                raise Refusal(ARCHIVED_FORECAST)
             if chain[digest].get("origin") == "UNSTATED":
                 raise Refusal("Unstated origin is quarantined. Re-admit with permission.")
             if kinds[digest] in ("sheet", "dataset"):
@@ -1204,6 +1208,17 @@ def _source_rights(origin: str, supplied: str) -> str:
     if origin == "EMPIRICAL" and (not rights or rights.casefold() in {"not stated", "unknown", "none", "null", "n/a", "unspecified"}):
         raise Refusal("Describe the permission, agreement, or licence for using this measured data.")
     return rights or "Not stated"
+
+
+def archived_forecast(body: dict) -> bool:
+    """Version one evaluated support using exposures unavailable at the forecast origin."""
+    return any(node.get("method") == "learned_twin" and node.get("model_version") == "learned-state-space/1"
+               for node in [body, *body.get("nodes", [])] if isinstance(node, dict))
+
+
+ARCHIVED_FORECAST = ("Archived forecast. The historical check used later exposure information. "
+                     "Its support labels cannot establish prospective performance. "
+                     "Recompute with the current method before citing or exporting.")
 
 
 def presentation(body: dict) -> dict:

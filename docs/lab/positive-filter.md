@@ -1,0 +1,11 @@
+# Positive latent state with additive sensor noise
+
+RES-1079. This optional one-dimensional filter assumes a positive ratio scale with a physical zero, independently calibrated additive Gaussian sensor errors, a lognormal initial state and independent multiplicative changes. The process has constant conditional mean. The stated drift is one time unit of process SD at the starting mean. Neither the calibration nor the mechanism is learned. Exclude biased sensors, dependence between errors and informative delays. Use only records known by the estimate time. Hindsight uses the same event clock and includes late data.
+
+Before running, compare one update with independent adaptive integration over a standard normal variate and the propagated first moment with the martingale identity to relative error 1e-6. Use midpoint integration on two grids (1025 and 2049 centres), exact Gaussian log transition and explicit boundary, resolution, innovation and refinement checks. Require mean and interval endpoint agreement within 0.2% of the initial mean. This is a numerical resolution limit, separate from posterior uncertainty. Reject unresolved tails or scales. Test perturbing future data and delayed arrivals.
+
+Use 40 fixed independent synthetic trajectories with seeds 490100 to 490139, initial mean 50 and SD 4, unit drift SD 2, ten observations with SD 2 alternating between two channels. Score day ten before its observation. Report latent interval coverage and squared error alongside last observation, preserving all refusals. This small experiment checks implementation and does not establish calibration in measured data. No individual decision or causal interpretation.
+
+## First synthetic run
+
+The independent integral and delayed-value checks passed. All 40 trajectories returned forecasts. Mean squared latent error was 8.170630000678628 compared with 11.77852671222426 for persistence. Nominal 95% intervals included 36 of 40 latent states (90%). This small panel cannot substantiate nominal calibration. Retain exploratory status. The initial XML reporter warned about per-test properties under xunit2. Subsequent runs use suite properties. Time-grid construction now checks that increments remain representable.

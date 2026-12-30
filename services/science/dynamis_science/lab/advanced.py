@@ -692,6 +692,179 @@ def functional(s, r, **_):
                    "Descriptive modes only. No pointwise significance or causal interpretation."])
 
 
+class ExposureTwin(Request):
+    """Filter one participant through a cutoff day. Use one reading per row, days since origin, normalized daily doses and externally calibrated channel scales."""
+    method: Literal["exposure_twin"] = "exposure_twin"
+    participant: str = Field(min_length=1, max_length=100)
+    known_day: Ref
+    daily_dose: Ref
+    force_n: Ref
+    velocity_m_s: Ref
+    cutoff_day: int = Field(ge=8,le=3650)
+    decay_days: float = Field(ge=.5,le=90)
+    coefficient_prior_sd: float = Field(ge=.01,le=10)
+    force_reference: float
+    force_per_latent_unit: float = Field(gt=0)
+    force_noise_sd: float = Field(gt=0)
+    velocity_reference: float
+    velocity_per_latent_unit: float = Field(gt=0)
+    velocity_noise_sd: float = Field(gt=0)
+    calibration_record: str = Field(min_length=8,max_length=400)
+
+
+class CheckedExposure(ExposureTwin):
+    """Screen normalized innovations under the supplied Gaussian calibration before interpretation."""
+    method: Literal["checked_exposure"] = "checked_exposure"
+
+
+class CohortForecast(ExposureTwin):
+    """Predict a held-out participant reading at cutoff. Other participants estimate the shared response.
+    Coefficient prior SD is between-person variation. Population SD scales the prior on the shared mean."""
+    method: Literal["cohort_forecast"] = "cohort_forecast"
+    population_sd: float = Field(ge=.01, le=10)
+
+
+class NewParticipant(CohortForecast):
+    """Compare saturating and linear responses using only peers to learn the dose relationship."""
+    method: Literal["new_participant"] = "new_participant"
+
+
+def _exposure_records(selected, r):
+    records = []
+    for event,known,dose,force,velocity in selected.iter_rows():
+        if known > r.cutoff_day:
+            continue
+        if sum(x is not None for x in (dose,force,velocity)) != 1:
+            raise Refusal("Enter exactly one recorded dose or measurement per row.")
+        if dose is not None:
+            records.append((event,known,"dose",dose,None))
+        elif force is not None:
+            records.append((event,known,"force",(force-r.force_reference)/r.force_per_latent_unit,
+                            r.force_noise_sd/r.force_per_latent_unit))
+        else:
+            records.append((event,known,"velocity",(velocity-r.velocity_reference)/r.velocity_per_latent_unit,
+                            r.velocity_noise_sd/r.velocity_per_latent_unit))
+    return records
+
+
+def _cohort_report(frame, who, names, r, tick):
+    import polars as pl
+    from .dynamic import cohort_forecast
+    if len(r.calibration_record.strip()) < 8:
+        raise Refusal("Supply the external calibration record.")
+    if frame[r.known_day].null_count() or not frame[r.known_day].is_finite().all():
+        raise Refusal("Missing knowledge time.")
+    before = frame.filter((pl.col(r.known_day) < r.cutoff_day) |
+                          ((pl.col(who).cast(pl.String) == r.participant) &
+                           (pl.col(r.known_day) == r.cutoff_day) & (pl.col(names[0]) == r.cutoff_day)))
+    if before[who].null_count() or not 9 <= before[who].n_unique() <= 128:
+        raise Refusal("Require identified readings for 9 to 128 participants.")
+    panel = {}
+    for part in before.partition_by(who):
+        participant = str(part[who][0])
+        if not participant.strip() or participant.strip() != participant or participant in panel:
+            raise Refusal("Resolve ambiguous participant identifiers.")
+        panel[participant] = _exposure_records(part.select(names), r)
+    if isinstance(r, NewParticipant):
+        from .saturation import compare
+        try:
+            shapes, scores = compare(panel, r.participant, r.cutoff_day, r.decay_days,
+                                     r.coefficient_prior_sd, r.population_sd, tick)
+        except ValueError as error:
+            raise Refusal(str(error)) from error
+        result = report(f"Day {r.cutoff_day} for {r.participant}. {len(panel)-1} peers supplied all fitted outcomes.",
+                        [("Peer evidence", ["Curvature", "Log evidence", "Slope mean", "Slope variance",
+                                            "Latent mean", "Latent variance", "Weight"], shapes),
+                         ("New participant", ["Channel", "Model", "Observed", "Forecast", "Variance",
+                                              "Squared error", "Log loss"], scores)],
+                        ["Equal prior mass on k = 0, 0.25 and 1 for dose x/(1+kx). The linear model has k = 0.",
+                         "All target outcomes are excluded from fitting. Only target doses before cutoff inform predictions.",
+                         "Log loss uses the mixture density per standardized reading. The peer mean is a point baseline.",
+                         "Fixed calibrated noise, independent errors and common decay are assumed. Noise shifts can invalidate intervals.",
+                         "Exploratory comparison only. Shape weights do not identify a physiological law or treatment effect."],
+                        model_version="new-participant-dose-mixture/1", score_method="research.logscore/normal/v1")
+        used = sum(len(rows) for person, rows in panel.items() if person != r.participant)
+        result["left_out"] = len(frame) - used - r.cutoff_day - len(scores)//3
+        return result
+    try:
+        fit = cohort_forecast(panel, r.participant, r.cutoff_day, r.decay_days,
+                              r.coefficient_prior_sd, r.population_sd, tick)
+    except ValueError as error:
+        raise Refusal(str(error)) from error
+    population = fit["population"]
+    result = report(f"Day {r.cutoff_day} for {r.participant}. The shared slope uses {fit['peers']} other participants.",
+                  [("Peer population", ["Other participants", "Slope mean", "Slope SD", "Target history"],
+                    [[fit["peers"], population["mean"], population["variance"]**.5, fit["observations"]]]),
+                   ("Before cutoff", ["Model", "Latent mean", "Latent variance", "Slope", "Slope variance", "Covariance"],
+                    [[name, model["latent"]["mean"], model["latent"]["variance"], model["coefficient"]["mean"],
+                      model["coefficient"]["variance"], model["covariance"]] for name, model in fit["models"].items()]),
+                   ("Held-out readings", ["Channel", "Model", "Observed", "Forecast", "Variance", "Squared error", "Log loss"],
+                    fit["scores"])],
+                  ["Standardized channel units. Only records known strictly before cutoff train the model.",
+                   "Fixed Gaussian scales, independent errors and common decay. No causal or empirical validation.",
+                   "Tripling measurement noise at prediction time caused undercoverage in synthetic testing. "
+                   "Do not interpret predictive variance as calibrated if device noise or protocol changed.",
+                   "Log loss is in nats per reading. Point baselines have no predictive distribution.",
+                   "One cutoff is a diagnostic. It cannot establish a preferred model."],
+                  model_version="cohort-dose-ou/1", score_method="research.logscore/normal/v1")
+    result["left_out"] = len(frame) - len(before) + int(before[r.daily_dose].filter(
+        before[r.known_day] == r.cutoff_day).is_not_null().sum())
+    result["cautions"].append("Excluded rows were unavailable before cutoff or outside the target scoring window.")
+    return result
+
+
+def exposure_twin(s, r, tick):
+    import polars as pl
+    from .dynamic import exposure_filter
+    who = s.person()
+    names = [s.time, r.known_day, r.daily_dose, r.force_n, r.velocity_m_s]
+    if len(set([who,*names])) != 6 or not s.time or len(s.frame) > 100000:
+        raise Refusal("Select a subject, time and distinct channels within the 100000-row limit.")
+    for name, unit in zip(names, ["day","day","ratio","N","m/s"]):
+        if s.columns[s.number(name)]["unit"] != unit:
+            raise Refusal(f"Require {unit} for {name}.")
+    if isinstance(r, CohortForecast):
+        return _cohort_report(s.frame, who, names, r, tick)
+    selected = s.frame.filter(pl.col(who).cast(pl.String)==r.participant).select(names)
+    if selected[r.known_day].null_count() or not selected[r.known_day].is_finite().all():
+        raise Refusal("Missing knowledge time.")
+    records = _exposure_records(selected, r)
+    try:
+        fit = exposure_filter(records,r.cutoff_day,r.decay_days,r.coefficient_prior_sd,tick)
+    except ValueError as error:
+        raise Refusal(str(error)) from error
+    if isinstance(r, CheckedExposure):
+        from .dynamic import innovation_check
+        diagnostics = innovation_check(fit["history"])
+        ok = diagnostics["compatible"]
+        tables = [("Prior predictive check", ["Readings","Sum of squared innovations","Low 99%","High 99%","Lag one"],
+                   [[diagnostics[k] for k in ("n","nis","low","high","lag_one")]]),
+                  ("One-step predictions", ["Event","Known","Channel","Innovation z","PIT"],
+                   [[*row[:3],row[4],pit] for row,pit in zip(fit["history"],diagnostics["pit"])])]
+        if ok:
+            tables.append(("Conditional estimates", ["Quantity","Mean","Low 95%","High 95%"],
+                           [[key,*[fit[key][k] for k in ("mean","low","high")]] for key in ("latent","coefficient")]))
+        return report("Within the prior predictive screen. Conditional estimates only." if ok else
+                      "Calibration mismatch. State and exposure estimates withheld.", tables,
+                      ["Fixed observation schedule, Gaussian prior, known decay and independent channel errors.",
+                       "A 99% chi-square screen cannot validate calibration or identify the source of a mismatch.",
+                       "Event order uses data known at cutoff. No causal interpretation or training advice."],
+                      model_version="dose-ou/1+innovation/1", estimates_withheld=not ok)
+    def interval(key):
+        return [fit[key][name] for name in ("mean","low","high")]
+    return report(f"Day {r.cutoff_day}. Estimated latent deviation {fit['latent']['mean']:.3g} for {r.participant}.",
+                  [("Conditional estimates", ["Quantity","Mean","Low 95%","High 95%"],
+                    [["State",*interval("latent")],["Coefficient per dose",*interval("coefficient")]]),
+                   ("Information", ["Slope variance reduction","State and slope covariance"],
+                    [[fit["contraction"],fit["covariance"]]]),
+                   ("As of cutoff", ["Event","Known","Channel","Standardized value","Innovation z","Filtered state","SD"],
+                    fit["history"])],
+                  ["Days start at zero. Dose follows same-time readings. History is reconstructed using knowledge at cutoff.",
+                   "Assumes fixed calibration, decay and independent Gaussian errors. Variance reduction is a screening diagnostic.",
+                   "Model-conditional association only. No empirical calibration, treatment effect or prescription."],
+                  model_version="dose-ou/1")
+
+
 class Sequential(TargetTrial):
     """Always versus never over two decisions. One row per person, with numeric times in a common unit.
     Treatment is the first decision. Retention equals one when the final outcome is observed."""
@@ -761,4 +934,4 @@ def sequential(s, r, tick):
                   model_version="sequential-gformula/2")
 
 
-METHODS = dict(random_slopes=random_slopes, decimate=decimate, drift_alignment=drift_alignment, sequential=sequential, paired_curve=functional, aipw=standardize, growth=growth, alignment=alignment, functional=functional, trace_projection=trace_projection, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
+METHODS = dict(random_slopes=random_slopes, decimate=decimate, drift_alignment=drift_alignment, sequential=sequential, cohort_forecast=exposure_twin, new_participant=exposure_twin, checked_exposure=exposure_twin, aipw=standardize, paired_curve=functional, growth=growth, alignment=alignment, exposure_twin=exposure_twin, functional=functional, trace_projection=trace_projection, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
