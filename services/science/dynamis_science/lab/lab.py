@@ -168,7 +168,7 @@ class ResultSummary(Request):
     """An explicit port on an earlier analysis, available only in a workflow."""
     method: Literal["result_summary"]
     source: int = Field(strict=True, ge=1, le=5)
-    port: Literal["filtered_signal", "aligned_signal", "reconstruction_error", "score_gain"]
+    port: Literal["filtered_signal", "aligned_signal", "reconstruction_error", "score_gain", "aligned_time_mean"]
 
 
 class SummaryStep(Request):
@@ -231,6 +231,41 @@ def table_port(step, parent, result, tick):
                 method=step.run.method, request=step.model_dump(mode="json"), **out)
 
 
+def aligned_time_mean(step, parent, result, columns):
+    """A positive linear functional of the provider grid, conditional on the same landmarks."""
+    if not parent.run.gaussian_grid or result.get("model_version") not in {"landmark-grid/1", "landmark-grid/2"}:
+        raise Refusal("A time mean with propagated limits needs the Gaussian grid and its assumptions.")
+    unit = columns[parent.run.outcome]["unit"]
+    clock = next((c["unit"] for c in columns.values() if c.get("role") == "time"), None)
+    if not unit or clock not in {"s", "ms"}:
+        raise Refusal("Give the outcome a unit and the aligned clock seconds or milliseconds.")
+    table = result["tables"][0]
+    grid = np.asarray(table["rows"], dtype=float)
+    if grid.ndim != 2 or grid.shape[1] != 4 or len(grid) < 2 or not np.isfinite(grid).all():
+        raise Refusal("A finite estimate and both limits are needed at every aligned time.")
+    time = grid[:, 0]
+    if np.any(np.diff(time) <= 0) or np.any(grid[:, 2] > grid[:, 1]) or np.any(grid[:, 1] > grid[:, 3]):
+        raise Refusal("Check the ordering of aligned times and grid limits.")
+    weights = np.diff(time) / (time[-1] - time[0])
+    values = weights @ (grid[:-1, 1:]/2 + grid[1:, 1:]/2)
+    if not np.isfinite(values).all():
+        raise Refusal("Time-weighted values exceed numerical range.")
+    title = "Time-weighted " + table["title"]
+    return dict(sheet=step.sheet, sheet_name=result["sheet_name"], origin=result["origin"],
+                method=step.run.method, request=step.model_dump(mode="json"), model_version="grid-mean/1",
+                providers=[dict(provider="numpy", version=np.__version__, operation="trapezoidal mean",
+                                source_version=result["model_version"], points=len(time))],
+                reading=f"{title} over the aligned grid from step {step.run.source}.",
+                tables=[dict(title=title, head=[f"Start ({clock})", f"End ({clock})", f"Mean ({unit})",
+                             "Low, simultaneous 95%", "High, simultaneous 95%"],
+                             rows=[[float(time[0]), float(time[-1]), *map(float, values)]])],
+                checks=[dict(name="Grid size and sum of interval weights", rows=[[len(time), float(weights.sum())]])],
+                left_out=0, figure=None, cautions=[
+                    "Nonnegative trapezoidal weights propagate the simultaneous bounds for this grid functional. "
+                    "This is conditional on recorded events and Gaussian margins. It excludes timing error "
+                    "and does not bound the unknown continuous curve between samples."])
+
+
 def summarize_port(step, parent, result, columns, tick):
     """Consume only typed same-revision results. No inferred subjects or independent-sample intervals."""
     if isinstance(parent, TableStep):
@@ -240,9 +275,12 @@ def summarize_port(step, parent, result, columns, tick):
     if step.sheet != parent.sheet:
         raise Refusal("Use the same frozen sheet as the numerical source.")
     expected = {"filtered_signal": "decimate", "aligned_signal": "drift_alignment",
-                "reconstruction_error": "trace_projection", "score_gain": "random_slopes"}
+                "reconstruction_error": "trace_projection", "score_gain": "random_slopes",
+                "aligned_time_mean": "registered_curves"}
     if expected[port] != method:
         raise Refusal("The selected numerical port is incompatible with its source method.")
+    if port == "aligned_time_mean":
+        return aligned_time_mean(step, parent, result, columns)
     tables = result["tables"]
     name = port.replace("_", " ")
     if port == "filtered_signal":

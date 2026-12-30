@@ -734,7 +734,8 @@ const portPanel = () => `<div class="rule"><h2>Use a result table of step ${port
   <button class="quiet" data-wf="unport">Cancel</button></div>`;
 const resultPorts = {
   decimate: 'filtered_signal', drift_alignment: 'aligned_signal',
-  trace_projection: 'reconstruction_error', random_slopes: 'score_gain'
+  trace_projection: 'reconstruction_error', random_slopes: 'score_gain',
+  registered_curves: 'aligned_time_mean'
 };
 async function reviseTable(draft, from, run, preview) {
   if (JSON.stringify(draft)!==from.snapshot) throw Error('The workflow changed. Choose the table again.');
@@ -828,7 +829,7 @@ function chosenStep() {
     <label>Evidence note<input maxlength="400" data-wf-note="${i}" value="${esc(planDraft.links?.[i]?.note || '')}"></label></details>
     ${planDraft.steps.slice(0,i).map((parent,j)=>`<label class="tick"><input type="checkbox" data-wf-link="${i}" ${from===j+1?'disabled':''} value="${j+1}" ${planDraft.links?.[i]?.requires.includes(j+1)?'checked':''}> Uses evidence from ${j+1}, ${esc(stepName(parent))}</label>`).join('')}
     <div class="row">${step.input ? `<button class="quiet" data-wf="editTable" data-index="${i}">Edit table step</button>` : from ? '' : `<button class="quiet" data-wf="edit" data-index="${i}">Edit</button>`}
-    ${resultPorts[step.run.method] && free ? `<button class="quiet" data-wf="summary" data-index="${i}">Summarize ${esc(human(resultPorts[step.run.method]))}</button>` : ''}
+    ${resultPorts[step.run.method] && !step.input && (step.run.method!=='registered_curves' || step.run.gaussian_grid) && free ? `<button class="quiet" data-wf="summary" data-index="${i}">Summarize ${esc(human(resultPorts[step.run.method]))}</button>` : ''}
     ${free && !port ? `<button class="quiet" data-wf="port" data-index="${i}">Use a result table</button>` : ''}
     <button class="quiet" data-wf="remove" data-index="${i}">Remove</button></div></fieldset>`;
 }
