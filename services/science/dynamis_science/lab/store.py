@@ -188,7 +188,7 @@ class Workspace:
     def log(self, actor: str, action: str, status: str, detail: dict) -> None:
         with self._connect() as db:
             db.execute("INSERT INTO events(at, actor, action, status, detail) VALUES(?,?,?,?,?)",
-                       (_now(), actor, action, status, canonical(rounded(detail))))
+                       (_now(), actor, action, status, canonical(detail)))
 
     def export_receipt(self, request: dict) -> dict | None:
         with self._connect() as db:
