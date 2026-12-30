@@ -217,7 +217,7 @@ def qualify_variants():
             ("bayesian_persons", people_sample(), person_fields, person_options),
             ("growth", growth, growth_fields,
              dict(common_time_origin=True, outcome="height", conditional_posterior=True)),
-            ("sensor_fusion", sensor_data, {k: sensor_fields[k] for k in sensor_data.columns}, positive),
+            ("sensor_fusion", sensor_data, {k: sensor_fields[k] for k in sensor_data.columns}, dict(positive, fusion_cutoff=8.5)),
             ("imputed", sample(), {k: COLUMNS[k] for k in ("who", "x", "y")}, delta),
             ("heart_variability", nn, fields, beats),
             ("change_point", observations(), {k: COLUMNS[k] for k in ("t","y")}, changes),
