@@ -40,6 +40,7 @@ The panel, joint, optimizer and below-usual studies ran again from the start on 
 | Blocked and factorial experiments | Ranges too wide: 0.972 to 0.980 | Conservative under 50 persons |
 | `capacity` | Coverage 0.934 to 0.956, passes. Its warning also appears for nine in ten healthy groups | The warning does not show that an effort was not maximal |
 | `learned_twin` | All five worlds pass. One squad of 500 crashed the frozen method; repaired, tested and rerun. The gain over force alone is only about 1 to 2% | Compares itself with simple rules and with the first sensor alone in every answer |
+| Load–velocity, work balance, heart-rate variability, known errors, multiple imputation, change point, negative control | All 13 mechanisms of [gaps-protocol.md](gaps-protocol.md) pass, one setting each | Each states its assumptions. Imputation assumes that what is missing depends on recorded values only |
 | `hidden_cause` | An identity, checked against the full regression | Never says whether a hidden cause exists |
 | Bayesian methods | Exact or grid integration in small models | No general sampler (HMC) is included. It would need a new runtime |
 

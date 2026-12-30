@@ -90,57 +90,37 @@ $env:HTTPS_PROXY = "http://127.0.0.1:9"
 $env:DYNAMISSCIENCE_SOURCE_ROOT = $sourceDataRoot
 $env:DYNAMISSCIENCE_REAL_TEST_ROOT = $realDataRoot
 
-function Invoke-PackagedSmoke(
-    [string]$Executable,
-    [string]$Label,
-    [string]$DataRoot,
-    [string]$PerformancePage = ""
-) {
-    $env:DYNAMISSCIENCE_DATA_ROOT = $DataRoot
-    $env:DYNAMISSCIENCE_SETTINGS_FILE = Join-Path $testRoot ($Label + "-settings.json")
-    $ready = Join-Path $testRoot ($Label + "-ready.txt")
+function Invoke-StudioSmoke([string]$Executable, [string]$Label) {
+    $workspace = Join-Path $testRoot ($Label + "-studio")
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
-    $launchArgs = @("--data-root", $DataRoot, "--benchmark-ready-file", $ready, "--benchmark-exit-after-ready")
-    if ($PerformancePage) { $launchArgs += @("--benchmark-performance-page", $PerformancePage) }
-    $process = Start-Process -FilePath $Executable -ArgumentList $launchArgs -PassThru -WindowStyle Hidden
+    $process = Start-Process -FilePath $Executable -ArgumentList @("--studio", $workspace, "--quiet", "--write-ready") -PassThru -WindowStyle Hidden
     $peakWorkingSet = 0L
-    $listeners = [System.Collections.Generic.HashSet[int]]::new()
     try {
         $deadline = [DateTime]::UtcNow.AddSeconds(180)
-        while (-not (Test-Path -LiteralPath $ready) -and [DateTime]::UtcNow -lt $deadline) {
+        while (-not (Test-Path -LiteralPath "$workspace/studio-ready.txt")) {
             $process.Refresh()
-            if ($process.HasExited) { throw "$Label smoke process exited before catalogue readiness ($($process.ExitCode))." }
+            if ($process.HasExited) { throw "$Label Studio exited before it was ready ($($process.ExitCode))." }
+            if ([DateTime]::UtcNow -gt $deadline) { throw "$Label Studio was not ready in 180 seconds." }
             $peakWorkingSet = [Math]::Max($peakWorkingSet, [long]$process.WorkingSet64)
-            try {
-                Get-NetTCPConnection -State Listen -OwningProcess $process.Id -ErrorAction Stop |
-                    ForEach-Object { [void]$listeners.Add([int]$_.LocalPort) }
-            } catch { }
             Start-Sleep -Milliseconds 25
         }
-        if (-not (Test-Path -LiteralPath $ready)) { throw "$Label did not reach catalogue readiness in 180 seconds." }
         $clock.Stop()
-        $process.WaitForExit(30000) | Out-Null
-        if (-not $process.HasExited) { throw "$Label did not exit after the smoke measurement." }
-        if ($listeners.Count) { throw "$Label opened listening TCP ports: $($listeners -join ', ')" }
+        $listeners = @(Get-NetTCPConnection -State Listen -OwningProcess $process.Id -ErrorAction SilentlyContinue)
+        if ($listeners | Where-Object LocalAddress -ne "127.0.0.1") { throw "$Label Studio can be reached from another computer." }
         return @{
             label = $Label
-            startup_to_catalogue_ms = $clock.Elapsed.TotalMilliseconds
+            startup_ms = $clock.Elapsed.TotalMilliseconds
             peak_working_set_mb = [Math]::Round($peakWorkingSet / 1MB, 2)
-            listener_count = $listeners.Count
-            process_exit_code = $process.ExitCode
+            loopback_listeners = $listeners.Count
         }
     }
     finally {
-        $process.Refresh()
-        if (-not $process.HasExited) {
-            [void]$process.CloseMainWindow()
-            if (-not $process.WaitForExit(3000)) { Stop-Process -Id $process.Id -Force }
-        }
+        if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit() }
     }
 }
 
 try {
-    $benchmarks.runs += Invoke-PackagedSmoke $unpackedExe "onedir" $onedirDataRoot
+    $benchmarks.runs += Invoke-StudioSmoke $unpackedExe "onedir"
 
     $installLog = Join-Path $qaRunRoot "install.log"
     $installerProcess = Start-Process -FilePath $installer `
@@ -193,10 +173,6 @@ try {
     $requiredInstalledPaths = @(
         "_internal\dynamis_science\method_catalogue.py",
         "_internal\PySide6\QtWidgets.pyd",
-        "_internal\PySide6\QtOpenGL.pyd",
-        "_internal\PySide6\QtOpenGLWidgets.pyd",
-        "_internal\pyqtgraph",
-        "_internal\OpenGL",
         "_internal\THIRD_PARTY_LICENSES.md",
         "_internal\THIRD_PARTY_NOTICES.txt",
         "_internal\licenses\LGPL-3.0.txt",
@@ -211,8 +187,7 @@ try {
     if (-not (Get-ChildItem -LiteralPath (Join-Path $installRoot "_internal\matplotlib\backends") -Filter "_backend_agg*.pyd" -File)) {
         throw "The installer omitted the Matplotlib Agg backend."
     }
-    $benchmarks.runs += Invoke-PackagedSmoke $installedExe "installed" $installedDataRoot
-    $benchmarks.runs += Invoke-PackagedSmoke $installedExe "installed-performance" $installedDataRoot "today"
+    $benchmarks.runs += Invoke-StudioSmoke $installedExe "installed"
     $labProvenancePath = Join-Path $installedDataRoot "tmp\packaged-lab-provenance.json"
     $labProcess = Start-Process -FilePath $installedExe `
         -ArgumentList @("--lab-provenance-smoke", ('"{0}"' -f $labProvenancePath)) -PassThru -Wait -WindowStyle Hidden
@@ -235,7 +210,7 @@ try {
 import hashlib, json, os, shutil, sqlite3
 from pathlib import Path
 import polars as pl
-from dynamis_science.desktop.services import DynamisAppService
+from dynamis_science.service import DynamisAppService
 s = DynamisAppService()
 project = s.create_project({"title": "Packaged worker smoke", "dataset_snapshot_ids": ["DS-SYNTH-001"]})
 study = s.create_study(project["id"], {"title": "Worker run", "research_question": "Does the measured outcome change?", "dataset_snapshot_id": "DS-SYNTH-001", "primary_metric_id": "MET-CMJ-IMPULSE", "design": "OBSERVATIONAL_LONGITUDINAL"})["study"]
@@ -439,7 +414,7 @@ for activity, prefix in {"Walking": "walk", "Running": "run", "Heel drop": "heel
         $benchmarks.real_data_qualification = $qualificationSummary
 
     }
-    $benchmarks.runs += Invoke-PackagedSmoke $installedExe "installed-reopen" $installedDataRoot
+    $benchmarks.runs += Invoke-StudioSmoke $installedExe "installed-reopen"
 
     $figureRequestPath = Join-Path $installedDataRoot "tmp\figure-worker-request.json"
     $figureResponsePath = Join-Path $installedDataRoot "tmp\figure-worker-response.json"
@@ -509,7 +484,7 @@ for activity, prefix in {"Walking": "walk", "Running": "run", "Heel drop": "heel
         operational_database_unchanged = $true
         elapsed_ms = [Math]::Round($databaseClock.Elapsed.TotalMilliseconds, 2)
     }
-    $benchmarks.runs += Invoke-PackagedSmoke $installedExe "installed-after-restore" $installedDataRoot
+    $benchmarks.runs += Invoke-StudioSmoke $installedExe "installed-after-restore"
     $databaseHashBeforeUninstall = (Get-FileHash -LiteralPath $database -Algorithm SHA256).Hash
     $uninstaller = Join-Path $installRoot "unins000.exe"
     $uninstallProcess = Start-Process -FilePath $uninstaller `

@@ -73,4 +73,4 @@ And:
 
 ## Where it lives
 
-`studio/style.css` names every colour once. `studio/kit.js` turns them into light for the stage and draws scales, legends, pointer readings, cards and micro plots for both pages. The native window uses the same values in `ui/look.py`. `docs/lab/concept` keeps the earlier terracotta mock-up as a record.
+`studio/style.css` names every colour once. `studio/kit.js` turns them into light for the stage and draws scales, legends, pointer readings, cards and micro plots for every place. `studio/research.js` holds the statistics and experiments, on the same stage and rail. `docs/lab/concept` keeps the earlier terracotta mock-up as a record.

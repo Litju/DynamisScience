@@ -13,7 +13,7 @@ if not __debug__:
     raise RuntimeError("Assertions must be enabled")
 folder=Path(sys.argv[1])
 address=(folder/'studio-ready.txt').read_text('ascii')
-assert address.endswith('research.html#pulse')
+assert address.endswith('/#pulse')
 origin='http://'+parse.urlsplit(address).netloc
 assert origin.startswith('http://127.0.0.1:')
 def call(**body):
@@ -23,7 +23,7 @@ def call(**body):
         assert 'refused' not in obj,obj
         return obj
 assets={}
-for name in ['index.html','studio.js','live.js','research.html','research.js','pulse.js','world.js','kit.js','style.css','engine.js']:
+for name in ['index.html','studio.js','live.js','research.js','pulse.js','world.js','kit.js','style.css','engine.js']:
     with request.urlopen(parse.urljoin(address,name)) as res:
         content=res.read()
         src=(Path(__file__).resolve().parents[1]/'dynamis_science/lab/studio'/name).read_text('utf8')

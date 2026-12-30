@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from dynamis_science import researchstore
-from dynamis_science.desktop.services import DynamisAppService
+from dynamis_science.service import DynamisAppService
 
 
 def test_authored_project_study_cohort_plan_and_report_versions(tmp_path, monkeypatch):

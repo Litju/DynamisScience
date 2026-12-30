@@ -51,7 +51,7 @@ uv run --locked python -m scripts.sqlite_recovery lab-backup --workspace D:\MyWo
 uv run --locked python -m scripts.sqlite_recovery backup --destination D:\Backups\research.dsbackup
 ```
 
-The second needs `DYNAMISSCIENCE_DATA_ROOT` set to the private data folder. Both check the copy before they report success. The desktop app has the same two actions in its menu.
+The second needs `DYNAMISSCIENCE_DATA_ROOT` set to the private data folder. Both check the copy before they report success.
 
 ## Move to another computer
 

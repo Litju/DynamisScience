@@ -1,5 +1,27 @@
-// Data and statistics: any table, any subjects. Every form is drawn from the engine's own request types, and every number comes back from the engine.
-(async () => {
+// Statistics and experiments, on the Studio's own stage: any table, any subjects. Every form is drawn from the engine's own request types, and every number comes back from the engine.
+const Desk = {on: false, wanted: () => false};
+if (typeof START !== 'undefined' && START) (() => {
+const root = document.body, LENS = {stats: [['stats', 'Results'], ['sheet', 'Data'], ['ask', 'Ask'], ['sql', 'SQL'], ['records', 'History']], models: [['models', 'What if'], ['trials', 'Trials'], ['pulse', 'Twin study'], ['briefs', 'Briefs']]};
+const homeOf = at => LENS.stats.some(([k]) => k === at) ? 'stats' : 'models', knows = at => [...LENS.stats, ...LENS.models].some(([k]) => k === at);
+let ready = null; const asks = document.getElementById('q').placeholder;
+/** Take the stage. The engine's request types are read the first time. */
+async function enter(place) {
+  Desk.on = true; root.classList.remove('start', 'home', 'boarded'); root.classList.add('research'); document.getElementById('ask').hidden = false;
+  Kit.rail(homeOf(place), !!DATA, true);
+  if (!ready) { for (const id of ['panel', 'tags']) document.getElementById(id).innerHTML = ''; document.getElementById('board').hidden = true; document.getElementById('say').innerHTML = '<h1 class="big">Opening your data</h1>'; Kit.tell(null); World.label([]); World.scene({points: null, cam: Kit.view([0, 5, 12], [0, 1, 0])}); }
+  try { (await (ready ||= desk())).go(place); } catch (e) { ready = null; const say = document.getElementById('say'); say.innerHTML = '<h1 class="big">Statistics could not start</h1><p></p>'; say.querySelector('p').textContent = e.message; }
+}
+function leave() {
+  Desk.on = false; root.classList.remove('research', 'stage', 'boarded', 'home'); const s = document.getElementById('sheet'); s.className = ''; s.hidden = document.getElementById('grid').hidden = true;
+  document.getElementById('q').placeholder = asks; if (!DATA) Bridge.start(START.error);
+}
+Object.assign(Desk, {enter, leave, wanted: () => knows(location.hash.slice(1))});
+// Registered before the Studio's own listener, so a step back to a squad screen is handled there.
+document.addEventListener('click', e => { const to = e.target.closest?.('[data-go]')?.dataset.go; if (!to) return; if (knows(to)) { if (!Desk.on || homeOf(to) !== Desk.place) enter(to); } else if (Desk.on) leave(); });
+if (Desk.wanted()) addEventListener('load', () => { Kit.lamp(Kit.night()); enter(location.hash.slice(1)); });
+
+async function desk() {
+const hear = (type, f, to = document) => to.addEventListener(type, e => { if (Desk.on) f(e); });
 const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const post = async body => { const a = await (await fetch('research', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})).json(); if (typeof a.refused === 'string') throw Error(a.refused); return a; };
 const show = v => v === null || v === undefined ? '' : typeof v === 'number' ? (Number.isInteger(v) ? v.toLocaleString('en-GB') : Math.abs(v) >= 1000 ? v.toFixed(0) : Math.abs(v) < .001 && v ? v.toExponential(1) : String(+v.toPrecision(4))).replace('-', '−') : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v);
@@ -9,7 +31,7 @@ let START = await post({do: 'start'}), at = START.results.length && !Object.keys
 const reload = async () => { START = await post({do: 'start'}); };
 
 // forms -----------------------------------------------------------------------------------------------
-const NAMES = {blocks:'Block of each person, in the same order (groups only)', second:'Two levels of a second condition (groups only)', caution:'Weight of bad scenarios, 0 to 1', bad_share:'Share of scenarios that counts as bad', apart:'Two sessions to keep apart', everyone_needs:'Sessions everyone needs', gains_come_from_a_supported_model:'The gains come from a model that passed its check on later data', independent_runs:'The runs are independent, and the accurate ones were not picked by result', cheap:'Cheap model', accurate:'Accurate model (empty where not run)', quantities:'What could be measured first', population_prior_sd:'Population prior SD (optional balanced crossover)', independent_studies:'I checked for overlapping participants and dependent studies', bias_bound:'Absolute bias bound in outcome units', known_day:'Day the observation became available', daily_dose:'Daily dose (ratio)', body_mass: 'Measured mass at each visit (kg)', observed_exposure: 'Recorded exposure at each visit', maximum_gap_seconds: 'Largest allowed gap (seconds)', outcomes: 'What was measured', moderators: 'What may change the response', smallest: 'Smallest difference that matters', do: 'Step', on: 'Match rows by', by: 'For each', keep: 'Keep rows where', where: 'Remove rows where', to: 'New name or unit', how: 'How', log: 'Work with logarithms (percentages, power relations)', ranks: 'Use ranks instead of values', own_slopes: 'Each person may respond differently', serial: 'Tests close in time resemble each other', ahead: 'Forecast after the last test, separated by commas', terms: 'Explained by', equal: 'Held equal', within: 'Same', rows: 'Rows in a running mean', formula: 'Formula, such as force / body_mass', values: 'Values', reason: 'Why', op: 'Test', exposures: 'What persons were exposed to', exposure_sheet: 'Where exposure is recorded', no_short_tiredness: 'I know that this exposure leaves no short tiredness', question: 'Question', results: 'Results', conclusion: 'Your conclusion', alternatives: 'What else could explain it', next_step: 'Next step', design: 'Design', conditions: 'Two conditions, the comparison first', persons: 'Persons, separated by commas', pairs: 'Sessions with each condition, per person', noise: 'Scatter of one test (typical error)', between: 'SD between persons, or of their own responses', measurement_dates: 'Measurement dates in session order (YYYY-MM-DD, comma separated)', washout_days: 'Minimum gap between sessions in days', masking_confirmed: 'The registered masking was maintained', masking: 'Who was blinded', rest: 'How carry-over is controlled', session: 'Column with the session number', received: 'Column with the condition really given', goal: 'The outcome should be', phases: 'Phases', limits: 'Limits, percent of usual', worlds: 'Plan for this worst share of possible worlds (1 is all)', guards: 'Other models that must not suffer', exposure: 'Exposure (empty: all)', lowest: 'Lowest', highest: 'Highest', average_from: 'Average at least', average_to: 'Average at most', step: 'Largest step between phases', least: 'Change at least', most: 'Change at most', each: 'Percent for each exposure, one per line: name = percent', fades_from: 'Shortest fading time, days', fades_to: 'Longest fading time, days', own_response: 'Each person may respond differently', shared: 'Same effect for everybody', trend: 'A steady trend over the whole time', drift: 'Slow drift that nothing explains', hold_out: 'Latest tests kept aside to judge it (share)', days: 'Days', percent: 'Percent of usual', at: 'Best intensity for these durations, separated by commas', only: 'Only this exposure', who: 'Persons, separated by commas', plans: 'Plans. The first is the comparison.', accept_exploratory: 'Allow plans outside the recorded range (exploratory)'}, WORDS = {is: 'is', is_not: 'is not', less: 'is less than', at_most: 'is at most', more: 'is more than', at_least: 'is at least', in: 'is one of', not_in: 'is none of', missing: 'is missing', present: 'is present'};
+const NAMES = {blocks:'Block of each person, in the same order (groups only)', second:'Two levels of a second condition (groups only)', caution:'Weight of bad scenarios, 0 to 1', bad_share:'Share of scenarios that counts as bad', apart:'Two sessions to keep apart', everyone_needs:'Sessions everyone needs', gains_come_from_a_supported_model:'The gains come from a model that passed its check on later data', independent_runs:'The runs are independent, and the accurate ones were not picked by result', cheap:'Cheap model', accurate:'Accurate model (empty where not run)', quantities:'What could be measured first', population_prior_sd:'Population prior SD (optional balanced crossover)', independent_studies:'I checked for overlapping participants and dependent studies', bias_bound:'Absolute bias bound in outcome units', known_day:'Day the observation became available', daily_dose:'Daily dose (ratio)', body_mass: 'Measured mass at each visit (kg)', observed_exposure: 'Recorded exposure at each visit', maximum_gap_seconds: 'Largest allowed gap (seconds)', outcomes: 'What was measured', moderators: 'What may change the response', smallest: 'Smallest difference that matters', do: 'Step', on: 'Match rows by', by: 'Grouped by', keep: 'Keep rows where', where: 'Remove rows where', to: 'New name or unit', how: 'How', log: 'Work with logarithms (percentages, power relations)', ranks: 'Use ranks instead of values', own_slopes: 'Each person may respond differently', serial: 'Tests close in time resemble each other', ahead: 'Forecast after the last test, separated by commas', terms: 'Explained by', equal: 'Held equal', within: 'Same', rows: 'Rows in a running mean', formula: 'Formula, such as force / body_mass', values: 'Values', reason: 'Why', op: 'Test', exposures: 'What persons were exposed to', exposure_sheet: 'Where exposure is recorded', no_short_tiredness: 'I know that this exposure leaves no short tiredness', question: 'Question', results: 'Results', conclusion: 'Your conclusion', alternatives: 'What else could explain it', next_step: 'Next step', design: 'Design', conditions: 'Two conditions, the comparison first', persons: 'Persons, separated by commas', pairs: 'Sessions with each condition, per person', noise: 'Scatter of one test (typical error)', between: 'SD between persons, or of their own responses', measurement_dates: 'Measurement dates in session order (YYYY-MM-DD, comma separated)', washout_days: 'Minimum gap between sessions in days', masking_confirmed: 'The registered masking was maintained', masking: 'Who was blinded', rest: 'How carry-over is controlled', session: 'Column with the session number', received: 'Column with the condition really given', goal: 'The outcome should be', phases: 'Phases', limits: 'Limits, percent of usual', worlds: 'Plan for this worst share of possible worlds (1 is all)', guards: 'Other models that must not suffer', exposure: 'Exposure (empty: all)', lowest: 'Lowest', highest: 'Highest', average_from: 'Average at least', average_to: 'Average at most', step: 'Largest step between phases', least: 'Change at least', most: 'Change at most', each: 'Percent for each exposure, one per line: name = percent', fades_from: 'Shortest fading time, days', fades_to: 'Longest fading time, days', own_response: 'Each person may respond differently', shared: 'Same effect for everybody', trend: 'A steady trend over the whole time', drift: 'Slow drift that nothing explains', hold_out: 'Latest tests kept aside to judge it (share)', days: 'Days', percent: 'Percent of usual', at: 'Best intensity for these durations, separated by commas', only: 'Only this exposure', who: 'Persons, separated by commas', plans: 'Plans. The first is the comparison.', accept_exploratory: 'Allow plans outside the recorded range (exploratory)'}, WORDS = {is: 'is', is_not: 'is not', less: 'is less than', at_most: 'is at most', more: 'is more than', at_least: 'is at least', in: 'is one of', not_in: 'is none of', missing: 'is missing', present: 'is present'};
 const ADVANCED = {measurement_value:'Compare measurement costs', random_slopes:'Compare individual slope forecasts', decimate:'Filter and reduce sample rate', trace_projection:'Evaluate held-out traces', drift_alignment:'Bound clock drift', sequential:'Two-decision treatment contrast', new_participant:'Forecast a new participant', cohort_forecast:'Cohort forecast at cutoff', aipw:'Two-fold adjusted contrast', paired_curve:'Paired simultaneous intervals', checked_exposure:'Check exposure model calibration', growth:'Smooth growth across people', alignment:'Align sampled signals', synthesis:'Evidence synthesis', paired_agreement:'Repeated paired agreement', standardize:'Standardized exposure contrast', functional:'Functional PCA', exposure_twin:'Exposure and latent state'};
 Object.assign(ADVANCED, START.titles);
 const TITLES = {...ADVANCED, describe: 'Describe', count: 'Count', relate: 'Relate two or more', compare: 'Compare groups or conditions', adjust: 'Compare groups, others held equal', place: 'One person against others alike', regress: 'Regression', mixed: 'Mixed model, repeated tests', reliability: 'Test-retest reliability', reduce: 'Principal components', trend: 'One person over time', capacity: 'Critical power or speed', respond: 'Who responds more', visits: 'Change across visits', trace: 'Processed force or velocity trace'};
@@ -24,7 +46,7 @@ function field(key, s, root, need, given) {
   s = flat(s, root); if (s.const !== undefined) return ''; const label = NAMES[key] || human(key), opt = !need && !('default' in s && s.default !== null), v = given ?? s.default, a = `data-f="${key}"`;
   const cols = (['only', 'exposure'].includes(key) && [START.project, START.search].includes(root) ? model.body.exposures.map(n => [n, {}]) : key === 'column' && root === START.fit && other ? Object.entries(other) : columns()).filter(c => (root === START.fit && key === 'column' ? numeric : root !== START.steps && WANT[key] || (() => true))(c)).map(c => [c[0], c[0]]), box = (html, kind) => `<label ${a} data-kind="${kind}"><span>${esc(label)}${opt ? '<small class="hint">optional</small>' : ''}</span>${html}</label>`;
   if (s.ref === 'model') return box(`<select>${pick(Object.entries(START.models).filter(([n]) => n !== model?.body.name).map(([n, q]) => [q[0].digest, n]), given)}</select>`, 'text');
-  if (s.ref === 'column') return box(`<select>${pick(cols, given ?? (key === 'column' ? col : opt ? '' : cols[0]?.[0]), opt ? 'none' : undefined)}</select>`, 'text');
+  if (s.ref === 'column') return box(`<select>${pick(cols, given ?? (key === 'column' ? col : opt ? '' : (key === 'by' && cols.find(([c]) => ['group', 'condition'].includes(columns().find(x => x[0] === c)?.[1].role)) || cols[0])?.[0]), opt ? 'none' : undefined)}</select>`, 'text');
   if (s.ref === 'sheet') return box(`<select>${pick(Object.entries(START.sheets).filter(([n]) => n !== name).map(([n, r]) => [r[0].digest, n]), given, s.optional ? 'in this sheet' : undefined)}</select>`, 'text');
   if (key === 'unit' || key === 'to' && root.properties === undefined && s.maxLength === 80 && given === undefined) return box(`<input list="units" autocomplete="off" value="${esc(v)}">`, 'text');
   if (key === 'subject') return box(`<input autocomplete="off" list="people" value="${esc(v)}">`, 'text');
@@ -138,16 +160,31 @@ $('grid').addEventListener('keydown', e => { const names = sql ? sql.columns : O
   const g = $('grid'), room = g.clientHeight - HEAD, plain = total() * RH <= MOST, y = cell[0] * RH; if (plain) { if (y < g.scrollTop) g.scrollTop = y; else if (y + RH > g.scrollTop + room) g.scrollTop = y + RH - room; } else { const f = first(); if (cell[0] < f || cell[0] >= f + page) g.scrollTop = cell[0] / Math.max(1, total() - page) * (rowsHigh() - room); } const x = cell[1] * 138; if (x < g.scrollLeft) g.scrollLeft = x; else if (x + 138 + 74 > g.scrollLeft + g.clientWidth) g.scrollLeft = x + 138 + 74 - g.clientWidth; fill(); });
 
 // the picture of a result ------------------------------------------------------------------------------
-const {micro, card, ABOVE, BELOW, GREY, RULE, SOLID, INK, MUTE, Lines, nice, sideAxis} = Kit, TONES = [1, 2, 3, 4, 0], cam = (eye, at, span, high) => Kit.view(eye, at, {span, high, read: true}), axisTag = (t, p) => [Kit.tag(t), p];
+const {micro, card, ABOVE, BELOW, GREY, RULE, SOLID, INK, MUTE, Lines, nice, sideAxis, density, fitTo, floorAxis} = Kit, TONES = [1, 2, 3, 4, 0], cam = (eye, at, span, high) => Kit.view(eye, at, {span, high, read: true}), axisTag = (t, p) => [Kit.tag(t), p];
+/** One solid shape per group, with every measurement lying in front of its own shape. */
+function ridges(r) { const d = r.drawing, f = r.figure, L = new Lines(), tags = [], balls = [], hits = [], wide = 8.4, [gx, gy] = [d.names.indexOf(f.x), d.names.indexOf(f.y)], who = d.names.indexOf(f.subject), all = d.rows.map(q => q[gy]), room = (Math.max(...all) - Math.min(...all) || 1) * .14, lo = Math.min(...all) - room, hi = Math.max(...all) + room, unit = d.units[f.y], M = World.M || 128;
+  const levels = [...new Set(d.rows.map(q => String(q[gx])))].sort(), n = levels.length, gap = Math.min(3.4, 8 / n), z = i => (i - (n - 1) / 2) * gap, rows = levels.map(v => d.rows.filter(q => String(q[gx]) === v)), mean = v => v.reduce((x, q) => x + q[gy], 0) / v.length, tone = i => n > 4 || f.person || f.equal ? 1 : TONES[i % 5];
+  const h = fitTo(rows.map(v => density(v.map(q => q[gy]), lo, hi)), 3), top = i => h[i][Math.round((mean(rows[i]) - lo) / (hi - lo) * (M - 1))], X = floorAxis(L, tags, {lo, hi, wide, front: z(n - 1) + gap * .52, back: z(0) - .5, text: show, title: `${esc(f.y)}${unit ? `, ${esc(unit)}` : ''}`}), paths = new Map();
+  const slices = levels.map((_, i) => ({h: h[i], z: z(i), width: wide, thick: Math.min(.7, gap * .3), tint: SOLID[tone(i)], cut: 0, wash: 0}));
+  rows.forEach((v, i) => { const lane = []; for (const q of [...v].sort((a, b) => a[gy] - b[gy])) { const x = X(q[gy]); let k = 0; while (k < 7 && x - (lane[k] ?? -99) < .15) k++; lane[k] = x; const me = f.person && String(q[who]) === f.person, at = [x, .08, z(i) + gap * .24 + k * Math.min(.13, gap * .03)]; balls.push([...at, me ? -.15 : -.07, ...(me ? BELOW : SOLID[tone(i)]), 1]); hits.push({at, html: `<b>${esc(show(q[who]) || levels[i])}</b>${esc(levels[i])}: ${show(q[gy])}${unit ? ' ' + esc(unit) : ''}`}); if (!paths.has(q[who])) paths.set(q[who], []); paths.get(q[who]).push([i, at]); }
+    const m = mean(v), front = z(i) + Math.min(.7, gap * .3) / 2 + .02; for (const o of [0, .025]) L.add([[X(m) + o, 0, front], [X(m) + o, top(i), front]], SOLID[0], 1, true); tags.push([`<span class="tag-group">${esc(levels[i])}<small> ${show(+m.toPrecision(4))}${unit ? ' ' + esc(unit) : ''}</small></span>`, [X(m), top(i) + .22 + (n - 1 - i) * .28, z(i)]]);
+    const e = f.equal?.[levels[i]]; if (e !== undefined) for (const o of [0, .025]) L.add([[X(e) + o, 0, front], [X(e) + o, top(i), front]], BELOW, 1, true); });
+  if (f.paired) for (const p of paths.values()) if (p.length > 1) L.add(p.sort((a, b) => a[0] - b[0]).map(q => q[1]), GREY, .3);
+  const key = {t: `${esc(f.y)}, by ${esc(f.x)}`, n: `One solid shape per group: the taller, the more measurements there. Every ball is one measurement.${f.paired ? ' Thin lines join the same person.' : ''}`, i: [[INK[0], 'mean of the measurements', 'line'], ...f.equal ? [[INK[2], 'mean with the rest held equal', 'line']] : [], ...f.person ? [[INK[2], esc(f.person)]] : []]};
+  stage(L, tags, {slices, balls, cam: Kit.view([-3.4, 5.4, 12.5], [0, 1.15, .2], {span: 11.6, high: 7.6, blur: .3})}, key, hits); }
+/** The sheet itself as a landscape: one solid shape per measured column. */
+function landscape(named, home) { const q = (V?.quality.columns || []).filter(c => c.mean !== undefined && c.bins && Math.max(...c.bins) > 0).slice(0, 9), n = q.length, M = World.M || 128, L = new Lines(), tags = [], gap = Math.min(1.7, 9 / (n || 1)); if (!n) return stage(L, tags, {cam: Kit.view([0, 5, 12], [0, 1, 0])}, null);
+  const h = fitTo(q.map(c => Float32Array.from({length: M}, (_, i) => { const at = i / (M - 1) * (c.bins.length + 1) - 1, k = Math.floor(at), t = (1 - Math.cos((at - k) * Math.PI)) / 2; return ((c.bins[k] || 0) * (1 - t) + (c.bins[k + 1] || 0) * t) / Math.max(...c.bins); })), 2.3), z = i => (i - (n - 1) / 2) * gap;
+  if (named) q.forEach((c, i) => tags.push([`<span class="tag-end" style="--k:${INK[1]}">${esc(c.name)}<br>${show(c.low)} to ${show(c.high)}</span>`, [4.2, .3, z(i)]]));
+  stage(L, tags, {slices: q.map((c, i) => ({h: h[i], z: z(i), width: 8, thick: gap * .5, tint: ABOVE, cut: 0, wash: 0})), cam: Kit.view([4.6, 5.6, 12.5], [0, 1, 0], {span: 11, high: 7.4, home, blur: named ? .4 : 1})}, named ? {t: `What was measured in ${esc(name)}`, n: 'One solid shape per column, from its lowest value to its highest.', i: [[INK[1], 'how often a value occurs']]} : null); }
+function stage(L, tags, world, key, hits) { $('tags').innerHTML = tags.map(([h]) => `<div>${h}</div>`).join(''); World.label(tags.map(([, p], i) => ({el: $('tags').children[i], at: () => p}))); World.scene({points: null, threads: L.out, ...world}); Kit.tell(key, hits); }
 function picture(r) { const L = new Lines(), tags = [], rods = [], balls = [], d = r.drawing, k = r.figure?.kind, W = 9, H = 5.2, scale = (a, lo, hi, from, to) => v => from + (v - lo) / (hi - lo || 1) * (to - from), span = v => { const lo = Math.min(...v), hi = Math.max(...v), m = (hi - lo || Math.abs(hi) || 1) * .06; return [lo - m, hi + m]; };
   const hits = [], vertical = (lo, hi, y, title) => sideAxis(L, tags, {lo, hi, y, x0: -W / 2, x1: W / 2, z: 0, n: 5, text: show, title: esc(title || '')}); let key;
   const withUnit = n => d.units[n] ? `${n}, ${d.units[n]}` : n;
   if (k === 'level') { const T = r.tables.find(t => t.head[2] === 'Level'), t0 = Date.parse(T.rows[0][0]), num = isNaN(t0) || typeof T.rows[0][0] === 'number', t = T.rows.map(x => num ? +x[0] : Date.parse(x[0]) / 864e5), F = r.tables.find(t => t.title === 'Forecast')?.rows || [], end = t.at(-1), all = [...t, ...F.map(f => end + f[0])], [lo, hi] = span([...T.rows.flatMap(x => [x[1], x[3], x[4]]), ...F.flatMap(f => [f[4], f[5]])]), x = scale(0, Math.min(...all), Math.max(...all), -W / 2, W / 2), y = scale(0, lo, hi, 0, H); vertical(lo, hi, y, T.head[1]);
     T.rows.forEach((q, i) => balls.push([x(t[i]), y(q[1]), .05, -.09, ...GREY, 1])); for (const [c, a] of [[2, .95], [3, .35], [4, .35]]) L.add(T.rows.map((q, i) => [x(t[i]), y(q[c]), 0]), ABOVE, a); if (F.length) { const s = T.rows.at(-1); for (const [c, e, a] of [[1, 2, .95], [2, 3, .4], [3, 4, .4], [4, 4, .16], [5, 4, .16]]) L.add([[x(end), y(s[e]), 0], ...F.map(f => [x(end + f[0]), y(f[c]), 0])], BELOW, a); tags.push(axisTag('forecast', [x(end + F.at(-1)[0]), y(F.at(-1)[1]) + .3, 0])); }
     T.rows.forEach((q, i) => hits.push({at: [x(t[i]), y(q[1]), 0], html: `<b>${esc(show(q[0]))}</b>Test ${show(q[1])}<br>Level ${show(q[2])}, ${show(q[3])} to ${show(q[4])}`})); key = {t: `${esc(T.head[1])} over time`, n: 'The level is what is left when the scatter of single tests is taken out. Thin lines hold 95%.', i: [[MUTE, 'tests'], [INK[1], 'level', 'line'], ...F.length ? [[INK[2], 'forecast', 'line']] : []]}; tags.push(axisTag(esc(T.rows[0][0]), [x(t[0]), -.35, 0]), axisTag(esc(T.rows.at(-1)[0]), [x(end), -.35, 0])); }
-  else if (k === 'groups' && d) { const [gx, gy] = [d.names.indexOf(r.figure.x), d.names.indexOf(r.figure.y)], who = d.names.indexOf(r.figure.subject), levels = [...new Set(d.rows.map(q => String(q[gx])))].sort(), people = [...new Set(d.rows.map(q => q[who]))], [lo, hi] = span(d.rows.map(q => q[gy])), y = scale(0, lo, hi, 0, H), X = i => levels.length < 2 ? 0 : -W / 2 + 1 + i * (W - 2) / (levels.length - 1), Z = p => (people.indexOf(p) / Math.max(1, people.length - 1) - .5) * 4; vertical(lo, hi, y, withUnit(r.figure.y));
-    const path = new Map(); for (const q of d.rows) { const i = levels.indexOf(String(q[gx])), p = [X(i), y(q[gy]), Z(q[who])]; const me = r.figure.person && String(q[who]) === r.figure.person; balls.push([p[0], p[1], p[2], me ? -.17 : -.085, ...(me ? BELOW : r.figure.person || r.figure.equal ? GREY : SOLID[TONES[i % 5]]), 1]); if (me) tags.push(axisTag(`<b>${esc(r.figure.person)}</b>`, [p[0], p[1] + .32, p[2]])); if (!path.has(q[who])) path.set(q[who], []); path.get(q[who]).push([i, p]); hits.push({at: p, html: `<b>${esc(show(q[who]) || String(q[gx]))}</b>${esc(q[gx])}: ${show(q[gy])}`}); }
-    if (r.figure.paired) for (const p of path.values()) L.add(p.sort((a, b) => a[0] - b[0]).map(q => q[1]), GREY, .4); levels.forEach((v, i) => { const g = d.rows.filter(q => String(q[gx]) === v).map(q => q[gy]), m = g.reduce((a, b) => a + b, 0) / g.length; L.add([[X(i) - .5, y(m), 0], [X(i) + .5, y(m), 0]], RULE, 1); L.add([[X(i) - .5, y(m) + .02, 0], [X(i) + .5, y(m) + .02, 0]], RULE, 1); tags.push([`<span class="tag-group">${esc(v)}<small> ${show(m)}</small></span>`, [X(i), -.45, 0]]); const e = r.figure.equal?.[v]; if (e !== undefined) for (const o of [0, .02, .04]) L.add([[X(i) - .5, y(e) + o, .1], [X(i) + .5, y(e) + o, .1]], ABOVE, 1); }); key = {t: `${esc(withUnit(r.figure.y))}, by ${esc(r.figure.x)}`, n: `One ball per ${r.figure.equal || r.figure.person ? 'person' : 'measurement'}.${r.figure.paired ? ' A line joins the same person.' : ''}`, i: [...r.figure.person ? [[INK[2], esc(r.figure.person)], [MUTE, 'others']] : r.figure.equal ? [[MUTE, 'persons']] : levels.slice(0, 5).map((v, i) => [INK[TONES[i % 5]], esc(v)]), ['var(--ink)', r.figure.equal ? 'average as measured' : 'average', 'line'], ...r.figure.equal ? [[INK[1], 'average, held equal', 'line']] : []]}; }
+  else if (k === 'groups' && d) return ridges(r);
   else if (['points', 'persons'].includes(k) && d && d.types[r.figure.x] !== 'category') { const [gx, gy] = [d.names.indexOf(r.figure.x), d.names.indexOf(r.figure.y)], who = r.figure.subject ? d.names.indexOf(r.figure.subject) : -1, people = who < 0 ? [] : [...new Set(d.rows.map(q => q[who]))], repeat = people.length && people.length < d.rows.length, [lo, hi] = span(d.rows.map(q => q[gy])), [a, b] = span(d.rows.map(q => q[gx])), y = scale(0, lo, hi, 0, H), x = scale(0, a, b, -W / 2, W / 2), Z = q => repeat ? (people.indexOf(q[who]) / Math.max(1, people.length - 1) - .5) * .5 : 0; vertical(lo, hi, y, withUnit(r.figure.y));
     for (const v of nice(a, b, 6)) { L.add([[x(v), 0, 0], [x(v), H, 0]], RULE, .13, true); tags.push(axisTag(show(v), [x(v), -.35, 0])); } tags.push(axisTag(`<b>${esc(withUnit(r.figure.x))}</b>`, [0, -.85, 0])); const path = new Map(); for (const q of d.rows) { const p = [x(q[gx]), y(q[gy]), Z(q)]; const me = r.figure.person && String(q[who]) === r.figure.person; balls.push([p[0], p[1], p[2], me ? -.16 : -.075, ...(me ? BELOW : r.figure.person ? GREY : ABOVE), 1]); if (me) tags.push(axisTag(`<b>${esc(r.figure.person)}</b>`, [p[0], p[1] + .32, p[2]])); if (repeat) { if (!path.has(q[who])) path.set(q[who], []); path.get(q[who]).push(p); } hits.push({at: p, html: `${who < 0 ? '' : `<b>${esc(show(q[who]))}</b>`}${esc(r.figure.x)}: ${show(q[gx])}<br>${esc(r.figure.y)}: ${show(q[gy])}`}); } for (const p of path.values()) L.add(p.sort((u, v) => u[0] - v[0]), GREY, .45, true); key = {t: `${esc(withUnit(r.figure.y))} against ${esc(withUnit(r.figure.x))}`, n: repeat ? 'One ball per measurement. A line joins one person’s measurements.' : 'One ball per person.', i: [...r.figure.person ? [[INK[2], esc(r.figure.person)], [MUTE, 'others']] : [[INK[1], 'measured']], ...r.figure.line ? [['var(--ink)', `model${r.tables[0].rows.length > 2 ? ', other terms held still' : ''}`, 'line']] : []]}; if (r.figure.line) for (const o of [0, .015, .03]) L.add(r.figure.line.map(p => [x(p[0]), y(p[1]) + o, .3]), RULE, 1, true); }
   else if (k === 'plans') { const C = r.curves, D = r.days, [lo, hi] = span(C.flatMap(c => [...c.low, ...c.high])), x = scale(0, 1, D.at(-1), -W / 2, W / 2), y = scale(0, lo, hi, 0, H), tone = j => SOLID[TONES[j % 5]]; vertical(lo, hi, y, `${r.outcome || 'Expected'}${r.unit ? `, ${r.unit}` : ''}`); for (const v of nice(1, D.at(-1), 6)) tags.push(axisTag(show(v), [x(v), -.35, 0])); tags.push(axisTag('<b>Days from now</b>', [0, -.85, 0]));
@@ -177,28 +214,18 @@ const changes = r => r.tables[0].rows.map(q => card({name: esc(q[0]), value: (q[
 const differences = p => p.curves.length < 2 ? '' : (p.plan ? Object.entries(p.plan.percent).map(([c, v]) => card({name: 'Plan found', note: esc(c), value: v.map(x => x.toFixed(0)).join(', '), unit: '%', plot: micro.bars({v, mark: 100, tint: () => INK[1], label: `${c} in each phase, percent of usual`}), foot: `For ${p.plan.phases.join(', ')} days. The line is as usual`})).join('') : '') + p.tables.find(t => t.title.startsWith('Difference from')).rows.map(q => { const who = p.tables.at(-1).rows.filter(x => x[1] === q[0]).map(x => x[2]); return card({name: esc(q[0]), note: `day ${p.days.length}`, value: (q[1] > 0 ? '+' : '') + brief(q[1]), unit: esc(p.unit || ''), side: range(q[2], q[3]), plot: micro.dots({v: who, zero: 0, tint: signs, label: `Difference in each of ${who.length} persons`}), foot: `Higher in ${who.filter(v => v > 0).length} of ${who.length} persons`}); }).join('');
 
 // screens ----------------------------------------------------------------------------------------------
-$('rail').addEventListener('keydown', event => {
-  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-  const items = [...$('rail').querySelectorAll('button, a')];
-  if (!items.length) return;
-  const step = event.key === 'ArrowRight' ? 1 : -1;
-  const index = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 :
-    (items.indexOf(document.activeElement) + step + items.length) % items.length;
-  event.preventDefault();
-  items[index].focus();
-});
-const RAIL = [['ask', 'Ask'], ['sheet', 'Sheet'], ['stats', 'Statistics'], ['models', 'Models'], ['pulse', 'Twin study'], ['trials', 'Experiments'], ['briefs', 'Briefs'], ['sql', 'SQL'], ['records', 'History']], when = t => new Date(t).toLocaleString('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+const when = t => new Date(t).toLocaleString('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
 const table = t => `<h2 style="margin:18px 0 8px">${esc(t.title)}</h2><table><thead><tr>${t.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.slice(0, 500).map(r => `<tr>${r.map(v => `<td>${esc(show(v))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 /** The first sentence is the answer; the rest explains it. */
 const headline = t => { const i = t.length > 110 ? t.indexOf('. ') : -1; return i < 0 ? `<h1 class="h1b">${esc(t)}</h1>` : `<h1 class="h1b">${esc(t.slice(0, i + 1))}</h1><p>${esc(t.slice(i + 2))}</p>`; };
 const exits = (d, kinds) => `<div class="rule"><h2>Take it with you</h2><div class="row">${kinds.map(([k, t]) => `<button class="quiet" data-export="${k}" data-digest="${d}">${t}</button>`).join('')}</div></div>`;
 const bring = () => `<form id="bring"><label><span>${V ? 'Bring in another file' : 'File'}<small class="hint">CSV, Excel or Parquet. One row per measurement works best.</small></span><input type="file" name="file" accept=".csv,.tsv,.txt,.xlsx,.parquet" required></label></form>`;
-let paper = null, asked = null, draft = null, trial = null, found = null, hunt = false, model = null, other = null, making = null, planned = null, told = null, numbers = !World.ok, step = 'filter', method = 'describe', given = {};
+let paper = null, asked = null, draft = null, trial = null, found = null, hunt = false, model = null, other = null, making = null, planned = null, told = null, numbers = !World.ok, chose = false, step = 'filter', method = 'describe', given = {};
 function workflow(a) {
   if (a.capability === 'calibrate') {
     if (a.review) return '';
     const datasets = Object.entries(a.datasets);
-    if (!datasets.length) return '<p>Import a training and testing dataset in the native Lab first.</p>';
+    if (!datasets.length) return '<p>Bring in the squad\'s training and test files under Connect first.</p>';
     return `<form id="choose-twin"><label>Dataset<select name="dataset" required>${pick(datasets, '', 'Choose a dataset')}</select></label>
       <label>Person ID<input name="athlete" required maxlength="128"></label><label>Test metric<input name="metric" required maxlength="128"></label>
       <label>Exposure<select name="dose" required><option value="">Choose an exposure</option><option value="volume_load">Volume load</option><option value="session_rpe">Session RPE</option><option value="sets">Sets</option></select></label>
@@ -216,7 +243,7 @@ function workflow(a) {
   }
   return a.understood ? '<div class="row"><button class="go" data-review>Open it to check and run</button></div>' : '';
 }
-const pulse = PulseStudy({post, show, esc, tell, draw, work: (...args) => work(...args), active: () => at === 'pulse'});
+const pulse = PulseStudy({post, show, esc, tell, draw, work: (...args) => work(...args), active: () => Desk.on && at === 'pulse'});
 let entries = [], record, checked;
 const workflowMethods = new Set(Object.keys(TITLES));
 let editing = null;
@@ -235,33 +262,72 @@ const resultPorts = {
   decimate: 'filtered_signal', drift_alignment: 'aligned_signal',
   trace_projection: 'reconstruction_error', random_slopes: 'score_gain'
 };
-function workflowControls() {
-  const eligible = workflowMethods.has(answer?.method);
-  if (!planDraft.steps.length && !eligible) return '';
-  const steps = planDraft.steps.map((step,i)=>`<p>${i+1}. ${esc(TITLES[step.run.method] || 'Result summary')} · ${esc(step.sheet.slice(0,10))}
+// The graph of a workflow: sheets on the left, every step to the right of what it uses. Full lines carry numbers, dashed lines carry evidence.
+let mapping = false, chosen = 0;
+const readsFrom = step => (step.input || step.run).source || 0, stepName = step => TITLES[step.run.method] || 'Result summary';
+const sheetName = id => Object.entries(START.sheets).find(([, all]) => all.some(r => r.digest === id))?.[0] || id.slice(0, 10);
+function graph() {
+  const W = 172, H = 108, GX = 52, GY = 20, {steps, links} = planDraft, uses = i => links?.[i]?.requires || [];
+  const sheets = [...new Set(steps.filter(s => !readsFrom(s)).map(s => s.sheet))], depth = [], columns = [sheets.length];
+  const spot = steps.map((s, i) => { const d = depth[i] = 1 + Math.max(0, ...[readsFrom(s), ...uses(i)].filter(Boolean).map(j => depth[j - 1])); columns[d] ??= 0; return [d, columns[d]++]; });
+  const xy = ([c, r]) => [c * (W + GX), r * (H + GY) + (Math.max(...columns) - columns[c]) * (H + GY) / 2];
+  const line = (from, to, kind) => { const [x1, y1] = xy(from), [x2, y2] = xy(to), a = x1 + W, m = (x2 - a) / 2; return `<path class="${kind}" d="M${a} ${y1 + H / 2}C${a + m} ${y1 + H / 2} ${x2 - m} ${y2 + H / 2} ${x2} ${y2 + H / 2}"/>`; };
+  const paths = steps.map((s, i) => line(readsFrom(s) ? spot[readsFrom(s) - 1] : [0, sheets.indexOf(s.sheet)], spot[i], 'data') + uses(i).filter(j => j !== readsFrom(s)).map(j => line(spot[j - 1], spot[i], 'evidence')).join('')).join('');
+  const place = p => { const [x, y] = xy(p); return `style="left:${x}px;top:${y}px;width:${W}px;height:${H}px"`; };
+  const width = columns.length * (W + GX) - GX, height = Math.max(...columns) * (H + GY) - GY;
+  return `<header><h2>Workflow, ${many(steps.length, 'step')}</h2><button class="quiet" data-wf="unmap" style="margin-left:auto">Close</button></header>
+    <p class="fine">Full line: the step reads these numbers. Dashed line: evidence it leans on. Drag from the dot of a step to a later step to add evidence, or tick it in the controls.</p>
+    <div class="wf" style="width:${width}px;height:${height}px"><svg width="${width}" height="${height}" aria-hidden="true">${paths}<path class="evidence" id="wf-pull"/></svg>
+    ${sheets.map((id, i) => `<div class="wf-node wf-sheet" ${place([0, i])}><small>Sheet</small><b>${esc(sheetName(id))}</b><small>${esc(id.slice(0, 10))}</small></div>`).join('')}
+    ${steps.map((s, i) => { const from = readsFrom(s), more = uses(i).filter(j => j !== from), text = from ? s.input ? `Table ${s.input.table} of step ${from}` : `${human(s.run.port)} of step ${from}` : `Sheet ${sheetName(s.sheet)}`;
+      return `<div class="wf-node" data-wf-node="${i}" ${place(spot[i])}><button data-wf="choose" data-index="${i}" aria-pressed="${i === chosen}" aria-label="Step ${i + 1}, ${esc(stepName(s))}. Reads ${esc(text)}.${more.length ? ` Uses evidence from step ${more.join(', ')}.` : ''}"><small>Step ${i + 1}${planPreview ? ', calculated' : ''}</small><b>${esc(stepName(s))}</b><small>${esc(text)}</small></button>${i < steps.length - 1 ? `<i data-wf-pull="${i}" title="Drag to a later step"></i>` : ''}</div>`; }).join('')}</div>`;
+}
+function link(from, to) {                      // 0-based steps
+  if (from === to) return;
+  if (from > to) return tell('A step can only use an earlier step.');
+  planDraft.links ??= planDraft.steps.map(emptyLink);
+  const needs = planDraft.links[to].requires;
+  if (needs.includes(from + 1)) return tell('These two steps are linked already.');
+  needs.push(from + 1); needs.sort((a, b) => a - b); planPreview = null; chosen = to; draw();
+}
+hear('pointerdown', e => {
+  const dot = e.target.closest?.('[data-wf-pull]');
+  if (!dot || busy || e.button) return;
+  e.preventDefault();
+  const box = dot.closest('.wf').getBoundingClientRect(), at = dot.getBoundingClientRect(), x = at.x + at.width / 2 - box.x, y = at.y + at.height / 2 - box.y, over = q => document.elementFromPoint(q.clientX, q.clientY)?.closest('[data-wf-node]');
+  const move = q => { $('wf-pull')?.setAttribute('d', `M${x} ${y}L${q.clientX - box.x} ${q.clientY - box.y}`); document.querySelectorAll('.wf-over').forEach(n => n.classList.remove('wf-over')); over(q)?.classList.add('wf-over'); };
+  const stop = q => { ['pointermove', 'pointerup', 'pointercancel'].forEach(n => removeEventListener(n, n === 'pointermove' ? move : stop)); $('wf-pull')?.removeAttribute('d'); document.querySelectorAll('.wf-over').forEach(n => n.classList.remove('wf-over')); const to = q.type === 'pointerup' && over(q); if (to) link(+dot.dataset.wfPull, +to.dataset.wfNode); };
+  addEventListener('pointermove', move); addEventListener('pointerup', stop); addEventListener('pointercancel', stop);
+});
+function chosenStep() {
+  const i = chosen = Math.min(chosen, planDraft.steps.length - 1), step = planDraft.steps[i], from = readsFrom(step), free = planDraft.steps.length < 6 && editing === null;
+  return `<fieldset class="rule"><legend>Step ${i+1}, ${esc(stepName(step))}</legend>
     <label>Handoff role<select data-wf-role="${i}">${pick(['steward','methodologist','computational','simulation','critic','writer'].map(v=>[v,human(v)]),planDraft.links?.[i]?.role || 'methodologist')}</select></label>
     <label>Evidence note<input maxlength="400" data-wf-note="${i}" value="${esc(planDraft.links?.[i]?.note || '')}"></label>
-    ${planDraft.steps.slice(0,i).map((parent,j)=>`<label class="tick"><input type="checkbox" data-wf-link="${i}" ${(step.input||step.run).source===j+1?'disabled':''} value="${j+1}" ${planDraft.links?.[i]?.requires.includes(j+1)?'checked':''}> Uses evidence from ${j+1} · ${esc(TITLES[parent.run.method] || 'Result summary')}</label>`).join('')}
-    ${step.run.method==='result_summary' ? `<span>From step ${step.run.source} · ${esc(human(step.run.port))}</span>` : step.input ? `<span>From step ${step.input.source} · table ${step.input.table}</span>` :
-      `<button class="quiet" data-wf="edit" data-index="${i}">Edit</button>`}
-    ${resultPorts[step.run.method] && planDraft.steps.length<6 && editing===null ?
-      `<button class="quiet" data-wf="summary" data-index="${i}">Summarize ${esc(human(resultPorts[step.run.method]))}</button>` : ''}
-    ${planDraft.steps.length<6 && editing===null && !port ? `<button class="quiet" data-wf="port" data-index="${i}">Use a result table</button>` : ''}
-    <button class="quiet" data-wf="remove" data-index="${i}">Remove</button></p>`).join('');
-  return `${port ? portPanel() : ''}<div class="rule"><h2>Research workflow</h2>
+    ${planDraft.steps.slice(0,i).map((parent,j)=>`<label class="tick"><input type="checkbox" data-wf-link="${i}" ${from===j+1?'disabled':''} value="${j+1}" ${planDraft.links?.[i]?.requires.includes(j+1)?'checked':''}> Uses evidence from ${j+1}, ${esc(stepName(parent))}</label>`).join('')}
+    <div class="row">${from ? '' : `<button class="quiet" data-wf="edit" data-index="${i}">Edit</button>`}
+    ${resultPorts[step.run.method] && free ? `<button class="quiet" data-wf="summary" data-index="${i}">Summarize ${esc(human(resultPorts[step.run.method]))}</button>` : ''}
+    ${free && !port ? `<button class="quiet" data-wf="port" data-index="${i}">Use a result table</button>` : ''}
+    <button class="quiet" data-wf="remove" data-index="${i}">Remove</button></div></fieldset>`;
+}
+function workflowControls() {
+  const eligible = workflowMethods.has(answer?.method), steps = planDraft.steps.length;
+  if (!steps && !eligible) return '';
+  if (!mapping) return `${port ? portPanel() : ''}<div class="rule"><h2>Research workflow</h2>
     ${editing!==null ? `<p>Editing step ${editing+1}. Calculate the replacement before applying it.</p>
       ${eligible ? '<button class="quiet" data-wf="replace">Replace this step</button>':''}
       <button class="quiet" data-wf="cancel">Cancel edit</button>` :
-      eligible && planDraft.steps.length<6 ? '<button class="quiet" data-wf="add">Add this analysis</button>':''}
-    ${steps ? `<label>Question<textarea data-wf-text="question" maxlength="500">${esc(planDraft.question)}</textarea></label>
-      ${steps}<label>Handoff notes<textarea data-wf-text="handoff" maxlength="1500">${esc(planDraft.handoff)}</textarea></label>
+      eligible && steps<6 ? '<button class="quiet" data-wf="add">Add this analysis</button>':''}
+    ${steps && editing===null ? `<button class="quiet" data-wf="map">Open the workflow, ${many(steps,'step')}</button>`:''}</div>`;
+  return `<div class="rule"><label>Question<textarea data-wf-text="question" maxlength="500">${esc(planDraft.question)}</textarea></label>
+      ${chosenStep()}<label>Handoff notes<textarea data-wf-text="handoff" maxlength="1500">${esc(planDraft.handoff)}</textarea></label>
       ${editing===null ? '<button class="quiet" data-wf="preview">Run preview</button><button class="quiet" data-wf="review">Local data and methods review</button>':''}
       ${planPreview?`<p>${esc(planPreview.reading)}</p><details><summary>Review inputs and assumptions</summary>
       <pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(planPreview.inputs ? planPreview : planPreview.request,null,2))}</pre>
       ${planPreview.cautions.map(text=>`<p>${esc(text)}</p>`).join('')}</details>
-      <button class="go" data-wf="freeze">${planPreview.inputs?'Approve reviewed workflow':'Freeze workflow'}</button>`:''}`:''}</div>`;
+      <button class="go" data-wf="freeze">${planPreview.inputs?'Approve reviewed workflow':'Freeze workflow'}</button>`:''}</div>`;
 }
-document.addEventListener('input', e=>{
+hear('input', e=>{
   const p = e.target.dataset;
   if (p.portTable !== undefined) { takeTable(+e.target.value); given = {}; return draw(); }
   if (p.portRole !== undefined) { port.columns[p.portRole].role = e.target.value || null; return; }
@@ -280,6 +346,7 @@ document.addEventListener('input', e=>{
     if (d.wfLink!==undefined) link.requires=Array.from(document.querySelectorAll(`[data-wf-link="${index}"]:checked`),el=>Number(el.value));
     planPreview=null;
     document.querySelector('[data-wf="freeze"]')?.remove();
+    if (mapping) $('sheet').innerHTML=graph();
   }
   if (e.target.dataset.wfText) {
     planDraft[e.target.dataset.wfText] = e.target.value;
@@ -287,16 +354,20 @@ document.addEventListener('input', e=>{
     document.querySelector('[data-wf="freeze"]')?.remove();
   }
 });
-document.addEventListener('click', e=>{
+hear('click', e=>{
   const b=e.target.closest('[data-wf]');
   if (!b || busy) return;
   const action=b.dataset.wf, i=Number(b.dataset.index);
+  if (action==='choose' || action==='map' || action==='unmap') {
+    if (action==='choose') chosen=i; else mapping=action==='map';
+    draw(); document.querySelector(mapping?`[data-wf="choose"][data-index="${chosen}"]`:'[data-wf="map"]')?.focus(); return;
+  }
   work(async()=>{
     if (action==='freeze') {
       if (!planPreview) throw Error('Preview the current workflow first.');
       const saved=planPreview.inputs ? await post({do:'execute_workflow_review',review:planPreview}) :
         await post({do:'ask',capability:'workflow',keep:true,request:planDraft,preview:planPreview.preview});
-      planPreview=null; await ledger(saved.digest); at='records'; return;
+      planPreview=null; mapping=false; await ledger(saved.digest); at='records'; return;
     }
     planPreview=null;
     if (action==='preview' || action==='review') {
@@ -309,19 +380,19 @@ document.addEventListener('click', e=>{
       if (!port || planDraft.steps.length>=6) throw Error('Choose an available numerical result.');
       planDraft.links ??= planDraft.steps.map(emptyLink);
       planDraft.steps.push({sheet:step.sheet,run:{method:'result_summary',source:i+1,port}});
-      planDraft.links.push({...emptyLink(),requires:[i+1],role:'computational'});
+      planDraft.links.push({...emptyLink(),requires:[i+1],role:'computational'}); chosen=planDraft.steps.length-1;
     }
     if (action==='port') {
       const steps=planDraft.steps.slice(0,i+1), found=await post({do:'ask',capability:'workflow',request:{question:'Result tables of a step',steps,links:(planDraft.links || steps.map(emptyLink)).slice(0,i+1)}});
       port={source:i+1,tables:found.tables.filter(t=>t.title.startsWith(`${i+1}. `) && t.rows.length>1)};
       port.numbers=port.tables.map(t=>found.tables.filter(q=>q.title.startsWith(`${i+1}. `)).indexOf(t)+1);
       if (!port.tables.length) { port=null; throw Error('This step has no table with several rows.'); }
-      takeTable(0); given={}; answer=null;
+      takeTable(0); given={}; answer=null; mapping=false;
     }
     if (action==='unport') { port=null; given={}; }
     if (action==='add') {
       planDraft.steps.push(structuredClone(answer.request));
-      planDraft.links?.push(emptyLink());
+      planDraft.links?.push(emptyLink()); chosen=planDraft.steps.length-1;
     }
     if (action==='cancel') editing=null;
     if (action==='replace' && editing!==null) {
@@ -338,16 +409,16 @@ document.addEventListener('click', e=>{
       planDraft.steps.forEach(step=>{const from=step.input||step.run; if(from.source>i+1) from.source--;});
       planDraft.links?.splice(i,1);
       planDraft.links?.forEach(link=>{link.requires=link.requires.map(j=>j>i+1?j-1:j);});
-      editing=null;
+      editing=null; mapping=planDraft.steps.length>0;
     }
     if (action==='edit') {
       const step=planDraft.steps[i];
       await open(step.sheet,true); method=step.run.method; given={...step.run}; delete given.method;
-      answer=null; editing=i;
+      answer=null; editing=i; mapping=false;
     }
     if (action==='fork') {
       editing=null; planDraft=structuredClone(record.details.request);
-      await open(planDraft.steps[0].sheet,true); answer=null; at='stats';
+      await open(planDraft.steps[0].sheet,true); answer=null; at='stats'; mapping=true; chosen=0;
     }
   });
 });
@@ -366,6 +437,17 @@ function programmeForm() {
     <label>Smallest change · %<input type="number" name="smallest" min="0.01" max="50" step="any" value="5" required></label>
     <button class="go">Compare and save</button></form></details>`;
 }
+const saved = () => `${START.results.length ? `<details><summary>${many(START.results.length, 'saved result')}</summary><div class="shelf">${START.results.map(x => `<button data-result="${x.digest}">${esc(x.name.replace('/', ', '))}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : ''}`;
+// what a person wants to know, and the methods that answer it
+const WAYS = {'Compare': 'compare adjust repeated_conditions resample generalized aipw standardize sequential', 'Links': 'describe count relate regress mixed weighted imputed reduce random_slopes', 'Over time': 'visits trend change_point interrupted growth paired_curve cohort_forecast place', 'Each person': 'respond response_spread bayesian_persons new_participant', 'Can I trust it': 'reliability paired_agreement hidden_cause negative_control missing_outcomes checked_exposure input_shares', 'Strength and heart': 'capacity load_velocity work_balance heart_variability trace', 'Sensors': 'decimate alignment drift_alignment device_drift sensor_fusion registered_curves functional trace_projection', 'Decisions': 'synthesis random_effects measurement_value information_value timetable multifidelity exposure_twin learned_twin'};
+const ways = () => { const listed = new Set(Object.values(WAYS).join(' ').split(' ')), rest = Object.keys(TITLES).filter(k => METHODS[k] && !listed.has(k)); return [...Object.entries(WAYS).map(([t, k]) => [t, k.split(' ').filter(x => METHODS[x])]), ...rest.length ? [['More', rest]] : []]; };
+let topic = 0;
+/** The opening screen, laid out like the Studio's own: one question, topics, and the data itself on the stage. */
+const opening = () => { const all = ways(), at = Math.min(topic, all.length - 1), quick = k => (METHODS[k].description || '').replaceAll('``', '').split('. ')[0].replace(/\.$/, '');
+  return {home: true, landscape: true, say: `<div class="scope"><select data-open aria-label="Sheet">${pick(Object.entries(START.sheets).map(([n, r]) => [r[0].digest, n]), digest)}</select></div><h1 class="big">What do you want to find out?</h1><div class="lens topics">${all.map(([t], i) => `<button data-topic="${i}" aria-pressed="${i === at}">${t}</button>`).join('')}</div><div class="ask">${all[at][1].map((k, i) => `<button data-way="${k}" title="${esc(quick(k))}" style="--i:${i}">${esc(TITLES[k])}</button>`).join('')}</div>${planDraft.steps.length ? '<div class="row"><button class="quiet" data-wf="map">Open your workflow</button></div>' : ''}${saved()}`,
+    panel: `<div class="cards">${V.quality.columns.filter(c => c.mean !== undefined).slice(0, 6).map(c => card({name: esc(c.name), note: `${c.rows ?? V.rows - c.missing} values`, value: show(+c.mean.toPrecision(4)), unit: esc(V.columns[c.name].unit || ''), plot: micro.bars({v: c.bins || [], h: 30, tint: () => MUTE, label: `Spread of ${c.name}`}), foot: `Mean. From ${show(c.low)} to ${show(c.high)}`})).join('')}</div>`}; };
+/** The one number that answers the question, where a method has one. */
+const hero = r => { const t = r?.tables?.[0]; if (r?.method !== 'compare' || t.rows.length !== 1) return ''; const v = t.rows[0][3], u = r.drawing?.units?.[r.figure.y]; return `<div class="num">${v > 0 ? '+' : ''}${show(+v.toPrecision(2))}${u ? `<small>${esc(u)}</small>` : ''}</div>`; };
 const SCREENS = {
   records() {
     const e=record?.entry, p=record?.programme, effect=p?.effect;
@@ -389,10 +471,12 @@ const SCREENS = {
       <details><summary>${many(revs.length, 'revision')}</summary><div class="shelf">${revs.map((r, i) => `<button data-${r.digest === digest ? 'none' : 'rev'}="${r.digest}">${r.digest.slice(0, 8)}${r.digest === digest ? ', shown' : ''}<small>${when(r.at)}</small></button>`).join('')}</div>${revs[0]?.digest !== digest ? '<button class="quiet" data-restore>Make this one current</button>' : ''}</details>${bring()}`,
     panel: `<h2>${esc(col)}</h2>${shape(col, 64)}<p class="fine">${[q.type, q.role, q.unit].filter(Boolean).join(', ')}. ${many(q.distinct, 'different value')}, ${q.missing} missing.${q.mean !== undefined ? ` Mean ${show(q.mean)}, SD ${show(q.sd)}, median ${show(q.median)}, from ${show(q.low)} to ${show(q.high)}.` : q.low ? ` From ${esc(q.low)} to ${esc(q.high)}.` : ''}</p><div class="rule"><form id="step"><label><span>Change the sheet</span><select data-step>${pick(Object.entries(STEP), step)}</select></label>${group(STEPS[step], START.steps, step === 'describe' ? {column: col, ...Object.fromEntries(['type', 'role', 'unit', 'label'].map(k => [k, V.columns[col][k] ?? undefined]))} : {})}<button class="go"${busy ? ' disabled' : ''}>Make a new revision</button><p class="fine">The earlier revision stays. You can always go back.</p></form></div>${exits(digest, [['.csv', 'CSV'], ['.xlsx', 'Excel'], ['.parquet', 'Parquet']])}`}; },
   stats() { if (!V && !answer) return {say: `<h1 class="big">No sheet yet</h1><p>Statistics work on a sheet.</p><button class="go" data-at="sheet">Bring in a table</button>`, panel: ''};
+    if (mapping && planDraft.steps.length) return {say: `<h1 class="big">Your workflow</h1><p>Each step keeps its own numbers, and a later step can read them. Nothing is saved until you freeze it.</p>${planPreview ? `<p>${esc(planPreview.reading)}</p>` : ''}`, sheet: graph(), panel: workflowControls()};
+    if (!answer && !chose && !port && editing === null) return opening();
     const r = answer, people = V && Object.entries(V.columns).find(c => c[1].role === 'subject'), missing = {growth: 'r', mixed: 'r', trend: 'julia', respond: 'julia'}[method], off = missing && !START.engines.find(e => e.engine === missing)?.available;
-    return {stage: true, table: r, picture: r, cards: r?.method === 'describe' ? described(r) : r?.method === 'respond' ? responded(r) : observed(r), key: r?.method === 'respond' ? {t: 'Response to 10% more, kept up', n: 'Dot: estimate. Upright line: 95% range. Level line: zero. Groups stand in the order of the words below.'} : r?.method === 'describe' ? (T => ({t: T.head[1] === 'Rows' ? 'Each measurement' : `Each measurement, by ${esc(T.head[1])}`, n: T.head[1] === 'Rows' ? 'Bars: how often values occur, from lowest to highest.' : `Dot: mean of a group.${T.rows.some(x => x.at(-1) !== null) ? ' Line: 95% interval over persons.' : ''} Groups in table order.`}))(r.tables[0]) : r?.method === 'trace' ? {t: 'Processed windows', n: 'First 12 windows in acquisition order. Numbers contains every window.'} : r?.method === 'visits' ? {t: 'Observed change', n: 'Each dot represents the change for one person. Open Numbers for all visits and linked measurements.'} : null, say: `${r ? `<div class="scope">${esc(r.sheet_name || name)}, ${esc(TITLES[r.method])}</div>${headline(r.reading)}${r.left_out ? `<p>${many(r.left_out, 'row')} left out because a value is missing.</p>` : ''}${r.drawing && r.drawing.all > r.drawing.rows.length ? `<p>The picture shows ${r.drawing.rows.length.toLocaleString('en-GB')} of ${r.drawing.all.toLocaleString('en-GB')} rows. The numbers use all of them.</p>` : ''}<ul>${r.cautions.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : `<h1 class="big">What do you want to know?</h1><p>${people ? `Each ${esc(people[0])} counts once, however many rows they have.` : 'Set which column holds the subject first, in Sheet. Most methods need to know which rows belong together.'}</p>`}
-      ${START.results.length ? `<details><summary>${many(START.results.length, 'saved result')}</summary><div class="shelf">${START.results.map(x => `<button data-result="${x.digest}">${esc(x.name.replace('/', ', '))}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : ''}`,
-    panel: workflowControls() + (V ? `<form id="method"><label><span>Method</span><select data-method>${pick(Object.entries(TITLES), method)}</select></label><p class="fine">${esc((METHODS[method].description || '').replaceAll('``', ''))}</p>${group(METHODS[method], START.methods, given)}${off ? `<p class="fine"><b>${missing === 'r' ? 'R' : 'Julia'} is not installed here, so this method cannot run.</b></p>` : ''}<button class="go"${busy || off ? ' disabled' : ''}>${busy ? 'Working…' : port ? 'Add as a step' : 'Calculate'}</button></form>` : '') + (r ? `<div class="rule">${r.digest ? `<p class="fine">Saved as ${r.digest.slice(0, 12)}.</p>` : '<button class="quiet" data-keep>Save this result</button>'}</div>${r.digest ? exits(r.digest, [['.zip', 'Complete record']]) : ''}` : '')}; },
+    return {stage: true, table: r, picture: r, cards: r?.method === 'describe' ? described(r) : r?.method === 'respond' ? responded(r) : observed(r), key: r?.method === 'respond' ? {t: 'Response to 10% more, kept up', n: 'Dot: estimate. Upright line: 95% range. Level line: zero. Groups stand in the order of the words below.'} : r?.method === 'describe' ? (T => ({t: T.head[1] === 'Rows' ? 'Each measurement' : `Each measurement, by ${esc(T.head[1])}`, n: T.head[1] === 'Rows' ? 'Bars: how often values occur, from lowest to highest.' : `Dot: mean of a group.${T.rows.some(x => x.at(-1) !== null) ? ' Line: 95% interval over persons.' : ''} Groups in table order.`}))(r.tables[0]) : r?.method === 'trace' ? {t: 'Processed windows', n: 'First 12 windows in acquisition order. Numbers contains every window.'} : r?.method === 'visits' ? {t: 'Observed change', n: 'Each dot represents the change for one person. Open Numbers for all visits and linked measurements.'} : null, landscape: !r, say: `${r ? `<div class="scope">${esc(r.sheet_name || name)}, ${esc(TITLES[r.method])}</div>${hero(r)}${headline(r.reading)}${r.left_out ? `<p>${many(r.left_out, 'row')} left out because a value is missing.</p>` : ''}${r.drawing && r.drawing.all > r.drawing.rows.length ? `<p>The picture shows ${r.drawing.rows.length.toLocaleString('en-GB')} of ${r.drawing.all.toLocaleString('en-GB')} rows. The numbers use all of them.</p>` : ''}<ul>${r.cautions.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : `<div class="scope">${esc(name)}</div><h1 class="big">${esc(TITLES[method])}</h1><p>${people ? `Each ${esc(people[0])} counts once, however many rows they have.` : 'Set which column holds the subject first, in Sheet. Most methods need to know which rows belong together.'}</p>`}
+      ${saved()}<div class="row"><button class="quiet" data-way="">All questions</button></div>`,
+    panel: (V ? `<form id="method"><h2>${esc(TITLES[method])}</h2><p class="fine">${esc((METHODS[method].description || '').replaceAll('``', ''))}</p>${group(METHODS[method], START.methods, given)}${off ? `<p class="fine"><b>${missing === 'r' ? 'R' : 'Julia'} is not installed here, so this method cannot run.</b></p>` : ''}<button class="go"${busy || off ? ' disabled' : ''}>${busy ? 'Working…' : port ? 'Add as a step' : 'Calculate'}</button></form>` : '') + (r ? `<div class="rule">${r.digest ? `<p class="fine">Saved as ${r.digest.slice(0, 12)}.</p>` : '<button class="quiet" data-keep>Save this result</button>'}</div>${r.digest ? exits(r.digest, [['.zip', 'Complete record']]) : ''}` : '') + workflowControls()}; },
   models() { const all = Object.entries(START.models), julia = START.engines.find(e => e.engine === 'julia')?.available, less = t => `<p class="fine">${esc(t)}</p>`, p = planned?.model === model?.digest ? planned : null, b = model?.body;
     const list = all.length ? `<div class="scope"><select data-model aria-label="Model">${all.map(([n, r]) => `<option value="${r[0].digest}"${model && n === b.name ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>` : '';
     if (making || !model) return {say: V ? `<div class="scope">Tests in <select data-open aria-label="Sheet with the tests">${pick(Object.entries(START.sheets).map(([n, r]) => [r[0].digest, n]), digest)}</select></div><h1 class="big">What would happen if?</h1><p>Describe who was tested, and what they were exposed to: training, matches, heat, sleep. The model learns how much each person responds and how fast it fades. Then it has to forecast later tests it has not seen.</p>${all.length ? `<button class="quiet" data-model="${all[0][1][0].digest}">Back to the models</button>` : ''}` : '<h1 class="big">No sheet yet</h1><p>A model needs repeated tests of at least five persons.</p><button class="go" data-at="sheet">Bring in a table</button>',
@@ -420,18 +504,19 @@ function admission() { const c = file.seen.columns, t = ['number', 'integer', 'c
   sheet: `<header><h2>Columns</h2></header><table id="admit"><thead><tr><th>Bring in</th><th>Column</th><th>Type</th><th>Role</th><th>Unit</th><th>First values</th></tr></thead><tbody>${Object.entries(c).map(([n, x], i) => `<tr data-c="${esc(n)}"><td><input type="checkbox" checked aria-label="Bring in ${esc(n)}"></td><td>${esc(n)}</td><td><select aria-label="Type of ${esc(n)}">${pick(t.map(v => [v, v]), x.type)}</select></td><td><select aria-label="Role of ${esc(n)}">${pick(r.map(v => [v, v]), x.role, 'none')}</select></td><td><input list="units" size="7" value="${esc(x.unit)}" aria-label="Unit of ${esc(n)}"></td><td>${esc(file.seen.head.slice(0, 4).map(h => h[i] ?? 'missing').join(', '))}</td></tr>`).join('')}</tbody></table>`,
   panel: `<form id="admission"><label><span>Name</span><input name="name" required maxlength="80" value="${esc(file.name.replace(/\.[^.]+$/, ''))}"></label><label><span>Where it comes from</span><select name="origin"><option value="EMPIRICAL">Measured</option><option value="SYNTHETIC">Synthetic</option><option value="UNSTATED" selected>Not stated</option></select></label><label><span>Who allows its use</span><input name="rights" maxlength="500" placeholder="Consent, agreement, licence"></label><label><input type="checkbox" name="allow_export"> Permission includes export</label><button class="go"${busy ? ' disabled' : ''}>Bring it in</button><button type="button" class="quiet" data-cancel>Leave it</button></form>`}; }
 function draw() {
+  if (!Desk.on) return;
   // Read focus at redraw time so a late preview cannot move it back after a Tab.
   const field = at === 'pulse' && document.activeElement?.dataset.pulseField;
-  const s = SCREENS[at](); document.body.classList.toggle('stage', !!s.stage); $('say').innerHTML = s.say; $('panel').innerHTML = s.panel; $('source').textContent = at === 'records' ? 'Workspace history' : at === 'pulse' ? 'Synthetic study · '+pulse.person() : at === 'models' && model && !making ? `${model.body.sheet_name}${model.body.origin === 'SYNTHETIC' ? ', synthetic data' : ''}` : V ? `${name}${V.origin === 'SYNTHETIC' ? ', synthetic data' : ''}` : '';
+  const s = SCREENS[at](); document.body.classList.toggle('stage', !!s.stage); $('say').innerHTML = `<div class="lens" role="group" aria-label="Tools">${LENS[homeOf(at)].map(([k, t]) => `<button data-at="${k}" aria-pressed="${k === at}">${t}</button>`).join('')}</div>${s.say}`; $('panel').innerHTML = s.panel; $('source').textContent = at === 'records' ? 'Workspace history' : at === 'pulse' ? 'Synthetic study · '+pulse.person() : at === 'models' && model && !making ? `${model.body.sheet_name}${model.body.origin === 'SYNTHETIC' ? ', synthetic data' : ''}` : V ? `${name}${V.origin === 'SYNTHETIC' ? ', synthetic data' : ''}` : '';
   if (field) {
     const control = $('panel').querySelector('[data-pulse-field="' + CSS.escape(field) + '"]');
     if (control && !control.disabled) control.focus({preventScroll:true});
   }
-  $('rail').innerHTML = '<i></i>' + RAIL.map(([k, t]) => `<button data-at="${k}" aria-current="${k === at}">${t}</button>`).join('') + '<a href="./">Squad labs</a>'; const b = $('rail').querySelector('[aria-current=true]'), i = $('rail').firstChild; i.style.width = b.offsetWidth + 'px'; i.style.transform = `translateX(${b.offsetLeft}px)`;
+  Kit.rail(Desk.place = homeOf(at), !!DATA, true); $('q').placeholder = 'Ask: compare jump between squads';
   const parent = V?.made.how === 'steps' && at === 'sheet' && !file ? V.parents[0] : null; $('back').hidden = !parent; const wide = !!s.table; $('numbers').hidden = !wide; const on = s.sheet || wide && numbers; $('sheet').hidden = !on; $('numbers').setAttribute('aria-pressed', !!(wide && numbers));
   $('sheet').className = s.sheet ? 'admit' : ''; if (on) $('sheet').innerHTML = s.sheet || `<header><h2>Numbers</h2><button class="quiet" data-numbers style="margin-left:auto">Close</button></header>${s.table.tables.map(table).join('')}${s.table.checks.length ? '<h2 style="margin:22px 0 4px">Checks</h2>' + s.table.checks.map(c => `<p>${esc(c.name)}: ${esc(c.rows.map(r => r.map(show).join(' ')).join('; '))}</p>`).join('') : ''}`;
-  const cards = !!s.cards; $('board').hidden = !cards; document.body.classList.toggle('boarded', cards); if (cards) { $('board').innerHTML = `<div class="cards">${s.cards}</div>`; Kit.tell(s.key); $('tags').innerHTML = ''; World.label([]); World.scene({points: null, cam: cam([0, 5, 12], [0, 1, 0], 12, 7)}); }
-  else if (s.render) s.render(); else if (s.picture) picture(s.picture); else { Kit.tell(null); $('tags').innerHTML = ''; World.label([]); World.scene({points: null, cam: cam([0, 5, 12], [0, 1, 0], 12, 7)}); } grid(); }
+  const cards = !!s.cards; $('board').hidden = !cards; root.classList.toggle('boarded', cards); root.classList.toggle('home', !!s.home); if (cards) $('board').innerHTML = `<div class="cards">${s.cards}</div>`;
+  if (s.render && !cards) s.render(); else if (s.picture && !cards) picture(s.picture); else { landscape(!!s.landscape && !cards, !!s.home); if (s.cards) Kit.tell(s.key); } grid(); }
 const work = async (f, quiet) => { if (busy) return; busy = true; const cancel = $('stop-review'); cancel.hidden = false; if (!quiet) document.querySelectorAll('#panel .go,#say .go').forEach(b => { b.disabled = true; b.textContent = 'Working…'; }); try { await f(); } catch (e) { tell(e.message); } cancel.hidden = true; busy = false; draw(); };
 const base64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => no(Error('The file could not be read.')); r.readAsDataURL(f); });
 const show_model = async d => { model = {digest: d, body: await post({do: 'result', kind: 'fit_model', digest: d}), now: await post({do: 'ask', capability: 'check_model', request: {model: d}})}; model.body.exposures = model.body.request.exposures.map(e => e.column); planned = told = making = draft = null; };
@@ -439,9 +524,11 @@ const fit = async request => { const o = await post({do: 'ask', keep: true, capa
 const look = async (part) => { file.seen = await post({do: 'file', capability: 'read_file', file: file.name, data: file.data, request: {path: file.name, ...part && {part}}}); file.part = part || file.seen.parts[0]; };
 
 // hands ------------------------------------------------------------------------------------------------
-document.addEventListener('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt && cellAt.closest('#grid')) { cell = cellAt.dataset.at.split(',').map(Number); fill(); return; } const b = e.target.closest?.('button'); if (!b || b.disabled) return; const d = b.dataset;
+hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt && cellAt.closest('#grid')) { cell = cellAt.dataset.at.split(',').map(Number); fill(); return; } const b = e.target.closest?.('button'); if (!b || b.disabled) return; const d = b.dataset;
   if (b.id === 'lamp') { Kit.lamp(!document.documentElement.classList.contains('dark')); draw(); }
   else if (b.id === 'numbers' || 'numbers' in d) { numbers = !numbers; draw(); } else if (b.id === 'back') work(async () => { const p = V.parents[0]; await post({do: 'ask', keep: true, capability: 'restore_sheet', request: {sheet: p, name}}); await reload(); await open(p, true); });
+  else if (d.topic !== undefined) { topic = +d.topic; draw(); }
+  else if (d.way !== undefined) { chose = !!d.way; answer = null; given = {}; if (d.way) method = d.way; draw(); }
   else if (d.record) work(()=>ledger(d.record));
   else if (d.recompute) work(async()=>{checked=await post({do:'records',action:'replay',digest:d.recompute});});
   else if (d.at) { at = d.at; making = null; if (at==='records') return work(()=>ledger()); if (at !== 'sheet') file = null; if (at === 'sheet' && sql && digest) sql = null; const last = Object.values(START.models)[0]; if (at === 'pulse') { numbers = !World.ok; pulse.enter(); } else if (at === 'models' && !model && last) work(() => show_model(last[0].digest)); else draw(); } else if (d.col !== undefined) { if (!sql) { col = d.col; draw(); } } else if (d.more) { b.parentElement.querySelector(':scope>.many').insertAdjacentHTML('beforeend', b.previousElementSibling.innerHTML); b.textContent = 'Add another'; }
@@ -467,7 +554,7 @@ document.addEventListener('click', e => { const cellAt = e.target.closest?.('[da
       await reload();
       if (review.tool === 'calibrate') {
         asked = {q: asked.q, understood: false, declined: false, missing: [], completed: true,
-          say: 'Saved twin ' + saved.digest.slice(0, 12) + '. Validation status ' + saved.status + '. Inspect the full record in the native Lab.'};
+          say: 'Saved twin ' + saved.digest.slice(0, 12) + '. Validation status ' + saved.status + '. The full record is under History.'};
       } else if (review.tool === 'analyse') {
         await open(saved.sheet); at = 'stats'; method = saved.method; given = {...saved.request.run}; delete given.method;
         answer = await post({do: 'result', digest: saved.digest});
@@ -489,8 +576,8 @@ const askQuestion = (q, selected) => work(async () => {
   }
   asked = {q, ...await post({do: 'ask', capability: 'plan_question', request: {question: q, ...digest && {sheet: digest}, ...selected && {model: selected}}})};
 });
-document.addEventListener('change', e => { const t = e.target, d = t.dataset; if ('askModel' in d) { if (t.value) askQuestion(asked.q, t.value); } else if ('open' in d) work(async () => { await open(t.value); if (at === 'models') { making = {name}; other = null; } }); else if ('step' in d) { step = t.value; draw(); } else if ('model' in d) work(() => show_model(t.value)); else if (t.closest('[data-f=exposure_sheet]')) work(async () => { making = read(t.closest('form').querySelector('[data-group]')); other = t.value ? (await post({do: 'ask', capability: 'view_sheet', request: {sheet: t.value, limit: 1}})).columns : null; }, true); else if ('method' in d) { method = t.value; given = {}; answer = null; draw(); } else if ('part' in d) work(() => look(t.value)); else if (t.type === 'file' && t.files[0]) work(async () => { const f = t.files[0]; file = {name: f.name, data: await base64(f)}; at = 'sheet'; try { await look(); } catch (x) { file = null; throw x; } }); });
-document.addEventListener('submit', e => { e.preventDefault(); const t = e.target; if (t.id === 'programme') {
+hear('change', e => { const t = e.target, d = t.dataset; if ('askModel' in d) { if (t.value) askQuestion(asked.q, t.value); } else if ('open' in d) work(async () => { await open(t.value); if (at === 'models') { making = {name}; other = null; } }); else if ('step' in d) { step = t.value; draw(); } else if ('model' in d) work(() => show_model(t.value)); else if (t.closest('[data-f=exposure_sheet]')) work(async () => { making = read(t.closest('form').querySelector('[data-group]')); other = t.value ? (await post({do: 'ask', capability: 'view_sheet', request: {sheet: t.value, limit: 1}})).columns : null; }, true); else if ('method' in d) { method = t.value; given = {}; answer = null; draw(); } else if ('part' in d) work(() => look(t.value)); else if (t.type === 'file' && t.files[0]) work(async () => { const f = t.files[0]; file = {name: f.name, data: await base64(f)}; at = 'sheet'; try { await look(); } catch (x) { file = null; throw x; } }); });
+hear('submit', e => { e.preventDefault(); const t = e.target; if (t.id === 'ask') { const q = $('q').value.trim(); if (q) { at = 'ask'; $('q').value = ''; askQuestion(q); } } else if (t.id === 'programme') {
     const r=Object.fromEntries(new FormData(t)), ids=s=>s.split(',').map(v=>v.trim()).filter(Boolean);
     const athletes=ids(r.who);
     if (!athletes.length) return tell('Select participants first.');
@@ -504,7 +591,7 @@ document.addEventListener('submit', e => { e.preventDefault(); const t = e.targe
   else if (t.id === 'method' && port) { const run = {method, ...read(t.querySelector('[data-group]'))}, from = port;
     work(async () => { const step = {sheet: planDraft.steps[from.source - 1].sheet, input: {source: from.source, table: from.numbers[from.table], columns: structuredClone(from.columns)}, run}, links = [...(planDraft.links || planDraft.steps.map(emptyLink)), {...emptyLink(), requires: [from.source], role: 'computational'}];
       const tried = {...planDraft, question: planDraft.question.trim().length < 5 ? 'Result tables of a step' : planDraft.question, steps: [...planDraft.steps, step], links}; await post({do: 'ask', capability: 'workflow', request: tried});
-      planDraft.steps = tried.steps; planDraft.links = links; planPreview = null; port = null; given = {}; tell('Step added. Run preview to see its numbers.'); }); }
+      planDraft.steps = tried.steps; planDraft.links = links; planPreview = null; port = null; given = {}; mapping = true; chosen = tried.steps.length - 1; tell('Step added. Run preview to see its numbers.'); }); }
   else if (t.id === 'method') { given = read(t.querySelector('[data-group]')); work(async () => { answer = await post({do: 'ask', capability: 'analyse', request: {sheet: digest, run: {method, ...given}}}); }); }
   else if (t.id === 'brief') { const request = {...read(t.querySelector('[data-group]')), results: [...t.querySelectorAll('[name=rests]:checked')].map(x => x.value)}; work(async () => { paper = await post({do: 'ask', keep: true, capability: 'write_brief', request}); await reload(); }); }
   else if (t.id === 'wonder') askQuestion(t.elements.q.value.trim(), model?.digest);
@@ -515,14 +602,14 @@ document.addEventListener('submit', e => { e.preventDefault(); const t = e.targe
   else if (t.id === 'admission') { const cols = Object.fromEntries([...document.querySelectorAll('#admit tbody tr')].filter(r => r.querySelector('input').checked).map(r => { const [ty, ro] = r.querySelectorAll('select'), u = r.querySelectorAll('input')[1].value.trim(); return [r.dataset.c, {type: ty.value, role: ro.value || null, unit: u || null}]; })); const f = t.elements; const request = {path: file.name, name: f.name.value.trim(), origin: f.origin.value, rights: f.rights.value.trim(), allow_export: f.allow_export.checked, columns: cols, ...file.seen.parts.length > 1 && {part: file.part}}; work(async () => { const o = await post({do: 'file', capability: 'add_sheet', file: file.name, data: file.data, request}); file = null; await reload(); await open(o.digest); }); }
   else if (t.id === 'sql') { const q = t.elements.q.value, tables = SCREENS.sql().tables, used = Object.fromEntries(Object.entries(tables).filter(([n]) => new RegExp(`\\b${n}\\b`, 'i').test(q))); SCREENS.text = q; work(async () => { sql = {...await post({do: 'ask', capability: 'query_sheets', request: {sheets: Object.keys(used).length ? used : tables, sql: q, limit: 1000}}), q, used}; cell = [0, 0]; }); }
   else if (t.id === 'saveq') { const n = t.elements.name.value.trim(); work(async () => { const o = await post({do: 'ask', keep: true, capability: 'save_query', request: {sheets: Object.keys(sql.used).length ? sql.used : SCREENS.sql().tables, sql: sql.q, name: n}}); await reload(); await open(o.digest); at = 'sheet'; }); } });
-addEventListener('studio-flat', () => { numbers=true; if (!document.activeElement?.closest('form')) draw(); });
-addEventListener('keydown', e => {
+hear('studio-flat', () => { numbers=true; if (!document.activeElement?.closest('form')) draw(); }, window);
+hear('keydown', e => {
   if (e.key==='Escape' && numbers && !$('numbers').hidden) { numbers=false; draw(); $('numbers').focus(); }
 });
-let sized; addEventListener('resize', () => { clearTimeout(sized); sized = setTimeout(() => { if (!document.activeElement?.closest('form')) draw(); }, 150); });
+let sized; hear('resize', () => { clearTimeout(sized); sized = setTimeout(() => { if (!document.activeElement?.closest('form')) draw(); }, 150); }, window);
 document.body.insertAdjacentHTML('beforeend', `<datalist id="units">${START.units.map(u => `<option value="${esc(u)}">`).join('')}</datalist>`);
-if (Kit.night()) Kit.lamp(true);
 const newest = Object.values(START.sheets).map(r => r[0]).sort((a, b) => a.at < b.at ? 1 : -1)[0]; if (newest) await open(newest.digest);
-if (location.hash === '#pulse') { at = 'pulse'; await pulse.review(false); }
-draw(); document.fonts?.ready.then(() => draw()); window.Research = {get state() { return {at, name, digest, V, answer, sql}; }};
-})().catch(e => { document.getElementById('say').innerHTML = '<h1 class="big">This page could not start</h1><p></p>'; document.querySelector('#say p').textContent = e.message; });
+window.Research = {get state() { return {at, name, digest, V, answer, sql}; }};
+return {go(place) { at = place; if (place === 'pulse') { numbers = !World.ok; pulse.enter(); } else if (place === 'records') work(() => ledger()); else if (place === 'models' && !model && Object.values(START.models)[0]) work(() => show_model(Object.values(START.models)[0][0].digest)); else draw(); }};
+}
+})();

@@ -25,7 +25,7 @@ if lgpl_notice.is_file():
 r_reference = service_root / "scripts" / "real_mixedlm.R"
 if r_reference.is_file():
     datas.append((str(r_reference), "scripts"))
-# Frozen native analysis hashes the same implementation bytes as the desktop.
+# Frozen native analysis hashes the same implementation bytes as the source tree.
 native = service_root / "dynamis_science"
 datas.extend((str(native / name), "dynamis_science") for name in ANALYSIS_SOURCES + TRUST_SOURCES)
 revision = fixture_root.parent / "source-revision.txt"
@@ -49,7 +49,7 @@ a = Analysis(
     binaries=[],
     datas=datas,
     hiddenimports=[
-        "dynamis_science.desktop.worker",
+        "dynamis_science.worker",
         "dynamis_stats.descriptive",
         "dynamis_stats.reliability",
         "dynamis_stats.agreement",
@@ -57,19 +57,12 @@ a = Analysis(
         "dynamis_stats.ensemble",
         "dynamis_stats.research",
         "dynamis_science.lab.studio.__main__",
-        "scripts.res647_walkthrough",
         "dynamis_science.qualification_real",
         "dynamis_science.performance",
         "scripts.sqlite_recovery",
         "matplotlib.backends.backend_agg",
         "matplotlib.backends.backend_pdf",
-        "matplotlib.backends.backend_qtagg",
         "matplotlib.backends.backend_svg",
-        "PySide6.QtOpenGL",
-        "PySide6.QtOpenGLWidgets",
-        # 3D trajectories: workbench/interactive.py imports these lazily
-        "pyqtgraph.opengl",
-        "OpenGL",
     ],
     hookspath=[],
     hooksconfig={},

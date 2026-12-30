@@ -63,13 +63,17 @@ RestartIfNeededByRun=no
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
+[InstallDelete]
+; An older version leaves files of the removed window behind, and results are stamped with a hash of these sources.
+Type: filesandordirs; Name: "{app}\_internal\dynamis_science"
+Type: files; Name: "{autoprograms}\{#AppNameValue} Lab.lnk"
+Type: files; Name: "{autoprograms}\{#AppNameValue} Desktop.lnk"
+
 [Files]
 Source: "{#DistDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#AppNameValue}"; Filename: "{app}\DynamisScience.exe"
-Name: "{autoprograms}\{#AppNameValue} Lab"; Filename: "{app}\DynamisScience.exe"; Parameters: "--studio"
-Name: "{autoprograms}\{#AppNameValue} Desktop"; Filename: "{app}\DynamisScience.exe"; Parameters: "--desktop"
 Name: "{autodesktop}\{#AppNameValue}"; Filename: "{app}\DynamisScience.exe"; Tasks: desktopicon
 
 [Run]

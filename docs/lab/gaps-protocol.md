@@ -17,3 +17,22 @@ Written before any confirmation seed is evaluated. Development seeds start at 31
 * **Acceptance.** Coverage from 0.93 to 0.97. False alarms (`still_*`, and `flagged` in `control_clean`) at most 0.07. `set_wrong` at most 0.07. Refusals at most 1%. `found` and `flagged` in `control_hidden` are reported without a limit. A miss is kept, reported and written into the method's restriction.
 
 These are synthetic mechanisms. They do not show that a straight load–velocity line, the W′ recovery equation or RMSSD describes a real athlete.
+
+## Result
+
+Run once on 29 December 2026 at commit `c15fa56`, 2000 replicates per mechanism on the confirmation seeds. No refusals. **Every check with a limit passes.** Monte Carlo SE is 0.003 to 0.005.
+
+| Mechanism | Measured | Share |
+|---|---|---|
+| `lift` | Interval holds the maximum | 0.953 |
+| `work` | Interval holds the lowest / last balance | 0.944 / 0.949 |
+| `heart` | Interval holds the RMSSD | 0.945 |
+| `heart_lost` | Same, with 8 wrong beats | 0.948 |
+| `precision` | Interval holds the group effect / the slope | 0.942 / 0.946 |
+| `holes` | Interval holds the effect of the full / the incomplete term | 0.954 / 0.954 |
+| `still_0`, `still_4`, `still_7`, `still_trend` | False alarm | 0.046, 0.045, 0.040, 0.047 |
+| `jump` | Change found / claimed set misses the moment | 0.984 / 0.015 |
+| `control_clean` | Interval holds the truth / false flag | 0.951 / 0.060 |
+| `control_hidden` | Interval holds the truth / flag raised | 0.943 / 0.997 |
+
+The study covers one setting per mechanism. Other sizes, several changes in one series and stronger dependence were not studied.

@@ -12,11 +12,11 @@ from typing import Any
 def _execute(request: dict) -> Any:
     os.environ["DYNAMISSCIENCE_DATA_ROOT"] = request["data_root"]
     if request.get("operation", "analysis") == "real_qualification":
-        from ..qualification_real import run
+        from .qualification_real import run
 
         return run()
     if request.get("operation") == "figure_export":
-        from .plots import export_figure, run_figure
+        from .figures import export_figure, run_figure
 
         output_dir = Path(request["output_dir"])
         output_dir.mkdir(parents=True, exist_ok=True)
@@ -28,7 +28,7 @@ def _execute(request: dict) -> Any:
         return {"result_digest": request["run"].get("result_digest"), "exports": exports}
     if request.get("operation", "analysis") != "analysis":
         raise ValueError(f"Unknown isolated worker operation: {request['operation']}")
-    from .services import DynamisAppService
+    from .service import DynamisAppService
 
     return DynamisAppService().execute_analysis_run(
         request["study_id"], request["payload"]

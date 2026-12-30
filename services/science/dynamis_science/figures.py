@@ -8,9 +8,7 @@ from typing import Any
 from datetime import datetime
 
 from matplotlib.backends.backend_agg import FigureCanvasAgg
-from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.figure import Figure
-from PySide6.QtWidgets import QWidget, QVBoxLayout
 
 
 def longitudinal_figure(exploration: dict[str, Any], provenance: dict[str, Any]) -> Figure:
@@ -58,7 +56,7 @@ def run_figure(run: dict[str, Any]) -> Figure:
     kind = data.get("kind")
     title = result.get("method", run.get("method_id", "Scientific result"))
     if kind == 'EXPERIMENT':
-        from ..experiments import PHASE_COLORS
+        from .experiments import PHASE_COLORS
         import matplotlib.dates as mdates
         observations = result['observations']
         used = set()
@@ -250,7 +248,7 @@ def run_figure(run: dict[str, Any]) -> Figure:
             diagnostic_axis.set_ylabel("Difference (N)")
             diagnostic_axis.legend(frameon=False)
         diagnostic_axis.grid(True, alpha=0.25)
-    from ..researchstore import get_snapshot, method_status
+    from .researchstore import get_snapshot, method_status
 
     status = method_status(run)
     source = (get_snapshot(run.get("snapshot_id") or "") or {}).get("source") or {}
@@ -302,22 +300,3 @@ def export_figure(figure: Figure, path: str | Path, dpi: int = 300) -> Path:
     finally:
         figure.set_canvas(previous_canvas)
     return target
-
-
-class ScientificFigureWidget(QWidget):
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.figure = Figure(figsize=(7, 4), constrained_layout=True)
-        self.canvas = FigureCanvasQTAgg(self.figure)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.canvas)
-
-    def show_figure(self, source: Figure) -> None:
-        layout = self.layout()
-        layout.removeWidget(self.canvas)
-        self.canvas.setParent(None)
-        self.figure = source
-        self.canvas = FigureCanvasQTAgg(self.figure)
-        layout.addWidget(self.canvas)
-        self.canvas.draw_idle()

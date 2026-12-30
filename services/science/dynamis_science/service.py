@@ -16,19 +16,19 @@ from typing import Any
 import polars as pl
 import pyarrow.parquet as pq
 
-from .. import admission, dataworkspace, importer, longitudinal, realanalysis, realstore, researchanalysis, researchstore, squad
-from ..data_root import DataRootConfigurationError, data_root, ensure_layout, paths
-from ..generate import ARTIFACT_DIR, PARQUET_DIR, SNAPSHOT_ID
+from . import admission, dataworkspace, importer, longitudinal, realanalysis, realstore, researchanalysis, researchstore, squad
+from .data_root import DataRootConfigurationError, data_root, ensure_layout, paths
+from .generate import ARTIFACT_DIR, PARQUET_DIR, SNAPSHOT_ID
 
 
 class DynamisAppService:
     def experiment_series(self, workspace_id: str) -> dict:
-        from .. import experiment_series
+        from . import experiment_series
         self.ensure_initialized()
         return {'roster': experiment_series.roster(workspace_id), 'history': experiment_series.history(workspace_id)}
 
     def capture_experiment_series(self, workspace_id: str, bindings: dict, revision: str) -> dict:
-        from .. import experiment_series
+        from . import experiment_series
         self.ensure_initialized()
         return experiment_series.capture(workspace_id, bindings, revision)
 
@@ -112,9 +112,9 @@ class DynamisAppService:
         entity, snapshot_id, metric = longitudinal._context(investigation["study_id"])
         axis, points = longitudinal.individual_points(snapshot_id, metric, investigation["scope"]["subject_id"])
         revision = researchstore.get_data_revision(entity.get("active_data_revision_id") or "") or {}
-        from .. import experiments
-        from .. import measurement_trust as trust
-        from ..method_catalogue import eligibility, method_spec
+        from . import experiments
+        from . import measurement_trust as trust
+        from .method_catalogue import eligibility, method_spec
         history = []
         scope = {'kind':'INDIVIDUAL', 'subject_id':investigation['scope']['subject_id'],
                  'investigation_id':investigation_id, 'investigation_version':investigation['version']}
@@ -148,7 +148,7 @@ class DynamisAppService:
                 "versions": researchstore.investigation_versions(investigation_id)}
 
     def locate_measurement_trace(self, run_id: str, revision_id: str, session_id: str, trial_id: str) -> str | None:
-        from ..measurement_trust import locate_trace
+        from .measurement_trust import locate_trace
 
         run = researchstore.get_run(run_id)
         if not run:
@@ -157,7 +157,7 @@ class DynamisAppService:
 
     def save_protocol(self, investigation_id: str, protocol: dict[str, Any], base_version: int | None) -> dict[str, Any]:
         self.ensure_initialized()
-        from .. import experiments
+        from . import experiments
         if protocol.get('prospective') or protocol.get('design') == 'RANDOMIZED_ONSET':
             return experiments.save_protocol(investigation_id, protocol, base_version)
         if longitudinal.get_individual_investigation(investigation_id).get('experiment_protocols'):
@@ -166,7 +166,7 @@ class DynamisAppService:
 
     def record_experimental_visit(self, investigation_id: str, visit: dict, base_version: int) -> dict:
         self.ensure_initialized()
-        from .. import experiments
+        from . import experiments
         return experiments.record_visit(investigation_id, visit, base_version)
 
     def save_scenario(self, investigation_id: str, scenario: dict[str, Any], base_version: int | None) -> dict[str, Any]:
@@ -652,7 +652,7 @@ class DynamisAppService:
 
     def scientific_library(self) -> dict[str, Any]:
         self.ensure_initialized()
-        from ..scientific_library import get_scientific_library
+        from .scientific_library import get_scientific_library
 
         return get_scientific_library()
 
@@ -714,7 +714,7 @@ class DynamisAppService:
                          scope: dict | None = None, revision_id: str | None = None,
                          excluded_subject_ids: list[str] | None = None) -> list[dict[str, Any]]:
         """Read-only planning for exactly the outcome, population and revision that will run."""
-        from ..method_catalogue import catalogue, eligibility
+        from .method_catalogue import catalogue, eligibility
         if study_id in realstore.real_study_ids():
             detail = realanalysis.get_study(study_id)
             metric = realanalysis.metric(metric_id)
@@ -744,7 +744,7 @@ class DynamisAppService:
                                                {"parameters": parameters or {}})
 
     def execute_analysis_run(self, study_id: str, payload: dict[str, Any]) -> dict[str, Any]:
-        from ..method_catalogue import method_spec
+        from .method_catalogue import method_spec
         if payload.get("method_version"):
             current = method_spec(payload["method_id"])["version"]
             if payload["method_version"] != current:
@@ -781,7 +781,7 @@ class DynamisAppService:
                     definition["activity"] = payload["parameters"]["activity"]
                 scope = self._analysis_scope(study_id, payload.get("scope"))
                 if payload["method_id"] == "METH-U-MEASUREMENT-TRUST":
-                    from ..measurement_trust import ComparisonRequest
+                    from .measurement_trust import ComparisonRequest
 
                     params = ComparisonRequest.model_validate(payload.get("parameters", {}))
                     reference = researchstore.get_data_revision(params.reference_revision_id)
@@ -880,12 +880,12 @@ class DynamisAppService:
                 request_path.unlink(missing_ok=True)
                 response_path.unlink(missing_ok=True)
         process = subprocess.run(
-            [sys.executable, "-m", "dynamis_science.desktop.worker"],
+            [sys.executable, "-m", "dynamis_science.worker"],
             input=encoded_request,
             text=True,
             capture_output=True,
             timeout=1800,
-            cwd=Path(__file__).resolve().parents[2],
+            cwd=Path(__file__).resolve().parents[1],
             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
         if process.returncode:
@@ -1309,7 +1309,7 @@ class DynamisAppService:
 
     def performance_page_data(self, page: str) -> dict[str, Any]:
         self.ensure_initialized()
-        from .. import performance
+        from . import performance
 
         if page == "context":
             return {"context": performance.context()}
@@ -1337,7 +1337,7 @@ class DynamisAppService:
 
     def performance_athlete(self, athlete_id: str) -> dict[str, Any]:
         self.ensure_initialized()
-        from .. import performance
+        from . import performance
 
         return performance.athlete_detail(athlete_id)
 
@@ -1390,7 +1390,7 @@ class DynamisAppService:
 
     def performance_log_session(self, payload: dict[str, Any]) -> dict[str, Any]:
         self.ensure_initialized()
-        from .. import performance
+        from . import performance
 
         return performance.log_session(performance.SessionLog.model_validate(payload))
 
@@ -1398,7 +1398,7 @@ class DynamisAppService:
         self, athlete_id: str, payload: dict[str, Any]
     ) -> dict[str, Any]:
         self.ensure_initialized()
-        from .. import performance
+        from . import performance
 
         return performance.add_athlete_note(
             athlete_id, performance.AthleteNote.model_validate(payload)
@@ -1406,42 +1406,42 @@ class DynamisAppService:
 
     def performance_update_plan(self, payload: dict[str, Any]) -> dict[str, Any]:
         self.ensure_initialized()
-        from .. import performance
+        from . import performance
 
         return performance.update_plan(performance.PlanUpdate.model_validate(payload))
 
     def performance_publish_plan(self) -> dict[str, Any]:
         self.ensure_initialized()
-        from .. import performance
+        from . import performance
 
         return performance.publish_plan()
 
     def performance_run_reliability(self) -> dict[str, Any]:
         self.ensure_initialized()
-        from .. import performance
+        from . import performance
 
         return performance.run_reliability()
 
     def performance_create_report(self, payload: dict[str, Any]) -> dict[str, Any]:
         self.ensure_initialized()
-        from .. import performance
+        from . import performance
 
         return performance.create_report(performance.ReportRequest.model_validate(payload))
 
     def performance_freeze_report(self, report_id: str) -> dict[str, Any]:
         self.ensure_initialized()
-        from .. import performance
+        from . import performance
 
         return performance.freeze_report(report_id)
 
     def performance_render_report(self, report: dict[str, Any]) -> str:
-        from .. import performance
+        from . import performance
 
         return performance.render_report(report)
 
     def performance_export_report(self, report_id: str, target_path: str | os.PathLike[str]) -> Path:
         self.ensure_initialized()
-        from .. import performance
+        from . import performance
 
         html = performance.export_report(report_id)
         path = Path(target_path).expanduser().resolve()

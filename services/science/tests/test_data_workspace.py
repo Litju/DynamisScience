@@ -2,12 +2,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import polars as pl
 import pytest
 
-from dynamis_science import admission, dataworkspace, importer
-from dynamis_science.desktop.data_workspace import DataWorkspaceDialog
-from dynamis_science.desktop.services import DynamisAppService
+from dynamis_science import dataworkspace, importer
+from dynamis_science.service import DynamisAppService
 
 from test_importer import FIXTURE, HEADER, ROWS, _file
 from test_traces import _csv, _two_traces, CONST
@@ -101,76 +99,6 @@ def test_inspector_exposes_rights_qc_provenance_and_receipt(service, tmp_path):
     assert info["checksums"]
 
 
-def test_dialog_browse_filter_query_inspect_and_continue_into_analysis(service, tmp_path, qtbot):
-    cmj, trace = _admit_cmj(tmp_path), _admit_trace(tmp_path)
-    chosen = []
-    dialog = DataWorkspaceDialog(service, lambda op, done, label="": done(op()), chosen.append)
-    qtbot.addWidget(dialog)
-    dialog.open(cmj)
-    assert dialog.catalogue.count() >= 2 and dialog.snapshot_id == cmj
-    assert dialog.table_picker.currentText() == "cmj_trials" and dialog.rows_model.rowCount() == 3
-    assert "Rows 1–3 of 3" in dialog.page_label.text()
-    assert any("(cm)" in c for c in dialog.rows_model.columns)  # units shown with the data
-    dialog.filter_column.setCurrentText("peak_force_n")
-    dialog.filter_op.setCurrentText(">=")
-    dialog.filter_value.setText("1700")
-    dialog._add_filter()
-    assert dialog.rows_model.rowCount() == 2 and "(filtered)" in dialog.page_label.text()
-    dialog._clear_filters()
-    dialog._sort_by(dialog.rows_model.columns.index(next(c for c in dialog.rows_model.columns if c.startswith("peak_force_n"))))
-    assert dialog.rows_model.rows[0][dialog.rows_model.columns.index(next(c for c in dialog.rows_model.columns if c.startswith("peak_force_n")))] == 1500.0
-    assert dialog.profile_model.rowCount() == len(dialog.profile_columns) > 5
-    dialog.query_text.setPlainText("SELECT COUNT(*) AS n FROM cmj_trials")
-    dialog._run_query()
-    assert dialog.query_model.rows == [(3,)] and "1 rows" in dialog.query_status.text()
-    dialog.query_text.setPlainText("DROP TABLE cmj_trials")
-    dialog._run_query()
-    assert "not allowed" in dialog.query_status.text() or "Only SELECT" in dialog.query_status.text()
-    text = dialog.inspector.toPlainText()
-    assert "SYNTHETIC_ONLY" in text and "FIXTURE_ONLY" in text and "w.csv" in text and "Exclusions" in text
-    dialog.search.setText("trace lab")
-    assert dialog.catalogue.count() == 1
-    dialog.search.clear()
-    dialog.catalogue.setCurrentRow([dialog.catalogue.item(i).data(Qt_UserRole()) for i in range(dialog.catalogue.count())].index(trace))
-    dialog.tabs.setCurrentIndex(2)
-    assert dialog.signals is not None and dialog.signals.waveform["sample_count"] == 600  # first recording is plotted, not an empty tab
-    dialog._analyze()
-    assert chosen == [trace]
-
-
-def Qt_UserRole():
-    from PySide6.QtCore import Qt
-    return Qt.ItemDataRole.UserRole
-
-
-def test_logical_dataset_unions_batches_per_source(service, tmp_path, qtbot):
-    ctx = importer.build_context(FIXTURE)
-    ids = [importer.admit(importer.stage(importer.edit_mapping(importer.probe_file(_file(tmp_path, f"b{i}.csv", HEADER + f"A{i},T{i},4{i},80,1800\n")), {}, {"session_id": "S1", "sampling_hz": 1000}), ctx))["dataset_snapshot_id"] for i in (1, 2)]
-    other = importer.build_context({**FIXTURE, "source_name": "Other lab"})
-    importer.admit(importer.stage(importer.edit_mapping(importer.probe_file(_file(tmp_path, "o.csv", HEADER + "Z1,T1,41,80,1800\n")), {}, {"session_id": "S1", "sampling_hz": 1000}), other))
-    logical = [g for g in service.logical_datasets()]
-    assert len(logical) == 2  # one per source profile
-    group = next(g for g in logical if len(g["batches"]) == 2)
-    assert group["row_counts"] == {"cmj_trials": 2} and [b["id"] for b in group["batches"]] == ids
-    page = service.query_table(group["id"], "cmj_trials")
-    assert page["total_rows"] == 2 and "batch_id" in page["columns"]
-    assert {r[page["columns"].index("batch_id")] for r in page["rows"]} == set(ids)
-    result = service.run_readonly_query(group["id"], "SELECT batch_id, COUNT(*) AS n FROM cmj_trials GROUP BY batch_id ORDER BY batch_id")
-    assert [r[1] for r in result["rows"]] == [1, 1]
-    assert service.dataset_inspector(group["id"])["batches"][0]["receipts"]
-    # a new file of the same source grows the logical dataset; earlier batches are untouched
-    importer.admit(importer.stage(importer.edit_mapping(importer.probe_file(_file(tmp_path, "b3.csv", HEADER + "A3,T3,43,80,1800\n")), {}, {"session_id": "S1", "sampling_hz": 1000}), ctx))
-    assert next(g for g in service.logical_datasets() if g["id"] == group["id"])["row_counts"] == {"cmj_trials": 3}
-    dialog = DataWorkspaceDialog(service, lambda op, done, label="": done(op()), lambda sid: None)
-    qtbot.addWidget(dialog)
-    dialog.open(group["id"])
-    assert dialog.snapshot_id == group["id"] and not dialog.analyze_button.isEnabled()
-    assert dialog.rows_model.rowCount() == 3 and "Logical dataset" in dialog.inspector.toPlainText()
-    batch_row = next(i for i in range(dialog.catalogue.count()) if dialog.catalogue.item(i).data(0x0100) == ids[0])
-    dialog.catalogue.setCurrentRow(batch_row)
-    assert dialog.analyze_button.isEnabled()
-
-
 def test_saved_queries_are_versioned_readonly_and_persist(service, tmp_path):
     first = service.save_query("Mean force", "SELECT AVG(peak_force_n) AS m FROM cmj_trials")
     again = service.save_query("Mean force", "SELECT MAX(peak_force_n) AS m FROM cmj_trials")
@@ -187,30 +115,3 @@ def test_saved_queries_are_versioned_readonly_and_persist(service, tmp_path):
     assert reopened.delete_saved_query("Mean force") == 2 and not reopened.list_saved_queries()
 
 
-def test_compare_labels_derived_and_recorded_values(service, tmp_path, qtbot, monkeypatch):
-    ctx = importer.build_context(FIXTURE)
-    trace_plan = importer.edit_mapping(importer.probe_file(_csv(tmp_path, "tr.csv", _two_traces(600))), {}, CONST)
-    trace_sid = importer.admit(importer.stage(trace_plan, ctx))["dataset_snapshot_id"]
-    cmj = _file(tmp_path, "cmj.csv", HEADER + "A1,T1,40,80,706\n")  # recorded peak force for the same subject and trial
-    importer.admit(importer.stage(importer.edit_mapping(importer.probe_file(cmj), {}, {"session_id": "S1", "sampling_hz": 1000}), ctx))
-    result = service.compare_trial(trace_sid, "T1")
-    rows = {r["metric"]: r for r in result["rows"]}
-    assert rows["Peak force"]["recorded"] == 706.0 and rows["Peak force"]["derived"] == 706.0 and rows["Peak force"]["difference"] == 0.0
-    assert rows["Mean force"]["recorded"] is None and rows["Mean force"]["derived"] == pytest.approx(703.0, abs=0.5)
-    assert rows["Duration"]["derived"] == pytest.approx(0.599) and rows["Impulse"]["derived"] == pytest.approx(703 * 0.599, rel=0.01)
-    assert result["samples"] == 600 and "DS-DERIVE-1.0" in result["method"] and result["channels"] == ["force_z_n"]
-    assert service.compare_trial(trace_sid, "T2")["rows"][0]["recorded"] is None  # no recorded value for T2
-    with pytest.raises(LookupError):
-        service.compare_trial(trace_sid, "nope")
-    dialog = DataWorkspaceDialog(service, lambda op, done, label="": done(op()), lambda sid: None)
-    qtbot.addWidget(dialog)
-    dialog.open(trace_sid)
-    assert dialog.compare_trial.count() == 2 and dialog.compare_model.rowCount() == 4
-    assert "not stored" in dialog.compare_note.text() and "706" in " ".join(str(c) for r in dialog.compare_model.rows for c in r)
-    dialog.query_text.setPlainText("SELECT COUNT(*) AS n FROM force_signals")
-    dialog.service.save_query("count", dialog.query_text.toPlainText())
-    dialog._refresh_saved("count")
-    dialog.query_text.clear()
-    dialog.saved_picker.setCurrentIndex(1)
-    dialog._load_saved()
-    assert "COUNT" in dialog.query_text.toPlainText()

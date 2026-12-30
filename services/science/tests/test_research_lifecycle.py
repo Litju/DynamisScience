@@ -269,8 +269,6 @@ def test_restart_and_regeneration_preserve_research_state(root):
     assert reloaded.get_project(project["id"])["title"] == "Persistence project"
 
 
-
-
 def test_reruns_are_append_only_and_promotion_is_idempotent(root):
     project = researchstore.create_project("Reproduction project")
     detail = _study(project["id"])
@@ -385,7 +383,7 @@ def test_dataset_binding_is_snapshot_bound(root):
 
 
 def test_failed_isolated_worker_leaves_no_run_or_evidence(tmp_path, monkeypatch):
-    from dynamis_science.desktop.services import DynamisAppService
+    from dynamis_science.service import DynamisAppService
 
     monkeypatch.setenv("DYNAMISSCIENCE_DATA_ROOT", str(tmp_path / "root"))
     service = DynamisAppService()

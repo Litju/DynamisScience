@@ -49,9 +49,18 @@ $settings = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", ('/DIR="
 Invoke-CandidateProcess "clean-install" $package.installer $settings
 if ((Get-FileHash -LiteralPath $exe).Hash -ne $package.executable_sha256) { throw "Installed binary mismatch" }
 foreach ($phase in @("cold", "warm")) {
-    $ready = Join-Path $root "$phase-ready.txt"
-    Invoke-CandidateProcess $phase $exe @("--data-root", $privateRoot, "--benchmark-ready-file", $ready, "--benchmark-exit-after-ready")
-    if (-not (Test-Path -LiteralPath $ready)) { throw "Catalogue did not open." }
+    $workspace = Join-Path $root "$phase-studio"
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $studio = Start-Process -FilePath $exe -ArgumentList @("--studio", $workspace, "--quiet", "--write-ready") -PassThru -WindowStyle Hidden
+    try {
+        while (-not (Test-Path -LiteralPath "$workspace/studio-ready.txt")) {
+            if ($studio.HasExited -or $timer.Elapsed.TotalSeconds -gt 240) { throw "Studio did not open ($phase)." }
+            Start-Sleep -Milliseconds 100
+        }
+        $studio.Refresh()
+        $steps.Add(@{step=$phase; wall_ms=$timer.ElapsedMilliseconds; sampled_peak_bytes=$studio.PeakWorkingSet64})
+    }
+    finally { if (-not $studio.HasExited) { $studio.Kill(); $studio.WaitForExit() } }
 }
 Invoke-CandidateProcess "research-recovery" $exe @("--database-smoke", $privateRoot, "$root/research.json")
 Invoke-CandidateProcess "lab-recovery" $exe @("--lab-recovery-smoke", "$root/trial", "$root/lab.json")

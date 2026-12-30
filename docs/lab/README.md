@@ -1,6 +1,6 @@
 # DynamisScience lab
 
-A local workbench for prepared human-performance measurements. Start with a sheet or a question. A synthetic squad is one example. Use the native window for manual mapping, spreadsheets, programme analysis, record history and export. The Studio provides typed sheets and SQL, statistics, fitted models, hypothetical plans, experiments and evidence. The earlier research desktop remains available with `python -m dynamis_science.desktop`.
+A local workbench for prepared human-performance measurements. Start with a sheet or a question. A synthetic squad is one example. The Studio provides typed sheets and SQL, statistics, fitted models, hypothetical plans, experiments and evidence.
 
 To reproduce a result, keep the sheet revision, units, protocol and method request. Review the provider, diagnostics, omissions and limits before interpreting intervals. Model draws describe uncertainty conditional on the model. They cannot establish that an intervention will work. The below-usual probability is withdrawn. Joint outcomes require matched dates, and unsupported group comparisons and correlation estimates are withheld.
 
@@ -25,9 +25,9 @@ cd services/science
 .venv\Scripts\python -m dynamis_science.lab.studio D:\DynamisLab
 ```
 
-This opens the **studio**, the current design. The first screen brings in your files or a sample squad. The earlier window still runs with `dynamis_science.lab.ui` and the same folder; it is needed for programme analysis, matching columns by hand, spreadsheet files, record history and export.
+This opens the **Studio**, the only window of the program. The first screen brings in your files or a sample squad.
 
-The folder is the workspace: every dataset, model and result lives in it. Without a folder the earlier window asks for one and remembers it. The same work is available from the command line: `python -m dynamis_science.lab --help`.
+The folder is the workspace: every dataset, model and result lives in it. The installed program asks for a folder once and remembers it. The same work is available from the command line: `python -m dynamis_science.lab --help`.
 
 ### Julia and R
 
@@ -96,8 +96,7 @@ files ─► data ─► response (one athlete) ─► pool (squad) ─► simul
 | `sheets.py` | Tables of any subject and measurement: typed columns, units, steps, revisions, SQL questions |
 | `analyse.py` | Eleven statistical methods on a sheet |
 | `methods.py`, `engines.py`, `workers/` | Typed methods that run in Julia or R, and the bounded process around them |
-| `studio/` | The studio: two pages (squad labs; data and statistics), chart engine, chart and card kit, local server |
-| `ui/` | The earlier native window |
+| `studio/` | The studio: one page (squad labs, statistics, experiments), chart engine, chart and card kit, local server |
 | `qualify.py`, `qualify_workers.py`, `synthetic.py` | Reliability studies and the invented squad |
 
 **History.** A record is stored under the hash of its content together with its inputs, settings and the hash of the code that made it. Rebuilding a model adds a revision; it never replaces one. *Recompute and compare* runs a stored result again and reports the largest difference.
@@ -115,16 +114,16 @@ files ─► data ─► response (one athlete) ─► pool (squad) ─► simul
 
 | # | Must hold | Shown by |
 |---|---|---|
-| 1 | Files become a dataset; every rejected row has a reason | `test_lab_workspace.py`, `test_lab_ui.py` |
+| 1 | Files become a dataset; every rejected row has a reason | `test_lab_workspace.py` |
 | 2 | Model maths agrees with independent calculations | `test_lab_model.py` |
 | 3 | With no true effect, the app does not claim one | `qualification.json`, `qualification-squad.json`, `qualification-joint.json` (fails with four groups) |
 | 4 | Intervals contain the truth about as often as they say | same |
-| 5 | Any athlete, position, role, body-mass band or hand-picked set can be planned for and compared | `test_lab_squad.py`, `test_lab_ui.py` |
+| 5 | Any athlete, position, role, body-mass band or hand-picked set can be planned for and compared | `test_lab_squad.py` |
 | 6 | The window shows the engine's numbers | `test_the_page_shows_the_numbers_of_the_engine` |
 | 7 | Out-of-range plans are refused until accepted, and consent does not carry over to another plan | `test_beyond_recorded_loads_is_refused_until_accepted` |
 | 8 | By hand and through the assistant give the same request | `test_the_assistant_proposes_and_the_person_decides` |
 | 9 | Saved results recompute to the same numbers; damage is detected | `test_saved_results_can_be_recomputed_and_checked`, `test_lab_workspace.py` |
-| 10 | Keyboard, small windows, dark mode, named controls | `test_lab_ui.py` |
+| 10 | Keyboard, small windows, dark mode, named controls | Checked by hand in the browser; no automatic test |
 | 11 | The studio answers only this computer, may only add saved results, and shows the engine's numbers | `test_lab_studio.py` |
 | 12 | A table of any subjects comes in with types and units, is changed in recorded steps, analysed, and taken out | `test_lab_sheets.py`, `test_lab_studio.py` |
 | 13 | The statistics agree with R on published datasets and keep their error rates | `test_lab_analyse.py` |
@@ -134,7 +133,7 @@ files ─► data ─► response (one athlete) ─► pool (squad) ─► simul
 
 ```powershell
 cd services/science
-.venv\Scripts\python -m pytest tests/test_lab_model.py tests/test_lab_workspace.py tests/test_lab_squad.py tests/test_lab_pool.py tests/test_lab_ui.py tests/test_lab_monitor.py tests/test_lab_studio.py tests/test_lab_sheets.py tests/test_lab_analyse.py tests/test_lab_engines.py
+.venv\Scripts\python -m pytest tests/test_lab_model.py tests/test_lab_workspace.py tests/test_lab_squad.py tests/test_lab_pool.py tests/test_lab_monitor.py tests/test_lab_studio.py tests/test_lab_sheets.py tests/test_lab_analyse.py tests/test_lab_engines.py
 ```
 
 On a computer with 8 GB of memory, run them in at most three parts side by side.

@@ -47,9 +47,10 @@ test('A hint inside a label does not take the label away from its field',()=>{
     for (const label of read(file).match(/<label[\s\S]*?<\/label>/g)) assert.doesNotMatch(label,/<(output|button|meter|progress)\b/,file);
 });
 
-test('Every listener of the data page can reach the page state',()=>{
+test('The data screens stay silent while a squad screen is open',()=>{
   const source=read('research.js');
-  assert.doesNotMatch(source.slice(source.lastIndexOf('})().catch(')),/addEventListener/);
+  const bare=source.slice(source.indexOf('const hear =')).split('\n').slice(1).filter(line=>/(?<!\.)\baddEventListener\(|document\.addEventListener/.test(line)&&!/pointermove/.test(line));
+  assert.deepEqual(bare,[]);
 });
 
 test('No chart of the future is split at the usual level',()=>{
@@ -57,4 +58,17 @@ test('No chart of the future is split at the usual level',()=>{
   assert.doesNotMatch(source,/below (their )?own usual/);
   assert.match(terrain,/tint: ABOVE, cut: 0,/);
   assert.doesNotMatch(terrain,/>= 0 \? ABOVE/);
+});
+
+test('The workflow graph puts every step to the right of what it uses',()=>{
+  const page=read('research.js'), names=page.split('\n').filter(line=>/^const (readsFrom|sheetName) =/.test(line));
+  const draw=plan=>vm.runInNewContext([...names,page.slice(page.indexOf('function graph('),page.indexOf('function link(')),'graph()'].join('\n'),
+    {planDraft:plan,planPreview:null,chosen:0,TITLES:{a:'a',b:'b',c:'c'},START:{sheets:{Jumps:[{digest:'d1'}]}},esc:String,many:(n,t)=>`${n} ${t}s`,human:String});
+  const html=draw({steps:[{sheet:'d1',run:{method:'a'}},{sheet:'d1',run:{method:'b'},input:{source:1,table:2}},{sheet:'d1',run:{method:'c'}}],links:[{requires:[]},{requires:[1]},{requires:[2]}]});
+  assert.doesNotMatch(html,/NaN|undefined/);
+  const left=[...html.matchAll(/data-wf-node="\d" style="left:(\d+)px/g)].map(m=>+m[1]);
+  assert.ok(0<left[0] && left[0]<left[1] && left[1]<left[2]);
+  assert.equal(html.match(/<path class="data"/g).length,3);
+  assert.equal(html.match(/<path class="evidence" d=/g).length,1);       // the data line of step 2 is not drawn twice
+  assert.match(html,/Step 3, c\. Reads Sheet Jumps\. Uses evidence from step 2\./);
 });
