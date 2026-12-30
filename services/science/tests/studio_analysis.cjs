@@ -268,3 +268,30 @@ test('Twin experiments preserve masked grid cells and explicit exploration',()=>
   assert.match(result,/Withheld \*/);
   assert.match(result,/EXPLORATORY/);
 });
+
+test('Squad summaries mark the supplied mean and asymmetric endpoints without synthesizing draws', () => {
+  const file = read('studio.js');
+  assert.doesNotMatch(file, /\bbell\b|3\.92/);
+  const marks = vm.runInNewContext(file.slice(file.indexOf('function intervalMarks'), file.indexOf('const idTag'))+';intervalMarks', {SOLID:[[]]});
+  const lines = [], L = {add: pts => lines.push(pts.map(p => p[0]))};
+  marks(L, x => x*2, 1, 4, -1, 6, []);
+  assert.equal(JSON.stringify(lines),'[[-2,12],[-2,-2],[12,12],[8,8]]');
+  lines.length = 0;
+  marks(L, x => x, 1, 4, null, null, []);
+  assert.equal(JSON.stringify(lines),'[[4,4]]');
+});
+
+test('A late graphics loss stays within the squad renderer and respects the active Desk', () => {
+  const events = {}, stub = {addEventListener() {}};
+  let checks = 0;
+  const ctx = {window:{}, sessionStorage:{}, Engine:{R:[{}],METRICS:['CMJ_HEIGHT'],plan:()=>({})},
+    DATA:{records:{},counts:{athletes:1,days:1,tests:1}}, World:{}, Kit:{night(){},lamp(){}},
+    document:{...stub, documentElement:{dataset:{}}, getElementById:()=>stub},
+    Desk:{wanted:()=>true, get on(){ checks++; return true; }},
+    addEventListener:(name,fn)=>{ events[name]=fn; }};
+  vm.runInNewContext(read('studio.js'),ctx);
+  const initial = checks;
+  events['studio-flat']();
+  assert.equal(checks,initial+1);
+  assert.equal('shown' in ctx,false);
+});
