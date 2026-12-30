@@ -190,7 +190,36 @@ class TableStep(Request):
     run: analyse.Analyse.model_fields["run"].annotation = Field(discriminator="method")
 
 
-def table_port(step, parent, result, tick):
+def _check_table_field(parent, name, column, sheet_columns):
+    """A result table is an aggregate. Neither independence nor a new clock follows from its rows."""
+    numeric = column.type in ("number", "integer")
+    if column.role not in (None, "outcome" if numeric else "group"):
+        raise Refusal(f"{name}: this result column cannot be assigned the role {column.role}.")
+    if not numeric:
+        if column.unit is not None:
+            raise Refusal(f"{name}: a grouping label has no unit.")
+        return
+    if parent.run.method == "describe":
+        if name in {"Rows", "Missing", "Persons"}:
+            if column.unit is not None or column.role:
+                raise Refusal(f"{name} is a count, not a measured outcome. Leave its unit and role empty.")
+            return
+        # Descriptive rows repeat the same columns for every measurement, even when labels coincide.
+        if len(parent.run.columns) != 1:
+            raise Refusal("Choose a single measurement upstream. These rows mix estimands or units.")
+        source = parent.run.columns[0]
+        unit = (parent.input.columns[source].unit if isinstance(parent, TableStep)
+                else sheet_columns[source].get("unit"))
+    else:
+        # Do not let a declaration give an unlabeled result a physical interpretation.
+        unit = name.rpartition("(")[2][:-1] if "(" in name and name.endswith(")") else None
+        if unit not in sheets.QUANTITY:
+            raise Refusal(f"{name} has no verified result unit. Choose a typed result port.")
+    if column.unit != unit:
+        raise Refusal(f"{name} must keep its source unit ({unit or 'unspecified'}).")
+
+
+def table_port(step, parent, result, tick, sheet_columns=None):
     """The declared columns must match what the earlier step produced. Nothing is converted or guessed."""
     port = step.input
     if step.sheet != parent.sheet:
@@ -216,9 +245,7 @@ def table_port(step, parent, result, tick):
         if (any(not isinstance(v, kinds[column.type]) or column.type != "boolean" and isinstance(v, bool) for v in known)
                 or column.type == "integer" and any(v != int(v) for v in known)):
             raise Refusal(f"{name} does not hold values of the type {column.type}.")
-        written = name[name.rfind("(") + 1:-1] if name.endswith(")") else None
-        if written in sheets.QUANTITY and column.unit != written:
-            raise Refusal(f"{name} is in {written}, so that must be its unit.")
+        _check_table_field(parent, name, column, sheet_columns)
         data[name] = pl.Series(name, values, dtype=sheets.POLARS[column.type], strict=False)
         fields[name] = column.model_dump()
     frame = pl.DataFrame(data)
@@ -1360,7 +1387,8 @@ class Lab:
                 source = port.source-1
                 if source >= index or r.links is None or source+1 not in r.links[index].requires:
                     raise Refusal("Declare the earlier numerical source as a dependency.")
-                out = (table_port(step, r.steps[source], results[source], progress) if isinstance(step, TableStep) else
+                out = (table_port(step, r.steps[source], results[source], progress,
+                                  self.store.get(step.sheet, "sheet")["columns"]) if isinstance(step, TableStep) else
                        summarize_port(step, r.steps[source], results[source], self.sheet(step.sheet)[1], progress))
             else:
                 if step.run.method not in analyse.RUN:
