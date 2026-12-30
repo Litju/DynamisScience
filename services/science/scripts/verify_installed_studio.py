@@ -88,4 +88,22 @@ with zipfile.ZipFile(call(do="export", digest=flow["digest"], kind=".zip")["path
         assert "objects/sheet-" + item["digest"] + ".json" in archive.namelist()
 evidence = dict(studio=assets,study=d,analysis=v["digest"],mean=20,workflow=flow["digest"],
                 pooled=2,reviewed_cli_studio_parity=True,all_replayed=True,study_same_code=True)
+mapping = dict(subject="id", session="visit", trial="attempt", clock="t", clock_unit="ms",
+               channels=dict(force_left_n=dict(source="left", unit="kN"), force_right_n=dict(source="right", unit="N")),
+               sampling_hz=1000, instrument="Test plate", protocol="Static", calibration="Synthetic scale",
+               orientation="Vertical positive, zero unloaded")
+samples = "id,visit,attempt,t,left,right\n" + "".join(f"007,01,003,{i},{.1+i/100},150\n" for i in range(4))
+raw = dict(do="file", file="plate.csv", data=base64.b64encode(samples.encode()).decode())
+seen = call(**raw, capability="read_file", request=dict(force=mapping))
+admission = dict(force=mapping, force_review=seen["force"]["review"], name="Synthetic plate",
+                 origin="SYNTHETIC", rights="Synthetic fixture", allow_export=False)
+plate = call(**raw, capability="add_sheet", request=admission)["digest"]
+wave = call(do="ask", capability="view_sheet", request=dict(sheet=plate, waveform_trial="003"))["waveform"]
+assert wave["rows"][-1] == [.003, 130, 150]
+trace = publish("analyse", dict(sheet=plate, run=dict(method="trace", outcome="force_left_n",
+                                                     maximum_gap_seconds=.0011)))
+impulse = trace["tables"][0]["rows"][0][-1]
+assert abs(impulse - .345) < 1e-12
+assert call(do="result", digest=trace["digest"])["tables"] == trace["tables"]
+evidence.update(recording=plate, window=trace["digest"], impulse_Ns=impulse)
 Path(sys.argv[2]).write_text(json.dumps(evidence,indent=2))

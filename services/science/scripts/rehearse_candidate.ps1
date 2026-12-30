@@ -29,6 +29,12 @@ $exe = Join-Path $install "DynamisScience.exe"
 $privateRoot = Join-Path $root "private"
 $env:QT_QPA_PLATFORM = "offscreen"
 $env:DYNAMISSCIENCE_SETTINGS_FILE = Join-Path $root "settings.json"
+# Keep the browser driver outside both packaged environments.
+$driver = Join-Path $root "browser-tools"
+$python = Join-Path $env:UV_PROJECT_ENVIRONMENT "Scripts/python.exe"
+uv pip install --python $python --target $driver "playwright==1.51.0"
+if ($LASTEXITCODE) { throw "Browser driver setup failed" }
+$env:NO_PROXY = "127.0.0.1,localhost"
 $env:HTTP_PROXY = $env:HTTPS_PROXY = "http://127.0.0.1:9"
 $env:UV_OFFLINE = "1"
 $steps = [System.Collections.Generic.List[object]]::new()
@@ -59,6 +65,16 @@ foreach ($phase in @("cold", "warm")) {
         }
         $studio.Refresh()
         $steps.Add(@{step=$phase; wall_ms=$timer.ElapsedMilliseconds; sampled_peak_bytes=$studio.PeakWorkingSet64})
+        if ($phase -eq "warm") {
+            & $python -B "$PSScriptRoot/verify_installed_studio.py" $workspace "$root/studio.json"
+            if ($LASTEXITCODE) { throw "Installed scientific parity failed" }
+            $previousPythonPath = $env:PYTHONPATH
+            try {
+                $env:PYTHONPATH = $driver
+                & $python -B "$PSScriptRoot/walk_installed_studio.py" $workspace "$root/studio.json"
+                if ($LASTEXITCODE) { throw "Installed Studio browser journey failed" }
+            } finally { $env:PYTHONPATH = $previousPythonPath }
+        }
     }
     finally { if (-not $studio.HasExited) { $studio.Kill(); $studio.WaitForExit() } }
 }
@@ -83,7 +99,7 @@ Invoke-CandidateProcess "uninstall" "$install/unins000.exe" @("/VERYSILENT", "/S
 if (Test-Path -LiteralPath $exe) { throw "Uninstall left the program behind." }
 $after = @($files | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash })
 if (($before -join ",") -ne ($after -join ",")) { throw "Private data changed." }
-$clean = $paths + @{installed_path=$exe; steps=$steps; lab=$lab; research=$db.verification.logical_sha256;
+$clean = $paths + @{studio=(Get-Content -LiteralPath "$root/studio.json" -Raw | ConvertFrom-Json); installed_path=$exe; steps=$steps; lab=$lab; research=$db.verification.logical_sha256;
     records=$db.verification.record_counts; preserved=$after;
     limits="Closed HTTP and HTTPS loopback proxy. No air gap. Peak memory samples cover only the launched process."}
 $clean | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath "$root/rehearsal.json" -Encoding utf8
