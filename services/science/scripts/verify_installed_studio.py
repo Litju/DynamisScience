@@ -177,6 +177,7 @@ def table_workflow():
 def qualify_variants():
     from installed_cases import source
     from scripts.qualify_gaps import COLUMNS
+    from test_positive_hierarchy import sample as ratio_sample, OPTIONS as ratio_options, FIELDS as ratio_fields
     from test_split_reference import sample as split_sample, FIELDS as split_fields, OPTIONS as split_options
     from test_adjustment_graph import sample as contrasts, FIELDS as cf, OPTIONS as co, GRAPH
     from test_mi_delta import sample, OPTIONS as delta
@@ -210,6 +211,7 @@ def qualify_variants():
             ("registered_curves", curves, {k:sensor_fields[k] for k in curves.columns},
              dict(outcome="y", landmarks=["p1","p2"], by="g", maximum_gap=.02, draws=1000, landmark_error_bound=.01)),
             ("standardize", contrasts(), cf, dict(co, adjustment_graph=GRAPH)),
+            ("bayesian_persons", ratio_sample()[0], ratio_fields, ratio_options),
             ("bayesian_persons", people_sample(), person_fields, person_options),
             ("growth", growth, growth_fields,
              dict(common_time_origin=True, outcome="height", conditional_posterior=True)),
@@ -218,14 +220,15 @@ def qualify_variants():
             ("heart_variability", nn, fields, beats),
             ("change_point", observations(), {k: COLUMNS[k] for k in ("t","y")}, changes),
             ("work_balance", trials(1.35), FIELDS, recovery)):
+        label = "bayesian_persons_log" if "log_ratio_reference" in options else method
         data = base64.b64encode(source(columns, frame.rows())).decode()
-        revision = call(do="file", file=method+".csv", capability="add_sheet", data=data,
-                        request=dict(name="Variant "+method, origin="SYNTHETIC",
+        revision = call(do="file", file=label+".csv", capability="add_sheet", data=data,
+                        request=dict(name="Variant "+label, origin="SYNTHETIC",
                                      rights="Synthetic", columns=columns))["digest"]
         saved = publish("analyse", dict(sheet=revision, run=dict(method=method, **options)))
         opened = call(do="result", digest=saved["digest"])
         assert len(opened["panels"]["plots"]) >= 2
-        variants[method] = dict(sheet=revision, digest=saved["digest"], tables=len(opened["tables"]))
+        variants[label] = dict(sheet=revision, digest=saved["digest"], tables=len(opened["tables"]))
     qualify_routes(call, variants)
     return variants
 
