@@ -13,6 +13,7 @@ from pydantic import TypeAdapter
 from .. import analyse, brief, engines, experiment, extensions, models, search, sheets
 from ..lab import presentation
 from .estimates import estimates
+from .panels import panels
 from ..store import canonical
 from ..response import Refusal
 from ..sheets import rows
@@ -21,6 +22,18 @@ READS = ("workflow", "view_sheet", "query_sheets", "analyse", "project_model", "
 WRITES = ("workflow", "change_sheet", "restore_sheet", "save_query", "analyse", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief")
 KINDS = ("workflow", "analyse", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief")            # results that can be opened again
 MOST_POINTS = 1500
+
+
+def requirements() -> dict:
+    """Necessary role and worker checks only. The registered provider decides eligibility."""
+    timed = {"trace", "visits", "learned_twin", "registered_curves", "sensor_fusion", "growth",
+             "trend", "paired_curve", "functional", "trace_projection", "exposure_twin",
+             "checked_exposure", "cohort_forecast", "new_participant", "alignment", "drift_alignment"}
+    subjects = timed | {"load_velocity", "heart_variability", "paired_agreement", "standardize", "aipw", "sequential"}
+    workers = {"growth": "r", "mixed": "r", "trend": "julia", "respond": "julia"}
+    roles = {"subject": subjects, "time": timed | {"device_drift"}, "protocol": {"trace", "visits"}, "trial": {"trace"}}
+    return {name: dict(roles=[k for k, methods in roles.items() if name in methods], worker=workers.get(name))
+            for name in analyse.RUN}
 
 
 def start(lab) -> dict:
@@ -33,7 +46,7 @@ def start(lab) -> dict:
     for entry in lab.store.history("model/"):
         kept.setdefault(entry["name"][len("model/"):], []).append(dict(digest=entry["digest"], at=entry["created_at"]))
     plans = sorted((dict(digest=e["digest"], at=e["created_at"], kind=kind, name=e["name"][len(prefix):]) for prefix, kind in (("projection/", "project_model"), ("search/", "search_plans")) for e in lab.store.history(prefix)[:50]), key=lambda p: p["at"], reverse=True)
-    return dict(sheets=out, results=results, models=kept, plans=plans, experiments=[dict(digest=e["digest"], at=e["created_at"], name=e["name"][len("experiment/"):]) for e in lab.store.history("experiment/")], outcomes=[dict(digest=e["digest"], at=e["created_at"], name=e["name"][len("outcome/"):]) for e in lab.store.history("outcome/")[:50]],
+    return dict(requirements=requirements(), sheets=out, results=results, models=kept, plans=plans, experiments=[dict(digest=e["digest"], at=e["created_at"], name=e["name"][len("experiment/"):]) for e in lab.store.history("experiment/")], outcomes=[dict(digest=e["digest"], at=e["created_at"], name=e["name"][len("outcome/"):]) for e in lab.store.history("outcome/")[:50]],
                 briefs=[dict(digest=e["digest"], at=e["created_at"], name=e["name"][len("brief/"):]) for e in lab.store.history("brief/")], write=brief.WriteBrief.model_json_schema(),
                 register=experiment.RegisterExperiment.model_json_schema(), judge=experiment.AnalyseExperiment.model_json_schema(), fit=models.FitModel.model_json_schema(), project=models.ProjectModel.model_json_schema(), search=search.SearchPlans.model_json_schema(), steps=TypeAdapter(sheets.Step).json_schema(), methods=analyse.Analyse.model_json_schema(), titles=extensions.TITLES, units=sorted(sheets.QUANTITY), engines=engines.status())
 
@@ -119,6 +132,8 @@ def _analysis_view(lab, body: dict) -> dict:
     view = body | dict(drawing=drawing(lab, body))
     if figure := estimates(lab, body):
         view["estimates"] = figure
+    if charts := panels(lab, body):
+        view["panels"] = dict(schema="scientific-panels/1", method=body["method"], plots=charts)
     return view
 
 

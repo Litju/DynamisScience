@@ -146,7 +146,7 @@ test('The rail exposes research without a squad and preserves saved squad destin
   const rail=vm.runInNewContext(kit.slice(kit.indexOf('const PLACES'),kit.indexOf("bar.addEventListener('keydown'"))+'\nrail',
     {document:{getElementById:()=>bar}});
   rail('sheet',false,true);
-  for(const k of ['sheet','stats','models','trials','canvas','records']) assert.ok(bar.innerHTML.includes('data-go="'+k+'"'));
+  for(const k of ['sheet','stats','models','trials','canvas','records','localPlan','localSim']) assert.ok(bar.innerHTML.includes('data-go="'+k+'"'));
   for(const [place,parent] of [['match','plan'],['season','sim'],['twin','models']]){
     rail(place,true,true);
     assert.ok(bar.innerHTML.includes('data-go="'+parent+'" aria-current="true"'));
@@ -176,4 +176,41 @@ test('Force mapping and trial inspection preserve units, gaps and exact sample t
   assert.match(html,/3 measured · 1 missing/);
   assert.equal(html.match(/<circle/g).length,3);
   assert.doesNotMatch(wavePlot({clock:'time',rows:[[0,1]]},'left',0,fields),/NaN|Infinity/);
+});
+
+test('Provider panels never draw a span for absent or withheld values',()=>{
+  const render=vm.runInNewContext(source.slice(source.indexOf('function scientificPanels('),source.indexOf('function observed('))+'\nscientificPanels',
+    {esc:String,show:String,INK:['gray','black']});
+  const point={x:10,estimate:5,observation:4,label:'A',lower:3,upper:6};
+  const p={kind:'series',title:'Forecast',level:.9,interval:'Predictive',axis:'Day',points:[point,{...point,x:11,lower:null}]};
+  const r={method:'twin',panels:{method:'twin',schema:'scientific-panels/1',plots:[p]}};
+  const svg=render(r);
+  assert.equal(svg.match(/<line /g).length,1);
+  assert.match(svg,/Predictive 90%/);
+  assert.match(svg,/<rect /);
+  assert.equal(render({...r,estimates_withheld:true}),'');
+  assert.equal(render({...r,method:'other'}),'');
+  p.level=null;
+  assert.doesNotMatch(render(r),/<line |90%/);
+  p.kind='forest';
+  assert.doesNotMatch(render(r),/NaN|Infinity/);
+});
+
+test('Study tasks keep drafts specific to the method and sheet revision',()=>{
+  const context={V:{columns:{power:{type:'number',unit:'W'}},rows:4,origin:'SYNTHETIC'},name:'Cycle',
+    digest:'previous',col:'power',METHODS:{trend:{properties:{outcome:{}},description:'Over time'}},
+    TITLES:{trend:'Trajectory'},START:{requirements:{trend:{roles:['time']}}},columns:()=>[],
+    numeric:()=>true,esc:String,many:String};
+  const study=vm.runInNewContext(source.slice(source.indexOf('const studyGroups'),source.indexOf('function scientificPanels'))+
+    '\n({chooseStudyMethod,formDrafts,studyTasks,methodContext})',context);
+  study.formDrafts.set('previous/trend',{outcome:'other'});
+  study.chooseStudyMethod('trend');
+  assert.equal(context.given.outcome,'other');
+  context.digest='current';
+  study.chooseStudyMethod('trend');
+  assert.equal(context.given.outcome,'power');
+  assert.equal(context.at,'stats');
+  assert.equal(context.chose,true);
+  assert.match(study.studyTasks(),/Assign time role/);
+  assert.match(study.methodContext('trend',{sheet:'previous'}),/different revision/);
 });

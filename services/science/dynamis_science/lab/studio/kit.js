@@ -24,11 +24,11 @@ function floorAxis(L, tags, {lo, hi, wide, front, back, text, title, zero}) { co
 // one menu for every screen. Statistics and experiments need the engine, the rest need a squad.
 const PLACES = [['home','Questions'],['sheet','Data Studio'],['stats','Statistics'],['models','Models & Digital Twins'],
   ['trials','Experiments'],['plan','Scenario Lab'],['sim','Simulation Lab'],['canvas','Research Canvas'],['records','Evidence'],['link','Connect']];
-const ENGINE = ['sheet','stats','models','trials','canvas','records'];
+const ENGINE = ['localPlan','localSim','sheet','stats','models','trials','canvas','records'];
 let was = 0; const bar = document.getElementById('rail');
 function marker() { const b = bar.querySelector('[aria-current=true]'), i = bar.firstChild; if (!b) return; const to = `translateX(${b.offsetLeft}px)`; i.style.width = b.offsetWidth + 'px'; i.style.transform = was === 0 ? to : `translateX(${was}px)`; if (was !== b.offsetLeft) requestAnimationFrame(() => { i.style.transform = to; }); was = b.offsetLeft; b.scrollIntoView({inline: 'center', block: 'nearest'}); }
-const rail = (at, squad, engine) => { const places = engine ? PLACES : [['home','Questions'],['twin','Digital twins'],['plan','Scenario Lab'],['sim','Simulation Lab'],['link','Connect']];
-  at = ({match:'plan',season:'sim',twin:engine ? 'models' : 'twin'})[at] || at;
+const rail = (at, squad, engine) => { const places = engine ? PLACES.map(([k,t])=>[squad?k:({plan:'localPlan',sim:'localSim'})[k]||k,t]) : [['home','Questions'],['twin','Digital twins'],['plan','Scenario Lab'],['sim','Simulation Lab'],['link','Connect']];
+  at = ({localPlan:squad?'plan':at,localSim:squad?'sim':at,match:'plan',season:'sim',twin:engine ? 'models' : 'twin'})[at] || at;
   bar.innerHTML = '<i></i>' + places.filter(([k]) => k === 'home' || (ENGINE.includes(k) ? engine : squad)).map(([k, t]) => `<button data-go="${k}" aria-current="${k === at}">${t}</button>`).join(''); marker(); };
 bar.addEventListener('keydown', event => { if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return; const items = [...bar.querySelectorAll('button')], step = event.key === 'ArrowRight' ? 1 : -1; event.preventDefault(); items[event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (items.indexOf(document.activeElement) + step + items.length) % items.length]?.focus(); });
 /** Stand far enough back for `span` world units to fit between the words and the controls. `read`: a long lens from straight ahead, so rules stay parallel and values can be read off. */

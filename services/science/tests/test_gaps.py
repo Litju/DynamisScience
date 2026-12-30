@@ -144,3 +144,28 @@ def test_negative_control_flags_a_hidden_cause_and_needs_the_statement():
     assert "hidden differs" in out["reading"] and main[1] - control[1] == pytest.approx(fixed[0]) and fixed[1] < .5 < fixed[2]
     with pytest.raises(Refusal, match="Confirm"):
         ask(frame, **options)
+
+
+def test_sport_panels_preserve_provider_values_and_reject_unknown_revisions():
+    from types import SimpleNamespace
+
+    from dynamis_science.lab.studio.panels import panels
+    from scripts.qualify_gaps import COLUMNS
+
+    lab = SimpleNamespace(store=SimpleNamespace(get=lambda *_: {"columns": COLUMNS}))
+    beats = pl.DataFrame(dict(who=["P"] * 300, day=[1] * 300, beat=np.arange(300), rr=recording(rng(), 300)))
+    for frame, run, table, offset, unit in [
+        (lifts(rng(), 1)[0], LIFT, 0, 2, "kg"),
+        (session(rng(), 600), dict(method="work_balance", intensity="p", time="s", critical=260,
+                                   critical_se=5, capacity=20000, capacity_se=100), 2, 1, "J"),
+        (beats, dict(method="heart_variability", interval="rr", recording="day", beat="beat"), 0, 5, "ms"),
+    ]:
+        body = dict(ask(frame, **run), sheet="s", request=dict(run=run), method=run["method"])
+        plot = panels(lab, body)[0]
+        assert plot["unit"] == unit and plot["level"] == .95
+        rows = body["tables"][table]["rows"]
+        assert len(rows) == len(plot["points"])
+        for row, point in zip(rows, plot["points"], strict=True):
+            assert [point[k] for k in ("estimate", "lower", "upper")] == row[offset:offset+3]
+        assert not panels(lab, dict(body, model_version="unknown"))
+        assert not panels(lab, dict(body, estimates_withheld=True))
