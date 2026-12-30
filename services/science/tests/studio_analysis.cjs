@@ -295,3 +295,30 @@ test('A late graphics loss stays within the squad renderer and respects the acti
   assert.equal(checks,initial+1);
   assert.equal('shown' in ctx,false);
 });
+
+test('Exploration expires on an edit, a different plan, undo and restored sessions', () => {
+  const text=read('studio.js');
+  const model=vm.runInNewContext([
+    text.slice(text.indexOf('const usual ='),text.indexOf('// chart kit')),
+    text.slice(text.indexOf('let editDay ='),text.indexOf('let pull =')),
+    '({S,past,put,adjustDay})'
+  ].join('\n'),{sessionStorage:{studio:'{"explore":true}'}, E:{plan:(name,o)=>({name,mult:{},...o}),METRICS:['force']},has:()=>false,draw(){}});
+  const {S,past,put,adjustDay}=model;
+  assert.equal(S.explore,false);
+  put({explore:true});
+  assert.equal(adjustDay(2,1,true),false);
+  assert.equal(adjustDay(14,.85,true),false);
+  assert.equal(past.length,1);
+  assert.equal(adjustDay(2,.9,true),true);
+  assert.equal(S.explore,false);
+  assert.equal(adjustDay(2,.8,false),true);
+  assert.equal(past.length,2);
+  assert.equal(JSON.stringify(S.plans[1].mult),'{"2":0.8}');
+  assert.equal(JSON.stringify(S.plans[0].mult),'{}');
+  assert.equal(JSON.parse(past.at(-1)).explore,false);
+  adjustDay(2,1,true);
+  assert.equal(JSON.stringify(S.plans[1].mult),'{}');
+  put({explore:true});put({sel:0});
+  assert.equal(S.explore,false);
+  assert.doesNotMatch(text,/E\.compare\(ask\([^\n]*explore:\s*true/);
+});

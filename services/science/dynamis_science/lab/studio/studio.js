@@ -19,7 +19,9 @@ const grouped = ids => { const m = new Map(), g = GROUPS[S.by][1]; for (const i 
 // state -----------------------------------------------------------------------------------------------
 const usual = () => E.plan('Usual week'), cup = ({name = 'Cup run', ...o} = {}) => E.plan(name, {games: 4, own: false, ...o});
 const S = {at: 'home', who: 'all', by: has('position') ? 'position' : 'none', metric: E.METRICS[0], days: 14, plans: [usual(), E.plan('7-day taper', {td: 7, tc: .35})], sel: 1, top: 3, scale: 'own', lens: {}, topic: 0, explore: false, season: 1, option: 0, dock: null, ...JSON.parse(sessionStorage.studio || '{}')};
-const past = [], keep = () => { past.push(JSON.stringify(S)); if (past.length > 50) past.shift(); }, put = o => { keep(); Object.assign(S, o); draw(); }, go = (at, o = {}) => put({at, explore: false, ...o, lens: {...S.lens, ...o.lens}});
+// Consent belongs to this displayed comparison only, never to a new edit or restored session.
+S.explore = false;
+const past = [], keep = () => { past.push(JSON.stringify({...S, explore:false})); S.explore = false; if (past.length > 50) past.shift(); }, put = o => { keep(); Object.assign(S, o); draw(); }, go = (at, o = {}) => put({at, explore: false, ...o, lens: {...S.lens, ...o.lens}});
 const now = () => S.plans[S.sel] ?? S.plans[0], ask = o => ({metric: S.metric, H: S.days, applies: fits, explore: S.explore, ...o});
 
 // chart kit -------------------------------------------------------------------------------------------
@@ -51,6 +53,26 @@ const scatterNote = (x, c) => Math.abs(x) < c.scatter ? ` One test alone scatter
 const noSignal = () => ({num: 'No signal', title: `Training does not improve forecasts of ${label(S.metric)} in this squad.`, sub: 'So any effect of a plan would be a guess, and the lab does not draw one.', acts: `<button class="go" data-metric="${E.METRICS[0]}">Use ${label(E.METRICS[0])}</button>`, world: {cam: view([0, 5, 12], [0, 1, 0])}});
 
 // the days of a plan: columns that can be dragged ------------------------------------------------------
+let editDay = 0;
+function dayEditor() {
+  editDay = Math.min(editDay, S.days - 1);
+  const percent = Math.round((now().mult[editDay] ?? 1) * 100);
+  return `<div class="rule"><label>Training day<select data-day-picker>${Array.from({length:S.days}, (_,d) =>
+    `<option value="${d}"${d===editDay?' selected':''}>${full(d)}</option>`).join('')}</select></label>
+    ${slider('daily', 'Load on selected day', percent, 0, 250, 5, percent + '% of plan')}
+    <button class="quiet" data-day-reset>Restore planned load</button></div>`;
+}
+function adjustDay(d, fraction, snapshot) {
+  if (d < 0 || d >= S.days || !Number.isFinite(fraction)) return false;
+  const value = Math.round(Math.max(0, Math.min(2.5, fraction)) * 20) / 20;
+  if ((now().mult[d] ?? 1) === value) return false;
+  if (snapshot) keep();
+  S.explore = false;
+  editDay = d;
+  if (value === 1) delete now().mult[d];
+  else now().mult[d] = value;
+  return true;
+}
 let pull = null; const thin = (r, h) => Math.min(r, .03 + h * .8);
 function loadColumns(c, k, {x0, wide, z, tall, tint = SOLID[k]}) { const x = c.load(k), top = Math.max(...S.plans.map((_, j) => Math.max(...c.load(j))), 1), step = wide / x.length, g = E.gameDays(S.plans[k], x.length), rods = [], balls = []; x.forEach((v, d) => { const h = Math.max(.015, v / top * tall), X = x0 + (d + .5) * step; rods.push([X, h, z, thin(step * .33, h), ...tint, 1]); if (g.includes(d)) balls.push([X, h + .22, z, -.11, .9, .89, .87, 1]); });
   pull = {at: d => x0 + (d + .5) * step, step, z, top, tall, load: x}; return {rods, balls, hits: [...x].map((v, d) => ({at: [[x0 + (d + .5) * step, 0, z], [x0 + (d + .5) * step, v / top * tall, z]], html: `<b>${full(d)}</b>Load ${Math.round(v)} ${esc(REC.load.unit || '')}${g.includes(d) ? '<br>Match day' : ''}`}))}; }
@@ -116,7 +138,7 @@ SCENES.sim = () => { const t = terrain(forSave({ids: who(), plan: now()})), L = 
 SCENES.plan = () => { const lens = S.lens.plan || 'futures', ids = who(); if (!E.trained(S.metric)) return noSignal(); if (S.plans.length < 2 && lens !== 'session') S.plans.push(E.plan('7-day taper', {td: 7, tc: .35})), S.sel = 1;
   const compare = lens === 'taper' || lens === 'session' ? ask : forSave;
   const c = E.compare(compare({ids, plans: S.plans})), p = now(), base = S.plans[0].name.toLowerCase(), L = new Lines(), tags = [], u = c.one ? ' ' + c.unit : '%', dp = c.one ? dec(c.unit) : 1;
-  const out = {lens: ['plan', [['futures', 'Forecast'], ['players', 'Players'], ['taper', 'Taper map'], ['session', 'Sessions']], lens], panel: planList(c) + planDials() + slots('plan')};
+  const out = {lens: ['plan', [['futures', 'Forecast'], ['players', 'Players'], ['taper', 'Taper map'], ['session', 'Sessions']], lens], panel: planList(c) + planDials() + (lens === 'futures' ? dayEditor() : '') + slots('plan')};
   if (!c.ids.length) return {...out, ...beyondIt(c, 'These plans go beyond anything these players have done.')};
   const k = Math.max(S.plans.length > 1 ? 1 : 0, S.sel), s = c.at(k), warn = c.limits.length ? 'Exploratory: beyond recorded loads. ' : '';
   if (lens === 'taper') return {...out, ...taper(c.ids, L, tags), acts: without(c)};
@@ -174,7 +196,7 @@ SCENES.twin = () => { const lens = S.lens.twin || 'cards', ids = who(), L = new 
   if (lens === 'change') { const rec = REC.change[S.metric], a = (rec?.athletes || []).filter(x => ids.includes(E.index[x.athlete])); if (!a.length) return {...out, num: '–', title: rec?.refused || 'Nobody here has enough tests.', world: {cam: view([0, 5, 12], [0, 1, 0])}}; const r = rows(a.map(x => ({i: E.index[x.athlete], q: {mean: x.mean, low: x.low95, high: x.high95}})), L, tags, {title: 'Latest test against own usual, %', tint: signed, name: 'Change'}), sure = a.filter(x => x.low95 > 0 || x.high95 < 0);
     return {...out, num: String(sure.length), title: `of ${a.length} players ${sure.length === 1 ? 'has' : 'have'} changed by more than test noise. For the rest we cannot tell.`, sub: `${sure.length ? list(sure.map(x => `${x.athlete} ${sg(x.mean)}%`)) + '. ' : ''}One ${label(S.metric)} test scatters by ${f(rec.test.noise)}%, so about ${f(rec.expected_false, 0)} of ${rec.athletes.length} would pass that bar by chance alone.`, panel: slots('twin'), world: {...r.world, threads: L.out}, tags, hits: r.hits, key: {t: `Has each player’s ${label(S.metric)} really changed?`, n: 'Each bar is the recorded 95% interval. The long tick marks the change.', i: SIGNS('really higher', 'really lower', 'within test noise')}, table: {title: 'Latest test against own usual, %', head: ['Player', 'Now', 'Usual', 'Change', 'Low 95%', 'High 95%', 'Reading'], rows: a.map(x => [x.athlete, f(x.now), f(x.usual), sg(x.mean), sg(x.low95), sg(x.high95), x.verdict])}}; }
   if (!E.trained(S.metric)) return {...out, ...noSignal()}; if (S.plans.length < 2) { S.plans.push(E.plan('7-day taper', {td: 7, tc: .35})); S.sel = 1; }
-  const k = Math.max(1, S.sel), c = E.compare(ask({ids, plans: S.plans, explore: true})), items = c.ids.map((i, n) => ({i, v: c.shares(k, n), q: c.share(k, n)})); if (c.refused) return {...out, ...beyondIt(c, 'These plans go beyond anything these players have done.')}; if (!items.length) return {...out, ...noSignal()};
+  const k = Math.max(1, S.sel), c = E.compare(ask({ids, plans: S.plans})), items = c.ids.map((i, n) => ({i, v: c.shares(k, n), q: c.share(k, n)})); if (c.refused) return {...out, ...beyondIt(c, 'These plans go beyond anything these players have done.')}; if (!items.length) return {...out, ...noSignal()};
   const r = rows(items, L, tags, {title: `Response to “${S.plans[k].name}” on ${full(S.days)}, % of own usual`, tint: () => SOLID[k], name: 'Response'}), order = r.stats.map((q, n) => [q.mean, n]).sort((a, b) => b[0] - a[0]), hi = items[order[0][1]], lo = items[order.at(-1)[1]], g = r.line.filter(x => x[1].length > 1).map(([n, a]) => [n, mean(a.map(i => r.stats[items.findIndex(x => x.i === i)].mean))]).sort((a, b) => b[1] - a[1]), own = ids.filter(i => E.models(S.metric)[i].gain > 4).length;
   return {...out, num: items.length > 1 ? `${f(order.at(-1)[0])} <small>to</small> ${f(order[0][0])}<small>%</small>` : `${sg(order[0][0])}<small>%</small>`, title: items.length > 1 ? `is how differently these players respond to the same plan. ${R[hi.i].athlete} most, ${R[lo.i].athlete} least.` : `is what the plan is expected to give ${named()}.`, sub: `${c.limits.length ? 'Exploratory: beyond recorded loads. ' : ''}${g.length > 1 ? `By ${GROUPS[S.by][0]}: ${g[0][0].toLowerCase()} average ${sg(g[0][1])}%, ${g.at(-1)[0].toLowerCase()} ${sg(g.at(-1)[1])}%. ` : ''}Each shape is one digital twin: a model of ${label(S.metric)} fitted to that player’s own training and tests. ${own} ${own === 1 ? 'shows' : 'show'} the training signal alone; the others borrow from the squad.`, panel: planList(c) + planDials() + slots('twin'), world: {...r.world, threads: L.out}, tags, hits: r.hits, key: {t: `How each player responds to “${esc(S.plans[k].name)}”`, n: SHAPES, i: [[INK[k], esc(S.plans[k].name)]]}, table: {title: 'The twins', head: ['Player', 'Position', 'Response', 'Low 95%', 'High 95%', 'Tests', 'Model'], rows: items.map((x, n) => { const m = E.models(S.metric)[x.i], q = r.stats[n]; return [R[x.i].athlete, R[x.i].position || '', sg(q.mean), sg(q.low), sg(q.high), m.day.length, m.digest.slice(0, 8)]; })}}; };
 
@@ -217,13 +239,17 @@ function scope() { const need = SCOPED[S.at]?.(S.lens[S.at] || {twin: 'cards', p
   return `<div class="scope">${need.includes('who') ? pick('who', whoList, S.who) : ''}${need.includes('by') ? ' by ' + pick('by', Object.entries(GROUPS).map(([k, g]) => [k, g[0]]), S.by) : ''}${need.includes('metric') ? (need.includes('who') ? ', ' : '') + pick('metric', E.METRICS.map(m => [m, label(m)]), S.metric) : ''}${need.includes('days') ? ', ' + pick('days', [7, 14, 21, 28].map(d => [d, 'on ' + full(d)]), S.days) : ''}</div>`; }
 let said = '', shown = null, first = true;
 const words = html => { let i = 0; return html.replace(/(<[^>]+>)|([^\s<]+)/g, (_, tag, w) => tag || `<span class="w" style="--i:${i++}">${w}</span>`); };
-function draw(quick) { if (Desk.on) return; shownResult = null; const previousSave = $('panel').querySelector('[data-save]'); if (previousSave) previousSave.disabled = true; sessionStorage.studio = JSON.stringify(S); let s; try { s = SCENES[S.at](); } catch (e) { if (!e.wait) throw e; $('say').setAttribute('aria-busy', 'true'); $('rail').querySelectorAll('button').forEach(b => b.setAttribute('aria-current', b.dataset.go === S.at)); return E.load(e.wait, () => draw(quick)); } $('say').removeAttribute('aria-busy'); const key = S.at + (s.num || '') + (s.title || s.big);
+function draw(quick) { if (Desk.on) return; pull = null; shownResult = null; const previousSave = $('panel').querySelector('[data-save]'); if (previousSave) previousSave.disabled = true; sessionStorage.studio = JSON.stringify(S); let s; try { s = SCENES[S.at](); } catch (e) { if (!e.wait) throw e; $('say').setAttribute('aria-busy', 'true'); $('rail').querySelectorAll('button').forEach(b => b.setAttribute('aria-current', b.dataset.go === S.at)); return E.load(e.wait, () => draw(quick)); } $('say').removeAttribute('aria-busy'); const key = S.at + (s.num || '') + (s.title || s.big);
+  const warning = S.explore ? '<p role="status">Exploratory comparison. Editing the plan requires a new check.</p>' : '';
   const head = s.big ? `<h1 class="big">${words(s.big)}</h1>` : `${scope()}${s.lens ? `<div class="lens" role="group" aria-label="View">${s.lens[1].map(([k, t]) => `<button data-lens="${k}" aria-pressed="${k === s.lens[2]}">${t}</button>`).join('')}</div>` : ''}<div class="num">${s.num || ''}</div><h1 aria-live="polite">${quick || key === said ? s.title : words(s.title)}</h1>`;
   const related = {plan:['match','Match Day'],match:['plan','Scenario Lab'],sim:['season','Weeks Ahead'],season:['sim','Simulation Lab'],twin:LIVE ? ['models','Model Lab'] : null}[S.at];
   const studyLink = LIVE && ['plan','sim'].includes(S.at) ? `<button class="quiet" data-go="${S.at==='plan'?'localPlan':'localSim'}">Use study data</button>` : '';
   const link = related ? studyLink + `<button class="quiet" data-go="${related[0]}">${related[1]}</button>` : '';
-  $('say').innerHTML = link + head + (s.sub ? `<p>${s.sub}</p>` : '') + (s.acts || '') + (s.extra || ''); said = key;
-  const keepScroll = $('panel').scrollTop, focus = document.activeElement?.dataset?.dial; $('panel').innerHTML = (s.panel || '') + (shownResult && Bridge ? save() : ''); $('panel').scrollTop = keepScroll; if (focus) $('panel').querySelector(`[data-dial="${focus}"]`)?.focus();
+  $('say').innerHTML = link + head + warning + (s.sub ? `<p>${s.sub}</p>` : '') + (s.acts || '') + (s.extra || ''); said = key;
+  const keepScroll = $('panel').scrollTop, focused = document.activeElement?.dataset, focus = focused?.dial; $('panel').innerHTML = (s.panel || '') + (shownResult && Bridge ? save() : ''); $('panel').scrollTop = keepScroll; if (focus) $('panel').querySelector(`[data-dial="${focus}"]`)?.focus();
+  else if (focused?.plan !== undefined) $('panel').querySelector(`[data-plan="${S.sel}"]`)?.focus();
+  else if (focused?.dayPicker !== undefined) $('panel').querySelector('[data-day-picker]')?.focus();
+  else if (focused?.dayReset !== undefined) $('panel').querySelector('[data-day-reset]')?.focus();
   Kit.rail(S.at, true, LIVE);
   $('source').textContent = `${DATA.name.replace(/^Synthetic /, '')}${DATA.origin === 'SYNTHETIC' ? ', synthetic data' : ''}`; $('back').hidden = !past.length;
   $('tags').innerHTML = (s.tags || []).map(([h]) => `<div>${h}</div>`).join(''); World.label((s.tags || []).map(([, at], k) => ({el: $('tags').children[k], at: () => at})));
@@ -235,15 +261,29 @@ let hush; const tell = t => { $('tip').innerHTML = t; $('tip').hidden = false; c
 const ACTS = {card: v => GLANCE[v](), open: v => go('twin', {who: 'one:' + v, lens: {twin: 'response'}}), go: v => go(v), lens: v => put({lens: {...S.lens, [S.at]: v}}), topic: v => { S.topic = +v; draw(); }, q: v => QS[S.topic][1][+v][1](), plan: v => put({sel: +v}), scale: v => put({scale: v}), season: v => put({season: +v}), option: v => put({option: +v}), who: v => put({who: v}), metric: v => put({metric: v}), explore: () => put({explore: true}), dock: v => go('link', {dock: v}), close: () => { shown = false; draw(true); },
   one: v => put({who: S.who === 'one:' + v ? 'all' : 'one:' + v, ...S.at === 'match' && {at: 'sim'}}), add: () => { const n = S.plans.length; put({plans: [...S.plans, E.plan(['', 'Harder week', 'Lighter week', 'Two matches', 'Plan 5'][n] || 'Plan ' + (n + 1), [{}, {share: 1.12}, {share: .85}, {games: 2, own: false}, {}][n] || {})], sel: n}); }, cutplan: () => put({plans: S.plans.filter((_, k) => k !== S.sel), sel: Math.max(0, S.sel - 1)}),
   save: () => { if (shownResult) Bridge?.save(shownResult, tell); }, import: () => Bridge?.start()};
-document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || Desk.on) return; if (b.id === 'back') { Object.assign(S, JSON.parse(past.pop())); return draw(); } if (b.id === 'numbers') { shown = $('sheet').hidden; return draw(true); } if (b.id === 'lamp') return lamp(!document.documentElement.classList.contains('dark')); for (const k in b.dataset) if (ACTS[k]) return ACTS[k](b.dataset[k]); });
-document.addEventListener('change', e => { if (Desk.on) return; const d = e.target.dataset; if (d.scope) put({[d.scope]: d.scope === 'days' ? +e.target.value : e.target.value}); else if (d.only) { keep(); now().only = e.target.value; draw(); } });
-let held = false; document.addEventListener('input', e => { const k = e.target.dataset.dial; if (!k) return; if (!held) { keep(); held = true; } const v = +e.target.value, p = now(); if (k === 'top') S.top = v; else if (k === 'share' || k === 'tc') p[k] = v / 100; else if (k === 'min') { p.min = v; p.own = v === 0; } else { p[k] = v; if (k === 'td' && v && !p.tc) p.tc = .4; } later(); }); document.addEventListener('change', () => { held = false; });
+document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || Desk.on) return; if (b.hasAttribute('data-day-reset')) { if (adjustDay(editDay,1,true)) draw(); return; } if (b.id === 'back') { if (!past.length) return; Object.assign(S, JSON.parse(past.pop())); return draw(); } if (b.id === 'numbers') { shown = $('sheet').hidden; return draw(true); } if (b.id === 'lamp') return lamp(!document.documentElement.classList.contains('dark')); for (const k in b.dataset) if (ACTS[k]) return ACTS[k](b.dataset[k]); });
+document.addEventListener('change', e => { if (Desk.on) return; const d = e.target.dataset; if (d.dayPicker !== undefined) { editDay = +e.target.value; draw(true); }
+  else if (d.scope === 'days') {
+    const days = +e.target.value;
+    put({days, plans:S.plans.map(p=>({...p, td:Math.min(p.td,days),
+      mult:Object.fromEntries(Object.entries(p.mult).filter(([d])=>+d<days))}))});
+  } else if (d.scope) put({[d.scope]: e.target.value}); else if (d.only !== undefined) { keep(); now().only = e.target.value; draw(); } });
+let held = false; document.addEventListener('input', e => { const k = e.target.dataset.dial; if (!k || Desk.on) return;
+  if (k === 'daily') {
+    if (adjustDay(editDay,+e.target.value / 100,!held)) { held = true; later(); }
+    return;
+  }
+  if (!held) { keep(); held = true; } S.explore = false; const v = +e.target.value, p = now(); if (k === 'top') S.top = v; else if (k === 'share' || k === 'tc') p[k] = v / 100; else if (k === 'min') { p.min = v; p.own = v === 0; } else { p[k] = v; if (k === 'td' && v && !p.tc) p.tc = .4; } later(); }); document.addEventListener('change', () => { held = false; });
 let due; const later = () => { cancelAnimationFrame(due); due = requestAnimationFrame(() => draw(true)); };
 const cv = $('gl'); let grab = null;
 const near = e => { if (!pull || Desk.on) return -1; let best = -1, gap = 26; for (let d = 0; d < pull.load.length; d++) { const [x, y] = World.project([pull.at(d), pull.load[d] / pull.top * pull.tall, pull.z]), g = Math.abs(x - e.clientX); if (g < gap && e.clientY > y - 40 && e.clientY < World.project([0, -.3, pull.z])[1] + 20) { gap = g; best = d; } } return best; };
-cv.addEventListener('pointerdown', e => { const d = near(e); if (d < 0) return; keep(); grab = {d, top: pull.top, base: pull.load[d] / (now().mult[d] ?? 1)}; cv.setPointerCapture(e.pointerId); });
-cv.addEventListener('pointermove', e => { if (!grab || !pull) return; const y = World.unproject(e.clientX, e.clientY, pull.z)[1], want = Math.max(0, y / pull.tall * grab.top); if (grab.base > 1) { now().mult[grab.d] = Math.round(Math.min(2.5, want / grab.base) * 20) / 20; tell(`${full(grab.d)}: load ${Math.round(now().mult[grab.d] * grab.base)}, ${Math.round(now().mult[grab.d] * 100)}% of the plan`); later(); } else tell(`${full(grab.d)} is a day off in this plan.`); });
-cv.addEventListener('pointerup', () => { if (grab) { grab = null; draw(true); } });
+cv.addEventListener('pointerdown', e => { const d = near(e); if (d < 0 || !World.ok) return; grab = {d, edited:false, top: pull.top, base: pull.load[d] / (now().mult[d] ?? 1)}; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => { if (Desk.on || !grab || !pull) return; const y = World.unproject(e.clientX, e.clientY, pull.z)[1], want = Math.max(0, y / pull.tall * grab.top); if (grab.base > 1) { if (!adjustDay(grab.d, want / grab.base, !grab.edited)) return; grab.edited=true; tell(`${full(grab.d)}: load ${Math.round((now().mult[grab.d] ?? 1) * grab.base)}, ${Math.round((now().mult[grab.d] ?? 1) * 100)}% of the plan`); later(); } else tell(`${full(grab.d)} is a day off in this plan.`); });
+for (const event of ['pointerup','pointercancel','lostpointercapture']) cv.addEventListener(event, () => {
+  const changed = grab?.edited;
+  grab = null;
+  if (changed) draw(true);
+});
 const lamp = on => { Kit.lamp(on); draw(true); };
 let sized; addEventListener('resize', () => { clearTimeout(sized); sized = setTimeout(() => draw(true), 120); }); addEventListener('keydown', e => { if (e.key === 'Escape' && !Desk.on && !$('sheet').hidden) ACTS.close(); });
 
