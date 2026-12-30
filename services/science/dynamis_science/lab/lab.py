@@ -35,7 +35,7 @@ from .store import IntegrityError, Workspace, _files, canonical, references, rou
 
 RANGE_MARGIN = 0.15   # tolerated departure from the athlete's observed 7- and 28-day dose range
 MAX_HORIZON = 84
-SOURCES = ("learned.py", "multimodal.py", "inference.py", "domains.py", "advanced.py", "sequential.py", "slopes.py", "data.py", "response.py", "simulate.py", "pool.py", "squad.py", "sheets.py", "analyse.py", "models.py", "joint.py", "search.py", "experiment.py", "question.py", "brief.py", "methods.py", "engines.py", "monitor.py", "availability.py", "comeback.py", "lab.py", "observations.py", "dynamic.py", "saturation.py")
+SOURCES = ("learned.py", "planning.py", "multimodal.py", "inference.py", "domains.py", "advanced.py", "sequential.py", "slopes.py", "data.py", "response.py", "simulate.py", "pool.py", "squad.py", "sheets.py", "analyse.py", "models.py", "joint.py", "search.py", "experiment.py", "question.py", "brief.py", "methods.py", "engines.py", "monitor.py", "availability.py", "comeback.py", "lab.py", "observations.py", "dynamic.py", "saturation.py")
 
 
 class Cancelled(Exception):
@@ -823,8 +823,9 @@ class Lab:
                     baseline=dict(model=twin["gate"]["baseline"], low80=ahead.quantile(0.1).tolist(), median=ahead.quantile(0.5).tolist(),
                                   high80=ahead.quantile(0.9).tolist()),
                     environment=environment())
+        body["precision"] = "canonical-json/1"
         digest = self.store.put("simulation", body, f"simulation/{twin['athlete']}/{twin['metric']}")
-        return dict(digest=digest, **rounded(body))
+        return dict(digest=digest, **json.loads(canonical(body)))
 
     def _design(self, twin, weeks, name="Hold", **kwargs) -> simulate.Plan:
         return simulate.block(name, twin["usual_week"], weeks * 7, date.fromisoformat(twin["now"]).weekday(), **kwargs)
@@ -840,7 +841,8 @@ class Lab:
                                       date.fromisoformat(twin["now"]).weekday(), dict(r.ranges), r.seed)
         body = dict(twin=r.twin, request=r.model_dump(mode="json", exclude={"twin"}), status=status, limits=limits, origin=twin["origin"],
                     unit=twin["unit"], result=result, environment=environment())
-        return dict(digest=self.store.put("sensitivity", body, f"sensitivity/{twin['athlete']}/{twin['metric']}"), **rounded(body))
+        body["precision"] = "canonical-json/1"
+        return dict(digest=self.store.put("sensitivity", body, f"sensitivity/{twin['athlete']}/{twin['metric']}"), **json.loads(canonical(body)))
 
     def _sweep(self, r: Sweep, tick) -> dict:
         twin, draws = self.model(r.twin, r.pool)
@@ -861,7 +863,8 @@ class Lab:
                 result[key] = [[None if o else v for v, o in zip(row, mask)] for row, mask in zip(result[key], result["outside"])]
         body = dict(twin=r.twin, request=r.model_dump(mode="json", exclude={"twin"}), status=status, limits=limits, origin=twin["origin"],
                     unit=twin["unit"], result=result, environment=environment())
-        return dict(digest=self.store.put("sweep", body, f"sweep/{twin['athlete']}/{twin['metric']}"), **rounded(body))
+        body["precision"] = "canonical-json/1"
+        return dict(digest=self.store.put("sweep", body, f"sweep/{twin['athlete']}/{twin['metric']}"), **json.loads(canonical(body)))
 
     def _stress(self, r: Stress, tick) -> dict:
         twin, draws = self.model(r.twin, r.pool)
@@ -872,7 +875,8 @@ class Lab:
         result = simulate.worst_case(draws, _plan(r.scenario), twin["habitual"], r.day or len(r.scenario.dose), r.missed, r.deviation)
         body = dict(twin=r.twin, request=r.model_dump(mode="json", exclude={"twin"}), status=status, limits=limits, origin=twin["origin"],
                     unit=twin["unit"], result=result, environment=environment())
-        return dict(digest=self.store.put("stress", body, f"stress/{twin['athlete']}/{twin['metric']}"), **rounded(body))
+        body["precision"] = "canonical-json/1"
+        return dict(digest=self.store.put("stress", body, f"stress/{twin['athlete']}/{twin['metric']}"), **json.loads(canonical(body)))
 
     # squads -----------------------------------------------------------------------------------
 
@@ -954,7 +958,8 @@ class Lab:
         first = twins[members[0].digest]
         body = dict(twins=sorted(m.digest for m in members), request=r.model_dump(mode="json"), origin=first["origin"], metric=first["metric"], unit=first["unit"],
                     status="EXPLORATORY" if limits else "WITHIN VALIDATED LIMITS", limits=limits, left_out=left_out, result=result, environment=environment())
-        return dict(digest=self.store.put("squad", body, f"squad/{first['metric']}"), **rounded(body))
+        body["precision"] = "canonical-json/1"
+        return dict(digest=self.store.put("squad", body, f"squad/{first['metric']}"), **json.loads(canonical(body)))
 
     def _rank(self, r: Rank, tick) -> dict:
         members, twins, roster = self.members(r.twins, r.pools)
@@ -1007,7 +1012,8 @@ class Lab:
                     status="EXPLORATORY" if limits else "WITHIN VALIDATED LIMITS", limits=limits, left_out=left_out, outcomes=outcomes, combined=combined,
                     withheld=[dict(output="below_usual", reason=squad.BELOW_WITHDRAWN)],
                     meaning="The expected level on that date: not one test result, which also varies by chance, and not match performance. Outcomes are treated as independent, and so are athletes apart from what a squad model shares.", environment=environment())
-        return dict(digest=self.store.put("rank", body, "rank/" + "+".join(metrics)), **rounded(body))
+        body["precision"] = "canonical-json/1"
+        return dict(digest=self.store.put("rank", body, "rank/" + "+".join(metrics)), **json.loads(canonical(body)))
 
     def _group(self, r, need_training: bool, scenarios: list | None = None):
         """The athletes a one-plan question can use, and the parts every such result shares."""
@@ -1025,7 +1031,8 @@ class Lab:
 
     def _keep(self, kind: str, shared: dict, result: dict, meaning: str) -> dict:
         body = shared | dict(result=result, meaning=meaning, environment=environment())
-        return dict(digest=self.store.put(kind, body, f"{kind}/{shared['metric']}"), **rounded(body))
+        body["precision"] = "canonical-json/1"
+        return dict(digest=self.store.put(kind, body, f"{kind}/{shared['metric']}"), **json.loads(canonical(body)))
 
     def _forecast(self, r: Forecast, tick) -> dict:
         members, _, roster, start, shared = self._group(r, False)
@@ -1062,6 +1069,8 @@ class Lab:
                                  "sweep": ("_sweep", Sweep), "stress": ("_stress", Stress)}[kind]
             again = self._without_storing(capability, model(twin=stored["twin"], **stored["request"]), tick)
         ignore = {"digest", "environment", "draws_file", "worker", "earlier_looks", "changed"}
+        if kind in ("simulation", "sweep", "sensitivity", "stress", "squad", "rank", "forecast", "squad_sweep", "session_value") and "precision" not in stored:
+            ignore.add("precision")
         if kind in ("fit_model", "project_model", "search_plans", "twin", "pool"):
             if "precision" not in stored:
                 ignore.add("precision")  # ten-significant-digit history remains a relative comparison
