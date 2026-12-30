@@ -354,3 +354,27 @@ test('Edit numerical ancestors atomically and reject a changed table at the same
   await assert.rejects(revise(plan,0,replacement,()=>{throw Error('Not eligible')}),/Not eligible/);
   assert.deepEqual(plan.steps.map(s=>s.sheet),['old','old','other','old']);
 });
+
+test('Edit a table consumer in place, keeping handoffs and rejecting stale or invalid changes', async()=>{
+  const start=source.indexOf('async function reviseTable(');
+  const end=source.indexOf('\n}',source.indexOf('async function reviseSource(',start))+2;
+  const apply=vm.runInNewContext(source.slice(start,end)+'; reviseTable',{structuredClone,emptyLink:()=>({requires:[],note:'',role:'methodologist'})});
+  const draft={question:'Summarize the group means',steps:[{sheet:'frozen',run:{method:'describe'}}]};
+  const table={source:1,numbers:[2],table:0,columns:{Mean:{type:'number',unit:'N'}},snapshot:JSON.stringify(draft)};
+  const added=await apply(draft,table,{method:'describe',columns:['Mean']},async()=>{});
+  assert.equal(added.steps.length,2);
+  assert.equal(added.steps[1].input.table,2);
+  assert.equal(added.links[1].requires[0],1);
+  added.links[1].note='Check the group scale';
+  const edit={...table,replace:1,snapshot:JSON.stringify(added)};
+  const run={method:'describe',columns:['SD']};
+  const updated=await apply(added,{...edit,columns:{SD:{type:'number',unit:'N'}}},run,async plan=>{
+    assert.equal(plan.steps.length,2);
+    assert.equal(plan.steps[1].input.columns.SD.unit,'N');
+  });
+  assert.equal(updated.steps[1].run.columns[0],'SD');
+  assert.equal(updated.links[1].note,'Check the group scale');
+  await assert.rejects(apply(added,edit,run,async()=>{throw Error('Missing column');}),/Missing column/);
+  assert.equal(JSON.stringify(added),edit.snapshot);
+  await assert.rejects(apply(updated,edit,run,async()=>{}),/workflow changed/);
+});
