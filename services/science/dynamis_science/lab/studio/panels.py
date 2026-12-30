@@ -271,10 +271,19 @@ def panels(lab, body: dict) -> list[Panel]:
             title = "Exploratory positive state" if version == "as-of-positive/1" else "State"
             emit(title + " using readings available then", first, units, "Conditional model", axis=axis, bounds=2)
             emit("Retrospective estimate with delayed readings", first, units, axis=axis, estimate=7)
-        elif method == "registered_curves" and version in {"landmark-supt/1","landmark-supt/2"}:
-            emit("Aligned difference" if run.get("by") else "Aligned mean", first, unit(run["outcome"]),
-                 "Simultaneous", axis="Aligned time " + unit(clock), bounds=2)
-            if version == "landmark-supt/2":
+        elif method == "registered_curves" and version in {
+                "landmark-supt/1", "landmark-supt/2", "landmark-grid/1", "landmark-grid/2"}:
+            gaussian = version.startswith("landmark-grid/")
+            title = "Aligned difference" if run.get("by") else "Aligned mean"
+            axis = "Aligned time " + unit(clock)
+            units = unit(run["outcome"])
+            if gaussian:
+                emit(title, first, units, "Gaussian grid simultaneous", axis=axis, bounds=2)
+            else:
+                emit(title + " (exploratory)", first, units, axis=axis)
+                emit("Multiplier width (coverage unconfirmed)", [[t,hi-lo] for t,_,lo,hi in first],
+                     units, axis=axis)
+            if version.endswith("/2"):
                 emit("Range width from bounded event shifts", [[t,hi-lo] for t,_,lo,hi in tables[3]["rows"]],
                      unit(run["outcome"]), axis="Aligned time " + unit(clock))
         elif method == "interrupted" and version == "segmented-ar1-integrated/1":

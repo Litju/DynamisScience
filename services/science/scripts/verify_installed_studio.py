@@ -211,7 +211,7 @@ def qualify_variants():
             ("timetable", risk_sample(483701), risk_fields, {k:v for k,v in risk_run.items() if k!="method"}),
             ("multifidelity", split_sample(), split_fields, split_options),
             ("registered_curves", curves, {k:sensor_fields[k] for k in curves.columns},
-             dict(outcome="y", landmarks=["p1","p2"], by="g", maximum_gap=.02, draws=1000, landmark_error_bound=.01)),
+             dict(outcome="y", landmarks=["p1","p2"], by="g", maximum_gap=.02, draws=1000, landmark_error_bound=.01, gaussian_grid=True)),
             ("standardize", contrasts(), cf, dict(co, adjustment_graph=GRAPH)),
             ("bayesian_persons", ratio_sample()[0], ratio_fields, ratio_options),
             ("bayesian_persons", people_sample(), person_fields, person_options),
