@@ -809,6 +809,7 @@ class Lab:
         return models.Fitted(panel.cut(), r.exposures, r.trend, r.drift, models.unpack(self.store.get_blob(body["draws_file"]))), panel, body
 
     def _fit_model(self, r: models.FitModel, tick) -> dict:
+        r = type(r).model_validate(r.model_dump(mode="json"))
         source, tests = self.store.get(r.sheet, "sheet"), self.sheet(r.sheet)
         out, arrays = models.run(tests, self.sheet(r.exposure_sheet) if r.exposure_sheet else tests, r, tick)
         origin = source["origin"]
@@ -816,20 +817,25 @@ class Lab:
             origin = "MIXED"
         body = dict(name=r.name, sheet=r.sheet, sheet_name=source["name"], origin=origin, method="model", version=models.VERSION, request=r.model_dump(mode="json"), **out, draws_file=self.store.put_blob(models.pack(arrays)),
                     parents=[d for d in (r.exposure_sheet,) if d], environment=environment())
-        return dict(digest=self.store.put("fit_model", body, f"model/{r.name}"), **rounded(body))
+        body["precision"] = "canonical-json/1"
+        return dict(digest=self.store.put("fit_model", body, f"model/{r.name}"), **json.loads(canonical(body)))
 
     def _project_model(self, r: models.ProjectModel, tick) -> dict:
+        r = type(r).model_validate(r.model_dump(mode="json"))
         fitted, panel, body = self.fitted(r.model)
         out = dict(model=r.model, name=body["name"], origin=body["origin"], method="projection", request=r.model_dump(mode="json"), **models.project(fitted, panel, body, r, tick), environment=environment())
-        return dict(digest=self.store.put("project_model", out, f"projection/{body['name']}"), **rounded(out))
+        out["precision"] = "canonical-json/1"
+        return dict(digest=self.store.put("project_model", out, f"projection/{body['name']}"), **json.loads(canonical(out)))
 
     def _search_plans(self, r: search.SearchPlans, tick) -> dict:
+        r = type(r).model_validate(r.model_dump(mode="json"))
         fitted, panel, body = self.fitted(r.model)
         guards = [(g, *self.fitted(g.model)) for g in r.guards]
         origins = {body["origin"], *(other["origin"] for _, _, _, other in guards)}
         origin = body["origin"] if len(origins) == 1 else "MIXED"
         out = dict(model=r.model, name=body["name"], origin=origin, method="search", version=search.VERSION, request=r.model_dump(mode="json"), **search.search(fitted, panel, body, r, guards, tick), parents=[g.model for g in r.guards], environment=environment())
-        return dict(digest=self.store.put("search_plans", out, f"search/{body['name']}"), **rounded(out))
+        out["precision"] = "canonical-json/1"
+        return dict(digest=self.store.put("search_plans", out, f"search/{body['name']}"), **json.loads(canonical(out)))
 
     def _plan_question(self, r: question.PlanQuestion, tick) -> dict:
         def newest(prefix: str, first: str | None) -> list[dict]:
@@ -1471,6 +1477,11 @@ class Lab:
                                  "sweep": ("_sweep", Sweep), "stress": ("_stress", Stress)}[kind]
             again = self._without_storing(capability, model(twin=stored["twin"], **stored["request"]), tick)
         ignore = {"digest", "environment", "draws_file", "worker", "earlier_looks", "changed"}
+        if kind in ("fit_model", "project_model", "search_plans"):
+            if "precision" not in stored:
+                ignore.add("precision")  # ten-significant-digit history remains a relative comparison
+            elif kind == "fit_model":
+                ignore.discard("draws_file")  # the draw archive feeds subsequent projections
         if kind == "research":
             # The initial synthetic fixture had one participant and no sensitivity option.
             for key, original in (("person", "P00"), ("sensitivity", False), ("impulse_cap", None), ("triple_stress", False)):
