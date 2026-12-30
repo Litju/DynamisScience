@@ -30,6 +30,7 @@ class BayesianPersons(Request):
     prior_mean: float
     prior_mean_sd: Positive
     prior_between_sd: Positive            # scale of a half-normal prior
+    held_out_person_flag: Ref | None = None
     prior_within_sd: Positive             # scale of a half-normal prior
     seed: int = Field(default=1, ge=0, le=2147483647)
 
@@ -211,13 +212,55 @@ def _summary(data, who, y):
     return g[who].to_list(), g["n"].to_numpy().astype(float), g["m"].to_numpy(), g["ss"].to_numpy()
 
 
+def _new_people(fit, held, who, y, train_mean, unit):
+    """Score each unseen person's observed mean once, integrating all grid uncertainty."""
+    from scipy.special import logsumexp
+    ids, counts, observed, _ = _summary(held, who, y)
+    weights, mu = fit["w"], fit["m"]
+    centre = float(weights @ mu)
+    limits, rows = {}, []
+    for person, count, value in zip(ids, counts, observed):
+        scale = np.sqrt(fit["v"] + fit["tau"]**2 + fit["sigma"]**2/count)
+        if count not in limits:
+            limits[count] = [mixture(weights, mu, scale, stats.norm.cdf, q) for q in (.025, .975)]
+        lower, upper = limits[count]
+        score = -float(logsumexp(np.log(weights) + stats.norm.logpdf(value, mu, scale)))
+        pit = float(weights @ stats.norm.cdf(value, mu, scale))
+        rows.append([person, int(count), float(value), centre, lower, upper, score, pit])
+    values = np.array([r[2:] for r in rows])
+    if not np.isfinite(values).all():
+        raise Refusal("Held-out prediction is outside numerical support. Check the units.")
+    return [_table(f"Held-out person means ({unit})", ["Person", "Tests", "Observed", "Predicted",
+                   "Low 95%", "High 95%", "Negative log density", "Predictive CDF"], rows),
+            _table("New persons, weighted equally", ["Persons", "Mean negative log density", "Coverage",
+                   "Model MAE", "Training person mean MAE"],
+                   [[len(rows), float(values[:,4].mean()),
+                     float(np.mean((values[:,0]>=values[:,2]) & (values[:,0]<=values[:,3]))),
+                     float(np.mean(abs(observed-centre))), float(np.mean(abs(observed-train_mean)))]])]
+
+
 def bayesian_persons(s, r, **_):
     from .analyse import _done
 
     y, who = s.number(r.outcome), s.person()
-    used, lost = s.complete(y, who)
+    flag = r.held_out_person_flag
+    held = None
+    if flag is not None:
+        if flag in (who, y) or s.columns.get(flag, {}).get("type") != "integer":
+            raise Refusal("Use a separate integer indicator for held-out persons.")
+        used, lost = s.complete(y, who, flag)
+        if lost or set(used[flag].to_list()) != {0,1}:
+            raise Refusal("Use complete records with 0 for training and 1 for validation.")
+        if used.select(who, flag).unique().height != used[who].n_unique():
+            raise Refusal("Keep each person entirely in one partition.")
+        held = used.filter(pl.col(flag)==1).select(pl.col(who).cast(pl.String), pl.col(y).cast(pl.Float64))
+        if not 2 <= held[who].n_unique() <= 100:
+            raise Refusal("Reserve between 2 and 100 whole persons for this predictive check.")
+        used = used.filter(pl.col(flag)==0)
+    else:
+        used, lost = s.complete(y, who)
     data = used.select(pl.col(who).cast(pl.String), pl.col(y).cast(pl.Float64))
-    if not data[y].is_finite().all():
+    if not data[y].is_finite().all() or (held is not None and not held[y].is_finite().all()):
         raise Refusal("The outcome must be finite.")
     names, n, mean, ss = _summary(data, who, y)
     k = len(n)
@@ -275,11 +318,16 @@ def bayesian_persons(s, r, **_):
         cautions.insert(0, "The observed spread is far from what your priors expect. Check the units and the priors.")
     if max(abs(row[2] / spreads[0][1] - 1) for row in sensitive) > .2:
         cautions.append("The spread between persons depends on its prior: halving or doubling the prior moves it by more than 20%.")
+    validation = []
+    if held is not None:
+        validation = _new_people(fit, held, who, y, float(mean.mean()), unit)
+        cautions.append("Only flag 0 was fitted. Flag 1 scores unseen person means given their test counts. "
+                        "Prespecify the split. Scores share training data and do not establish future performance.")
     return _done(f"Persons differ with an SD of {spreads[0][1]:.3g} {unit}, 95% range {spreads[0][2]:.3g} to {spreads[0][3]:.3g}. One test varies by {spreads[1][1]:.3g} {unit}.",
                  [_table("Group and spread", ["Quantity", "Posterior mean", "Low 95%", "High 95%"], [group, *spreads]),
                   _table(f"Each person ({unit})", ["Person", "Tests", "Own average", "Estimate", "Low 95%", "High 95%"], people),
                   _table(f"Someone new ({unit})", ["Quantity", "Low 95%", "High 95%"], ahead),
-                  _table("Other priors", ["Prior", "Group average", "SD between persons", "Log evidence against yours"], sensitive)],
+                  _table("Other priors", ["Prior", "Group average", "SD between persons", "Log evidence against yours"], sensitive), *validation],
                  lost, cautions, [dict(name="Share of model replications at least as extreme as the data", rows=replicated),
                                   dict(name="Simulation SE of each replication share (1,000 independent draws)",
                                        rows=[[label, float(np.sqrt(p*(1-p)/(draws-1)))] for label,p in replicated]),
