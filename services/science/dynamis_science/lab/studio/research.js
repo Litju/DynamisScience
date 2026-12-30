@@ -92,8 +92,36 @@ const STEPS = variants(START.steps), METHODS = variants(START.methods, 'run');
 // the sheet -------------------------------------------------------------------------------------------
 const RH = 30, PAGE = 200, MOST = 12e6; let HEAD = 92, pages = new Map(), cell = [0, 0];
 const total = () => (sql ? sql.head.length : V?.found ?? 0), rowsHigh = () => Math.min(total() * RH, MOST);
-async function open(d, keep) { recordingView=null; port = null; if (digest !== d) answer=null; digest = d; sql = null; pages = new Map(); V = await post({do: 'ask', capability: 'view_sheet', request: {sheet: d, limit: PAGE}}); pages.set(0, V); name = V.name; if (!keep || !(col in V.columns)) col = Object.keys(V.columns)[0]; cell = [0, 0]; }
-async function want(p) { if (pages.has(p) || sql) return; pages.set(p, null); try { pages.set(p, await post({do: 'ask', capability: 'view_sheet', request: {sheet: digest, offset: p * PAGE, limit: PAGE}})); fill(); } catch (e) { pages.delete(p); tell(e.message); } }
+let opening = 0;
+async function open(d, keep) {
+  const ticket = ++opening;
+  const next = await post({do:'ask', capability:'view_sheet', request:{sheet:d, limit:PAGE}});
+  if (ticket !== opening) throw Error('Another sheet was requested.');
+  if (next.sheet !== d || !next.columns || !Array.isArray(next.head)) throw Error('The requested revision was not returned.');
+  const selected = keep && Object.hasOwn(next.columns,col) ? col : Object.keys(next.columns)[0];
+  recordingView=null; port = null; if (digest !== d) answer=null; digest = d; sql = null; pages = new Map([[0,next]]);
+  V = next; name = V.name; col = selected; cell = [0,0];
+}
+async function want(p) {
+  const cache = pages, sheet = digest;
+  if (cache.has(p) || sql) return;
+  cache.set(p,null);
+  try {
+    const page = await post({do:'ask', capability:'view_sheet', request:{sheet, offset:p*PAGE, limit:PAGE}});
+    if (cache !== pages || sql) { cache.delete(p); return; }
+    if (page.sheet !== sheet || page.found !== V.found || !Array.isArray(page.head))
+      throw Error('The page does not belong to the open sheet.');
+    cache.set(p,page);
+    for (const [key,value] of cache) {
+      if (cache.size <= 8) break;
+      if (value && key !== p) cache.delete(key);
+    }
+    fill();
+  } catch (e) {
+    cache.delete(p);
+    if (cache === pages && !sql) tell(e.message);
+  }
+}
 const row = i => { if (sql) return [i + 1, sql.head[i]]; const p = Math.floor(i / PAGE), g = pages.get(p); if (!g) { want(p); return [null, null]; } const k = i - p * PAGE; return [g.numbers ? g.numbers[k] : i + 1, g.head[k]]; };
 /** How the values of a column are spread: from lowest to highest, or the most common categories first. */
 const shape = (n, h = 30) => { const q = V.quality.columns.find(c => c.name === n); return q?.bins ? micro.bars({v: q.bins, h, tint: () => n === col ? INK[1] : MUTE, label: `Spread of ${n}`}) : ''; };
