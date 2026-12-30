@@ -488,3 +488,14 @@ test('assumed graph identifies selected columns and cannot promote archived resu
   assert.equal(view({...r,withdrawn:true}),'');
   assert.equal(view({method:'standardize'}),'');
 });
+
+test('verification cannot describe missing, damaged or inconsistent stores as intact', () => {
+  const render = vm.runInNewContext(source.slice(source.indexOf('function integrityControls('),source.indexOf('async function ledger('))+'integrityControls', {esc:s=>s.replaceAll('<','&lt;')});
+  const good={sqlite:'ok',files:2,objects:5,missing:[],damaged:[]};
+  assert.match(render(good),/intact at last check/);
+  for (const fault of [{sqlite:'bad'},{missing:['a']},{damaged:['<tag>']}]) {
+    const html=render({...good,...fault});
+    assert.match(html,/integrity check failed/);
+    assert.doesNotMatch(html,/intact|<tag>/);
+  }
+});

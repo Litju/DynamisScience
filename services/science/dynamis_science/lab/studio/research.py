@@ -109,6 +109,8 @@ def cohort(lab, body: dict) -> dict:
 
 def records(lab, body: dict, tick=lambda _: None) -> dict:
     """Inspect the ledger through the same withdrawal filter as other Studio views."""
+    if body.get("action") == "integrity":
+        return lab.store.verify(tick)
     if body.get("action") == "programme":
         return lab.call("programme", body["request"], actor="studio", tick=tick)
     entries = lab.store.history()

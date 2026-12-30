@@ -660,7 +660,7 @@ function workflow(a) {
 const pulse = PulseStudy({post, show, esc, tell, draw, work: (...args) => work(...args), active: () => Desk.on && at === 'pulse'});
 let entries = [], record, checked, comparison;
 /** Stored names and kinds in words: a path becomes parts, an underscore a space. */
-const readable = n => String(n).split('/').filter((x, i, all) => i || all.length < 2 || !/^(analyse|twin|sheet|model|plan)$/.test(x)).map(x => x.replaceAll('_', ' ')).join(' · ').replace(/[A-Z]{2,}(?: [A-Z]{2,})+/g, x => x.toLowerCase()), KIND = k => ({analyse: 'Results', add_sheet: 'Sheets', sheet: 'Sheets', dataset: 'Squad data', fit_model: 'Models', project_model: 'Plans', search_plans: 'Plans found', register_experiment: 'Experiments', analyse_experiment: 'Experiment results', write_brief: 'Briefs', pulse_study: 'Twin studies', twin: 'Digital twins'})[k] || human(String(k));
+const readable = n => String(n).split('/').filter((x, i, all) => i || all.length < 2 || !/^(analyse|twin|sheet|model|plan)$/.test(x)).map(x => x.replaceAll('_', ' ')).join(' · ').replace(/[A-Z]{2,}(?: [A-Z]{2,})+/g, x => x.toLowerCase()), KIND = k => ({squad:'Plan comparison', rank:'Match Day ranking', analyse: 'Results', add_sheet: 'Sheets', sheet: 'Sheets', dataset: 'Squad data', fit_model: 'Models', project_model: 'Plans', search_plans: 'Plans found', register_experiment: 'Experiments', analyse_experiment: 'Experiment results', write_brief: 'Briefs', pulse_study: 'Twin studies', twin: 'Digital twins'})[k] || human(String(k));
 const workflowMethods = new Set(Object.keys(TITLES));
 let editing = null;
 let planDraft = {question:'',steps:[],handoff:''}, planPreview = null;
@@ -987,7 +987,8 @@ function replayReceipt(check) {
   const context=check.same_environment===undefined ? '' :
     (check.same_environment?'Recorded environment matches.':'Recorded environment differs or is incomplete.');
   const delta=check.largest_relative_difference;
-  return `<p role="status"><b>${verdict}</b> ${context}</p>
+  return `<p role="status"><b>${verdict}</b> ${context}
+    ${!strict && check.comparison==='legacy-relative' ? (check.exact_payload?'Compared payload matches exactly.':'Relative comparison only. The payload differs.') : ''}</p>
     ${check.where?`<p>Largest difference at ${esc(check.where)}${Number.isFinite(delta)?' · relative difference '+esc(String(delta)):''}</p>`:''}
     ${check.recorded?`<details><summary>Replay environments</summary><pre>${esc(JSON.stringify({recorded:check.recorded,current:check.current},null,2))}</pre></details>`:''}`;
 }
@@ -1050,7 +1051,21 @@ function sheetRevision(d,other) {
     ${other?.columns?`<p>Compared with ${many(other.rows,'row')} and ${many(Object.keys(other.columns).length,'variable')}.</p>
       ${changes?'<ul>'+changes+'</ul>':'<p>Same variable names, types, roles and units. Values may differ.</p>'}`:''}`;
 }
+let verification = null;
+function integrityControls(result) {
+  const action = '<button class="quiet" data-integrity>Check every file</button>';
+  if (!result) return action;
+  const bad = result.damaged, missing = result.missing;
+  const ok = result.sqlite === 'ok' && !bad.length && !missing.length;
+  const examples = list => list.slice(0,10).map(x=>esc(x)).join(', ');
+  return action+`<div data-check-result role="status"><p>${ok?'Workspace intact at last check.':'Workspace integrity check failed.'}
+    Checked ${result.objects} objects and ${result.files} stored files. SQLite · ${esc(result.sqlite)}</p>
+    ${ok?'':`<p>Damaged · ${bad.length} ${examples(bad)}</p><p>Missing · ${missing.length} ${examples(missing)}</p>
+    <p>Showing up to ten identities per list. Preserve the workspace and check a separate backup before restoring.</p>`}
+    <p class="fine">This checks stored data and references. It cannot confirm scientific validity or the original external files.</p></div>`;
+}
 async function ledger(id) {
+  verification = null;
   archiveSelection=archivePage=savedTwin=null;
   entries = (await post({do:'records'})).entries;
   checked = comparison = null;
@@ -1263,7 +1278,7 @@ const SCREENS = {
       <details><summary>Evidence</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(d,null,2))}</pre></details>
       <div class="row"><button class="quiet" data-at="records">All of History</button></div>`
       : `<h1 class="h1b">Evidence</h1><div class="num">${show(entries.length)}</div><p>saved versions. Nothing is overwritten: a change makes a new version, and any of them can be calculated again.</p>${programmeForm()}`;
-    return {say, stage:true, render:timeline, table:tables.length ? {tables,checks:versionsShown.flatMap(({entry,details})=>(details.checks || []).map(c=>({...c,name:'v'+entry.version+' · '+c.name})))} : null, panel:reportShelf()+`<div id="evidence-index"><label>Find saved evidence<input type="search" data-evidence-search value="${esc(evidenceQuery)}"></label><p role="status"></p>${kinds.map(shelf).join('')}</div>`,
+    return {say, stage:true, render:timeline, table:tables.length ? {tables,checks:versionsShown.flatMap(({entry,details})=>(details.checks || []).map(c=>({...c,name:'v'+entry.version+' · '+c.name})))} : null, panel:integrityControls(verification)+reportShelf()+`<div id="evidence-index"><label>Find saved evidence<input type="search" data-evidence-search value="${esc(evidenceQuery)}"></label><p role="status"></p>${kinds.map(shelf).join('')}</div>`,
       cards:p?.athletes.map(a=>Kit.card({name:esc(a.athlete),foot:show(a.before)+' → '+show(a.after)+' · '+show(a.change)+'%'})).join('')};
   },
   pulse: pulse.screen,
@@ -1565,6 +1580,11 @@ hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt 
   else if (d.reopen) work(async () => { await reopen(d.reopen); at = 'stats'; });
   else if (d.try) askQuestion(d.try, model?.digest);
   else if (d.table) { const t = $('say').querySelector('textarea'); t.setRangeText(d.table, t.selectionStart, t.selectionEnd, 'end'); t.focus(); }
+  else if ('integrity' in d) work(async()=>{
+    verification=null;
+    document.querySelector('[data-check-result]')?.remove();
+    verification=await post({do:'records',action:'integrity'});
+  });
   else if (d.recompute) work(async()=>{checked=await post({do:'records',action:'replay',digest:d.recompute});});
   else if ('fitSheet' in d) { at='models'; making={name}; other=null; draw(); }
   else if (d.at) { mapping = false; at = d.at; making = null; if (at==='records') return work(()=>ledger()); if (at !== 'sheet') file = null; if (at === 'sheet' && sql && digest) sql = null; const last = Object.values(START.models)[0]; if (at === 'pulse') { numbers = !World.ok; pulse.enter(); } else if (at === 'models' && !model && last) work(() => show_model(last[0].digest)); else draw(); } else if (d.col !== undefined) { if (!sql) { col = d.col; draw(); } } else if (d.more) { b.parentElement.querySelector(':scope>.many').insertAdjacentHTML('beforeend', b.previousElementSibling.innerHTML); b.textContent = 'Add another'; }

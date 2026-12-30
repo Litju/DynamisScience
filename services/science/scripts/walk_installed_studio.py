@@ -237,6 +237,12 @@ def scenario_controls(page, address, individual):
     page.locator("#back").click()
     assert page.locator('[data-dial="td"]').input_value() == "7"
     reference.press("Enter")
+    with page.expect_response(lambda r:r.url.endswith("/save")) as published:
+        page.locator("[data-save]").click()
+    saved = published.value.json()
+    assert "refused" not in saved and saved["result"]["timeline"]==initial
+    digest = saved["digest"]
+    page.locator("#tip",has_text="Saved as "+digest[:12]).wait_for()
     match = page.locator('#say [data-go="match"]')
     with page.expect_response(lambda r: r.url.endswith("/look") and
                               r.request.post_data_json["kind"] == "rank") as reply:
@@ -251,7 +257,24 @@ def scenario_controls(page, address, individual):
     page.locator('#rail [data-go="plan"][aria-current=true]').wait_for()
     page.locator("#say[aria-busy=true]").wait_for(state="detached")
     assert page.locator('[data-scope="who"]').input_value() == "one:"+order[1]
-    return dict(twin=twin, ranked=order, opened=order[1], selected=0, reference_volume=.7, comparison_unchanged=True,
+    page.locator('#rail [data-go="records"]').click()
+    page.locator("[data-evidence-search]").fill(digest)
+    page.locator(f'#evidence-index [data-record="{digest}"]').click()
+    page.locator("#say .scope",has_text="Plan comparison").wait_for()
+    def ledger_action(action):
+        return lambda r:(r.url.endswith("/research") and r.request.method=="POST"
+                         and r.request.post_data_json.get("action")==action)
+    with page.expect_response(ledger_action("replay")) as replay:
+        page.locator(f'[data-recompute="{digest}"]').press("Enter")
+    receipt = replay.value.json()
+    assert receipt["replayed"]==digest and receipt["matches"] and receipt["exact_payload"]
+    page.locator("#say",has_text="payload matches exactly").wait_for()
+    with page.expect_response(ledger_action("integrity"),timeout=120000) as check:
+        page.locator("[data-integrity]").press("Enter")
+    verified = check.value.json()
+    assert verified["sqlite"]=="ok" and not verified["missing"] and not verified["damaged"]
+    page.locator("[data-check-result]",has_text="Workspace intact").wait_for()
+    return dict(saved=digest, exact_payload=True, integrity=verified, twin=twin, ranked=order, opened=order[1], selected=0, reference_volume=.7, comparison_unchanged=True,
                 undo=True, repeat_reset=True, equal_plans=True, keyboard_day=day, day_percent=90, restored=True)
 
 
