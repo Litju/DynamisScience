@@ -157,6 +157,35 @@ def qualify_routes(call, report):
                     export_sha256=hashlib.sha256(archive.read_bytes()).hexdigest())
 
 
+def qualify_variants():
+    from installed_cases import source
+    from scripts.qualify_gaps import COLUMNS
+    from test_nn_spectrum import series
+    from test_partitions import observations, OPTIONS as changes
+    from test_recovery_trials import trials, OPTIONS as recovery, FIELDS
+
+    nn = series(.1, 1.27)
+    fields = {key: COLUMNS[key] for key in nn.columns if key != "protocol"}
+    fields["protocol"] = dict(type="category", role="protocol")
+    beats = dict(interval="rr", recording="day", beat="beat", welch_spectrum=True,
+                 stationary_resting_nn_reviewed=True)
+    variants = {}
+    for method, frame, columns, options in (
+            ("heart_variability", nn, fields, beats),
+            ("change_point", observations(), {k: COLUMNS[k] for k in ("t","y")}, changes),
+            ("work_balance", trials(1.35), FIELDS, recovery)):
+        data = base64.b64encode(source(columns, frame.rows())).decode()
+        revision = call(do="file", file=method+".csv", capability="add_sheet", data=data,
+                        request=dict(name="Variant "+method, origin="SYNTHETIC",
+                                     rights="Synthetic", columns=columns))["digest"]
+        saved = publish("analyse", dict(sheet=revision, run=dict(method=method, **options)))
+        opened = call(do="result", digest=saved["digest"])
+        assert len(opened["panels"]["plots"]) >= 2
+        variants[method] = dict(sheet=revision, digest=saved["digest"], tables=len(opened["tables"]))
+    qualify_routes(call, variants)
+    return variants
+
+
 if "--registry" in sys.argv:
     from installed_cases import check_experiment, check_model_plans, verify_registry
 
@@ -167,4 +196,5 @@ if "--registry" in sys.argv:
     assert not unavailable, unavailable
     evidence["cycling"] = check_model_plans(call, publish)
     qualify_routes(call, evidence["registry"])
+    evidence["variants"] = qualify_variants()
 Path(sys.argv[2]).write_text(json.dumps(evidence,indent=2))

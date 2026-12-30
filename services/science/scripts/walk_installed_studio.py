@@ -77,6 +77,33 @@ def reopen_studies(page, evidence):
     return list(studies)
 
 
+def canvas_review(page, digest):
+    page.locator('#rail [data-go="records"]').click()
+    page.locator("[data-evidence-search]").fill(digest)
+    page.locator(f'#evidence-index [data-record="{digest}"]').click()
+    page.locator('[data-wf="fork"]').click()
+    page.locator('[data-wf="choose"][data-index="1"]').click()
+    page.locator('[data-wf-link="1"]').check()
+    page.locator('[data-wf="preview"]').click()
+    freeze = page.locator('[data-wf="freeze"]')
+    freeze.wait_for()
+    page.locator('[data-wf-text="question"]').fill("Does the revised synthetic workflow still agree?")
+    assert not freeze.count()
+    page.locator('[data-wf="review"]').click()
+    page.get_by_role("button", name="Approve reviewed workflow").wait_for()
+    with page.expect_response(lambda response: response.url.endswith("/research") and
+                              response.request.method == "POST" and
+                              response.request.post_data_json.get("do") == "execute_workflow_review") as frozen:
+        freeze.click()
+    body = frozen.value.json()
+    assert body["digest"] != digest
+    assert body["tables"][-2]["rows"][0][0] == 2
+    replay = page.locator(f'[data-recompute="{body["digest"]}"]')
+    replay.click()
+    page.get_by_text("Scientific payload matches exactly", exact=True).wait_for()
+    return dict(parent=digest, fork=body["digest"], invalidated=True, reviewed=True, replayed=True)
+
+
 def walk(folder, evidence):
     address = (folder / "studio-ready.txt").read_text("ascii")
     assert address.startswith("http://127.0.0.1:") and address.endswith("#pulse")
@@ -131,7 +158,9 @@ def walk(folder, evidence):
                 assert "Statistics could not start" not in page.locator("#say").inner_text()
             page.locator('[data-evidence-search]').wait_for()
             reopened = reopen_registry(page, evidence["registry"])
+            evidence["variant_forms"] = reopen_registry(page, evidence["variants"])
             linked = reopen_studies(page, evidence)
+            evidence["canvas_review"] = canvas_review(page, evidence["workflow"])
             from installed_twins import twin_checks
 
             evidence["individual"] = twin_checks(folder, address)
