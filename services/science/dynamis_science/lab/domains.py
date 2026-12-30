@@ -140,9 +140,18 @@ def trace(s, r: Trace, tick):
         raise Refusal("Use seconds or milliseconds with force in N or velocity in m/s.")
     if r.maximum_gap_seconds <= 0:
         raise Refusal("Set a positive maximum gap in seconds.")
-    if s.frame.select(who, trial).n_unique() > 1000:
+    session = "session_id" if "session_id" in s.columns else None
+    group = [who, trial]
+    if session:
+        if session in (who, trial, when, r.outcome):
+            raise Refusal("Use a separate session identifier.")
+        ids = s.frame[session]
+        if ids.null_count() or (ids.cast(pl.String).str.strip_chars() == "").any():
+            raise Refusal("Complete the session identifiers before analysis.")
+        group.insert(1, session)
+    if s.frame.select(group).n_unique() > 1000:
         raise Refusal("Summarize at most 1,000 processed windows at once.")
-    windows = s.frame.partition_by(who, trial, maintain_order=True)
+    windows = s.frame.partition_by(group, maintain_order=True)
     rows, bounds = [], set()
     for i, g in enumerate(windows):
         # Input order is acquisition order. Do not sort away clock resets.
@@ -152,12 +161,14 @@ def trace(s, r: Trace, tick):
                              maximum_gap=float(np.nextafter(r.maximum_gap_seconds, np.inf)))
         person, key = str(g[who][0]), str(g[trial][0])
         s.providers[-1].update(person=person, trial=key)
+        if session:
+            s.providers[-1]["session"] = str(g[session][0])
         bounds.add((seconds[0], seconds[-1]))
-        rows.append([person, key, result["n"], float(seconds[0]), float(seconds[-1]),
+        rows.append([*[str(g[k][0]) for k in group], result["n"], float(seconds[0]), float(seconds[-1]),
                      result["sample_mean"], result["time_mean"], result["time_rms"], result["time_integral"]])
         tick((i + 1) / len(windows))
     integral = "Impulse (N s)" if unit == "N" else "Signed displacement (m)"
-    result = table(s.label(r.outcome), ["Person", "Trial", "Samples", "Start (s)", "End (s)", "Sample mean",
+    result = table(s.label(r.outcome), ["Person", *(["Session"] if session else []), "Trial", "Samples", "Start (s)", "End (s)", "Sample mean",
                                         "Time mean", "Time RMS", integral], rows)
     cautions = ["Piecewise-linear interpolation within each window. No filtering, baseline correction or extrapolation.",
                 "Samples within a trace are dependent. No independent-person interval is inferred."]

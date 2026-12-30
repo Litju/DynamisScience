@@ -69,3 +69,15 @@ def test_irregular_linear_ramp_uses_elapsed_time(unit):
             calculate(bad, specs(unit, "ms"), **args)
     with pytest.raises(Refusal, match="gap"):
         calculate(data, specs(unit, "ms"), method="trace", maximum_gap_seconds=1)
+
+
+@pytest.mark.parametrize("start", [0, 3])
+def test_trace_repeated_trial_in_two_sessions(start):
+    data = pl.DataFrame(dict(person=["007"]*4, session_id=["01","01","02","02"], trial=[1]*4,
+                             t=[0,1,start,start+1], protocol=["v1"]*4, value=[2,4,10,14]))
+    columns = specs("N", "s") | dict(session_id=dict(type="category", role="note", unit=None))
+    out = calculate(data, columns, method="trace", maximum_gap_seconds=1.1)
+    rows = out["tables"][0]["rows"]
+    assert [r[:3] for r in rows] == [["007","01","1"], ["007","02","1"]]
+    assert [r[-1] for r in rows] == pytest.approx([3, 12])
+    assert [p["session"] for p in out["providers"]] == ["01","02"]
