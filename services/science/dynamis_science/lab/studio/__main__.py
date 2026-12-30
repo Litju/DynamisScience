@@ -192,6 +192,10 @@ class Studio:
                     self._proposal = None
                     reviewed = True
                 return research.pulse(self.lab, body, tick, reviewed=reviewed)
+            if task == "design":
+                return research.design(self.lab, body, tick)
+            if task == "cohort":
+                return research.cohort(self.lab, body)
             if task == "start":
                 return research.start(self.lab)
             if task == "result":

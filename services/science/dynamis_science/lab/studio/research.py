@@ -52,6 +52,31 @@ def start(lab) -> dict:
                 register=experiment.RegisterExperiment.model_json_schema(), judge=experiment.AnalyseExperiment.model_json_schema(), fit=models.FitModel.model_json_schema(), project=models.ProjectModel.model_json_schema(), search=search.SearchPlans.model_json_schema(), steps=TypeAdapter(sheets.Step).json_schema(), methods=analyse.Analyse.model_json_schema(), titles=extensions.TITLES, units=sorted(sheets.QUANTITY), engines=engines.status())
 
 
+def design(lab, body: dict, tick=lambda _: None) -> dict:
+    """Preview the registered planning calculation without disclosing a draw."""
+    preview = lab.look("register_experiment", body["request"], tick)
+    return dict(request=preview["request"], reading=preview["reading"], analysis=preview["analysis"],
+                cautions=preview["cautions"], power=preview["power"], half_width=preview["half_width"],
+                curve=preview["tables"][1])
+
+
+def cohort(lab, body: dict) -> dict:
+    frame, columns = lab.sheet(body["sheet"])
+    names = [name for name, meta in columns.items() if meta.get("role") == "subject"]
+    if len(names) != 1:
+        raise Refusal("Assign one subject column before selecting participants.")
+    identities = frame[names[0]]
+    if identities.null_count():
+        raise Refusal("Resolve missing participant identities first.")
+    people = identities.unique(maintain_order=True)
+    if not 1 <= len(people) <= 500:
+        raise Refusal("Select a cohort of 1 to 500 people using a sheet filter.")
+    persons = [str(x) for x in people]
+    if any(not x or x.strip() != x or "," in x or "\n" in x or "\r" in x for x in persons):
+        raise Refusal("Use stable, single-line identifiers without commas or outer whitespace.")
+    return dict(sheet=body["sheet"], persons=persons)
+
+
 def records(lab, body: dict, tick=lambda _: None) -> dict:
     """Inspect the ledger through the same withdrawal filter as other Studio views."""
     if body.get("action") == "programme":
