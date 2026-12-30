@@ -1,0 +1,77 @@
+"""Bounded data-sheet adapters for the versioned DynamisStats research registry."""
+from typing import Literal
+
+from pydantic import Field
+
+from .response import Refusal
+from .sheets import Ref
+from .squad import Request
+
+
+class Agreement(Request):
+    """Compare two readings taken together at each visit. Differences are second minus first."""
+    method: Literal["paired_agreement"] = "paired_agreement"
+    first_reading: Ref
+    second_reading: Ref
+    visit: Ref
+
+
+class Synthesis(Request):
+    """Combine independent estimates with known standard errors. Prespecify heterogeneity in outcome units."""
+    method: Literal["synthesis"] = "synthesis"
+    study: Ref
+    estimate: Ref
+    standard_error: Ref
+    heterogeneity: float = Field(default=0, ge=0, le=1e12)
+    independent_studies: bool = False
+
+
+def inputs(sheet, keys, measures, limit):
+    names = [*keys, *measures]
+    if len(names) != len(set(names)) or not set(names) <= sheet.columns.keys():
+        raise Refusal("Choose distinct existing columns.")
+    if len(sheet.frame) > limit:
+        raise Refusal(f"This calculation accepts up to {limit} rows.")
+    units = {sheet.columns[sheet.number(c)]["unit"] for c in measures}
+    if len(units) != 1 or not all(units):
+        raise Refusal("Declare matching units before analysis.")
+    used, omitted = sheet.complete(*names)
+    if omitted:
+        raise Refusal("Incomplete rows. Resolve missingness before analysis.")
+    return used, units.pop()
+
+
+def report(reading, tables, cautions, **details):
+    return dict(reading=reading, tables=[dict(title=name, head=head, rows=rows) for name, head, rows in tables],
+                left_out=0, checks=[], cautions=cautions, figure=None, status="EXPLORATORY", **details)
+
+
+def agreement(s, r, **_):
+    data, unit = inputs(s, [s.person(), r.visit], [r.first_reading, r.second_reading], 50000)
+    rows = [(str(person), str(visit), a, b) for person, visit, a, b in data.iter_rows()]
+    result = s.statistic("research.paired_agreement", [unit], rows, policy="balanced-pairs/v1")
+    return report(f"Average paired difference {result['bias']:.4g} {unit} across {result['people']} people.",
+                  [(f"Second minus first ({unit})", ["Bias", "Low 95% CI", "High 95% CI", "Lower limit", "Upper limit"],
+                    [[result["bias"], *result["bias_ci"], *result["limits"]]]),
+                   ("Variance components", ["People", "Visits", "Within", "Between"],
+                    [[result[k] for k in ("people", "visits", "within", "between")]])],
+                  ["Assumes independent people, exchangeable normal errors and constant bias and scatter.",
+                   "Limits describe single paired differences. They are estimates without confidence bands."])
+
+
+def synthesis(s, r, **_):
+    if not r.independent_studies:
+        raise Refusal("Confirm independent studies after checking samples for overlap.")
+    data, unit = inputs(s, [r.study], [r.estimate, r.standard_error], 4096)
+    rows = [(str(key), y, se) for key, y, se in data.iter_rows()]
+    fit = s.statistic("research.synthesis", [unit], rows, heterogeneity=r.heterogeneity, policy="known-tau/v1")
+    return report(f"Combined estimate {fit['estimate']:.4g} {unit} across {len(rows)} studies.",
+                  [(f"Normal synthesis ({unit})", ["Estimate", "SE", "Low 95%", "High 95%", "New true effect low", "High"],
+                    [[fit["estimate"], fit["se"], *fit["interval"], *fit["true_effect95"]]]),
+                   ("Heterogeneity", ["Prespecified SD", "Residual Q", "Degrees of freedom"],
+                    [[fit["tau"], fit["residual_q"], fit["df"]]])],
+                  ["Assumes independent estimates, known standard errors and fixed heterogeneity.",
+                   "The prediction interval excludes sampling error in a new study. Assess study bias separately."])
+
+
+METHODS = dict(paired_agreement=agreement, synthesis=synthesis)

@@ -17,7 +17,7 @@ from dynamis_stats.descriptive import MAX_VALUES as STATS_SAMPLE_LIMIT
 from pydantic import Field
 from scipy import stats
 
-from . import domains, methods
+from . import advanced, domains, extensions, methods
 from .response import Refusal
 from .sheets import QUANTITY, UNITS, Ref, one_protocol, role
 from .squad import Request
@@ -136,7 +136,7 @@ class Respond(Request):
 class Analyse(Request):
     """Run one statistical method on a sheet and keep the result with the sheet revision it came from."""
     sheet: str
-    run: Annotated[Describe | Count | Relate | Compare | Adjust | Place | Regress | Mixed | Reliability | Reduce | Trend | Capacity | Respond | domains.Visits | domains.Trace, Field(discriminator="method")]
+    run: Annotated[extensions.REQUESTS | advanced.Agreement | advanced.Synthesis | Describe | Count | Relate | Compare | Adjust | Place | Regress | Mixed | Reliability | Reduce | Trend | Capacity | Respond | domains.Visits | domains.Trace, Field(discriminator="method")]
 
 
 # shared ----------------------------------------------------------------------------------------------
@@ -147,9 +147,27 @@ class Sheet:
 
         self.providers = []
 
-    def statistic(self, method, units, *, policy="default/v1", optional_interval=False, **inputs):
+    def statistic(self, method, units, rows=None, *, policy="default/v1", optional_interval=False, **inputs):
         reference = dict(schema_version=SCHEMA_VERSION, method=method, method_version="1.0.0",
                          policy=policy, units=units)
+        if method.startswith("research."):
+            # Opt-in methods are not stable result-3 contracts. Keep their own registry and evidence.
+            from dynamis_stats.canonical import digest
+            from dynamis_stats.research import RESEARCH
+            try:
+                value = RESEARCH.bind(reference)(rows, **inputs)
+                evidence = dict(provider="dynamis-stats", version=REVISION, reference=reference,
+                                kernel=RESEARCH.resolve(reference).kernel, inputs=len(rows),
+                                catalogue_sha256=RESEARCH.catalogue()["catalogue_sha256"],
+                                status="experimental", empirical="not_established",
+                                request_sha256=digest(dict(reference=reference, rows=rows, options=inputs)),
+                                result_sha256=digest(value))
+            except (TypeError, ValueError, ImportError, OverflowError) as error:
+                raise Refusal(f"{method}: {error}") from error
+            self.providers.append(evidence)
+            return value
+        if rows is not None:
+            raise Refusal("Stable methods require named contract inputs.")
         request = dict(schema_version=REQUEST_SCHEMA, reference=reference, inputs=inputs)
         envelope = evaluate(request)
         self.providers.append(dict(provider="dynamis-stats", version=REVISION, reference=reference,
@@ -923,7 +941,7 @@ def respond(s: Sheet, r: Respond, tick=lambda f: None) -> dict:
     return joint.run(s, r, tick)
 
 
-RUN = dict(trace=domains.trace, visits=domains.visits, respond=respond, capacity=capacity, describe=describe, count=count, relate=relate, compare=compare, adjust=adjust, place=place, regress=regress, mixed=mixed, reliability=reliability, reduce=reduce, trend=trend)
+RUN = dict(**extensions.METHODS, **advanced.METHODS, trace=domains.trace, visits=domains.visits, respond=respond, capacity=capacity, describe=describe, count=count, relate=relate, compare=compare, adjust=adjust, place=place, regress=regress, mixed=mixed, reliability=reliability, reduce=reduce, trend=trend)
 
 
 def run(frame: pl.DataFrame, columns: dict[str, dict], request, tick=lambda f: None) -> dict:
