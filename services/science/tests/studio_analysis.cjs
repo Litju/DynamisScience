@@ -86,7 +86,7 @@ const {shapeOf, lead, read: request, group} = vm.runInNewContext([
   source.slice(source.indexOf('function lead('),source.indexOf('const hero =')),
   source.slice(source.indexOf('const group ='),source.indexOf('const variants =')),
   '({shapeOf, lead, read, group})'
-].join('\n'), {START:{units:['cm']}, field: k=>`<i>${k}</i>`});
+].join('\n'), {document:{addEventListener(){}}, START:{units:['cm']}, field: k=>`<i>${k}</i>`});
 const table = (head, rows, title = 'Size (cm)') => ({method:'other', tables:[{head, rows, title}]});
 
 test('Only an explicit provider projection authorizes estimates and bounds',()=>{
