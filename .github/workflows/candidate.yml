@@ -55,6 +55,7 @@ jobs:
             ${{ runner.temp }}/ds-rehearsal/*/rehearsal.json
             ${{ runner.temp }}/ds-rehearsal/*/build-hashes.json
             ${{ runner.temp }}/ds-rehearsal/*/upgrade.json
+            ${{ runner.temp }}/ds-rehearsal/*/windows.cdx.json
             ${{ runner.temp }}/ds-rehearsal/resources.json
           if-no-files-found: error
           retention-days: 7

@@ -54,6 +54,9 @@ function Invoke-CandidateProcess([string]$Label, [string]$Program, [string[]]$Pa
 $settings = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", ('/DIR="{0}"' -f $install))
 Invoke-CandidateProcess "clean-install" $package.installer $settings
 if ((Get-FileHash -LiteralPath $exe).Hash -ne $package.executable_sha256) { throw "Installed binary mismatch" }
+& $python -B "$PSScriptRoot/windows_inventory.py" ($receipt[0].FullName) $install "$root/windows.cdx.json"
+if ($LASTEXITCODE) { throw "Installed inventory verification failed" }
+$paths.inventory_sha256 = (Get-FileHash -LiteralPath "$root/windows.cdx.json").Hash
 foreach ($phase in @("cold", "warm")) {
     $workspace = Join-Path $root "$phase-studio"
     $timer = [Diagnostics.Stopwatch]::StartNew()

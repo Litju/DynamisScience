@@ -1,5 +1,16 @@
 # Milestone B acceptance matrix
 
+## Studio migration
+
+The counts below describe historical engineering receipts. They do not certify installed Studio interactions. See [the per-test register](studio-parity.tsv) for all 166 removed test functions from f81f855 to d868928. Destinations indicate where to check behavior. A file-level pointer is a starting point only.
+
+* `same-body` means the Python test definition survived unchanged by AST comparison. Fixtures and installed application behavior still require verification.
+* `service-only` identifies the frozen-report replacement checked against historical bytes and the active revision.
+* `verify-interaction` remains open for a corresponding Studio journey and assertion review.
+* `owner-review` flags implementation-specific behavior for an explicit decision. No retirement is approved by this list.
+
+## Historical coverage
+
 One row for each of the 58 open issues. File names are under `services/science/dynamis_science`, checks under `services/science/tests/test_*`.
 
 | Standing | Issues | Meaning |
@@ -18,7 +29,7 @@ No row says that a method is validated on athletes, that a person has reviewed i
 | Issue | PR | Subject | Where it is | Checks | Standing | Still needed |
 |---|---|---|---|---|---|---|
 | RES-966 | 12 | M0 architecture gate | lab/engines.py, lab/store.py, data_root.py | lab_engines, lab_workspace, storage_isolation | Built and tested | Independent architecture review |
-| RES-1026 | 13 | Below-usual probability | lab/squad.py BELOW_WITHDRAWN, lab/lab.py withdrawn_from | lab_squad (refusal, old record, export, replay), lab_ui; qualify_below.py | Withdrawn | None. It stays withdrawn; no repair met the preset standard |
+| RES-1026 | 13 | Below-usual probability | lab/squad.py BELOW_WITHDRAWN, lab/lab.py withdrawn_from | lab_squad (refusal, old record, export, replay), lab_studio (see parity register for UI gaps), qualify_below.py | Withdrawn | None. It stays withdrawn; no repair met the preset standard |
 | RES-1032 | 13 | Capability registry and workers | lab/lab.py, lab/methods.py, lab/engines.py | lab_engines (cancel, time limit, memory limit, crash, wrong or missing output, malformed job) | Built and tested | Independent review |
 | RES-1033 | 13 | One engine for preview and saved result | lab/lab.py, lab/extensions.py, studio/research.js | extension_routes, lab_studio, studio_study, studio_fallback.cjs | Built and tested | Independent review |
 | RES-1034 | 13 | Julia and R workers on Windows | lab/engines.py, lab/workers/ | lab_engines; qualification-workers.json | Built and tested | A disconnected clean PC |
@@ -60,10 +71,10 @@ No row says that a method is validated on athletes, that a person has reviewed i
 | RES-999 | 17 | Owner and practitioner walkthrough | installed Studio | none can replace it | Waits for the owner | The walkthrough itself |
 | RES-1024 | 17 | One scientific Studio | lab/studio/ | lab_studio, studio_study, studio_entry | Built and tested: the owner agreed and the old desktop is removed | Owner accepts the finished Studio |
 | RES-1035 | 17 | Agent execution and evidence | lab/question.py, lab/lab.py | lab_question, research_workflow, studio_study | Built and tested | Independent review |
-| RES-587 | 18 | Real data and qualification | admission.py, ingest_real.py, realanalysis.py | real_admission, desktop (private snapshots) | Waits for people or data | Rights-cleared longitudinal data and a reviewer |
+| RES-587 | 18 | Real data and qualification | admission.py, ingest_real.py, realanalysis.py | real_admission, service (see parity register for historical tests) | Waits for people or data | Rights-cleared longitudinal data and a reviewer |
 | RES-589 | 18 | Local security and recovery | data_root.py, storage_isolation, lab/engines.py | storage_isolation, storage_isolation_probe, sqlite_recovery, lab_engines | Built and tested | Independent security review |
 | RES-977 | 18 | Owner acceptance | all | none can replace it | Waits for the owner | Owner only |
-| RES-1000 | 18 | Earlier work and records preserved | lab/lab.py replay, desktop/ | persistent_workspace, sqlite_recovery, lab_model_history, integrity_636 | Built and tested | Rehearsal on a copy of the owner's workspace, if wanted |
+| RES-1000 | 18 | Earlier work and records preserved | lab/lab.py replay, lab/studio/archive.py | persistent_workspace, sqlite_recovery, lab_model_history, integrity_636, randomized_onset, studio_parity | Built and tested | Rehearsal on a copy of the owner's workspace, if wanted |
 | RES-1001 | 18 | Installed Windows app | scripts/build_windows.ps1, scripts/rehearse_candidate.ps1 | installer rehearsal under a test identity | Built and tested | A clean disconnected PC with an earlier version |
 | RES-1074 | 18 | V1 closeout | PRs 12 to 18 | hosted regression of each head | Waits for the owner | Review and merge permission |
 | RES-1076 | 20 | Method foundation | packages/dynamis-stats, lab/general.py, lab/advanced.py, lab/estimation.py | general_inference, advanced_sheet; general-protocol.md, gaps; gaps-protocol.md | Built, tested on synthetic truth | Independent review |
@@ -72,6 +83,6 @@ No row says that a method is validated on athletes, that a person has reviewed i
 | RES-1079 | 23 | Dynamic twins | lab/learned.py, lab/dynamic.py, lab/saturation.py | learned_twin, saturation, cohort_forecast; learned-protocol.md | Built, tested on synthetic truth | Real athletes; no continuous-time or neural model. Not built: nonlinear filters |
 | RES-1080 | 24 | Coupled scenarios | lab/planning.py, lab/simulate.py | planning, measurement_value; planning-protocol.md | Built, tested on synthetic truth | No mechanical solver is claimed; reviewer. Not built: a trained stand-in for a solver |
 | RES-1081 | 25 | Studio workflows | lab/lab.py TableStep, studio/research.js | table_ports, extension_routes, result_ports, studio_analysis.cjs | Built and tested | Independent usability check. A saved workflow is recalculated as a whole, not only the changed steps |
-| RES-1082 | 26 | Integrated qualification | scripts/, docs/lab/ | this folder; hosted regression; installer rehearsal | Built and tested | Clean PC, reviewers, owner. Not built: a formal parts list (SBOM) and a code signature |
+| RES-1082 | 26 | Integrated qualification | scripts/, docs/lab/ | this folder; hosted regression; installer rehearsal | Built and tested | Clean PC, reviewers, owner. Hosted rehearsal checks installed payload and emits windows.cdx.json. Signing remains open |
 | RES-1075 | all | V2 coordination | all of 20 to 26 | this matrix | Waits for the owner | Follows the issues above |
 | RES-1083 | all | Campaign controller | all | this matrix | Waits for the owner | Stays open until the outside gates close |
