@@ -1129,6 +1129,8 @@ class Lab:
             if digest not in kinds:
                 raise Refusal(f"No object {digest[:12]} in this workspace.")
             chain[digest] = self.store.get(digest)
+            if archived_forecast(chain[digest]):
+                raise Refusal(ARCHIVED_FORECAST)
             if chain[digest].get("origin") == "UNSTATED":
                 raise Refusal("Unstated origin is quarantined. Re-admit with permission.")
             if kinds[digest] in ("sheet", "dataset"):
@@ -1204,6 +1206,17 @@ def _source_rights(origin: str, supplied: str) -> str:
     if origin == "EMPIRICAL" and (not rights or rights.casefold() in {"not stated", "unknown", "none", "null", "n/a", "unspecified"}):
         raise Refusal("Describe the permission, agreement, or licence for using this measured data.")
     return rights or "Not stated"
+
+
+def archived_forecast(body: dict) -> bool:
+    """Version one evaluated support using exposures unavailable at the forecast origin."""
+    return any(node.get("method") == "learned_twin" and node.get("model_version") == "learned-state-space/1"
+               for node in [body, *body.get("nodes", [])] if isinstance(node, dict))
+
+
+ARCHIVED_FORECAST = ("Archived forecast. The historical check used later exposure information. "
+                     "Its support labels cannot establish prospective performance. "
+                     "Recompute with the current method before citing or exporting.")
 
 
 def presentation(body: dict) -> dict:
