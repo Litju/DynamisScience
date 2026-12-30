@@ -71,3 +71,33 @@ def test_filter_against_batch_gaussian_conditioning():
     for cutoff in (0, 7):
         with pytest.raises(ValueError):
             filter_twin(rows[:1], "P00", cutoff)
+
+
+def test_pulse_tail_against_exact_normal_law():
+    from dynamis_science.lab.mechanics import compare
+    from dynamis_science.lab.dynamic import filter_twin
+    from dynamis_science.lab.observations import fixture
+    twin = filter_twin(fixture(45), "P00", 15)
+    result = compare(twin, 3, 20, n=5000)
+    p = twin["forecast"]["force"]
+    assert result["pulse"]["impulse_ns"] == pytest.approx(p["mean"]*.4/math.pi, rel=.0001)
+    assert result["max_tail_count"] == 3
+    # Var(sum) = 3v + 6 rho v. Standard normal lowest decile mean is -1.75498.
+    exact = .4/math.pi*(3*p["mean"] - 1.754983319*(6*p["variance"])**.5)
+    assert abs(result["confirmation"]["lower_tail_ns"] - exact) < .6
+    with pytest.raises(ValueError):
+        compare(twin, 0, 2)
+
+
+def test_tail_sensitivity_fixed_design_and_independent_quadrature():
+    from scipy.integrate import quad
+    from scipy.stats import norm
+    from dynamis_science.lab.mechanics import tail_sensitivity
+
+    values = tail_sensitivity(600., 12., 4, .25)
+    assert [v["correlation"] for v in values] == [0., .25, 1.]
+    for row, variance in zip(values, [4, 7, 16], strict=True):
+        integral = quad(lambda z: (2400 + 12*math.sqrt(variance)*z)*norm.pdf(z),
+                        -math.inf, norm.ppf(.1))[0]
+        assert row["lower_tail_ns"] == pytest.approx(4*integral/math.pi, rel=1e-10)
+    assert len(tail_sensitivity(600., 12., 1, 1.)) == 2
