@@ -1,4 +1,5 @@
 """Only manufactured files and owned child processes. No private data in failure tests."""
+import ast
 import json
 import os
 import subprocess
@@ -38,7 +39,17 @@ def test_governance_and_register():
     for key, count in dict(issues=58, methods=57, variants=13, operations=41, interactions=179,
                            journeys=8, workspaces=9).items():
         assert len(registry[key]) == count
-    assert len({row["id"] for row in registry["issues"]}) == 58
+    for key in ("issues", "methods", "operations"):
+        assert len({row["id"] for row in registry[key]}) == len(registry[key])
+    current = {line.split("\t")[1]: line.split()[2] for line in
+               subprocess.check_output(["git", "ls-tree", "-r", "HEAD"], cwd=root, encoding="utf8").splitlines()}
+    for path, blob in registry["blobs"].items():
+        assert current[path] == blob, "Reconcile register against " + path
+    for row in registry["methods"]:
+        module = ast.parse((root/row["path"]).read_text(encoding="utf8"))
+        names = {f.name: f.lineno for f in module.body if hasattr(f, "name")}
+        assert names[row["request"]] == row["classLine"]
+        assert names[row["provider"].split(".")[-1]] == row["handlerLine"]
 
 
 @pytest.mark.parametrize("xml", ["<testsuite/>", "<testsuite><testcase><skipped/></testcase></testsuite>",
