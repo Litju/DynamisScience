@@ -179,7 +179,7 @@ def qualify_variants():
     from scripts.qualify_gaps import COLUMNS
     from test_schedule_risk import sample as risk_sample, RUN as risk_run, FIELDS as risk_fields
     from test_positive_hierarchy import sample as ratio_sample, OPTIONS as ratio_options, FIELDS as ratio_fields
-    from test_split_reference import sample as split_sample, FIELDS as split_fields, OPTIONS as split_options
+    from test_refinement import fixture as split_sample, FIELDS3 as split_fields, OPTIONS3 as split_options
     from test_adjustment_graph import sample as contrasts, FIELDS as cf, OPTIONS as co, GRAPH
     from test_mi_delta import sample, OPTIONS as delta
     from test_positive_filter import sample as sensors, OPTIONS as positive
