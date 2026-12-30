@@ -1,0 +1,3 @@
+# Bounded landmark timing study
+
+Before execution use seeds 378100 to 378131, 12 independent traces per arm, two interior markers, Gaussian shape variation scales 1 and 1.5. Independently perturb each marker uniformly within 0.01 seconds. Keep the original target clock and sampled curves fixed. At each displayed grid point verify the realized second-minus-first mean against the published extrema using forward mapping of sample times with inserted breakpoints at shifted markers and scalar interpolation. Require all comparisons within 1e-10 N. Also test sharpness on triangular traces with an interior peak and reject overlapping timing boxes. This checks deterministic sensitivity only. No coverage or population claim follows.
