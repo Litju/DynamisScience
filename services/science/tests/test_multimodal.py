@@ -44,6 +44,17 @@ def test_curves_report_timing_and_refuse_disordered_events():
         ask(frame, landmarks=["p1", "p2"], **run | dict(maximum_gap=.001))
 
 
+def test_registration_refuses_stitched_sessions_even_with_increasing_clocks():
+    from dynamis_science.lab import analyse
+    from scripts.qualify_multimodal import COLUMNS, CAT
+    frame = traces(np.random.default_rng(3), [("A", 1.)]*12).with_columns(
+        trial_id=pl.lit("003"), session_id=pl.when(pl.col("t")<.4).then(pl.lit("01")).otherwise(pl.lit("02")))
+    fields = COLUMNS | dict(trial_id=CAT | dict(role="trial"), session_id=CAT)
+    run = dict(method="registered_curves", outcome="y", landmarks=["p1","p2"], maximum_gap=.02, draws=1000)
+    with pytest.raises(Refusal, match="one acquisition"):
+        analyse.run(frame, {key: fields[key] for key in frame.columns}, analyse.Analyse(sheet="s", run=run).run)
+
+
 def sensors():
     rng = np.random.default_rng(3)
     rows = [("P", float(t), float(t) + (0 if c == "a" else 2.5), c, 50 + rng.normal(0, 1), 1. + (c == "b"), "ok") for t in range(8) for c in "ab"]

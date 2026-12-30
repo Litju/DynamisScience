@@ -75,7 +75,14 @@ def band(groups, draws, rng):
     if (se <= 1e-12 * max(1., np.abs(centre).max())).any():
         raise Refusal("Everybody has the same value somewhere on the curve, so a band for the whole curve has no width there.")
     df = float((se ** 4 / sum(p ** 2 / (len(g) - 1) for p, g in zip(pieces, groups))).min())
-    noise = sum(rng.normal(size=(draws, len(p))) @ (p / se) for p in parts)
+    # Keep the same stream order by drawing all batches of one group before the next.
+    noise = np.zeros((draws, len(se)))
+    for part in parts:
+        batch = max(1, 1_000_000 // len(part))
+        scaled = part/se
+        for start in range(0, draws, batch):
+            chunk = noise[start:start+batch]
+            chunk += rng.normal(size=(len(chunk), len(part))) @ scaled
     top = np.abs(noise).max(1) / np.sqrt(rng.chisquare(df, draws) / df)
     limit = float(np.quantile(top, .95, method="higher"))
     return centre, centre - limit * se, centre + limit * se, limit, df
@@ -94,7 +101,18 @@ def registered_curves(s, r, **_):
         raise Refusal("Use each column once.")
     if any(s.columns[c]["unit"] != s.columns[s.time]["unit"] for c in marks):
         raise Refusal("Event times need the same unit as the time column.")
+    identity = [key for key, field in s.columns.items()
+                if key in ("session_id", "trial_id") or field.get("role") == "trial"]
+    if identity:
+        for key in identity:
+            ids = s.frame[key]
+            if ids.null_count() or (ids.cast(pl.String).str.strip_chars() == "").any():
+                raise Refusal("Supply complete acquisition identifiers before curve registration.")
+        if s.frame.select(who, *identity).n_unique() != s.frame[who].n_unique():
+            raise Refusal("Keep one acquisition per person before curve registration.")
     used, lost = s.complete(*names)
+    if used.is_empty():
+        raise Refusal("No complete measurements for registration.")
     if len(used) > 200000:
         raise Refusal("At most 200,000 samples.")
     used = used.sort(who, s.time)

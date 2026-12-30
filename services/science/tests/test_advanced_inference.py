@@ -65,6 +65,24 @@ def test_hierarchy_matches_brute_force_integration_of_the_full_covariance():
     assert e[0] ** 2 == pytest.approx(225 + tau0 ** 2 - k @ np.linalg.solve(K, k), rel=1e-9)
 
 
+def test_joint_replications_against_dense_conditioning():
+    # Independent check via conditioning the two latent levels on all three noisy readings.
+    n = np.array([1,2])
+    owner = np.array([0,1,1])
+    y = np.array([2.,-1.,1.])
+    mean = np.array([2.,0.])
+    latent = np.full((2,2), 9.) + np.eye(2)
+    design = np.eye(2)[owner]
+    weight = np.linalg.solve(design @ latent @ design.T + 4*np.eye(3), design @ latent)
+    target = latent-latent @ design.T @ weight
+    variance = 1/(1/9 + np.sum(1/(1+4/n)))
+    centre = variance*np.sum(mean/(1+4/n))
+    grid = dict(m=np.array([centre]), v=np.array([variance]), tau=np.array([1.]), sigma=np.array([2.]))
+    draws = inference._joint_levels(np.random.default_rng(107704), grid, np.zeros(100000, dtype=int), n, mean)
+    assert draws.mean(axis=0) == pytest.approx(y @ weight,abs=.025)
+    assert np.cov(draws.T) == pytest.approx(target,abs=.04)
+
+
 def test_bayesian_persons_pull_the_sparse_person_most_and_flag_wrong_priors():
     rng = np.random.default_rng(3)
     who = np.repeat(np.arange(8), [1, 6, 6, 6, 6, 6, 6, 6])
