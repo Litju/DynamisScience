@@ -345,12 +345,29 @@ const portPanel = () => `<div class="rule"><h2>Use a result table of step ${port
   <details><summary>Roles and units of ${many(Object.keys(port.columns).length, 'column')}</summary>${Object.entries(port.columns).map(([c, x]) => `<fieldset><legend>${esc(c)}, ${esc(x.type)}</legend>
     <label>Role<select data-port-role="${esc(c)}">${pick(['subject', 'time', 'group', 'outcome'].map(v => [v, human(v)]), x.role, 'none')}</select></label>
     ${numeric([c, x]) ? `<label>Unit<input list="units" autocomplete="off" data-port-unit="${esc(c)}" value="${esc(x.unit || '')}"></label>` : ''}</fieldset>`).join('')}</details>
-  <p class="fine">Choose a method below, then add it as a step. It reads this table, not the sheet.</p>
+  <p class="fine">Select roles and units for this table. The chosen method reads its rows. All dependent steps must still run.</p>
   <button class="quiet" data-wf="unport">Cancel</button></div>`;
 const resultPorts = {
   decimate: 'filtered_signal', drift_alignment: 'aligned_signal',
   trace_projection: 'reconstruction_error', random_slopes: 'score_gain'
 };
+async function reviseTable(draft, from, run, preview) {
+  if (JSON.stringify(draft)!==from.snapshot) throw Error('The workflow changed. Choose the table again.');
+  const source=from.source, index=from.replace;
+  const step={sheet:draft.steps[source-1].sheet,input:{source,table:from.numbers[from.table],columns:structuredClone(from.columns)},run};
+  let next=structuredClone(draft);
+  if (index===undefined) {
+    if (next.steps.length>=6) throw Error('This workflow already has six steps.');
+    next.links ??= next.steps.map(emptyLink);
+    next.steps.push(step);
+    next.links.push({...emptyLink(),requires:[source],role:'computational'});
+  } else {
+    if (next.steps[index]?.input?.source!==source) throw Error('The numerical source changed.');
+    next=await reviseSource(next,index,step,preview);
+  }
+  await preview({...next,question:next.question.trim().length<5?'Check numerical dependencies':next.question});
+  return next;
+}
 async function reviseSource(draft, index, request, preview) {
   const next=structuredClone(draft);
   const changed=new Set([index+1]);
@@ -388,7 +405,7 @@ function workflowControls() {
     <label>Handoff role<select data-wf-role="${i}">${pick(['steward','methodologist','computational','simulation','critic','writer'].map(v=>[v,human(v)]),planDraft.links?.[i]?.role || 'methodologist')}</select></label>
     <label>Evidence note<input maxlength="400" data-wf-note="${i}" value="${esc(planDraft.links?.[i]?.note || '')}"></label>
     ${planDraft.steps.slice(0,i).map((parent,j)=>`<label class="tick"><input type="checkbox" data-wf-link="${i}" ${(step.input||step.run).source===j+1?'disabled':''} value="${j+1}" ${planDraft.links?.[i]?.requires.includes(j+1)?'checked':''}> Uses evidence from ${j+1} · ${esc(TITLES[parent.run.method] || 'Result summary')}</label>`).join('')}
-    ${step.run.method==='result_summary' ? `<span>From step ${step.run.source} · ${esc(human(step.run.port))}</span>` : step.input ? `<span>From step ${step.input.source} · table ${step.input.table}</span>` :
+    ${step.run.method==='result_summary' ? `<span>From step ${step.run.source} · ${esc(human(step.run.port))}</span>` : step.input ? `<span>From step ${step.input.source} · table ${step.input.table}</span><button class="quiet" data-wf="editTable" data-index="${i}">Edit table step</button>` :
       `<button class="quiet" data-wf="edit" data-index="${i}">Edit</button>`}
     ${resultPorts[step.run.method] && planDraft.steps.length<6 && editing===null ?
       `<button class="quiet" data-wf="summary" data-index="${i}">Summarize ${esc(human(resultPorts[step.run.method]))}</button>` : ''}
@@ -472,14 +489,26 @@ document.addEventListener('click', e=>{
       planDraft.steps.push({sheet:step.sheet,run:{method:'result_summary',source:i+1,port}});
       planDraft.links.push({...emptyLink(),requires:[i+1],role:'computational'});
     }
-    if (action==='port') {
-      const steps=planDraft.steps.slice(0,i+1), found=await post({do:'ask',capability:'workflow',request:{question:'Result tables of a step',steps,links:(planDraft.links || steps.map(emptyLink)).slice(0,i+1)}});
-      port={source:i+1,tables:found.tables.filter(t=>t.title.startsWith(`${i+1}. `) && t.rows.length>1)};
-      port.numbers=port.tables.map(t=>found.tables.filter(q=>q.title.startsWith(`${i+1}. `)).indexOf(t)+1);
-      if (!port.tables.length) { port=null; throw Error('This step has no table with several rows.'); }
-      takeTable(0); given={}; answer=null;
+    if (action==='port' || action==='editTable') {
+      const replace=action==='editTable' ? i : undefined;
+      const original=planDraft.steps[i], source=replace===undefined ? i+1 : original.input.source;
+      const snapshot=JSON.stringify(planDraft);
+      const steps=planDraft.steps.slice(0,source), found=await post({do:'ask',capability:'workflow',request:{question:'Result tables of a step',steps,links:(planDraft.links || steps.map(emptyLink)).slice(0,source)}});
+      if (snapshot!==JSON.stringify(planDraft)) throw Error('The workflow changed. Choose the table again.');
+      const outputs=found.tables.filter(t=>t.title.startsWith(source+'. '));
+      const tables=outputs.filter(t=>t.rows.length>1), numbers=tables.map(t=>outputs.indexOf(t)+1);
+      if (!tables.length) throw Error('This step has no table with several rows.');
+      const selected=replace===undefined ? 0 : numbers.indexOf(original.input.table);
+      if (selected<0) throw Error('The connected table is no longer available.');
+      port={source,tables,numbers,replace,snapshot};
+      takeTable(selected); given={}; answer=null;
+      if (replace!==undefined) {
+        port.columns=structuredClone(original.input.columns);
+        method=original.run.method; given={...original.run}; delete given.method;
+      }
+
     }
-    if (action==='unport') { port=null; given={}; }
+    if (action==='unport') { port=null; given={};  }
     if (action==='add') {
       planDraft.steps.push(structuredClone(answer.request));
       planDraft.links?.push(emptyLink());
@@ -659,7 +688,7 @@ const SCREENS = {
     const r = answer, people = V && Object.entries(V.columns).find(c => c[1].role === 'subject'), missing = {growth: 'r', mixed: 'r', trend: 'julia', respond: 'julia'}[method], off = missing && !START.engines.find(e => e.engine === missing)?.available;
     return {stage: true, table: r, picture: r, cards: scientificPanels(r) || (r?.method === 'describe' ? described(r) : observed(r)), key: r?.description ? {t:'Each measurement', n:r.description.by?'Dots show group means over rows.':'Bars show the frequency of observed values.'} : r?.method === 'trace' ? {t: 'Processed windows', n: 'First 12 windows in acquisition order. Numbers contains every window.'} : r?.method === 'visits' ? {t: 'Observed change', n: 'Each dot represents the change for one person. Open Numbers for all visits and linked measurements.'} : null, say: `${r ? `<div class="scope">${esc(r.sheet_name || name)}, ${esc(TITLES[r.method])}</div>${headline(r.reading)}${r.left_out ? `<p>${many(r.left_out, 'row')} left out because a value is missing.</p>` : ''}${r.drawing && r.drawing.all > r.drawing.rows.length ? `<p>The picture shows ${r.drawing.rows.length.toLocaleString('en-GB')} of ${r.drawing.all.toLocaleString('en-GB')} rows. The numbers use all of them.</p>` : ''}<ul>${r.cautions.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : `<h1 class="big">What do you want to know?</h1><p>${people ? `Each ${esc(people[0])} counts once, however many rows they have.` : 'Set which column holds the subject first, in Sheet. Most methods need to know which rows belong together.'}</p>`}
       ${START.results.length ? `<details><summary>${many(START.results.length, 'saved result')}</summary><div class="shelf">${START.results.map(x => `<button data-result="${x.digest}">${esc(x.name.replace('/', ', '))}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : ''}`,
-    panel: methodContext(method,r) + workflowControls() + (V ? `<form id="method"><label><span>Method</span><select data-method>${pick(Object.entries(TITLES), method)}</select></label><p class="fine">${esc((METHODS[method].description || '').replaceAll('``', ''))}</p>${group(METHODS[method], START.methods, given)}${off ? `<p class="fine"><b>${missing === 'r' ? 'R' : 'Julia'} is not installed here, so this method cannot run.</b></p>` : ''}<button class="go"${busy || off ? ' disabled' : ''}>${busy ? 'Working…' : port ? 'Add as a step' : 'Calculate'}</button></form>` : '') + (r ? `<div class="rule">${r.digest ? `<p class="fine">Saved as ${r.digest.slice(0, 12)}.</p>` : '<button class="quiet" data-keep>Save this result</button>'}</div>${r.digest ? exits(r.digest, [['.zip', 'Complete record']]) : ''}` : '')}; },
+    panel: methodContext(method,r) + workflowControls() + (V ? `<form id="method"><label><span>Method</span><select data-method>${pick(Object.entries(TITLES), method)}</select></label><p class="fine">${esc((METHODS[method].description || '').replaceAll('``', ''))}</p>${group(METHODS[method], START.methods, given)}${off ? `<p class="fine"><b>${missing === 'r' ? 'R' : 'Julia'} is not installed here, so this method cannot run.</b></p>` : ''}<button class="go"${busy || off ? ' disabled' : ''}>${busy ? 'Working…' : port ? (port.replace===undefined?'Add as a step':'Apply table edit') : 'Calculate'}</button></form>` : '') + (r ? `<div class="rule">${r.digest ? `<p class="fine">Saved as ${r.digest.slice(0, 12)}.</p>` : '<button class="quiet" data-keep>Save this result</button>'}</div>${r.digest ? exits(r.digest, [['.zip', 'Complete record']]) : ''}` : '')}; },
   models() { const all = Object.entries(START.models), julia = START.engines.find(e => e.engine === 'julia')?.available, less = t => `<p class="fine">${esc(t)}</p>`, p = planned?.model === model?.digest ? planned : null, b = model?.body;
     const list = all.length ? `<div class="scope"><select data-model aria-label="Model">${all.map(([n, r]) => `<option value="${r[0].digest}"${model && n === b.name ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>` : '';
     if (making || !model) return {say: V ? `<div class="scope">Tests in <select data-open aria-label="Sheet with the tests">${pick(Object.entries(START.sheets).map(([n, r]) => [r[0].digest, n]), digest)}</select></div><h1 class="big">What would happen if?</h1><p>Describe who was tested, and what they were exposed to: training, matches, heat, sleep. The model learns how much each person responds and how fast it fades. Then it has to forecast later tests it has not seen.</p>${all.length ? `<button class="quiet" data-model="${all[0][1][0].digest}">Back to the models</button>` : ''}` : '<h1 class="big">No sheet yet</h1><p>A model needs repeated tests of at least five persons.</p><button class="go" data-at="sheet">Bring in a table</button>',
@@ -926,9 +955,16 @@ document.addEventListener('submit', e => { e.preventDefault(); const t = e.targe
     work(async () => { asked = {q, ...await post({do: 'ask', capability: 'plan_question', request: {question: q, twin}})}; });
   }
   else if (t.id === 'method' && port) { const run = {method, ...read(t.querySelector('[data-group]'))}, from = port;
-    work(async () => { const step = {sheet: planDraft.steps[from.source - 1].sheet, input: {source: from.source, table: from.numbers[from.table], columns: structuredClone(from.columns)}, run}, links = [...(planDraft.links || planDraft.steps.map(emptyLink)), {...emptyLink(), requires: [from.source], role: 'computational'}];
-      const tried = {...planDraft, question: planDraft.question.trim().length < 5 ? 'Result tables of a step' : planDraft.question, steps: [...planDraft.steps, step], links}; await post({do: 'ask', capability: 'workflow', request: tried});
-      planDraft.steps = tried.steps; planDraft.links = links; planPreview = null; port = null; given = {}; tell('Step added. Run preview to see its numbers.'); }); }
+    work(async () => {
+      const revision=JSON.stringify(from);
+      const next=await reviseTable(planDraft,from,run,request=>post({do:'ask',capability:'workflow',request}));
+      if (from!==port || revision!==JSON.stringify(port) || from.snapshot!==JSON.stringify(planDraft) ||
+          JSON.stringify(run)!==JSON.stringify({method,...read($('method').querySelector('[data-group]'))}))
+        throw Error('Inputs changed. Check the table and calculate again.');
+      planDraft=next; planPreview=null; port=null; given={};
+
+      tell('Workflow updated. Preview the results before freezing.');
+    }); }
   else if (t.id === 'method') { given = read(t.querySelector('[data-group]')); work(async () => { answer = await post({do: 'ask', capability: 'analyse', request: {sheet: digest, run: {method, ...given}}}); }); }
   else if (t.id === 'brief') { const request = {...read(t.querySelector('[data-group]')), results: [...t.querySelectorAll('[name=rests]:checked')].map(x => x.value)}; work(async () => { paper = await post({do: 'ask', keep: true, capability: 'write_brief', request}); await reload(); }); }
   else if (t.id === 'wonder') askQuestion(t.elements.q.value.trim(), model?.digest);
