@@ -57,3 +57,23 @@ test('complete Studio scripts parse together in the shared page scope', () => {
   assert.ok(files.includes('research.js') && files.includes('studio.js'));
   new vm.Script(files.map(file=>file==='data.js' ? 'const DATA=null, START={};' : read(file)).join('\n;\n'));
 });
+
+test('initialization and review block competing routes but leave cancellation available', () => {
+  const attributes = new Map();
+  const rail = {setAttribute:(k,v)=>attributes.set(k,v), removeAttribute:k=>attributes.delete(k),
+    getAttribute:k=>attributes.get(k)};
+  const {holdNavigation,blockCompetingLaunch} = vm.runInNewContext(
+    source.slice(source.indexOf('function holdNavigation('),source.indexOf("document.addEventListener('click', blockCompetingLaunch")) +
+    '({holdNavigation,blockCompetingLaunch})', {document:{getElementById:id=>id==='rail' && rail}});
+  const blocked = field => {
+    let prevented=false,stopped=false;
+    blockCompetingLaunch({target:{closest:q=>q.split(',').includes(field)},
+      preventDefault(){prevented=true},stopImmediatePropagation(){stopped=true}});
+    return prevented && stopped;
+  };
+  holdNavigation(true);
+  assert.ok(blocked('[data-go]') && blocked('[data-at]'));
+  assert.equal(blocked('[data-stop-review]'),false);
+  holdNavigation(false);
+  assert.equal(blocked('[data-go]'),false);
+});

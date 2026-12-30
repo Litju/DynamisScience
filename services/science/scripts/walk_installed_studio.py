@@ -183,6 +183,8 @@ def scenario_controls(page, address, individual):
     twins = {twin, individual["comparison_twin"]}
     page.goto(address)
     page.reload()
+    page.locator('[data-pulse-view="forecast"][aria-pressed=true]').wait_for(state="attached")
+    page.locator("#rail[aria-disabled=true]").wait_for(state="detached")
     plan = page.locator('#rail [data-go="plan"]')
     plan.wait_for()
     def comparison(action):

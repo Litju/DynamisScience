@@ -6,12 +6,30 @@ const toolsFor = at => LENS.stats.some(([k]) => k === at) ? 'stats' : 'models';
 const homeOf = at => ({sql:'sheet',ask:'stats',pulse:'models',briefs:'records'})[at] || at;
 const knows = at => ['canvas','localPlan','localSim'].includes(at) || [...LENS.stats, ...LENS.models].some(([k]) => k === at);
 let ready = null; const asks = document.getElementById('q').placeholder;
+// Keep keyboard focus and the separate cancel control available during a single-engine job.
+function holdNavigation(active) {
+  const rail = document.getElementById('rail');
+  if (active) rail.setAttribute('aria-disabled', 'true');
+  else rail.removeAttribute('aria-disabled');
+}
+function blockCompetingLaunch(e) {
+  if (document.getElementById('rail').getAttribute('aria-disabled') !== 'true') return;
+  if (!e.target.closest?.('[data-go],[data-at]')) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}
+document.addEventListener('click', blockCompetingLaunch, true);
 /** Take the stage. The engine's request types are read the first time. */
 async function enter(place) {
   Desk.on = true; root.classList.remove('start', 'home', 'boarded'); root.classList.add('research'); document.getElementById('ask').hidden = false;
   Kit.rail(homeOf(place), !!DATA, true);
   if (!ready) { for (const id of ['panel', 'tags']) document.getElementById(id).innerHTML = ''; document.getElementById('board').hidden = true; document.getElementById('say').innerHTML = '<h1 class="big">Opening your data</h1>'; Kit.tell(null); World.label([]); World.scene({points: null, cam: Kit.view([0, 5, 12], [0, 1, 0])}); }
-  try { (await (ready ||= desk())).go(place); } catch (e) { ready = null; const say = document.getElementById('say'); say.innerHTML = '<h1 class="big">Statistics could not start</h1><p></p>'; say.querySelector('p').textContent = e.message; }
+  holdNavigation(true);
+  try {
+    const workspace = await (ready ||= desk());
+    holdNavigation(false);
+    workspace.go(place);
+  } catch (e) { holdNavigation(false); ready = null; const say = document.getElementById('say'); say.innerHTML = '<h1 class="big">Statistics could not start</h1><p></p>'; say.querySelector('p').textContent = e.message; }
 }
 function leave() {
   Desk.on = false; root.classList.remove('research', 'stage', 'boarded', 'home', 'split', 'mapped'); const s = document.getElementById('sheet'); s.className = ''; s.hidden = document.getElementById('grid').hidden = true;
@@ -1406,7 +1424,7 @@ function draw() {
 async function showPaper(p) { rests = []; for (const digest of p.request?.results || []) { const kind = START.outcomes.some(x => x.digest === digest) ? 'analyse_experiment' : START.results.some(x => x.digest === digest) ? 'analyse' : START.plans.find(x => x.digest === digest)?.kind || 'fit_model'; try { rests.push([kind, await post({do: 'result', kind, digest})]); } catch { /* its own words stay in the brief even when the record cannot be opened */ } } paper = p; }
 /** A saved result, together with the sheet it was calculated from and the form that asked for it. */
 async function reopen(d) { const r = await post({do: 'result', digest: d}); if (r.sheet && r.sheet !== digest) try { await open(r.sheet, true); } catch { /* the sheet was withdrawn: the result still stands on its own */ } answer = r; mapping = false; if (METHODS[r.method]) { method = r.method; given = {...r.request?.run}; delete given.method; } }
-const work = async (f, quiet) => { if (busy) return; busy = true; const cancel = $('stop-review'); cancel.hidden = false; if (!quiet) document.querySelectorAll('#panel .go,#say .go').forEach(b => { b.disabled = true; b.textContent = 'Working…'; }); try { await f(); } catch (e) { tell(e.message); } cancel.hidden = true; busy = false; draw(); };
+const work = async (f, quiet) => { if (busy) return; busy = true; holdNavigation(true); const cancel = $('stop-review'); cancel.hidden = false; if (!quiet) document.querySelectorAll('#panel .go,#say .go').forEach(b => { b.disabled = true; b.textContent = 'Working…'; }); try { await f(); } catch (e) { tell(e.message); } cancel.hidden = true; busy = false; holdNavigation(false); draw(); };
 const base64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => no(Error('The file could not be read.')); r.readAsDataURL(f); });
 const show_model = async d => { model = {digest: d, body: await post({do: 'result', kind: 'fit_model', digest: d}), now: await post({do: 'ask', capability: 'check_model', request: {model: d}})}; model.body.exposures = model.body.request.exposures.map(e => e.column); planned = told = making = draft = null; };
 const fit = async request => { const o = await post({do: 'ask', keep: true, capability: 'fit_model', request}); await reload(); await show_model(o.digest); };
