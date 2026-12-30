@@ -143,7 +143,11 @@ def test_every_interface_gives_the_same_numbers(tmp_path, method):
     reopened = research.result(lab, saved["digest"])
     ledger = research.records(lab, dict(digest=saved["digest"]))["details"]
     assert ledger["tables"] == reopened["tables"] == manual["tables"]
-    assert reopened["estimates"] == saved["estimates"] == preview["estimates"]
+    assert reopened.get("estimates") == saved.get("estimates") == preview.get("estimates")
+    if method in {"generalized", "repeated_conditions", "resample", "random_effects"}:
+        assert reopened["estimates"]["method"] == method
+    else:
+        assert all("estimates" not in view for view in (saved, preview, reopened))
     assert "estimates" not in lab.store.get(saved["digest"], "analyse")
     if method in {"resample", "random_effects"}:
         assert reopened["estimates"]["unit"] == "N"
