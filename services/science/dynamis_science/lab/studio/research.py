@@ -187,6 +187,19 @@ def ask(lab, body: dict, tick=lambda _: None) -> dict:
 def _analysis_view(lab, body: dict) -> dict:
     body = forecast_context(body)
     view = body | dict(drawing=drawing(lab, body)) | projections(lab, body)
+    # Always describe the revision used for the computation, even when another
+    # sheet is selected. Do not attribute a Lab file to a researchstore cohort.
+    if sheet := body.get("sheet"):
+        source = lab.store.get(sheet, "sheet")
+        lab._check_source(source)
+        run = body["request"]["run"]
+        view["source_context"] = dict(
+            revision=sheet, name=source["name"], origin=source["origin"], rows=source["rows"],
+            current=lab.store.latest("sheet/" + source["name"]) == sheet,
+            columns={key: {field: c.get(field) for field in ("role", "unit", "type")}
+                     for key, c in source["columns"].items() if c.get("role") or c.get("unit")},
+            scope={k: run[k] for k in ("cutoff", "until", "protocol", "cohort", "participants", "where")
+                   if run.get(k) is not None})
     if figure := estimates(lab, body):
         view["estimates"] = figure
     if summary := diagnostics(body):

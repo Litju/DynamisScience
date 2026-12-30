@@ -509,8 +509,18 @@ class Lab:
                               "forecast", "squad_sweep", "session_value") or not identity:
             raise Refusal("Inspect a preview before saving.")
         with self.store.publication():
+            checked = self._checked(capability, request)
+            if capability == "analyse":
+                name = self.store.get(checked.sheet, "sheet")["name"]
+                if self.store.latest(f"sheet/{name}") != checked.sheet:
+                    raise Refusal("The sheet changed. Preview the current revision before saving.")
+            if capability in ("project_model", "search_plans"):
+                models_used = [checked.model, *(g.model for g in getattr(checked, "guards", ()))]
+                for model in models_used:
+                    if not self.look("check_model", dict(model=model))["current"]:
+                        raise Refusal("The model or its inputs changed. Refit and review the plan again.")
             if capability == "workflow":
-                for step in self._checked(capability, request).steps:
+                for step in checked.steps:
                     name = self.store.get(step.sheet, "sheet")["name"]
                     if self.store.latest(f"sheet/{name}") != step.sheet:
                         raise Refusal("A workflow sheet changed. Fork the plan with its current revision.")
@@ -1551,6 +1561,8 @@ class Lab:
             if digest not in kinds:
                 raise Refusal(f"No object {digest[:12]} in this workspace.")
             chain[digest] = self.store.get(digest)
+            if archived_forecast(chain[digest]):
+                raise Refusal(ARCHIVED_FORECAST)
             if chain[digest].get("origin") == "UNSTATED":
                 raise Refusal("Unstated origin is quarantined. Re-admit with permission.")
             if kinds[digest] in ("sheet", "dataset"):
@@ -1626,6 +1638,17 @@ def _source_rights(origin: str, supplied: str) -> str:
     if origin == "EMPIRICAL" and (not rights or rights.casefold() in {"not stated", "unknown", "none", "null", "n/a", "unspecified"}):
         raise Refusal("Describe the permission, agreement, or licence for using this measured data.")
     return rights or "Not stated"
+
+
+def archived_forecast(body: dict) -> bool:
+    """Version one evaluated support using exposures unavailable at the forecast origin."""
+    return any(node.get("method") == "learned_twin" and node.get("model_version") == "learned-state-space/1"
+               for node in [body, *body.get("nodes", [])] if isinstance(node, dict))
+
+
+ARCHIVED_FORECAST = ("Archived forecast. The historical check used later exposure information. "
+                     "Its support labels cannot establish prospective performance. "
+                     "Recompute with the current method before citing or exporting.")
 
 
 def presentation(body: dict) -> dict:

@@ -160,14 +160,16 @@ function studyTasks(groups=Object.keys(studyGroups)) {
       ${studyGroups[title].filter(k=>METHODS[k]).map(k=>`<button data-study-method="${k}">${esc(TITLES[k])}<small>${esc(missingInputs(k).join(' · ') || METHODS[k].description || '')}</small></button>`).join('')}</div></details>`).join('')}</div>`;
 }
 function methodContext(id, result) {
-  const notes=missingInputs(id);
-  const info=columns().filter(([,c])=>c.role && c.role!=='note');
+  const ctx=result?.source_context;
   const prior=result?.sheet || result?.request?.sheet;
-  const source=prior || digest, stale=prior && digest!==prior;
-  const fields=info.map(([key,c])=>`<li>${esc(human(c.role))} · ${esc(key)} ${esc(c.unit||'')}</li>`).join('');
+  const source=prior || digest, stale=prior && (digest!==prior || ctx?.current===false);
+  const notes=stale?[]:missingInputs(id);
+  const info=ctx?Object.entries(ctx.columns):stale?[]:columns().filter(([,c])=>c.role && c.role!=='note');
+  const fields=info.map(([key,c])=>`<li>${esc(human(c.role || c.type))} · ${esc(key)} ${esc(c.unit||'')}</li>`).join('');
   return `<details${notes.length||stale?' open':''}><summary>${result?.digest?'Frozen result':result?'Preview':'Study inputs'} · ${esc(source?.slice(0,12)||'workflow')}</summary>
     ${stale?'<p role="alert">This result belongs to a different revision. Check its original request before using the current sheet.</p>':''}
-    ${port?'<p>Input is a result table from a previous step.</p>':V?`<p>Current sheet · ${esc(name)} · ${esc(V.origin)} · ${many(V.rows,'row')}</p>`:''}
+    ${ctx?`<p>Source sheet · ${esc(ctx.name)} · ${esc(ctx.origin)} · ${many(ctx.rows,'row')}</p>
+      ${Object.keys(ctx.scope).length?`<pre style="white-space:pre-wrap">${esc(JSON.stringify(ctx.scope,null,2))}</pre>`:''}`:stale?'':port?'<p>Input is a result table from a previous step.</p>':V?`<p>Current sheet · ${esc(name)} · ${esc(V.origin)} · ${many(V.rows,'row')}</p>`:''}
     ${fields?'<ul>'+fields+'</ul>':''}
     ${notes.length?'<p>'+esc(notes.join(' · '))+'</p>':'<p>The engine checks the selected values and design when you calculate.</p>'}
     ${result?`<p>${esc(result.method)} · ${esc(result.model_version||result.status||'See evidence for provider details')}</p>
