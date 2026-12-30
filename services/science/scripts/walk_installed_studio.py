@@ -244,6 +244,31 @@ def walk(folder, evidence, output):
             picker = page.locator("#say select[data-open]").first
             if picker.input_value() != evidence["repeated"]:
                 picker.select_option(value=evidence["repeated"])
+            grid = page.locator('#grid[aria-rowcount="513"]')
+            grid.wait_for()
+            page.locator("#stop-review").wait_for(state="hidden")
+            header = grid.locator('[data-col="force_right_n"]')
+            header.click()
+            grid.locator('[data-col="force_right_n"].col').wait_for()
+            def final_page(response):
+                if not response.url.endswith("/research") or response.request.method != "POST":
+                    return False
+                query = response.request.post_data_json
+                return query.get("capability") == "view_sheet" and query["request"].get("offset") == 400
+
+            with page.expect_response(final_page) as response:
+                grid.evaluate("(element) => { element.scrollTop = element.scrollHeight; }")
+            query = response.value.request.post_data_json["request"]
+            assert query["sheet"] == evidence["repeated"] and query["limit"] == 200
+            part = response.value.json()
+            assert part["sheet"] == query["sheet"] and len(part["head"]) == 112
+            right = list(part["columns"]).index("force_right_n")
+            assert part["head"][0][right] == 170
+            last = part["head"][-1][right]
+            grid.locator('[aria-rowindex="513"] .col', has_text=str(int(last))).wait_for()
+            assert grid.locator("#body [role=row]").count() < 200
+            evidence["grid"] = dict(column="force_right_n", offset=400, page_rows=112, last=last,
+                                    sheet=query["sheet"], total=512)
             selector = page.locator("#waveform select")
             selector.select_option(label="007 · 02 · 003")
             page.locator("#waveform button").click()
