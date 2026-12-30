@@ -204,7 +204,7 @@ function observed(r) {
     if (r.method==='cohort_forecast') return card({name:'Other participants',value:show(t.rows[0][0]),foot:'Only earlier records inform the shared slope.'}) +
       last.rows.filter(row=>row[1]==='Partial pooling').map(row=>card({name:esc(row[0])+' · partial pooling',value:show(row[3]),foot:'Observed '+show(row[2])+' · log loss '+show(row[6])+' nats. Standardized units.'})).join('') +
       '<p class="fine">Numbers compares models and point baselines at this cutoff. One reading cannot establish a preferred model.</p>';
-    if (r.method==='growth') return card({name:'Shared mean over days',note:esc(last.title),plot:micro.line({v:last.rows.map(row=>row[1]),label:'Population growth curve',tint:INK[1]}),foot:'Open Numbers for pointwise intervals and the second basis fit.'}) +
+    if (r.method==='growth' && r.model_version!=='conditional-growth-mh/1') return card({name:'Shared mean over days',note:esc(last.title),plot:micro.line({v:last.rows.map(row=>row[1]),label:'Population growth curve',tint:INK[1]}),foot:'Open Numbers for pointwise intervals and the second basis fit.'}) +
       t.head.map((name,i)=>card({name:esc(name),value:show(t.rows[0][i]),foot:esc(t.title)})).join('');
     if (r.method==='exposure_twin') return t.rows.map(row=>card({name:esc(row[0]),value:show(row[1]),foot:'95% '+range(row[2],row[3])})).join('') +
       card({name:'Filtered state', note:'Ordered updates', plot:micro.dots({v:last.rows.map(row=>row[5]),zero:0,tint:signs,label:'Updated latent state'}),foot:'Numbers lists event and knowledge times.'});

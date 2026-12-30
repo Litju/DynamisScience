@@ -43,7 +43,7 @@ def panels(lab, body: dict) -> list[Panel]:
     tables = body.get("tables")
     if not tables or not body.get("sheet"):
         return []
-    supported = {"learned_twin", "sensor_fusion", "interrupted", "registered_curves",
+    supported = {"growth", "learned_twin", "sensor_fusion", "interrupted", "registered_curves",
                  "missing_outcomes", "paired_curve", "functional", "device_drift"}
     supported.update({"respond", "count", "relate", "place", "standardize", "aipw", "sequential"})
     if method not in supported and method not in FORESTS:
@@ -122,6 +122,13 @@ def panels(lab, body: dict) -> list[Panel]:
             if tables[0]["head"] == head + ["Low 95%", "High 95%"] and len(first) == 1:
                 emit(title + " under stated assumptions", [[run["outcome"], *first[0]]],
                      unit(run["outcome"]), kind, bounds=len(head)+1)
+        elif method == "growth" and version == "conditional-growth-mh/1":
+            units = unit(run["outcome"])
+            emit("Shared smooth, fixed REML scales", first, units, "Conditional posterior", axis="Day", bounds=2)
+            emit("Masked visits", tables[2]["rows"], units, "Conditional predictive", estimate=3, bounds=4, observation=2)
+            emit("Rank and folded R-hat", tables[1]["rows"], "", axis="Day")
+            for chain in range(1, 5):
+                emit(f"Midpoint, chain {chain}", tables[5]["rows"], units, axis="Draw", estimate=chain)
         elif method == "learned_twin" and version in {"learned-state-space/1", "learned-state-space/2"}:
             if len(first) != len(run["outcomes"]):
                 return []
