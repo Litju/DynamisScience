@@ -35,6 +35,7 @@ def estimates(lab, body: dict) -> Figure | None:
     table = body["tables"][0]
     column = run.get("outcome")
     index = 1
+    expected = ["low 95%", "high 95%"]
     match method:
         case "compare":
             title, index, interval = "Mean difference", 3, "Comparison"
@@ -48,6 +49,32 @@ def estimates(lab, body: dict) -> Figure | None:
             title, interval = "Mean difference", "Bootstrap-t"
             if table["head"][:2] != ["Comparison", "Difference"]:
                 return None
+        case "generalized":
+            if run.get("family") not in ("yes or no", "count"):
+                return None
+            title = "Odds ratio" if run["family"] == "yes or no" else "Rate ratio"
+            interval = "Person-clustered Mancl-DeRouen"
+            if table["head"] != ["Effect", title, "Low 95%", "High 95%", "p"]:
+                return None
+        case "repeated_conditions":
+            if len(body["tables"]) < 2:
+                return None
+            table = body["tables"][1]
+            title, interval = "Condition difference", "Simultaneous"
+            expected = ["low, simultaneous 95%", "high, simultaneous 95%"]
+            if table["head"][:2] != ["Comparison", "Difference"]:
+                return None
+        case "paired_agreement":
+            column = run.get("first_reading")
+            title, index, interval = "Mean paired bias", 0, "Confidence"
+            expected = ["low 95% ci", "high 95% ci"]
+            if table["head"] != ["Bias", "Low 95% CI", "High 95% CI", "Lower limit", "Upper limit"]:
+                return None
+        case "synthesis":
+            column = run.get("estimate")
+            title, index, interval = "Combined estimate", 0, "Known heterogeneity normal"
+            if table["head"] != ["Estimate", "SE", "Low 95%", "High 95%", "New true effect low", "High"]:
+                return None
         case "random_effects":
             title, index, interval = "Average effect", 0, "Hartung-Knapp"
             column = run.get("estimate")
@@ -60,8 +87,10 @@ def estimates(lab, body: dict) -> Figure | None:
                 return None
         case _:
             return None
-    bounds = 2 if method == "random_effects" else index + 1
-    if method != "growth" and [h.lower() for h in table["head"][bounds:bounds+2]] != ["low 95%", "high 95%"]:
+    bounds = 2 if method in ("random_effects", "synthesis") else index + 1
+    if method != "growth" and [h.lower() for h in table["head"][bounds:bounds + 2]] != expected:
+        return None
+    if not body.get("sheet"):
         return None
     fields = lab.store.get(body["sheet"], "sheet")["columns"]
     if column not in fields:
@@ -73,10 +102,10 @@ def estimates(lab, body: dict) -> Figure | None:
         day = row[0] if method == "growth" else None
         if method == "growth" and (not finite(day) or items and day <= items[-1]["day"]):
             return None
-        low, high = row[bounds:bounds+2]
+        low, high = row[bounds:bounds + 2]
         if not (finite(low) and finite(high) and low <= high):
             low = high = None
-        items.append(dict(name=title if method in ("growth", "random_effects") else str(row[0]),
+        items.append(dict(name=title if index == 0 or method == "growth" else str(row[0]),
                           v=row[index], low=low, high=high, day=day))
     if not items:
         return None
@@ -85,6 +114,6 @@ def estimates(lab, body: dict) -> Figure | None:
     if not complete:
         for item in items:
             item["low"] = item["high"] = None
-    return dict(schema="estimates/1", method=method, estimand=title, unit=fields[column].get("unit") or "",
+    return dict(schema="estimates/1", method=method, estimand=title, unit="" if method == "generalized" else fields[column].get("unit") or "",
                 kind="trajectory" if method == "growth" else "intervals", items=items,
                 interval=interval if complete else "", level=.95 if complete else None)
