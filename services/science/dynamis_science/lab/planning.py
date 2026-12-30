@@ -19,7 +19,7 @@ Count = Annotated[int, Field(ge=0, le=366)]
 
 
 class Timetable(Request):
-    """Choose sessions for several persons over days. Every rule is kept, bad scenarios can weigh more than average ones, and the chosen plan is judged on scenarios that did not help to choose it."""
+    """Choose sessions for several persons over days. Every rule is kept, bad scenarios can weigh more than average ones, and the chosen plan is judged on scenarios that did not help to choose it. Places per day apply per session, shared places across all sessions. Rest separates hard sessions unless complete rest is selected."""
     method: Literal["timetable"] = "timetable"
     session: Ref
     scenario: Ref
@@ -31,6 +31,9 @@ class Timetable(Request):
     most_per_person: Count = 7
     hard_sessions: Annotated[list[Label], Field(max_length=20)] = []
     rest_days_after_hard: Count = 1
+    complete_rest_after_hard: bool = Field(default=False, strict=True)
+    shared_places_per_day: Annotated[int, Field(ge=1, le=1500)] | None = None
+    closed_days: Annotated[list[int], Field(max_length=366)] = []
     apart: Annotated[list[Label], Field(max_length=2)] = []        # two sessions never on the same or the next day
     everyone_needs: Annotated[list[Label], Field(max_length=10)] = []
     places_per_day: Annotated[int, Field(ge=1, le=500)] | None = None      # persons that fit in one session on one day
@@ -90,10 +93,21 @@ def rules(options, r):
             add("load limit", own, -np.inf, r.load_limit, load)
         for need in r.everyone_needs:
             add("sessions everyone needs", own & (session == need), 1, np.inf)
-        for d in range(day.min(), day.max() + 1):
+        # A rolling upper bound is tightest starting at an offered day.
+        for d in np.unique(day[own]):
             add("one session a day", own & (day == d), -np.inf, 1)
             if r.hard_sessions and r.rest_days_after_hard:
-                add("rest after hard sessions", own & hard & (day >= d) & (day <= d + r.rest_days_after_hard), -np.inf, 1)
+                if r.complete_rest_after_hard:
+                    today = own & hard & (day == d)
+                    if today.any():
+                        later = own & (day > d) & (day <= d + r.rest_days_after_hard)
+                        # At most one session on each later day, or none if hard today.
+                        bound = len(np.unique(day[later]))
+                        if bound:
+                            add("complete rest after hard sessions", today | later, -np.inf, bound,
+                                np.where(today, bound, 1))
+                else:
+                    add("rest after hard sessions", own & hard & (day >= d) & (day <= d + r.rest_days_after_hard), -np.inf, 1)
             if r.load_limit_7_days:
                 add("load limit over 7 days", own & (day >= d) & (day < d + 7), -np.inf, r.load_limit_7_days, load)
             if r.apart:
@@ -101,6 +115,11 @@ def rules(options, r):
                 for one, other in ((a, b), (b, a)):
                     # an option of one kind today and any option of the other kind today or tomorrow
                     add("sessions kept apart", own & (((session == one) & (day == d)) | ((session == other) & (day == d + 1))), -np.inf, 1)
+    if r.closed_days:
+        add("closed days", np.isin(day, r.closed_days), -np.inf, 0)
+    if r.shared_places_per_day:
+        for d in np.unique(day):
+            add("shared places per day", day == d, -np.inf, r.shared_places_per_day)
     if r.places_per_day:
         for d in np.unique(day):
             for k in np.unique(session):
@@ -134,7 +153,11 @@ def solve(G, keep, r, extra=(), price=None, seconds=15.):
         return None
     if out.x is None:
         raise Refusal("No plan was found in the time allowed. Offer fewer options or scenarios.")
-    return np.round(out.x[:n]).astype(bool), bool(out.status == 0)
+    choice = np.rint(out.x[:n])
+    if (out.status not in (0, 1) or not np.isfinite(choice).all() or not np.isin(choice, [0,1]).all()
+            or np.max(np.abs(choice-out.x[:n])) > 1e-6 or not kept(choice, {"all": rows})):
+        raise Refusal("The solver returned no verified feasible integer schedule.")
+    return choice.astype(bool), bool(out.status == 0)
 
 
 def kept(x, keep):
@@ -158,6 +181,14 @@ def timetable(s, r, tick=lambda f: None):
     used = used.with_columns(pl.col(who, r.session, r.scenario).cast(pl.String), pl.col(r.gain, r.load).cast(pl.Float64))
     if not (used[r.gain].is_finite().all() and used[r.load].is_finite().all() and (used[r.load] >= 0).all()) or (used[s.time] != used[s.time].round()).any():
         raise Refusal("Days must be whole numbers, gains finite, and loads zero or more.")
+    if used.is_empty() or not used[s.time].is_finite().all() or (used[s.time].abs() > 2**52).any():
+        raise Refusal("Supply finite, exactly distinguishable training days.")
+    if r.complete_rest_after_hard and (not r.hard_sessions or not r.rest_days_after_hard):
+        raise Refusal("Choose hard session types and a positive rest period.")
+    if set(r.closed_days) - set(used[s.time].unique()):
+        raise Refusal("Choose closed days from the offered schedule.")
+    if used.select(who, s.time, r.session).n_unique() > 1500:
+        raise Refusal("At most 1,500 options.")
     known = set(used[r.session].unique())
     if missing := sorted({*r.hard_sessions, *r.apart, *r.everyone_needs} - known):
         raise Refusal(f"No option is called {missing[0]!r}.")

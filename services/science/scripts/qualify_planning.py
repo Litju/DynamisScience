@@ -44,11 +44,17 @@ def brute(G, opts, r):
             days = [d for d, *_ in mine]
             hard = [d for d, k, _ in mine if k in r.hard_sessions]
             ok &= len(set(days)) == len(days) and r.fewest_per_person <= len(mine) <= r.most_per_person
+            ok &= not set(days).intersection(r.closed_days)
+            if r.complete_rest_after_hard:
+                ok &= all(not 0 < d-h <= r.rest_days_after_hard for d in days for h in hard)
             ok &= all(b - a > r.rest_days_after_hard for a, b in zip(hard, hard[1:]))
             ok &= not r.load_limit or sum(q for *_, q in mine) <= r.load_limit + 1e-9
             ok &= all(any(k == need for _, k, _ in mine) for need in r.everyone_needs)
             if r.apart:
                 ok &= not any(abs(d - e) <= 1 and {k, m} == set(r.apart) for d, k, _ in mine for e, m, _ in mine)
+        if r.shared_places_per_day:
+            calendar = [d for part in own.values() for d, _, _ in part]
+            ok &= all(calendar.count(d) <= r.shared_places_per_day for d in calendar)
         if r.places_per_day:
             used = [(d, k) for part in own.values() for d, k, _ in part]
             ok &= all(used.count(u) <= r.places_per_day for u in used)
