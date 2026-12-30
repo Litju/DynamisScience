@@ -1,0 +1,125 @@
+"""Read-only plot projections for known scientific result contracts.
+
+Columns are specified by the provider layout below. Headers are checked for
+compatibility only. Stored evidence, exclusions and estimates remain unchanged.
+"""
+from typing import Literal, TypedDict
+
+from .estimates import finite
+
+
+class Point(TypedDict):
+    label: str
+    x: float
+    estimate: float | None
+    lower: float | None
+    upper: float | None
+    observation: float | None
+
+
+class Panel(TypedDict):
+    kind: Literal["series", "forest"]
+    title: str
+    axis: str
+    unit: str
+    interval: str
+    level: float | None
+    points: list[Point]
+
+
+# Model revision, quantity, source of the unit, interval interpretation.
+FORESTS = {
+    "bayesian_persons": ("normal-hierarchy-grid/1", "Individual levels", "outcome", "Posterior credible"),
+    "multifidelity": ("control-variate/1", "Model averages", "accurate", "Model mean"),
+    "information_value": ("evppi-crossfit/1", "Value of information", "options", "Simulation mean"),
+    "input_shares": ("lmg-shapley/1", "Share of explained variation", None, "Bootstrap percentile"),
+}
+
+
+def panels(lab, body: dict) -> list[Panel]:
+    run, method = body.get("request", {}).get("run", {}), body.get("method")
+    if not method or run.get("method") != method or body.get("withdrawn") or body.get("estimates_withheld"):
+        return []
+    tables = body.get("tables")
+    if not tables or not body.get("sheet"):
+        return []
+    supported = {"learned_twin", "sensor_fusion", "interrupted", "registered_curves",
+                 "missing_outcomes", "paired_curve", "functional", "device_drift"}
+    if method not in supported and method not in FORESTS:
+        return []
+    fields = lab.store.get(body["sheet"], "sheet")["columns"]
+    clock = next((k for k, v in fields.items() if v.get("role") == "time"), None)
+    version = body.get("model_version")
+    plots: list[Panel] = []
+
+    def unit(key):
+        return fields.get(key, {}).get("unit") or ""
+
+    def emit(title, rows, units, interval="", *, axis="", estimate=1, bounds=None, observation=None, label=0):
+        points: list[Point] = []
+        for i, row in enumerate(rows):
+            x = row[0] if axis else i
+            value = row[estimate]
+            measured = row[observation] if observation is not None else None
+            low, high = (row[bounds], row[bounds+1]) if bounds is not None else (None, None)
+            if not finite(x) or any(v is not None and not finite(v) for v in (value, low, high, measured)):
+                return
+            if low is None or high is None or low > high or value is None:
+                low = high = None
+            points.append(dict(x=x, label=str(row[label]), estimate=value, lower=low, upper=high, observation=measured))
+        if not any(p["estimate"] is not None for p in points):
+            return
+        level = .95 if interval and any(p["lower"] is not None for p in points) else None
+        plots.append(dict(kind="series" if axis else "forest", title=title, axis=axis,
+                          unit=units, interval=interval if level else "", level=level, points=points))
+
+    try:
+        first = tables[0]["rows"]
+        if method in FORESTS:
+            revision, title, key, interval = FORESTS[method]
+            if version != revision:
+                return []
+            name = run[key] if key else None
+            units = unit(name[0] if isinstance(name, list) else name) if key else "%"
+            if method == "bayesian_persons":
+                emit(title, tables[1]["rows"], units, interval, estimate=3, bounds=4, observation=2)
+            else:
+                emit(title, first, units, interval, bounds=2)
+        elif method == "learned_twin" and version == "learned-state-space/1":
+            if len(first) != len(run["outcomes"]):
+                return []
+            for j, name in enumerate(run["outcomes"]):
+                measured = [r[1:] for r in tables[5]["rows"] if r[0] == name]
+                emit(f"{name} · held-out forecasts", measured, unit(name), "Predictive", axis="Day",
+                     estimate=2, bounds=3, observation=1)
+                support = "passed baseline check" if first[j][4] is True else "unsupported forecast"
+                emit(f"{name} · day {run['forecast_day']} · {support}", first[j:j+1], unit(name), "Predictive", bounds=2)
+                emit(f"{name} · hypothetical load versus rest", tables[1]["rows"][j:j+1], unit(name),
+                     "Conditional model", bounds=2)
+        elif method == "sensor_fusion" and version == "as-of-walk/1":
+            units = unit(run["value"])
+            axis = "Time " + unit(clock)
+            emit("State using readings available then", first, units, "Conditional model", axis=axis, bounds=2)
+            emit("Retrospective estimate with delayed readings", first, units, axis=axis, estimate=7)
+        elif method == "registered_curves" and version == "landmark-supt/1":
+            emit("Aligned difference" if run.get("by") else "Aligned mean", first, unit(run["outcome"]),
+                 "Simultaneous", axis="Aligned time " + unit(clock), bounds=2)
+        elif method == "interrupted" and version == "segmented-ar1-integrated/1":
+            emit("Fitted segmented series", tables[2]["rows"], unit(run["outcome"]),
+                 axis=run["time"] + " " + unit(run["time"]), estimate=2, observation=1)
+        elif method == "missing_outcomes" and version == "mi-delta/1":
+            units = unit(run["outcome"])
+            emit("Difference under missing-data assumptions", first, units, "Multiple imputation",
+                 axis=f"Assumed shift in {run['shifted_group']} {units}", bounds=2)
+        elif method == "paired_curve" and tables[0]["head"] == ["Time (s)", "Mean", "SE", "Lower", "Upper"]:
+            emit("Outcome minus baseline", first, unit(run["outcome"]), "Simultaneous Bonferroni",
+                 axis="Time (s)", bounds=3)
+        elif method == "functional" and tables[0]["head"][0] == "Time (s)":
+            emit("Mean profile", first, unit(run["outcome"]), axis="Time (s)")
+            emit("First mode", first, "1/√s", axis="Time (s)", estimate=2)
+        elif method == "device_drift" and version == "linear-drift-fieller/1":
+            title = "Corrected reading" if body.get("usable") else "Correction exceeds tolerance"
+            emit(title, tables[1]["rows"], unit(run["reference"]), "Fieller", bounds=2)
+    except (KeyError, TypeError, IndexError):
+        return []  # Historical layouts without this contract retain their original tables.
+    return plots

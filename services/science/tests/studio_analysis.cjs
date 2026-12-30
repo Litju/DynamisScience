@@ -74,3 +74,21 @@ test('Force mapping and trial inspection preserve units, gaps and exact sample t
   assert.equal(html.match(/<circle/g).length,3);
   assert.doesNotMatch(wavePlot({clock:'time',rows:[[0,1]]},'left',0,fields),/NaN|Infinity/);
 });
+
+test('Provider panels never draw a span for absent or withheld values',()=>{
+  const render=vm.runInNewContext(source.slice(source.indexOf('function scientificPanels('),source.indexOf('function observed('))+'\nscientificPanels',
+    {esc:String,show:String,INK:['gray','black']});
+  const point={x:10,estimate:5,observation:4,label:'A',lower:3,upper:6};
+  const p={kind:'series',title:'Forecast',level:.9,interval:'Predictive',axis:'Day',points:[point,{...point,x:11,lower:null}]};
+  const r={method:'twin',panels:{method:'twin',schema:'scientific-panels/1',plots:[p]}};
+  const svg=render(r);
+  assert.equal(svg.match(/<line /g).length,1);
+  assert.match(svg,/Predictive 90%/);
+  assert.match(svg,/<rect /);
+  assert.equal(render({...r,estimates_withheld:true}),'');
+  assert.equal(render({...r,method:'other'}),'');
+  p.level=null;
+  assert.doesNotMatch(render(r),/<line |90%/);
+  p.kind='forest';
+  assert.doesNotMatch(render(r),/NaN|Infinity/);
+});

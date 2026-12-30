@@ -111,6 +111,16 @@ def test_every_interface_gives_the_same_numbers(tmp_path, method):
     body = dict(capability="analyse", request=request)
     preview = research.ask(lab, body)
     saved = research.ask(lab, dict(body, keep=True, preview=preview["preview"]))
+    if method in {"interrupted", "bayesian_persons", "missing_outcomes", "registered_curves", "sensor_fusion",
+                  "device_drift", "learned_twin", "multifidelity", "input_shares", "information_value"}:
+        charts = preview["panels"]
+        assert charts["plots"] and charts["method"] == method
+        assert charts == saved["panels"] == research.result(lab, saved["digest"])["panels"]
+        assert "panels" not in lab.store.get(saved["digest"], "analyse")
+        if method == "multifidelity":
+            assert charts["plots"][0]["points"][-1]["lower"] is None
+        if method == "learned_twin":
+            assert any("held-out forecasts" in panel["title"] for panel in charts["plots"])
     reviewed = lab.execute_workflow_review(lab.review_workflow(dict(question="Check one method", steps=[request])))
     cli = subprocess.check_output([sys.executable, "-B", "-X", "utf8", "-m", "dynamis_science.lab", str(folder), "analyse", json.dumps(request)], timeout=60)
     assert json.loads(cli)["tables"] == manual["tables"] == saved["tables"] == preview["tables"]

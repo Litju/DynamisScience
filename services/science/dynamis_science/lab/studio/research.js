@@ -55,6 +55,102 @@ const row = i => { if (sql) return [i + 1, sql.head[i]]; const p = Math.floor(i 
 /** How the values of a column are spread: from lowest to highest, or the most common categories first. */
 const shape = (n, h = 30) => { const q = V.quality.columns.find(c => c.name === n); return q?.bins ? micro.bars({v: q.bins, h, tint: () => n === col ? INK[1] : MUTE, label: `Spread of ${n}`}) : ''; };
 /** Describe, as cards: every column has its own unit, so every column gets its own small scale. */
+const studyGroups = {
+  'Individual trajectories':['trend','interrupted','growth','change_point'],
+  'Multimodal twins':['sensor_fusion','learned_twin','exposure_twin','checked_exposure'],
+  'Cohort validation':['random_slopes','cohort_forecast','new_participant','mixed','bayesian_persons'],
+  'Measurement and calibration':['paired_agreement','device_drift','drift_alignment','alignment','reliability'],
+  'Functional signals':['trace','functional','paired_curve','registered_curves','trace_projection','decimate'],
+  'Sport performance':['capacity','load_velocity','work_balance','heart_variability'],
+  'Planning under uncertainty':['timetable','input_shares','multifidelity','information_value','measurement_value'],
+  'Intervention assumptions':['standardize','aipw','sequential','hidden_cause','negative_control','missing_outcomes']
+};
+function missingInputs(id) {
+  const spec=START.requirements?.[id], notes=[];
+  if (!spec) return notes;
+  if (spec.worker && !START.engines.some(e=>e.engine===spec.worker && e.available)) notes.push(spec.worker==='r'?'R worker unavailable':'Julia worker unavailable');
+  for (const role of spec.roles) if (!columns().some(([,field])=>field.role===role)) notes.push('Assign '+role+' role');
+  return notes;
+}
+function studyTasks(groups=Object.keys(studyGroups)) {
+  if (!V) return '<button class="quiet" data-at="sheet">Choose a sheet</button>';
+  return `<div class="rule"><h2>Use ${esc(name)}</h2><p class="fine">${esc(V.origin)} · ${digest.slice(0,12)} · ${many(V.rows,'row')}</p>
+    ${groups.map(title=>`<details><summary>${esc(title)}</summary><div class="shelf">
+      ${studyGroups[title].filter(k=>METHODS[k]).map(k=>`<button data-study-method="${k}">${esc(TITLES[k])}<small>${esc(missingInputs(k).join(' · ') || METHODS[k].description || '')}</small></button>`).join('')}</div></details>`).join('')}</div>`;
+}
+function methodContext(id, result) {
+  const notes=missingInputs(id);
+  const info=columns().filter(([,c])=>c.role && c.role!=='note');
+  const prior=result?.sheet || result?.request?.sheet;
+  const source=prior || digest, stale=prior && digest!==prior;
+  const fields=info.map(([key,c])=>`<li>${esc(human(c.role))} · ${esc(key)} ${esc(c.unit||'')}</li>`).join('');
+  return `<details${notes.length||stale?' open':''}><summary>${result?.digest?'Frozen result':result?'Preview':'Study inputs'} · ${esc(source?.slice(0,12)||'workflow')}</summary>
+    ${stale?'<p role="alert">This result belongs to a different revision. Check its original request before using the current sheet.</p>':''}
+    ${port?'<p>Input is a result table from a previous step.</p>':V?`<p>Current sheet · ${esc(name)} · ${esc(V.origin)} · ${many(V.rows,'row')}</p>`:''}
+    ${fields?'<ul>'+fields+'</ul>':''}
+    ${notes.length?'<p>'+esc(notes.join(' · '))+'</p>':'<p>The engine checks the selected values and design when you calculate.</p>'}
+    ${result?`<p>${esc(result.method)} · ${esc(result.model_version||result.status||'See evidence for provider details')}</p>
+      ${Number.isFinite(result.persons)?'<p>'+many(result.persons,'person')+'</p>':''}
+      <details><summary>Request and provider records</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify({request:result.request,providers:result.providers,worker:result.worker},null,2))}</pre></details>`:''}
+  </details>`;
+}
+const formDrafts = new Map();
+function chooseStudyMethod(id) {
+  if (!V || !METHODS[id]) return;
+  const draft=formDrafts.get(digest+'/'+id), field=V.columns[col];
+  at='stats'; port=null; answer=null; method=id;
+  given=draft || (field && !['subject','time','id'].includes(field.role) && numeric([col,field]) && METHODS[id].properties.outcome ? {outcome:col} : {});
+  recordingView=null;
+}
+function scientificPanels(r) {
+  const data=r?.panels;
+  if (!data || data.schema!=='scientific-panels/1' || data.method!==r.method || r.withdrawn?.length || r.estimates_withheld ||
+      !Array.isArray(data.plots)) return '';
+  return data.plots.map(scientificPlot).join('');
+}
+function scientificPlot(p) {
+  if (!p || !['forest','series'].includes(p.kind) || !Array.isArray(p.points) || !p.points.length) return '';
+  const forest=p.kind==='forest', all=p.points;
+  if (!all.every(q=>q && Number.isFinite(q.x) && [q.estimate,q.observation].every(v=>v===null || Number.isFinite(v)))) return '';
+  const level=Number.isFinite(p.level) && p.level>0 && p.level<1 && p.interval;
+  const bounded=q=>level && Number.isFinite(q.estimate) && Number.isFinite(q.lower) && Number.isFinite(q.upper) && q.lower<=q.upper;
+  const values=all.flatMap(q=>[q.estimate,q.observation,...(bounded(q)?[q.lower,q.upper]:[])]).filter(Number.isFinite);
+  if (!values.length) return '';
+  const lo=values.reduce((a,b)=>Math.min(a,b)), hi=values.reduce((a,b)=>Math.max(a,b));
+  const min=all.reduce((a,q)=>Math.min(a,q.x),Infinity), max=all.reduce((a,q)=>Math.max(a,q.x),-Infinity);
+  const a=forest?165:86, b=544, end=forest?24+Math.min(all.length,40)*28:212;
+  const scale=(v,l,h,start,stop)=>start+(stop-start)*(l===h ? .5 : (v-l)/(h-l));
+  const x=v=>scale(v,forest?lo:min,forest?hi:max,a,b), y=v=>scale(v,lo,hi,end-12,20);
+  const unit=p.unit?' ('+p.unit+')':'', dots=all.some(q=>Number.isFinite(q.observation));
+  const rows=forest?all.slice(0,40):all.filter((_,i)=>i%Math.ceil(all.length/800)===0 || i===all.length-1);
+  const marks=rows.map((q,i)=>{
+    const row=18+28*i, pos=v=>forest?[x(v),row]:[x(q.x),y(v)];
+    const mark=(v,observed)=>{
+      if (!Number.isFinite(v)) return '';
+      const [cx,cy]=pos(v);
+      return observed ? `<rect x="${cx-3}" y="${cy-3}" width="6" height="6" fill="none" stroke="currentColor"/>`
+        : `<circle cx="${cx}" cy="${cy}" r="${forest?4:2.6}" fill="${INK[1]}"/>`;
+    };
+    let span='';
+    if (bounded(q)) {
+      const [x1,y1]=pos(q.lower),[x2,y2]=pos(q.upper);
+      span=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${INK[1]}" stroke-width="2" opacity=".55"/>`;
+    }
+    const label=String(q.label);
+    const detail=[label,Number.isFinite(q.estimate)?'Estimate '+q.estimate:'Estimate unavailable',bounded(q)?q.lower+' to '+q.upper:'',Number.isFinite(q.observation)?'Observed '+q.observation:''].filter(Boolean).join(' · ');
+    return `<g><title>${esc(detail)}</title>${forest?`<text x="2" y="${row+5}">${esc(label.length>18?label.slice(0,17)+'…':label)}</text>`:''}${span}${mark(q.estimate,false)}${mark(q.observation,true)}</g>`;
+  }).join('');
+  const axis=forest?'':`<text x="78" y="25" text-anchor="end">${show(hi)}</text>${lo===hi?'':'<text x="78" y="204" text-anchor="end">'+show(lo)+'</text>'}`;
+  const legend=['Dots show estimates',dots?'Squares show observations':'',rows.some(bounded)?'Lines show '+p.interval+' '+show(100*p.level)+'% intervals':'',rows.length<all.length?(forest?'First ':'Sample of ')+rows.length+' of '+all.length+' points. All values in Numbers':''].filter(Boolean).join('. ');
+  return `<div class="card" style="grid-column:1/-1"><span class="top"><b>${esc(p.title+unit)}</b></span>
+    <svg role="img" aria-label="${esc(p.title+unit+'. '+legend)}" width="100%" viewBox="0 0 570 ${end+49}">
+    <g fill="currentColor" font-size="14">${axis}${marks}
+      <path d="M${a} ${end}H${b}" stroke="currentColor" opacity=".4"/>
+      <text x="${a}" y="${end+19}">${show(forest?lo:min)}</text>
+      <text x="${b}" y="${end+19}" text-anchor="end">${show(forest?hi:max)}</text>
+      <text x="315" y="${end+40}" text-anchor="middle">${esc(p.axis)}</text>
+    </g></svg><p class="fine">${esc(legend)}</p></div>`;
+}
 function observed(r) {
   if (ADVANCED[r?.method]) {
     const t = r.tables[0], last = r.tables.at(-1);
@@ -267,6 +363,7 @@ document.addEventListener('input', e=>{
   if (p.portRole !== undefined) { port.columns[p.portRole].role = e.target.value || null; return; }
   if (p.portUnit !== undefined) { port.columns[p.portUnit].unit = e.target.value.trim() || null; return; }
   if (e.target.closest('#method')) {
+    if (!port && !e.target.matches('[data-method]')) formDrafts.set(digest+'/'+method,read($('method').querySelector('[data-group]')));
     document.querySelectorAll('[data-wf="replace"],[data-wf="add"],[data-keep]').forEach(b=>b.remove());
     answer=null;
   }
@@ -392,13 +489,13 @@ const SCREENS = {
     panel: `<h2>${esc(col)}</h2>${shape(col, 64)}<p class="fine">${[q.type, q.role, q.unit].filter(Boolean).join(', ')}. ${many(q.distinct, 'different value')}, ${q.missing} missing.${q.mean !== undefined ? ` Mean ${show(q.mean)}, SD ${show(q.sd)}, median ${show(q.median)}, from ${show(q.low)} to ${show(q.high)}.` : q.low ? ` From ${esc(q.low)} to ${esc(q.high)}.` : ''}</p><div class="rule"><form id="step"><label><span>Change the sheet</span><select data-step>${pick(Object.entries(STEP), step)}</select></label>${group(STEPS[step], START.steps, step === 'describe' ? {column: col, ...Object.fromEntries(['type', 'role', 'unit', 'label'].map(k => [k, V.columns[col][k] ?? undefined]))} : {})}<button class="go"${busy ? ' disabled' : ''}>Make a new revision</button><p class="fine">The earlier revision stays. You can always go back.</p></form></div>${exits(digest, [['.csv', 'CSV'], ['.xlsx', 'Excel'], ['.parquet', 'Parquet']])}`}; },
   stats() { if (!V && !answer) return {say: `<h1 class="big">No sheet yet</h1><p>Statistics work on a sheet.</p><button class="go" data-at="sheet">Bring in a table</button>`, panel: ''};
     const r = answer, people = V && Object.entries(V.columns).find(c => c[1].role === 'subject'), missing = {growth: 'r', mixed: 'r', trend: 'julia', respond: 'julia'}[method], off = missing && !START.engines.find(e => e.engine === missing)?.available;
-    return {stage: true, table: r, picture: r, cards: r?.method === 'describe' ? described(r) : r?.method === 'respond' ? responded(r) : observed(r), key: r?.method === 'respond' ? {t: 'Response to 10% more, kept up', n: 'Dot: estimate. Upright line: 95% range. Level line: zero. Groups stand in the order of the words below.'} : r?.method === 'describe' ? (T => ({t: T.head[1] === 'Rows' ? 'Each measurement' : `Each measurement, by ${esc(T.head[1])}`, n: T.head[1] === 'Rows' ? 'Bars: how often values occur, from lowest to highest.' : `Dot: mean of a group.${T.rows.some(x => x.at(-1) !== null) ? ' Line: 95% interval over persons.' : ''} Groups in table order.`}))(r.tables[0]) : r?.method === 'trace' ? {t: 'Processed windows', n: 'First 12 windows in acquisition order. Numbers contains every window.'} : r?.method === 'visits' ? {t: 'Observed change', n: 'Each dot represents the change for one person. Open Numbers for all visits and linked measurements.'} : null, say: `${r ? `<div class="scope">${esc(r.sheet_name || name)}, ${esc(TITLES[r.method])}</div>${headline(r.reading)}${r.left_out ? `<p>${many(r.left_out, 'row')} left out because a value is missing.</p>` : ''}${r.drawing && r.drawing.all > r.drawing.rows.length ? `<p>The picture shows ${r.drawing.rows.length.toLocaleString('en-GB')} of ${r.drawing.all.toLocaleString('en-GB')} rows. The numbers use all of them.</p>` : ''}<ul>${r.cautions.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : `<h1 class="big">What do you want to know?</h1><p>${people ? `Each ${esc(people[0])} counts once, however many rows they have.` : 'Set which column holds the subject first, in Sheet. Most methods need to know which rows belong together.'}</p>`}
+    return {stage: true, table: r, picture: r, cards: scientificPanels(r) || (r?.method === 'describe' ? described(r) : r?.method === 'respond' ? responded(r) : observed(r)), key: r?.method === 'respond' ? {t: 'Response to 10% more, kept up', n: 'Dot: estimate. Upright line: 95% range. Level line: zero. Groups stand in the order of the words below.'} : r?.method === 'describe' ? (T => ({t: T.head[1] === 'Rows' ? 'Each measurement' : `Each measurement, by ${esc(T.head[1])}`, n: T.head[1] === 'Rows' ? 'Bars: how often values occur, from lowest to highest.' : `Dot: mean of a group.${T.rows.some(x => x.at(-1) !== null) ? ' Line: 95% interval over persons.' : ''} Groups in table order.`}))(r.tables[0]) : r?.method === 'trace' ? {t: 'Processed windows', n: 'First 12 windows in acquisition order. Numbers contains every window.'} : r?.method === 'visits' ? {t: 'Observed change', n: 'Each dot represents the change for one person. Open Numbers for all visits and linked measurements.'} : null, say: `${r ? `<div class="scope">${esc(r.sheet_name || name)}, ${esc(TITLES[r.method])}</div>${headline(r.reading)}${r.left_out ? `<p>${many(r.left_out, 'row')} left out because a value is missing.</p>` : ''}${r.drawing && r.drawing.all > r.drawing.rows.length ? `<p>The picture shows ${r.drawing.rows.length.toLocaleString('en-GB')} of ${r.drawing.all.toLocaleString('en-GB')} rows. The numbers use all of them.</p>` : ''}<ul>${r.cautions.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : `<h1 class="big">What do you want to know?</h1><p>${people ? `Each ${esc(people[0])} counts once, however many rows they have.` : 'Set which column holds the subject first, in Sheet. Most methods need to know which rows belong together.'}</p>`}
       ${START.results.length ? `<details><summary>${many(START.results.length, 'saved result')}</summary><div class="shelf">${START.results.map(x => `<button data-result="${x.digest}">${esc(x.name.replace('/', ', '))}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : ''}`,
-    panel: workflowControls() + (V ? `<form id="method"><label><span>Method</span><select data-method>${pick(Object.entries(TITLES), method)}</select></label><p class="fine">${esc((METHODS[method].description || '').replaceAll('``', ''))}</p>${group(METHODS[method], START.methods, given)}${off ? `<p class="fine"><b>${missing === 'r' ? 'R' : 'Julia'} is not installed here, so this method cannot run.</b></p>` : ''}<button class="go"${busy || off ? ' disabled' : ''}>${busy ? 'Working…' : port ? 'Add as a step' : 'Calculate'}</button></form>` : '') + (r ? `<div class="rule">${r.digest ? `<p class="fine">Saved as ${r.digest.slice(0, 12)}.</p>` : '<button class="quiet" data-keep>Save this result</button>'}</div>${r.digest ? exits(r.digest, [['.zip', 'Complete record']]) : ''}` : '')}; },
+    panel: methodContext(method,r) + workflowControls() + (V ? `<form id="method"><label><span>Method</span><select data-method>${pick(Object.entries(TITLES), method)}</select></label><p class="fine">${esc((METHODS[method].description || '').replaceAll('``', ''))}</p>${group(METHODS[method], START.methods, given)}${off ? `<p class="fine"><b>${missing === 'r' ? 'R' : 'Julia'} is not installed here, so this method cannot run.</b></p>` : ''}<button class="go"${busy || off ? ' disabled' : ''}>${busy ? 'Working…' : port ? 'Add as a step' : 'Calculate'}</button></form>` : '') + (r ? `<div class="rule">${r.digest ? `<p class="fine">Saved as ${r.digest.slice(0, 12)}.</p>` : '<button class="quiet" data-keep>Save this result</button>'}</div>${r.digest ? exits(r.digest, [['.zip', 'Complete record']]) : ''}` : '')}; },
   models() { const all = Object.entries(START.models), julia = START.engines.find(e => e.engine === 'julia')?.available, less = t => `<p class="fine">${esc(t)}</p>`, p = planned?.model === model?.digest ? planned : null, b = model?.body;
     const list = all.length ? `<div class="scope"><select data-model aria-label="Model">${all.map(([n, r]) => `<option value="${r[0].digest}"${model && n === b.name ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>` : '';
     if (making || !model) return {say: V ? `<div class="scope">Tests in <select data-open aria-label="Sheet with the tests">${pick(Object.entries(START.sheets).map(([n, r]) => [r[0].digest, n]), digest)}</select></div><h1 class="big">What would happen if?</h1><p>Describe who was tested, and what they were exposed to: training, matches, heat, sleep. The model learns how much each person responds and how fast it fades. Then it has to forecast later tests it has not seen.</p>${all.length ? `<button class="quiet" data-model="${all[0][1][0].digest}">Back to the models</button>` : ''}` : '<h1 class="big">No sheet yet</h1><p>A model needs repeated tests of at least five persons.</p><button class="go" data-at="sheet">Bring in a table</button>',
-      panel: V ? `<form id="fit"><h2>New model of ${esc(name)}</h2>${group(START.fit, START.fit, making || {name: name}, ['sheet', 'seed'])}${julia ? '' : less('Julia is not installed here, so models cannot run.')}<button class="go"${busy || !julia ? ' disabled' : ''}>Fit and judge it</button>${less('This takes about half a minute.')}</form>` : ''};
+      panel: V ? studyTasks()+`<form id="fit"><h2>New model of ${esc(name)}</h2>${group(START.fit, START.fit, making || {name: name}, ['sheet', 'seed'])}${julia ? '' : less('Julia is not installed here, so models cannot run.')}<button class="go"${busy || !julia ? ' disabled' : ''}>Fit and judge it</button>${less('This takes about half a minute.')}</form>` : ''};
     const revs = START.models[b.name] || [], i = revs.findIndex(r => r.digest === model.digest), old = revs[i + 1], r = told || p || b, why = model.now.why;
     return {stage: true, table: r, picture: told ? null : p, cards: told ? changes(told) : p ? null : estimates(b), key: told ? {t: 'Older and newer', n: 'Dots: the two estimates. Lines hold 95%.', i: [[MUTE, 'older'], [INK[1], 'newer']]} : p ? null : {t: 'What the model found', n: 'Every range holds 95%. Dots are persons.'},
       say: `${list}${headline(r.reading)}${!told && !p && why.length ? `<p><b>Not current.</b> ${why.map(w => esc(w.text)).join(' ')}</p>${why.some(w => w.reason !== 'revision') ? `<button class="quiet" data-refit${busy ? ' disabled' : ''}>Fit again with what is new</button>` : ''}` : ''}${p && !told ? `<div class="cards">${differences(p)}</div>` : ''}<ul>${r.cautions.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
@@ -544,6 +641,7 @@ const look = async (part) => { file.seen = await post({do: 'file', capability: '
 
 // hands ------------------------------------------------------------------------------------------------
 document.addEventListener('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt && cellAt.closest('#grid')) { cell = cellAt.dataset.at.split(',').map(Number); fill(); return; } const b = e.target.closest?.('button'); if (!b || b.disabled) return; const d = b.dataset;
+  if (d.studyMethod) { chooseStudyMethod(d.studyMethod); draw(); return; }
   if ('waveClose' in d) { recordingView=null; draw(); return; }
   if ('windowStart' in d) { work(()=>inspectTrial(recordingView.trial,+d.windowStart)).then(()=>$('wave-range')?.focus()); return; }
   if ('waveAnalysis' in d) {
