@@ -40,6 +40,7 @@ def look(lab: Lab, kind: str, request: dict, tick=lambda _: None) -> dict:
         out["draws"] = dict(average=[_short(a[:, :DRAWS] - average[ref][:, :DRAWS]) for a in average], each=[_short(v[:, :DRAWS] - values[ref][:, :DRAWS]) for v in values])
         out["scatter"] = float(np.mean([m.draws.sigma.mean() / (1 if len(used) == 1 else m.usual / 100) for m in used]))
     elif kind == "rank":
+        out["display_unit"] = out["outcomes"][0]["unit"] + (f" / kg^{r.exponent}" if r.scale == "mass" else "")
         value = squad.paths(used, [r.plan], roster, start, r.on, r.seed)[0][0][:, :DRAWS]
         usual = np.array([m.usual for m in used])[:, None]
         mass = {x["athlete"]: x.get("body_mass") for x in roster.iter_rows(named=True)}
