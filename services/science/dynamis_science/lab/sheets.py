@@ -172,9 +172,31 @@ Step = Annotated[Rename | Describe | Convert | Filter | Exclude | Derive | Acros
 
 # requests --------------------------------------------------------------------------------------------
 
+class ForceChannel(Request):
+    source: Ref
+    unit: Literal["N", "kN", "lbf"]
+
+
+class ForceRecording(Request):
+    """Source columns and acquisition declarations. No device or protocol registration is implied."""
+    subject: Ref | None = None
+    session: Ref | None = None
+    trial: Ref | None = None
+    constants: dict[Literal["subject_id", "session_id", "trial_id"], Name] = Field(default_factory=dict)
+    clock: Ref
+    clock_unit: Literal["s", "ms", "sample"]
+    sampling_hz: float | None = Field(default=None, gt=0)
+    channels: dict[Literal["force_z_n", "force_left_n", "force_right_n", "force_combined_n"], ForceChannel] = Field(min_length=1)
+    instrument: Name
+    protocol: Name
+    calibration: Annotated[str, Field(min_length=1, max_length=300)]
+    orientation: Annotated[str, Field(min_length=1, max_length=300)]
+
+
 class ReadFile(Request):
     """Look at a file before it is brought in: proposed types, roles and units, and the first rows. Stores nothing."""
     path: str
+    force: ForceRecording | None = None
     part: str | None = None      # the worksheet of an Excel file
 
 
@@ -184,6 +206,8 @@ class AddSheet(Request):
     name: Name
     part: str | None = None
     columns: dict[Name, Column] | None = None    # left out: the proposal is used
+    force: ForceRecording | None = None
+    force_review: str | None = None
     origin: Literal["SYNTHETIC", "EMPIRICAL", "UNSTATED"] = "UNSTATED"
     rights: Annotated[str, Field(max_length=500)] = ""
     allow_export: bool = Field(default=False, strict=True)
@@ -194,6 +218,7 @@ class ViewSheet(Request):
     sheet: str
     offset: Annotated[int, Field(ge=0)] = 0
     limit: Annotated[int, Field(ge=0, le=1000)] = 100
+    waveform_trial: Name | None = None
     where: list[Condition] = []
     by: Name | None = None
     descending: bool = False
