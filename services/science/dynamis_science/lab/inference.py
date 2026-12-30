@@ -187,6 +187,20 @@ def person_level(fit, n, mean):
     return h * mean + (1 - h) * fit["m"], np.sqrt((1 - h) * fit["tau"] ** 2 + (1 - h) ** 2 * fit["v"])
 
 
+def _joint_levels(rng, fit, pick, n, mean):
+    """One common population draw per replicate, then independent conditional levels."""
+    population = rng.normal(fit["m"][pick], np.sqrt(fit["v"][pick]))
+    between = fit["tau"][pick]**2
+    within = fit["sigma"][pick]**2
+    levels = []
+    for count, average in zip(n, mean, strict=True):
+        sampling = within/count
+        total = between+sampling
+        conditional = (between*average+sampling*population)/total
+        levels.append(rng.normal(conditional, np.sqrt(between*sampling/total)))
+    return np.column_stack(levels)
+
+
 def _quantile(w, x, q):
     order = np.argsort(x)
     return float(np.interp(q, np.cumsum(w[order]) - w[order] / 2, x[order]))
@@ -229,7 +243,7 @@ def bayesian_persons(s, r, **_):
     rng, draws = np.random.Generator(np.random.PCG64(r.seed)), 1000
     pick = rng.choice(len(w), draws, p=w)
     owner = np.repeat(np.arange(k), n.astype(int))
-    levels = np.column_stack([rng.normal(*(q[pick] for q in person_level(fit, a, b))) for a, b in zip(n, mean)])
+    levels = _joint_levels(rng, fit, pick, n, mean)
     sheet = data.sort(who, y)[y].to_numpy()
     many = n >= 3
 
@@ -267,8 +281,10 @@ def bayesian_persons(s, r, **_):
                   _table(f"Someone new ({unit})", ["Quantity", "Low 95%", "High 95%"], ahead),
                   _table("Other priors", ["Prior", "Group average", "SD between persons", "Log evidence against yours"], sensitive)],
                  lost, cautions, [dict(name="Share of model replications at least as extreme as the data", rows=replicated),
+                                  dict(name="Simulation SE of each replication share (1,000 independent draws)",
+                                       rows=[[label, float(np.sqrt(p*(1-p)/(draws-1)))] for label,p in replicated]),
                                   dict(name="Share of prior draws with at least the observed spread", rows=[[prior_share]])],
-                 persons=k, model_version="normal-hierarchy-grid/1")
+                 persons=k, model_version="normal-hierarchy-grid/1", replication_policy="joint-levels/2")
 
 
 # missing outcomes --------------------------------------------------------------------------------------
