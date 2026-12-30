@@ -35,7 +35,7 @@ from .store import IntegrityError, Workspace, _files, canonical, references, rou
 
 RANGE_MARGIN = 0.15   # tolerated departure from the athlete's observed 7- and 28-day dose range
 MAX_HORIZON = 84
-SOURCES = ("domains.py", "advanced.py", "data.py", "response.py", "simulate.py", "pool.py", "squad.py", "sheets.py", "analyse.py", "models.py", "joint.py", "search.py", "experiment.py", "question.py", "brief.py", "methods.py", "engines.py", "monitor.py", "availability.py", "comeback.py", "lab.py")
+SOURCES = ("inference.py", "domains.py", "advanced.py", "sequential.py", "slopes.py", "data.py", "response.py", "simulate.py", "pool.py", "squad.py", "sheets.py", "analyse.py", "models.py", "joint.py", "search.py", "experiment.py", "question.py", "brief.py", "methods.py", "engines.py", "monitor.py", "availability.py", "comeback.py", "lab.py")
 
 
 class Cancelled(Exception):
@@ -573,7 +573,7 @@ class Lab:
         return dict(digest=self.store.put("write_brief", body, f"brief/{r.title}"), **rounded(body))
 
     def _register_experiment(self, r: experiment.RegisterExperiment, tick) -> dict:
-        if (old := self.store.latest(f"experiment/{r.name}")) and self.store.get(old)["request"] != r.model_dump(mode="json"):
+        if (old := self.store.latest(f"experiment/{r.name}")) and experiment.RegisterExperiment(**self.store.get(old)["request"]) != r:
             raise Refusal(f"An experiment called {r.name} is already registered. A registration is not changed. Register a changed one under another name.")
         body = dict(name=r.name, origin="DESIGN", method="experiment", version=experiment.VERSION, request=r.model_dump(mode="json"), **experiment.register(r), environment=environment())
         body["precision"] = "canonical-json/1"

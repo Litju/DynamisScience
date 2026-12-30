@@ -19,7 +19,7 @@ from .response import Refusal
 from .sheets import Name, Ref, one_protocol, role
 from .squad import Request
 
-VERSION = "experiment@1.2.0"
+VERSION = "experiment@1.3.0"
 EXACT = 14       # up to this many pairs every possible draw is counted; above it 20,000 are drawn
 
 
@@ -30,12 +30,16 @@ class RegisterExperiment(Request):
     design: Literal["one person", "crossover", "groups"]
     conditions: Annotated[list[Name], Field(min_length=2, max_length=2)]        # the first is the comparison
     persons: Annotated[list[Name], Field(min_length=1, max_length=500)]
+    blocks: Annotated[list[Name], Field(max_length=500)] = []        # groups only: the block of each person, in the same order; conditions are balanced within blocks
+    second: Annotated[list[Name], Field(max_length=2)] = []        # groups only: two levels of a second condition, crossed with the first
     pairs: Annotated[int, Field(ge=1, le=60)] = 1        # how often each person gets both conditions; groups use 1
     outcome: Name
     unit: Annotated[str, Field(max_length=30)] | None = None
     smallest: Annotated[float, Field(gt=0)]        # the smallest difference that matters
     noise: Annotated[float, Field(gt=0)]        # SD of one test of the same person on another day (typical error)
     between: Annotated[float, Field(gt=0)] | None = None        # SD between persons, for groups; or SD of persons' own responses, for a crossover
+    carryover_bound: float | None = Field(default=None, gt=1e-9, le=1e12)
+    population_prior_sd: float | None = Field(default=None, gt=1e-9, le=1e12)
     measurement_dates: Annotated[list[date], Field(max_length=120)] = Field(default_factory=list)
     masking: Literal["unspecified", "open", "assessor", "double"] = "unspecified"
     washout_days: Annotated[int, Field(ge=0, le=365)] | None = None
@@ -54,6 +58,22 @@ class RegisterExperiment(Request):
             raise ValueError("groups need at least 8 persons, one session each, and the SD between persons")
         if self.design == "groups" and self.washout_days is not None:
             raise ValueError("a parallel group has no crossover washout")
+        if (self.blocks or self.second) and self.design != "groups":
+            raise ValueError("blocks and a second condition belong to groups")
+        if self.second and (len(set(self.second)) != 2 or len(self.persons) < 16):
+            raise ValueError("a second condition needs two different levels and at least 16 persons")
+        if self.blocks:
+            size = min(self.blocks.count(b) for b in set(self.blocks))
+            if len(self.blocks) != len(self.persons) or len(set(self.blocks)) < 2 or size < (4 if self.second else 2):
+                raise ValueError("name the block of every person: at least two blocks, each with room for every combination of conditions")
+        if self.carryover_bound is not None and self.population_prior_sd is None:
+            raise ValueError("Register a balanced hierarchical crossover before bounding residual carryover.")
+        if self.population_prior_sd is not None and (
+                self.design != "crossover" or self.pairs != 1 or len(self.persons) % 2 or
+                not self.unit or not self.between or self.washout_days is None or self.washout_days < 1
+                or not self.rest.strip() or not self.measurement_dates or self.masking == "unspecified"):
+            raise ValueError("Hierarchical estimation requires a balanced two-period crossover, unit, "
+                             "between-person response SD, masking plan, dated sessions and washout.")
         if self.measurement_dates:
             expected = 1 if self.design == "groups" else 2 * self.pairs
             if len(self.measurement_dates) != expected:
@@ -72,6 +92,7 @@ class AnalyseExperiment(Request):
     session: Ref | None = None        # the column with the session number of the registration; not needed for groups
     masking_confirmed: bool = False
     received: Ref | None = None        # the condition that was really given, if it was recorded
+    received_second: Ref | None = None        # the same for a second condition
 
 
 def spread(r: RegisterExperiment) -> tuple[float, float, int]:
@@ -81,7 +102,7 @@ def spread(r: RegisterExperiment) -> tuple[float, float, int]:
         return np.sqrt(2) * r.noise, 1 / np.sqrt(r.pairs), r.pairs - 1
     if r.design == "crossover":
         return float(np.hypot(r.noise * np.sqrt(2 / r.pairs), r.between or 0)), 1 / np.sqrt(n), n - 1
-    return float(np.hypot(r.noise, r.between)), np.sqrt(1 / (n // 2) + 1 / (n - n // 2)), n - 2
+    return float(np.hypot(r.noise, r.between)), np.sqrt(1 / (n // 2) + 1 / (n - n // 2)), n - 2 - max(0, len(set(r.blocks)) - 1) - 2 * bool(r.second)
 
 
 def power(effect: float, error: float, df: float) -> float:
@@ -101,7 +122,16 @@ def power(effect: float, error: float, df: float) -> float:
 
 def register(r: RegisterExperiment) -> dict:
     rng, a, rows = np.random.default_rng(r.seed), r.conditions, []
-    if r.design == "groups":
+    if r.blocks or r.second:
+        cells, given = [(c, *more) for more in ([(v,) for v in r.second] or [()]) for c in a], {}
+        blocks = r.blocks or [""] * len(r.persons)
+        for block in dict.fromkeys(blocks):
+            inside = [p for p, b in zip(r.persons, blocks) if b == block]
+            order = [cells[i] for i in rng.permutation(len(cells))]
+            for j, i in enumerate(rng.permutation(len(inside))):
+                given[inside[i]] = order[j % len(cells)]
+        rows = [[p, 1, *given[p]] for p in r.persons]
+    elif r.design == "groups":
         n = len(r.persons)
         mixed = [r.persons[i] for i in rng.permutation(n)]
         given = {p: a[j % 2] for j, p in enumerate(mixed)}
@@ -137,9 +167,21 @@ def register(r: RegisterExperiment) -> dict:
     if r.masking == "unspecified":
         cautions.append("Masking was not specified. The analysis will be exploratory.")
     analysis = ANALYSIS[r.design]
+    if r.blocks or r.second:
+        cautions.append("The planning SD between persons is the spread within one block." if r.blocks else "The chance shown is for the first condition, averaged over the second.")
+        analysis = ("Linear model of the outcome on the drawn condition" + (", the second condition and their interaction" if r.second else "") + (", with one level per block" if r.blocks else "")
+                    + ". HC3 standard errors and a t interval. Two-sided, 5%." + (" The first condition is the main question. The other two are secondary, with Holm correction." if r.second else ""))
+    if r.population_prior_sd is not None:
+        analysis += (f" Secondary normal hierarchy with zero-centred population prior SD {r.population_prior_sd}, "
+                     f"known response SD {r.between} and independent single-test noise SD {r.noise}. "
+                     "Requires complete adherence and no carryover or period effect.")
+    if r.carryover_bound is not None:
+        analysis += (f" Sensitivity subtracts period-two shifts after each condition independently "
+                     f"within +/-{r.carryover_bound:g} {r.unit} and refits the population posterior at all four corners.")
+        cautions.append("The sensitivity bound is an assumption. Power and primary inference assume no carryover.")
     if r.design == "one person" and r.pairs > EXACT:
         analysis = analysis.replace("exact test of all orders that chance could have drawn", "Monte Carlo test of 20,000 orders with a plus-one correction")
-    return dict(reading=reading, tables=[table("Who gets what", ["Person", "Session", "Condition"], rows), table("Chance of seeing a true difference", [f"True difference{f' ({r.unit})' if r.unit else ''}", "Chance, %"], curve)],
+    return dict(reading=reading, tables=[table("Who gets what", ["Person", "Session", "Condition", *(["Second condition"] if r.second else [])], rows), table("Chance of seeing a true difference", [f"True difference{f' ({r.unit})' if r.unit else ''}", "Chance, %"], curve)],
                 analysis=analysis, power=100 * chance, needed=need, half_width=half, cautions=cautions, checks=[], left_out=0, figure=None)
 
 
@@ -167,6 +209,63 @@ def flip_p(d: np.ndarray, rng) -> float:
     return far / (1 << n) if exact else (far + 1) / (len(signs) + 1)
 
 
+def _adjusted(q: RegisterExperiment, both: pl.DataFrame, sheet: Sheet):
+    """First condition (and second, and their interaction) with one level per block, half-half coded, so each effect is averaged over the other."""
+    a, b = q.conditions
+    if q.blocks:
+        both = both.join(pl.DataFrame(dict(_who=q.persons, _block=q.blocks)), on="_who", how="left")
+    used = both.drop_nulls("_y").sort("_who")
+    y, first = used["_y"].to_numpy(), (used["_given"] == b).to_numpy() - .5
+    X, names = [np.ones(len(y)), first], [f"{b} minus {a}"]
+    if q.second:
+        other = (used["_second"] == q.second[1]).to_numpy() - .5
+        X += [other, first * other]
+        names += [f"{q.second[1]} minus {q.second[0]}", "Interaction: difference between the differences"]
+    if q.blocks:
+        X += [(used["_block"] == v).to_numpy().astype(float) for v in sorted(used["_block"].unique())[1:]]
+    X = np.column_stack(X)
+    cells = used.group_by("_given", *(["_second"] if q.second else [])).agg(pl.col("_y").mean().alias("m"), pl.len().alias("n")).sort(pl.all().exclude("m", "n"))
+    if len(cells) < (4 if q.second else 2) or cells["n"].min() < 3:
+        raise Refusal("Every combination of conditions needs at least 3 persons with a value.")
+    n, p = X.shape
+    if n < p + 6 or np.linalg.matrix_rank(X) < p:
+        raise Refusal("Too few values are left to separate the conditions from the blocks.")
+    pinv = np.linalg.pinv(X)
+    beta, hat = pinv @ y, np.einsum("ij,ji->i", X, pinv)
+    left = y - X @ beta
+    if (1 - hat).min() < 1e-8 or np.abs(left).max() <= 1e-12 * max(1., np.abs(y).max()):
+        raise Refusal("One value decides a whole combination, or nothing varies, so there is no error to judge against.")
+    se = np.sqrt(((pinv * (left / (1 - hat))) ** 2).sum(1))
+    t = stats.t.ppf(.975, n - p)
+    found = [[label, float(beta[i]), float(beta[i] - t * se[i]), float(beta[i] + t * se[i]), float(2 * stats.t.sf(abs(beta[i]) / se[i], n - p))] for i, label in enumerate(names, 1)]
+    extras = []
+    if q.second:
+        from .analyse import holm
+        extras.append(table("Second condition and interaction (secondary)", ["Comparison", "Difference", "Low 95%", "High 95%", "p", "p, adjusted"],
+                            [[*row, v] for row, v in zip(found[1:], holm(sheet, [row[4] for row in found[1:]]))]))
+    detail = table("Each combination", ["Condition", *(["Second condition"] if q.second else []), f"Mean {q.outcome}", "Persons"], cells.rows())
+    return *found[0][1:], n, detail, extras, _normal_p(left)
+
+
+def shifted_posterior(rows, fit, after_a, after_b):
+    """Re-evaluate the frozen hierarchy for a specified second-period contamination."""
+    adjusted = []
+    for person, order, received, first, second, noise in rows:
+        shift = after_a if order == "AB" else after_b
+        if shift and second-shift == second:
+            raise Refusal("The carryover bound is below the resolution of the second measurement.")
+        adjusted.append([person, order, received, first, second-shift, noise])
+    try:
+        result = fit(adjusted)
+    except (ValueError, ImportError) as error:
+        raise Refusal(str(error)) from error
+    mean = result["posterior_mean"]
+    half = float(stats.norm.ppf(.975))*result["posterior_sd"]
+    if not np.isfinite([mean, half, mean-half, mean+half]).all() or not mean-half < mean < mean+half:
+        raise Refusal("The conditional population interval cannot be resolved.")
+    return [after_a, after_b, mean, mean-half, mean+half]
+
+
 def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment, registered: str) -> dict:
     q = RegisterExperiment(**plan["request"])
     who, when = role(columns, "subject"), role(columns, "time")
@@ -182,26 +281,38 @@ def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment
         raise Refusal(f"{r.session} must hold the session numbers as whole numbers.")
     if r.received and r.received not in columns:
         raise Refusal(f"There is no column {r.received!r}.")
-    one_protocol(frame, columns, {r.received})
+    if q.second and r.received and not r.received_second:
+        raise Refusal("Say which column holds the second condition that was given.")
+    if r.received_second and (not q.second or r.received_second not in columns):
+        raise Refusal("The second condition given needs a registered second condition and a column of the sheet.")
+    one_protocol(frame, columns, {r.received, r.received_second})
     ask = {"_who": pl.col(who).cast(pl.String), "_n": pl.col(r.session).cast(pl.Int64) if r.session else pl.lit(1, pl.Int64), "_y": pl.col(r.outcome).cast(pl.Float64)}
     if r.received:
         ask["_got"] = pl.col(r.received).cast(pl.String)
+    if r.received_second:
+        ask["_also"] = pl.col(r.received_second).cast(pl.String)
     if when and columns[when]["type"] in ("date", "datetime"):
         ask["_day"] = pl.col(when).cast(pl.Date)
     data = frame.select(**ask).filter(pl.col("_who").is_not_null() & pl.col("_n").is_not_null())
     if data.select("_who", "_n").is_duplicated().any():
         raise Refusal("Some sessions have several rows. An experiment has one value for each person and session.")
-    drawn = pl.DataFrame(plan["tables"][0]["rows"], schema={"_who": pl.String, "_n": pl.Int64, "_given": pl.String}, orient="row")
+    drawn = pl.DataFrame(plan["tables"][0]["rows"], schema={"_who": pl.String, "_n": pl.Int64, "_given": pl.String} | ({"_second": pl.String} if q.second else {}), orient="row")
     both = drawn.join(data, on=["_who", "_n"], how="left")
     extra = frame.height - data.height + len(data.join(drawn, on=["_who", "_n"], how="anti"))
     if not both["_y"].drop_nulls().is_finite().all():
         raise Refusal("Experiment outcomes must be finite.")
     lost = int(both["_y"].is_null().sum())
-    swapped = int(both.filter(pl.col("_y").is_not_null() & pl.col("_got").is_not_null() & (pl.col("_got") != pl.col("_given"))).height) if r.received else 0
+    wrong = pl.col("_got") != pl.col("_given") if r.received else pl.lit(False)
+    if r.received_second:
+        wrong = wrong.fill_null(False) | (pl.col("_also") != pl.col("_second")).fill_null(False)
+    swapped = both.filter(pl.col("_y").is_not_null() & wrong).height
     early = int((both["_day"].drop_nulls() < datetime.fromisoformat(registered).date()).sum()) if "_day" in both.columns else 0
     a, b = q.conditions
-    checks, rng = [], np.random.default_rng(q.seed)
-    if q.design == "groups":
+    checks, rng, extras = [], np.random.default_rng(q.seed), []
+    if q.blocks or q.second:
+        mean, low, high, p, units, detail, extras, normal = _adjusted(q, both, Sheet(frame, columns))
+        checks.append(dict(name="Normal spread around the model (Shapiro-Wilk p)", rows=[[normal]]))
+    elif q.design == "groups":
         x, y = (both.filter(pl.col("_given") == c)["_y"].drop_nulls().to_numpy() for c in (a, b))
         if min(len(x), len(y)) < 3:
             raise Refusal("At least 3 persons in each group need a value.")
@@ -269,7 +380,7 @@ def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment
         departures.append("Carry-over control was not registered.")
     if q.masking == "unspecified" or (q.masking != "open" and not r.masking_confirmed):
         departures.append("Masking was unspecified or not confirmed.")
-    if not r.received or both["_got"].null_count():
+    if not r.received or both["_got"].null_count() or (q.second and both["_also"].null_count()):
         departures.append("Actual allocation is incomplete.")
     if q.outcome != r.outcome:
         departures.append("The outcome column differs from the registration.")
@@ -288,6 +399,8 @@ def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment
     if early:
         cautions.append(f"{early} tests are dated before the registration. This is an exploration, not a registered experiment.")
     cautions.extend(departures)
+    if q.blocks and len(drawn) < 50:        # registered miss, docs/lab/inference-protocol.md
+        cautions.append("With few persons per block the interval is a little wider than it needs to be: it held the true difference 97 to 98% of the time in the registered check, not 95%.")
     if q.masking == "open":
         cautions.append("An open design cannot rule out expectation or assessor bias.")
     if lost:
@@ -300,11 +413,62 @@ def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment
         cautions.append("Which condition was really given is not recorded in the sheet, so nobody can check that the draw was followed.")
     cautions.append("The answer is about this person only." if q.design == "one person" else "It is about persons like these, under these conditions.")
     found = [[f"{b} minus {a}", mean, low, high, p, q.smallest, units]]
-    out = _done(reading, [table(f"{q.outcome}{f' ({q.unit})' if q.unit else ''}", ["Comparison", "Difference", "Low 95%", "High 95%", "p", "Smallest that matters", "Pairs" if q.design == "one person" else "Persons"], found), detail,
+    out = _done(reading, [table(f"{q.outcome}{f' ({q.unit})' if q.unit else ''}", ["Comparison", "Difference", "Low 95%", "High 95%", "p", "Smallest that matters", "Pairs" if q.design == "one person" else "Persons"], found), detail, *extras,
                           table("Kept to the registration?", ["Planned sessions", "Without a value", "Another condition given", "Dated before registration", "Not registered"], [[planned, lost, swapped, early, extra]])], lost, cautions, checks)
+    if q.population_prior_sd is not None:
+        if broken:
+            cautions.append("Hierarchical response estimates withheld because conduct departed from the protocol.")
+        else:
+            from dynamis_stats.registry import REVISION, SCHEMA_VERSION
+            from dynamis_stats.research import RESEARCH
+            ref = dict(schema_version=SCHEMA_VERSION, method="research.crossover", method_version="1.0.0",
+                       policy="normal-hierarchy/v1", units=[q.unit])
+            rows = []
+            for subject, group in both.sort("_who", "_n").group_by("_who", maintain_order=True):
+                def sequence(key):
+                    return "".join("A" if value == a else "B" for value in group[key])
+                rows.append([subject[0], sequence("_given"), sequence("_got"), *group["_y"].to_list(),
+                             float(np.sqrt(2)*q.noise)])
+            try:
+                fit = RESEARCH.bind(ref)(rows, tau=q.between, prior_sd=q.population_prior_sd)
+            except (ValueError, ImportError) as exc:
+                raise Refusal(str(exc)) from exc
+            out["providers"] = [dict(provider="dynamis-stats", version=REVISION, reference=ref,
+                                     kernel=RESEARCH.resolve(ref).kernel, inputs=len(rows))]
+            posterior = fit["posterior_mean"]
+            sd = fit["posterior_sd"]
+            width = float(stats.norm.ppf(.975))*sd
+            out["tables"].extend([
+                table(f"Population contrast ({q.unit})", ["Posterior mean", "SD", "Low 95%", "High 95%"],
+                      [[posterior, sd, posterior-width, posterior+width]]),
+                table("Partially pooled contrasts", ["Person", "Observed", "Posterior mean", "Posterior SD"],
+                      [[person, values["observed"], values["mean"], values["sd"]]
+                       for person, values in fit["people"].items()])])
+            out["cautions"].append("Conditional on prespecified variances and absence of period and carryover effects. "
+                                   "Individual posterior contrasts do not establish individual causal response.")
+            if q.carryover_bound is not None:
+                bound = q.carryover_bound
+                kernel = RESEARCH.bind(ref)
+
+                def refit(data):
+                    return kernel(data, tau=q.between, prior_sd=q.population_prior_sd)
+
+                corners = [shifted_posterior(rows, refit, x, y)
+                           for x, y in itertools.product((-bound, bound), repeat=2)]
+                out["tables"].append(table(f"Period-two sensitivity ({q.unit})",
+                    [f"Shift after {a}", f"Shift after {b}", "Posterior mean", "Low 95%", "High 95%"], corners))
+                mn, mx = min(row[3] for row in corners), max(row[4] for row in corners)
+                out["reading"] = (f"Assuming no carryover, the primary paired difference "
+                                   f"({b} minus {a}) is {_fmt(mean)}{unit}, {span}. "
+                                   f"Across registered shifts the outer population limits are "
+                                   f"{_fmt(mn)} to {_fmt(mx)} {q.unit}.")
+                out["providers"][0]["sensitivity"] = dict(policy="period-two-shifts/1", bound=bound, refits=4)
+                out["cautions"].append("Each interval conditions on its shifts. The envelope has no posterior "
+                                       "probability of its own. A common period shift cannot be distinguished "
+                                       "from common residual carryover. Primary results remain unadjusted.")
     analysis = plan["analysis"]
     if q.design == "one person" and q.pairs > EXACT and units <= EXACT:
         analysis = ANALYSIS[q.design]
-    if q.design == "groups":
+    if q.design == "groups" and not (q.blocks or q.second):
         out["providers"] = sheet.providers
     return out | dict(kept=not broken, analysis=analysis, registered=registered, question=q.question, persons=units)

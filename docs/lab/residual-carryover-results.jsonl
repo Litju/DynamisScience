@@ -1,0 +1,4 @@
+{"first": 994100, "shifts": [0, 0], "completed": 512, "nominal": 475, "corrected": 475, "envelope": 511, "max_error": 5.773159728050814e-15}
+{"first": 995100, "shifts": [2, -2], "completed": 512, "nominal": 309, "corrected": 479, "envelope": 495, "max_error": 4.884981308350689e-15}
+{"first": 996100, "shifts": [2, 2], "completed": 512, "nominal": 477, "corrected": 477, "envelope": 512, "max_error": 6.661338147750939e-15}
+{"first": 997100, "shifts": [5, -5], "completed": 512, "nominal": 10, "corrected": 481, "envelope": 144, "max_error": 8.43769498715119e-15}
