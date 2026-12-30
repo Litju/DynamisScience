@@ -1,0 +1,134 @@
+{
+  "source": "71809f259609d9000262f8d0821479e02e6d439e",
+  "job": "https://github.com/Litju/DynamisScience/actions/runs/52801256161/job/163439027232",
+  "worlds": {
+    "nominal": {
+      "force": {
+        "covered": 9702,
+        "count": 10217,
+        "coverage": 0.9495938142311833,
+        "eligible": 88,
+        "over_simple": 0.15621781575946825,
+        "over_no_load": 0.05673539078396656,
+        "se_no_load": 0.004820278801677546
+      },
+      "speed": {
+        "covered": 6646,
+        "count": 7000,
+        "coverage": 0.9494285714285714,
+        "eligible": 85,
+        "over_simple": 0.14374810505409688,
+        "over_no_load": 0.044508002363108506,
+        "se_no_load": 0.004399503066098218
+      },
+      "both": 83,
+      "secondary_only": 2,
+      "weak_draws": 3,
+      "noise": 98
+    },
+    "triple": {
+      "force": {
+        "covered": 9716,
+        "count": 10217,
+        "coverage": 0.9509640794753842,
+        "eligible": 81,
+        "over_simple": 0.05749970210175241,
+        "over_no_load": 0.02250532794990781,
+        "se_no_load": 0.0033276566754934624
+      },
+      "speed": {
+        "covered": 6672,
+        "count": 7000,
+        "coverage": 0.9531428571428572,
+        "eligible": 72,
+        "over_simple": 0.06058228625893691,
+        "over_no_load": 0.02039505246485418,
+        "se_no_load": 0.003280912661986494
+      },
+      "both": 61,
+      "secondary_only": 11,
+      "weak_draws": 10,
+      "noise": 95
+    },
+    "saturating": {
+      "force": {
+        "covered": 9714,
+        "count": 10217,
+        "coverage": 0.9507683272976412,
+        "eligible": 79,
+        "over_simple": 0.12979436497478228,
+        "over_no_load": 0.031300069035273645,
+        "se_no_load": 0.004490586680536236
+      },
+      "speed": {
+        "covered": 6664,
+        "count": 7000,
+        "coverage": 0.952,
+        "eligible": 74,
+        "over_simple": 0.12315559685825514,
+        "over_no_load": 0.024197636413800783,
+        "se_no_load": 0.004047478684398541
+      },
+      "both": 66,
+      "secondary_only": 8,
+      "weak_draws": 3,
+      "noise": 98
+    },
+    "fatigue": {
+      "force": {
+        "covered": 9645,
+        "count": 10217,
+        "coverage": 0.9440148771655085,
+        "eligible": 88,
+        "over_simple": 0.13588659277867335,
+        "over_no_load": 0.047997900801000526,
+        "se_no_load": 0.0045737880147821855
+      },
+      "speed": {
+        "covered": 6609,
+        "count": 7000,
+        "coverage": 0.9441428571428572,
+        "eligible": 85,
+        "over_simple": 0.12891121909988118,
+        "over_no_load": 0.04320018570706229,
+        "se_no_load": 0.0040133498502127884
+      },
+      "both": 79,
+      "secondary_only": 6,
+      "weak_draws": 4,
+      "noise": 98
+    },
+    "no_effect": {
+      "force": {
+        "covered": 9763,
+        "count": 10217,
+        "coverage": 0.9555642556523442,
+        "eligible": 39,
+        "over_simple": 0.06299919753612875,
+        "over_no_load": -0.0005187469329220007,
+        "se_no_load": 0.0008667378002184276
+      },
+      "speed": {
+        "covered": 6684,
+        "count": 7000,
+        "coverage": 0.9548571428571428,
+        "eligible": 40,
+        "over_simple": 0.07283038330464012,
+        "over_no_load": -0.0011256243504587427,
+        "se_no_load": 0.000521106412050914
+      },
+      "both": 24,
+      "secondary_only": 16,
+      "weak_draws": 0,
+      "noise": 97
+    }
+  },
+  "hashes": {
+    "fatigue.jsonl": "3d9d647355006227e1d17f84e854c47f4f3fef95777eb844c22712b0f8285380",
+    "nominal.jsonl": "f72320cd1e37573d5a1fed2ded1324fc59d015e49900d284075236625dd53ab4",
+    "no_effect.jsonl": "c1fe3c4f8b084fd9924855a230d2083c2defb4990bf4730ea831f9bcbd882b59",
+    "saturating.jsonl": "48805e5b726a7c768bfc9b5bd22fb80ee31b6c76bdbb96b086c5a593ce45da09",
+    "summary.json": "e9390f3d47eb850757990e91ad82889da0139f0f7f542d8c69456f7bc9ef7c4b",
+    "triple.jsonl": "64bc8e108c6159842d689115c66d2267743a43bda1a90767831b9dbd235daf35"
+  }
+}
