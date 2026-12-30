@@ -94,10 +94,11 @@ def prepare(frame, spec: sheets.ForceRecording, raw: bytes, part: str | None):
 
 def waveform(frame, columns, trial, offset, sheet, acquisition):
     """One contiguous acquisition window. No sorting, interpolation or decimation."""
-    trial_key = next((k for k, v in columns.items() if v["role"] == "trial"), None)
-    clock = next((k for k, v in columns.items() if v["role"] == "time"), None)
-    if not trial_key or not clock or columns[clock]["unit"] not in ("s", "ms"):
-        raise Refusal("Choose a trial column and a clock in seconds or milliseconds.")
+    trials = [k for k,v in columns.items() if v["role"]=="trial"]
+    clocks = [k for k,v in columns.items() if v["role"]=="time"]
+    if len(trials)!=1 or len(clocks)!=1 or columns[clocks[0]]["unit"] not in ("s","ms"):
+        raise Refusal("Choose one trial column and one clock in seconds or milliseconds.")
+    trial_key, clock = trials[0], clocks[0]
     composite = trial_key == "trial_id" and set(traces.KEYS) <= columns.keys()
     if acquisition:
         if not composite:
@@ -118,8 +119,13 @@ def waveform(frame, columns, trial, offset, sheet, acquisition):
     if not len(selected) or offset >= len(selected):
         raise Refusal("No samples in the requested window.")
     for key, field in columns.items():
-        if field["role"] in ("subject", "protocol") and (selected[key].null_count() or selected[key].n_unique() != 1):
-            raise Refusal("Choose one participant and protocol per trial.")
+        # A historical or renamed trial may still carry canonical identifiers
+        # without roles. Validate the entire scope before paginating.
+        if field["role"] in ("subject", "protocol", "trial") or key in (*traces.KEYS, "instrument_id", "protocol_id"):
+            values_in_scope = selected[key]
+            if (values_in_scope.null_count() or values_in_scope.n_unique()!=1
+                    or not str(values_in_scope[0]).strip()):
+                raise Refusal(f"Ambiguous or missing {key}. Choose a single acquisition before viewing samples.")
     times = selected[clock]
     if not times.dtype.is_numeric() or times.null_count() or not times.is_finite().all() or (times.diff() <= 0).any():
         raise Refusal("Sample times must increase in acquisition order.")
