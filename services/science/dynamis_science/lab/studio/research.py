@@ -39,6 +39,34 @@ def requirements() -> dict:
             for name in analyse.RUN}
 
 
+def distribution(lab, body, tick):
+    """Read only the requested revision. Never estimate full-sheet counts from a page."""
+    digest, name = body["sheet"], body["column"]
+    frame, columns = lab.sheet(digest)
+    if not isinstance(name,str) or name not in columns:
+        raise Refusal("Choose a column on this sheet revision.")
+    tick(.25)
+    spec, values = columns[name], frame[name].drop_nulls()
+    result = dict(sheet=digest, column=name, rows=len(frame), present=len(values),
+                  missing=len(frame)-len(values), distinct=values.n_unique(), bins=[])
+    if (spec["role"] in {"subject","trial","session","identifier"} or name in {"session_id","trial_id"}
+            or spec["type"] not in {"number","integer"} or not len(values)):
+        return result
+    v = values.to_numpy().astype(float)
+    if not np.isfinite(v).all() or (spec["type"] == "integer" and np.max(np.abs(v)) > 2**53-1):
+        raise Refusal("A numeric histogram cannot safely represent this column.")
+    if v.min() == v.max():
+        result["bins"] = [[float(v[0]),float(v[0]),len(v)]]
+        return result
+    tick(.65)
+    edges = np.linspace(v.min(),v.max(),13)
+    if not np.isfinite(edges).all() or not (np.diff(edges)>0).all():
+        raise Refusal("The range cannot be divided into 12 distinct bins at this precision.")
+    counts = np.histogram(v,bins=edges)[0]
+    result["bins"] = [[float(a),float(b),int(n)] for a,b,n in zip(edges,edges[1:],counts)]
+    return result
+
+
 def start(lab) -> dict:
     """Sheets, results and the forms. Forms come from the request types, so the page cannot offer what the engine does not accept."""
     out = {}

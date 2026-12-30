@@ -277,6 +277,13 @@ def walk(folder, evidence, output):
             header = grid.locator('[data-col="force_right_n"]')
             header.click()
             grid.locator('[data-col="force_right_n"].col').wait_for()
+            page.locator("[data-distribution]").press("Enter")
+            frequencies = page.locator("[data-distribution-summary] tbody td:last-child")
+            frequencies.last.wait_for(state="attached")
+            counts = [int(n) for n in frequencies.all_text_contents()]
+            assert len(counts)==12 and counts[0]==4 and counts[6]==4 and counts[-1]==504 and sum(counts)==512
+            assert "missing 0 (0.0%)" in page.locator("[data-variable-summary]").inner_text()
+            evidence["distribution"] = dict(sheet=evidence["repeated"], column="force_right_n", counts=counts)
             def final_page(response):
                 if not response.url.endswith("/research") or response.request.method != "POST":
                     return False

@@ -148,7 +148,7 @@ async function want(p) {
 }
 const row = i => { if (sql) return [i + 1, sql.head[i]]; const p = Math.floor(i / PAGE), g = pages.get(p); if (!g) { want(p); return [null, null]; } const k = i - p * PAGE; return [g.numbers ? g.numbers[k] : i + 1, g.head[k]]; };
 /** How the values of a column are spread: from lowest to highest, or the most common categories first. */
-const shape = (n, h = 30) => { const q = V.quality.columns.find(c => c.name === n); return q?.bins ? micro.bars({v: q.bins, h, tint: () => n === col ? INK[1] : MUTE, label: `Spread of ${n}`}) : ''; };
+const shape = (n, h = 30) => { const q = V.quality.columns.find(c => c.name === n); return q?.bins && !identityField(q) ? micro.bars({v: q.bins, h, tint: () => n === col ? INK[1] : MUTE, label: `Spread of ${n}`}) : ''; };
 /** Describe, as cards: every column has its own unit, so every column gets its own small scale. */
 const studyGroups = {
   'Individual trajectories':['trend','interrupted','growth','change_point'],
@@ -404,7 +404,7 @@ function ridges(r) { const d = r.drawing, f = r.figure, L = new Lines(), tags = 
   const key = {t: `${esc(f.y)}, by ${esc(f.x)}`, n: `One solid shape per group: the taller, the more measurements there. Every ball is one measurement.${f.paired ? ' Thin lines join the same person.' : ''}`, i: [[INK[0], 'mean of the measurements', 'line'], ...f.equal ? [[INK[2], 'mean with the rest held equal', 'line']] : [], ...f.person ? [[INK[2], esc(f.person)]] : []]};
   stage(L, tags, {slices, balls, cam: scene([-3.4, 5.4, 12.5], [0, 1.15, .2], {span: 11.6, high: 7.6, blur: .3})}, key, hits); }
 /** The sheet itself as a landscape: one solid shape per measured column. */
-function landscape(named, home, given, title) { const q = (given || V?.quality.columns || []).filter(c => c.mean !== undefined && c.bins && Math.max(...c.bins) > 0).slice(0, 9), n = q.length, M = World.M || 128, L = new Lines(), tags = [], gap = Math.min(1.7, 9 / (n || 1)); if (!n) return stage(L, tags, {cam: scene([0, 5, 12], [0, 1, 0])}, null);
+function landscape(named, home, given, title) { const q = (given || V?.quality.columns || []).filter(c => !identityField(c) && c.mean !== undefined && c.bins && Math.max(...c.bins) > 0).slice(0, 9), n = q.length, M = World.M || 128, L = new Lines(), tags = [], gap = Math.min(1.7, 9 / (n || 1)); if (!n) return stage(L, tags, {cam: scene([0, 5, 12], [0, 1, 0])}, null);
   const h = fitTo(q.map(c => Float32Array.from({length: M}, (_, i) => { const at = i / (M - 1) * (c.bins.length + 1) - 1, k = Math.floor(at), t = (1 - Math.cos((at - k) * Math.PI)) / 2; return ((c.bins[k] || 0) * (1 - t) + (c.bins[k + 1] || 0) * t) / Math.max(...c.bins); })), 2.3), z = i => (i - (n - 1) / 2) * gap;
   if (named) q.forEach((c, i) => tags.push([`<span class="tag-end flat-end" style="--k:${INK[1]}">${esc(c.name)}<small>${show(c.low)} to ${show(c.high)}</small></span>`, [4.2, .3, z(i)]]));
   stage(L, tags, {slices: q.map((c, i) => ({h: h[i], z: z(i), width: 8, thick: gap * .5, tint: ABOVE, cut: 0, wash: 0})), cam: scene([4.6, 5.6, 12.5], [0, 1, 0], {span: named ? 14.5 : 11, high: SPLIT ? 5.6 : 7.4, home, blur: named ? .4 : 1})}, named ? {t: title || `What was measured in ${esc(name)}`, n: 'One solid shape per column, from its lowest value to its highest.', i: [[INK[1], 'how often a value occurs']]} : null); }
@@ -462,7 +462,24 @@ function solid(r) {
   return true;
 }
 /** One chosen column, big: how often each value occurs. */
-function column(q) { const c = V.columns[q.name] || {}, title = `${esc(q.name)}${c.unit ? `, ${esc(c.unit)}` : ''}`, L = new Lines(), tags = [], hits = []; if (!q.bins || !Math.max(...q.bins)) return landscape(true);
+function identityField(q) {
+  return ['subject','session','trial','identifier'].includes(q.role) || ['session_id','trial_id'].includes(q.name);
+}
+function variableSummary(q, sheet) {
+  const known = Number.isSafeInteger(q.missing) && Number.isSafeInteger(sheet.rows) && q.missing>=0 && q.missing<=sheet.rows;
+  const missing = known ? show(q.missing)+(sheet.rows ? ' ('+(100*q.missing/sheet.rows).toFixed(1)+'%)' : '') : 'unknown';
+  const meta = [q.type,q.role,q.unit].filter(Boolean).map(esc).join(' · ');
+  const stats = !identityField(q) && q.mean !== undefined ?
+    ` Mean ${show(q.mean)}, SD ${q.sd==null?'unavailable':show(q.sd)}, median ${show(q.median)}, from ${show(q.low)} to ${show(q.high)}.` : '';
+  const d = sheet.distribution;
+  const counts = `<p class="fine" data-variable-summary>${meta}. ${show(q.distinct)} distinct. Present ${known ? show(sheet.rows-q.missing) : 'unknown'}, missing ${missing}.${stats}</p>`;
+  if (!d || d.column!==q.name || d.sheet!==sheet.sheet) return counts+'<button class="quiet" data-distribution>Inspect distribution</button>';
+  if (!d.bins.length) return counts+`<p class="fine" data-distribution-summary>${show(d.distinct)} distinct · ${show(d.present)} recorded</p>`;
+  return counts+`<details open data-distribution-summary><summary>Distribution · ${show(d.present)} recorded</summary>
+    <p class="fine">Each range includes its start. Only the final range includes its end.</p>
+    <table><thead><tr><th>From</th><th>To</th><th>Count</th></tr></thead><tbody>${d.bins.map(([a,b,n])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td><td>${show(n)}</td></tr>`).join('')}</tbody></table></details>`;
+}
+function column(q) { if (identityField(q)) return landscape(true); const c = V.columns[q.name] || {}, title = `${esc(q.name)}${c.unit ? `, ${esc(c.unit)}` : ''}`, L = new Lines(), tags = [], hits = []; if (!q.bins || !Math.max(...q.bins)) return landscape(true);
   if (q.mean !== undefined) { const M = World.M || 128, wide = 9, m = q.bins.length, step = (q.high - q.low) / m || 1, lo = q.low - step, hi = q.high + step, top = Math.max(...q.bins), h = Float32Array.from({length: M}, (_, i) => { const p = i / (M - 1) * (m + 2) - 1.5, k = Math.floor(p), t = (1 - Math.cos((p - k) * Math.PI)) / 2; return Math.max(0, ((q.bins[k] || 0) * (1 - t) + (q.bins[k + 1] || 0) * t) / top * 3 - .012); }), X = floorAxis(L, tags, {lo, hi, wide, front: .75, back: -.8, text: show, title}), at = v => h[Math.max(0, Math.min(M - 1, Math.round((v - lo) / (hi - lo) * (M - 1))))];
     for (const [v, t, r] of [[q.mean, 'mean', .4], [q.median, 'median', 1.5]]) { for (const o of [0, .025]) L.add([[X(v) + o, 0, .5], [X(v) + o, at(v) + r * .3, .5]], t === 'mean' ? SOLID[0] : BELOW, 1, true); tags.push([`<span class="tag-group">${t}<small> ${show(+v.toPrecision(4))}</small></span>`, [X(v), at(v) + r * .3 + .16, .5]]); }
     return stage(L, tags, {slices: [{h, z: 0, width: wide, thick: .9, tint: ABOVE, cut: 0, wash: 0}], cam: scene([-2.2, 4.4, 12.5], [0, 1.2, .2], {span: 10.4, high: 5.8, blur: .3})}, {t: title, n: 'The taller the solid, the more measurements there.', i: []}, hits); }
@@ -1057,7 +1074,7 @@ let topic = 0;
 /** The opening screen, laid out like the Studio's own: one question, topics, and the data itself on the stage. */
 const opening = () => { const all = ways(), at = Math.min(topic, all.length - 1), quick = k => (METHODS[k].description || '').replaceAll('``', '').split('. ')[0].replace(/\.$/, '');
   return {home: true, landscape: true, say: `<div class="scope"><select data-open aria-label="Sheet">${pick(revisions(), digest)}</select></div><h1 class="big">What do you want to find out?</h1><div class="lens topics">${all.map(([t], i) => `<button data-topic="${i}" aria-pressed="${i === at}">${t}</button>`).join('')}</div><div class="ask">${all[at][1].map((k, i) => `<button data-way="${k}" title="${esc(quick(k))}" style="--i:${i}">${esc(TITLES[k])}</button>`).join('')}</div>${planDraft.steps.length ? '<div class="row"><button class="quiet" data-wf="map">Open your workflow</button></div>' : ''}${saved()}`,
-    panel: methodSearch()+`<div class="cards">${V.quality.columns.filter(c => c.mean !== undefined).slice(0, 6).map(c => card({name: esc(c.name), note: `${c.rows ?? V.rows - c.missing} values`, value: show(+c.mean.toPrecision(4)), unit: esc(V.columns[c.name].unit || ''), plot: micro.bars({v: c.bins || [], h: 30, tint: () => MUTE, label: `Spread of ${c.name}`}), foot: `Mean. From ${show(c.low)} to ${show(c.high)}`})).join('')}</div>`}; };
+    panel: methodSearch()+`<div class="cards">${V.quality.columns.filter(c => !identityField(c) && c.mean !== undefined).slice(0, 6).map(c => card({name: esc(c.name), note: `${c.rows ?? V.rows - c.missing} values`, value: show(+c.mean.toPrecision(4)), unit: esc(V.columns[c.name].unit || ''), plot: micro.bars({v: c.bins || [], h: 30, tint: () => MUTE, label: `Spread of ${c.name}`}), foot: `Mean. From ${show(c.low)} to ${show(c.high)}`})).join('')}</div>`}; };
 /** The one number that answers the question, where a method has one. */
 // The one number of a result: [table, row, column] where it is not the first estimate.
 function lead(r) {
@@ -1259,13 +1276,13 @@ const SCREENS = {
   sheet() { if (file) return admission(); if (!V) return {say: `<h1 class="big">Bring in a table</h1><p>Any subjects, any measurements, at any times. You see what was understood before anything is stored, and the file itself is kept unchanged.</p>${bring()}`, panel: ''};
     if (recordingView) return signalScreen(recordingView);
     const q = V.quality.columns.find(c => c.name === col), revs = START.sheets[name] || [], made = V.made;
-    return {split: true, stage: true, render: () => column(q), say: `<div class="scope"><select data-open aria-label="Sheet">${pick(revisions(), digest)}${!revisions().some(([id])=>id===digest) ? `<option selected value="${digest}">${esc(name)}, earlier revision</option>` : ''}</select></div>${q.mean !== undefined ? `<div class="num">${show(+q.mean.toPrecision(3))}<small>${esc(q.unit || '')}</small></div><p class="lead">mean of ${esc(col)}</p>` : `<div class="num">${show(q.distinct)}</div><p class="lead">different values of ${esc(col)}</p>`}<h1 class="h1b">${many(V.rows, 'row')}, ${many(columns().length, 'column')}</h1><p>${V.origin === 'SYNTHETIC' ? 'Synthetic data.' : V.origin === 'EMPIRICAL' ? 'Measured data.' : 'Where the data comes from is not stated.'} ${made.how === 'file' ? `From ${esc(made.file)}.` : made.how === 'sql' ? 'From an SQL question.' : `From an earlier revision, ${many(made.steps.length, 'step')}.`}</p>
+    return {split: true, stage: true, render: () => column(q), say: `<div class="scope"><select data-open aria-label="Sheet">${pick(revisions(), digest)}${!revisions().some(([id])=>id===digest) ? `<option selected value="${digest}">${esc(name)}, earlier revision</option>` : ''}</select></div>${!identityField(q) && q.mean !== undefined ? `<div class="num">${show(+q.mean.toPrecision(3))}<small>${esc(q.unit || '')}</small></div><p class="lead">mean of ${esc(col)}</p>` : `<div class="num">${show(q.distinct)}</div><p class="lead">different values of ${esc(col)}</p>`}<h1 class="h1b">${many(V.rows, 'row')}, ${many(columns().length, 'column')}</h1><p>${V.origin === 'SYNTHETIC' ? 'Synthetic data.' : V.origin === 'EMPIRICAL' ? 'Measured data.' : 'Where the data comes from is not stated.'} ${made.how === 'file' ? `From ${esc(made.file)}.` : made.how === 'sql' ? 'From an SQL question.' : `From an earlier revision, ${many(made.steps.length, 'step')}.`}</p>
       ${waveformChoice()}
       ${V.set_aside.length ? `<details><summary>${many(V.set_aside.length, 'cell')} could not be read and are missing now</summary><ul>${V.set_aside.slice(0, 30).map(x => `<li>Row ${x.row}, ${esc(x.column)}: “${esc(x.value)}” is ${esc(x.reason)}</li>`).join('')}</ul></details>` : ''}
       ${V.quality.issues.length ? `<details open><summary>${many(V.quality.issues.length, 'thing')} to look at</summary><ul>${V.quality.issues.map(i => `<li>${esc(i.message)}</li>`).join('')}</ul></details>` : '<p>No quality problem was found.</p>'}
       ${made.how === 'steps' ? `<details><summary>What was done</summary><ul>${made.report.map(x => `<li>${STEP[x.do]}: ${x.rows_before.toLocaleString('en-GB')} to ${x.rows_after.toLocaleString('en-GB')} rows${x.note ? `. ${esc(x.note)}` : ''}</li>`).join('')}</ul></details>` : ''}
       <details><summary>${many(revs.length, 'revision')}</summary><div class="shelf">${revs.map((r, i) => `<button data-${r.digest === digest ? 'none' : 'rev'}="${r.digest}">${r.digest.slice(0, 8)}${r.digest === digest ? ', shown' : ''}<small>${when(r.at)}</small></button>`).join('')}</div>${revs[0]?.digest !== digest ? '<button class="quiet" data-restore>Make this one current</button>' : ''}</details>${bring()}`,
-    panel: `<div class="row"><button class="quiet" data-at="stats">Analyse</button><button class="quiet" data-fit-sheet>Model</button><button class="quiet" data-at="trials">Experiment</button></div><h2>${esc(col)}</h2><p class="fine">${[q.type, q.role, q.unit].filter(Boolean).join(', ')}. ${many(q.distinct, 'different value')}, ${q.missing} missing.${q.mean !== undefined ? ` Mean ${show(q.mean)}, SD ${show(q.sd)}, median ${show(q.median)}, from ${show(q.low)} to ${show(q.high)}.` : q.low ? ` From ${esc(q.low)} to ${esc(q.high)}.` : ''}</p><div class="rule"><h2>Change the sheet</h2><form id="step"><label><span>Step</span><select data-step>${pick(Object.entries(STEP), step)}</select></label>${group(STEPS[step], START.steps, step === 'describe' ? {column: col, ...Object.fromEntries(['type', 'role', 'unit', 'label'].map(k => [k, V.columns[col][k] ?? undefined]))} : {})}<button class="go"${busy ? ' disabled' : ''}>Make a new revision</button><p class="fine">The earlier revision stays. You can always go back.</p></form></div>${exits(digest, [['.csv', 'CSV'], ['.xlsx', 'Excel'], ['.parquet', 'Parquet']])}`}; },
+    panel: `<div class="row"><button class="quiet" data-at="stats">Analyse</button><button class="quiet" data-fit-sheet>Model</button><button class="quiet" data-at="trials">Experiment</button></div><h2>${esc(col)}</h2>${variableSummary(q,V)}<div class="rule"><h2>Change the sheet</h2><form id="step"><label><span>Step</span><select data-step>${pick(Object.entries(STEP), step)}</select></label>${group(STEPS[step], START.steps, step === 'describe' ? {column: col, ...Object.fromEntries(['type', 'role', 'unit', 'label'].map(k => [k, V.columns[col][k] ?? undefined]))} : {})}<button class="go"${busy ? ' disabled' : ''}>Make a new revision</button><p class="fine">The earlier revision stays. You can always go back.</p></form></div>${exits(digest, [['.csv', 'CSV'], ['.xlsx', 'Excel'], ['.parquet', 'Parquet']])}`}; },
   stats() { if (!V && !answer && !mapping) return {say: `<h1 class="big">No sheet yet</h1><p>Statistics work on a sheet.</p><button class="go" data-at="sheet">Bring in a table</button>`, panel: ''};
     if (mapping && !planDraft.steps.length) return {
       say:'<h1 class="big">Research Canvas</h1><p>Calculate an analysis, then choose Add this analysis to make it the first step. You can link its results to later steps and review the workflow before freezing it.</p>',
@@ -1438,6 +1455,13 @@ const look = async (part) => { file.seen = await post({do: 'file', capability: '
 
 // hands ------------------------------------------------------------------------------------------------
 hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt && cellAt.closest('#grid')) { cell = cellAt.dataset.at.split(',').map(Number); fill(); return; } const b = e.target.closest?.('button'); if (!b || b.disabled) return; const d = b.dataset;
+  if ('distribution' in d) return work(async()=>{
+    const sheet=V, column=col;
+    const dist=await post({do:'distribution',sheet:sheet.sheet,column});
+    if (V!==sheet || col!==column || dist.sheet!==sheet.sheet || dist.column!==column ||
+        dist.rows!==sheet.rows || dist.present+dist.missing!==sheet.rows) throw Error('The distribution does not match the selected revision.');
+    sheet.distribution=dist;
+  });
   if (d.savedTwin && record?.entry.digest===d.savedTwin) return work(async()=>{
     savedTwin=await post({do:'twin_experiment',kind:record.entry.kind,open:d.savedTwin});
   });

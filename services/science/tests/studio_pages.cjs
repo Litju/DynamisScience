@@ -89,3 +89,13 @@ test('equal plan explanation requires identical applied rules and exact zero con
   assert.equal(same(a,b,{...zero,high:Number.EPSILON}),false);
   assert.equal(same(a,b,{mean:0,low:-1,high:1}),false);
 });
+
+test('variable summary separates unknown missing counts from zero and prevents stale histogram reuse', () => {
+  const render = vm.runInNewContext(source.slice(source.indexOf('function identityField('),source.indexOf('function column(q)'))+'variableSummary',{esc:String,show:String});
+  const q = {type:'integer',role:'subject',mean:12,name:'id',distinct:10};
+  const sheet = {sheet:'new',rows:10,distribution:{sheet:'old',column:'id',bins:[[1,3,5]]}};
+  assert.match(render(q,sheet),/missing unknown/);
+  assert.doesNotMatch(render(q,sheet),/Mean|tbody/);
+  assert.match(render({...q,missing:0},sheet),/Present 10, missing 0 \(0.0%\)/);
+  assert.match(render({...q,missing:5},{...sheet,rows:100}),/Present 95, missing 5 \(5.0%\)/);
+});
