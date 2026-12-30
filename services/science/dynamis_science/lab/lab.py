@@ -350,10 +350,12 @@ class Lab:
     def _view_sheet(self, r: sheets.ViewSheet, tick) -> dict:
         body = self.store.get(r.sheet, "sheet")
         frame, columns = self.sheet(r.sheet)
-        if r.waveform_trial is not None:
+        if r.waveform_trial is not None or r.acquisition is not None:
+            if r.acquisition and (r.waveform_trial is not None or r.acquisition.sheet != r.sheet):
+                raise Refusal("Choose one acquisition from this sheet revision.")
             if r.where or r.by or r.descending:
                 raise Refusal("Inspect a complete trial in acquisition order without row filters.")
-            return dict(sheet=r.sheet, waveform=recordings.waveform(frame, columns, r.waveform_trial, r.offset))
+            return dict(sheet=r.sheet, waveform=recordings.waveform(frame, columns, r.waveform_trial, r.offset, r.sheet, r.acquisition))
         if r.where:
             frame = frame.filter(pl.all_horizontal([sheets.condition(c, columns).fill_null(False) for c in r.where]))
         if r.by:

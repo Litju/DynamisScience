@@ -17,6 +17,52 @@ def recording(tmp_path, times=(0, 1, 2, 3)):
     return dict(path=str(path), force=SPEC)
 
 
+@pytest.mark.parametrize("shift", [0, 600])
+def test_recording_composite_identity(tmp_path, shift):
+    lab = Lab(tmp_path / "workspace")
+    request = recording(tmp_path)
+    with (tmp_path / "plate.csv").open("a") as f:
+        for subject, visit, force in [("007", "02", 170), ("008", "01", 190)]:
+            for t in range(503):
+                f.write(f"{subject},{visit},003,{shift+t},0.1,{force}\n")
+    review = lab.call("read_file", request)["force"]
+    assert len(review["trials"]) == 3
+    sheet = lab.call("add_sheet", dict(request, name="Repeated", origin="SYNTHETIC",
+                                       force_review=review["review"]))["digest"]
+    with pytest.raises(Refusal, match="ambiguous"):
+        lab.call("view_sheet", dict(sheet=sheet, waveform_trial="003"))
+    key = dict(sheet=sheet, subject="007", session="02", trial="003")
+    def view(**changes):
+        return lab.call("view_sheet", dict(sheet=sheet, acquisition=key | changes, offset=500))["waveform"]
+    page = view()
+    assert page["acquisition"] == key
+    assert page["count"] == 503 and len(page["rows"]) == 3
+    assert page["rows"][0] == pytest.approx([(shift+500)/1000, 100, 170])
+    assert view(subject="008", session="01")["rows"][0][-1] == 190
+    for changes in [dict(sheet="a"*64), dict(subject="7"), dict(session=" "), dict(trial="03")]:
+        with pytest.raises(Refusal):
+            view(**changes)
+    child = lab.call("change_sheet", dict(sheet=sheet, steps=[page["window_filter"]]))
+    assert child["rows"] == 3 and child["parents"] == [sheet]
+    assert lab.call("replay", dict(digest=child["digest"]))["matches"]
+
+    path = tmp_path / "page.parquet"
+    lab.call("export_sheet", dict(sheet=child["digest"], path=str(path)))
+    import polars as pl
+    assert pl.read_parquet(path).select("subject_id", "session_id", "trial_id").unique().rows() == [
+        ("007", "02", "003")]
+
+
+@pytest.mark.parametrize("bad", [" ", "x"*81])
+def test_bad_session_identity(tmp_path, bad):
+    lab = Lab(tmp_path / "workspace")
+    request = recording(tmp_path)
+    path = tmp_path / "plate.csv"
+    path.write_text(path.read_text().replace(",01,", f",{bad},"))
+    with pytest.raises(Refusal):
+        lab.call("read_file", request)
+
+
 def test_force_review_replay_and_waveform(tmp_path):
     lab = Lab(tmp_path / "workspace")
     request = recording(tmp_path)

@@ -54,7 +54,7 @@ def prepare(frame, spec: sheets.ForceRecording, raw: bytes, part: str | None):
             inputs = inputs.with_columns(pl.lit(value).alias(key))
             mapping[key] = dict(source=key)
         stream, facts = importer._normalize_trace(inputs.lazy(), dict(family=traces.FAMILY, columns=mapping,
-                                                   constants=constants), dict(instrument={}, protocol={}))
+                                                   constants=constants), dict(instrument={}, protocol={}), composite=True)
         samples = stream.collect()
     except Refusal:
         raise
@@ -65,11 +65,11 @@ def prepare(frame, spec: sheets.ForceRecording, raw: bytes, part: str | None):
     channels = list(spec.channels)
     result = traces.scan_frames([samples], channels)
     errors, warnings, rejected, quarantined = [], [], [], []
-    traces.check_samples(result, facts | dict(coordinate_system=spec.orientation), errors, warnings, rejected, quarantined)
+    traces.check_samples(result, facts | dict(coordinate_system=spec.orientation), errors, warnings, rejected, quarantined, composite=True)
     if errors or quarantined or result["bad"]["missing_value"]:
         raise Refusal("; ".join((errors or warnings)[:5]))
-    if any(len(str(k[2])) > 80 for k in result["traces"]):
-        raise Refusal("Trial identifiers can contain up to 80 characters.")
+    if any(not isinstance(v, str) or not v.strip() or len(v) > 80 for k in result["traces"] for v in k):
+        raise Refusal("Supply subject, session and trial identifiers of 1 to 80 characters.")
     if len(result["traces"]) > 1000:
         raise Refusal("Split the recording into at most 1,000 trials per sheet.")
     cols = {name: sheets.Column(type="category", role=role) for name, role in
@@ -92,13 +92,29 @@ def prepare(frame, spec: sheets.ForceRecording, raw: bytes, part: str | None):
     return table, cols, summary
 
 
-def waveform(frame, columns, trial, offset):
+def waveform(frame, columns, trial, offset, sheet, acquisition):
     """One contiguous acquisition window. No sorting, interpolation or decimation."""
     trial_key = next((k for k, v in columns.items() if v["role"] == "trial"), None)
     clock = next((k for k, v in columns.items() if v["role"] == "time"), None)
     if not trial_key or not clock or columns[clock]["unit"] not in ("s", "ms"):
         raise Refusal("Choose a trial column and a clock in seconds or milliseconds.")
+    composite = trial_key == "trial_id" and set(traces.KEYS) <= columns.keys()
+    if acquisition:
+        if not composite:
+            raise Refusal("This revision lacks the recording identity columns.")
+        trial = acquisition.trial
     selected = frame.filter(pl.col(trial_key).cast(pl.String) == trial)
+    identity = None
+    if composite:
+        if acquisition:
+            selected = selected.filter(subject_id=acquisition.subject, session_id=acquisition.session)
+        if len(selected):
+            if selected.select(traces.KEYS).n_unique() != 1:
+                raise Refusal("This trial is ambiguous. Choose the subject and session.")
+            values = selected.select(traces.KEYS).row(0)
+            if any(not isinstance(v, str) or not v.strip() for v in values):
+                raise Refusal("Incomplete acquisition identity.")
+            identity = sheets.Acquisition(sheet=sheet, subject=values[0], session=values[1], trial=trial)
     if not len(selected) or offset >= len(selected):
         raise Refusal("No samples in the requested window.")
     for key, field in columns.items():
@@ -112,5 +128,12 @@ def waveform(frame, columns, trial, offset):
     if not names:
         raise Refusal("Identify at least one numeric measurement with units.")
     window = selected.slice(offset, 500)
-    return dict(trial=trial, offset=offset, count=len(selected), clock=clock, channels=names,
+    scope = {}
+    if identity:
+        # Persist ordinary Lab filter steps so replay needs neither the UI nor a mutable cursor.
+        keep = [dict(column=k, op="is", value=v) for k, v in zip(traces.KEYS, values)]
+        keep.extend([dict(column=clock, op="at_least", value=window[clock][0]),
+                     dict(column=clock, op="at_most", value=window[clock][-1])])
+        scope = dict(acquisition=identity.model_dump(), window_filter=dict(do="filter", keep=keep))
+    return dict(**scope, trial=trial, offset=offset, count=len(selected), clock=clock, channels=names,
                 rows=sheets.rows(window.select(clock, *names)))

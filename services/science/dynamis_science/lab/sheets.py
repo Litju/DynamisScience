@@ -212,12 +212,21 @@ class AddSheet(Request):
     rights: Annotated[str, Field(max_length=500)] = ""
 
 
+class Acquisition(Request):
+    """Exact recording identity in an immutable sheet revision."""
+    sheet: str
+    subject: Name
+    session: Name
+    trial: Name
+
+
 class ViewSheet(Request):
     """Rows of a sheet, and a quality report for every column."""
     sheet: str
     offset: Annotated[int, Field(ge=0)] = 0
     limit: Annotated[int, Field(ge=0, le=1000)] = 100
     waveform_trial: Name | None = None
+    acquisition: Acquisition | None = None
     where: list[Condition] = []
     by: Name | None = None
     descending: bool = False

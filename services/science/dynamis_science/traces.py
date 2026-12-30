@@ -70,7 +70,7 @@ def _channels(path: Path) -> list[str]:
     return [c for c in CHANNELS if c in pq.ParquetFile(path).schema_arrow.names]
 
 
-def check_samples(result, metadata, errors, warnings, rejected, quarantined):
+def check_samples(result, metadata, errors, warnings, rejected, quarantined, *, composite=False):
     """Apply the same clock, trial and range checks to streamed and in-memory recordings."""
     rows, traces, bad = result["rows"], result["traces"], result["bad"]
     if rows == 0:
@@ -85,12 +85,12 @@ def check_samples(result, metadata, errors, warnings, rejected, quarantined):
     for subject, session, trial in traces:
         spans.setdefault(trial, set()).add((subject, session))
     for trial, owners in spans.items():
-        if len(owners) > 1:
+        if len(owners) > 1 and not composite:
             errors.append(f"trial id {trial} belongs to several subjects or sessions; traces were not merged")
             rejected.append(str(trial))
     declared = metadata.get("sampling_hz")
     for (subject, session, trial), t in traces.items():
-        label = str(trial)
+        label = str((subject, session, trial)) if len(spans[trial]) > 1 else str(trial)
         if t["n"] < 2:
             errors.append(f"trace {label} has fewer than 2 samples")
             continue

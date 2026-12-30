@@ -477,7 +477,7 @@ def _text(mapping: dict[str, Any], name: str) -> pl.Expr:
     return pl.lit(str(mapping.get("constants", {}).get(name, "")).strip()).alias(name)
 
 
-def _normalize_trace(lazy: pl.LazyFrame, mapping: dict[str, Any], context: dict[str, Any]) -> tuple[pl.LazyFrame, dict[str, Any]]:
+def _normalize_trace(lazy: pl.LazyFrame, mapping: dict[str, Any], context: dict[str, Any], *, composite=False) -> tuple[pl.LazyFrame, dict[str, Any]]:
     """Lazy normalization of a sample-level recording. Returns the stream and the facts needed for registration."""
     columns, constants = mapping["columns"], mapping.get("constants", {})
     missing = outstanding(mapping)
@@ -501,7 +501,11 @@ def _normalize_trace(lazy: pl.LazyFrame, mapping: dict[str, Any], context: dict[
         exprs["time_s"] = (pl.col(entry["source"]).cast(pl.Float64) * _S[entry["unit"]]).alias("time_s")
         time_base = "explicit_time_column"
         if hz is None:
-            diffs = lazy.select(exprs["time_s"]).head(10001).collect()["time_s"].diff().drop_nulls()
+            if composite:
+                probe = lazy.select(*[exprs[k] for k in traces.KEYS], exprs["time_s"]).head(10001)
+                diffs = probe.select(pl.col("time_s").diff().over(traces.KEYS)).collect()["time_s"].drop_nulls()
+            else:
+                diffs = lazy.select(exprs["time_s"]).head(10001).collect()["time_s"].diff().drop_nulls()
             positive = diffs.filter(diffs > 0)
             if positive.is_empty():
                 raise ImportBlocked("The sampling rate cannot be estimated from the timestamps; enter it.")
