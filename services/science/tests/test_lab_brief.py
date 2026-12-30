@@ -41,3 +41,33 @@ def test_values_from_two_protocols_are_not_put_together(lab):
     assert lab.look("analyse", dict(sheet=lab.sheet_, run=dict(method="compare", outcome="power", by="mat")))["reading"]
     with pytest.raises(Refusal, match="2 protocols"):
         lab.call("fit_model", dict(sheet=lab.sheet_, name="x", outcome="power", exposures=[]))
+
+
+def test_saved_results_cannot_bypass_quarantine(lab):
+    original = lab.store.get(lab.sheet_) | dict(origin="UNSTATED")
+    sheet = lab.store.put("sheet", original, "sheet/earlier")
+    old = lab.store.put("analyse", dict(origin="MIXED", sheet=sheet, reading="Historical result"), "analyse/old")
+    with pytest.raises(Refusal, match="quarantined"):
+        lab.call("write_brief", dict(title="Old", question="What happened?", results=[old], conclusion="An old result."))
+    assert lab.store.get(sheet) == original
+    assert not lab.store.history("brief/")
+
+
+def test_mixed_brief_never_inherits_the_first_origin_or_a_causal_claim():
+    from dynamis_science.lab.brief import WriteBrief, write
+
+    request = WriteBrief(title="First", question="What happened?", results=["a", "b"], conclusion="Inconclusive.")
+    inputs = [("a", "analyse", dict(origin="EMPIRICAL")), ("b", "analyse_experiment", dict(origin="MIXED", kept=False))]
+    for order in (inputs, inputs[::-1]):
+        answer = write(request, order)
+        assert answer["origin"] == "MIXED"
+        assert any("synthetic data" in c for c in answer["cautions"])
+        assert any("verified conduct" in c for c in answer["cautions"])
+
+
+def test_historical_twin_and_supplemental_tables_need_a_permitted_source(lab):
+    dataset = lab.store.put("dataset", dict(origin="UNSTATED", tables={}), "dataset/unverified")
+    twin = lab.store.put("twin", dict(dataset=dataset), "twin/unverified")
+    for read, key in ((lab.model, twin), (lab.injuries, dataset), (lab.roster, dataset)):
+        with pytest.raises(Refusal, match="quarantined"):
+            read(key)

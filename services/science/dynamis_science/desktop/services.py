@@ -1462,7 +1462,7 @@ class DynamisAppService:
         from scripts.sqlite_recovery import backup_database
 
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        target = self.root / "backups" / f"research-{stamp}-{uuid.uuid4().hex[:8]}.sqlite3"
+        target = self.root / "backups" / f"research-{stamp}-{uuid.uuid4().hex[:8]}.dsbackup"
         result = backup_database(target)
         return {"path": str(target), **result}
 

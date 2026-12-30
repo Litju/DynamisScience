@@ -1,0 +1,49 @@
+name: Windows synthetic installer rehearsal
+on:
+  push:
+    branches: [milestone/m5-qualification]
+permissions:
+  contents: read
+jobs:
+  candidate:
+    if: github.repository == 'Litju/DynamisScience'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: services/science
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - name: Build and exercise the exact pushed tree with synthetic data
+        run: |
+          $scratch = Join-Path $env:RUNNER_TEMP 'ds-rehearsal'
+          uv run --frozen python scripts/qa_run.py run --issue RES-1001 --scratch-parent $scratch --max-scratch-mib 8192 --min-free-mib 4096 --timeout-seconds 2400 -- pwsh -NoProfile -File scripts/rehearse_candidate.ps1
+          $result = $LASTEXITCODE
+          Get-ChildItem -LiteralPath $scratch -Force -Filter .dynamisscience-qa-run.json -Recurse | ForEach-Object {
+            Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json |
+              Select-Object peak_bytes, free_bytes_start, free_bytes_end_before_purge, duration_seconds, exit_code |
+              ConvertTo-Json | Set-Content -LiteralPath "$scratch/resources.json" -Encoding utf8
+          }
+          if ($result -ne 0) {
+            Get-ChildItem -LiteralPath $scratch -Filter run.log -Recurse | ForEach-Object { Get-Content -LiteralPath $_.FullName -Tail 30 }
+            throw "Installer rehearsal failed ($result)"
+          }
+          Get-ChildItem -LiteralPath $scratch -Filter rehearsal.json -Recurse | ForEach-Object { Get-Content -LiteralPath $_.FullName }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-synthetic-receipt
+          path: |
+            ${{ runner.temp }}/ds-rehearsal/*/rehearsal.json
+            ${{ runner.temp }}/ds-rehearsal/*/build-hashes.json
+            ${{ runner.temp }}/ds-rehearsal/*/upgrade.json
+            ${{ runner.temp }}/ds-rehearsal/resources.json
+          if-no-files-found: error
+          retention-days: 7

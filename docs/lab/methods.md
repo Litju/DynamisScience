@@ -264,11 +264,13 @@ An experiment is registered before it starts: question, two conditions, persons,
 
 | Design | Analysis |
 |---|---|
-| One person, pairs of sessions | Mean difference within pairs; exact test over all orders chance could have drawn |
+| One person, pairs of sessions | Mean paired difference. Enumerate all sign orders through 14 pairs, then sample 20,000 orders with the plus-one correction |
 | Crossover | Difference per person, *t* interval over persons |
 | Two groups | Welch interval |
 
-The result may be worded as an effect only if the draw was followed. Missing sessions, swapped conditions, tests dated before the registration and repeated looks are counted and shown; with more than 10% departures the wording goes back to a difference. In 300 simulated experiments per design, false alarms stayed under 8.5% and the 95% range held the truth in 91.5 to 98.5% of runs. Blinding, more than two conditions and an estimate of carry-over are not built.
+Compare actual allocation, dates, outcome identity and masking with the registration. Record a minimum gap and a carry-over rationale for paired or crossover sessions. A common calendar can be registered as a list of ISO dates in session order. Deviations, missing allocation, unverifiable chronology, missing masking declarations or unconfirmed blinding make the result exploratory. A declaration cannot establish that masking or washout was effective. Repeated analyses require separate multiplicity review. The planning power is a t approximation. Neither an onset design nor estimation of residual carry-over is covered by these three designs.
+
+The earlier simulation used 300 experiments per design. Its false alarms stayed under 8.5% and its 95% interval covered the truth in 91.5 to 98.5% of runs. Those results apply to the simulated designs and assumptions only.
 
 ## 10. Questions in plain words, and briefs
 

@@ -104,6 +104,7 @@ class DataPage(Page):
         self.name, self.rights = QLineEdit(), QLineEdit()
         self.name.setPlaceholderText("For example, First team 2026")
         self.rights.setPlaceholderText("Who may use this data, and for what")
+        self.allow_export = QCheckBox("Permission includes export")
         self.origin = QComboBox()
         self.origin.setAccessibleName("Origin")
         choose(self.origin, [("Measured", "EMPIRICAL"), ("Synthetic", "SYNTHETIC"), ("Not stated", "UNSTATED")], "UNSTATED")
@@ -119,6 +120,7 @@ class DataPage(Page):
         lines.addRow(text("Name", wrap=False), self.name)
         lines.addRow(text("Origin", wrap=False), row(self.origin, None))
         lines.addRow(text("Rights", wrap=False), self.rights)
+        lines.addRow(self.allow_export)
         self.add = button("Add dataset", self.import_files, "go")
         self.dose = QComboBox()
         self.dose.setAccessibleName("Training measure")
@@ -222,7 +224,7 @@ class DataPage(Page):
         if not self.name.text().strip():
             self.name.setFocus()
             return self.window.tell("Give the dataset a name.")
-        request = dict(name=self.name.text().strip(), origin=self.origin.currentData(), rights=self.rights.text(), exposures=self.files["exposures"], tests=self.files["tests"],
+        request = dict(name=self.name.text().strip(), origin=self.origin.currentData(), rights=self.rights.text(), allow_export=self.allow_export.isChecked(), exposures=self.files["exposures"], tests=self.files["tests"],
                        roster=self.files.get("roster"), exposure_columns=self.columns["exposures"], test_columns=self.columns["tests"], roster_columns=self.columns.get("roster"),
                        injuries=self.files.get("injuries"), injury_columns=self.columns.get("injuries"))
         self.window.work("import", lambda: self.s.lab.call("import_data", request), lambda out: self.window.open_dataset(out["digest"]))

@@ -79,7 +79,7 @@ class Studio:
     def _models(self, job, dataset):
         job["refused"] = build(self.lab, dataset, lambda share: job.update(share=share))
 
-    def add(self, name: str, origin: str, rights: str, files: dict[str, dict]) -> dict:
+    def add(self, name: str, origin: str, rights: str, files: dict[str, dict], allow_export: bool = False) -> dict:
         def work(job):
             with tempfile.TemporaryDirectory(dir=self.lab.store.folder) as scratch:   # on the disk the person chose
                 paths = {}
@@ -90,7 +90,7 @@ class Studio:
                     paths[role].write_text(file["text"], "utf-8")
                 if missing := [r for r in ROLES[:2] if r not in paths]:
                     raise Refusal(f"A {' and a '.join(dict(exposures='training', tests='tests')[m] for m in missing)} file is needed.")
-                done = self.lab.call("import_data", dict(name=name, origin=origin, rights=rights, **{r: str(p) for r, p in paths.items()}))
+                done = self.lab.call("import_data", dict(name=name, origin=origin, rights=rights, allow_export=allow_export, **{r: str(p) for r, p in paths.items()}))
             self._models(job, done["digest"])
         return self.begin(work)
 
@@ -110,7 +110,7 @@ class Studio:
         if action == "build" and self.dataset:
             return self.begin(lambda job: self._models(job, self.dataset))
         if action == "add":
-            return self.add(str(body.get("name", "")), str(body.get("origin", "")), str(body.get("rights", "")), dict(body.get("files") or {}))
+            return self.add(str(body.get("name", "")), str(body.get("origin", "")), str(body.get("rights", "")), dict(body.get("files") or {}), body.get("allow_export") is True)
         if action == "look":
             return look(self.lab, str(body.get("kind")), dict(body.get("request") or {}))
         if action == "save" and body.get("capability") in SAVES:

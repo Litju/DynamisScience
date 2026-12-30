@@ -1400,7 +1400,7 @@ def test_native_database_tools_verify_backup_and_restore_safely(qtbot, tmp_path,
     original = service.verify_research_database()
     window._backup_research_database()
     qtbot.waitUntil(lambda: not window.runner.active)
-    backups = list((root / "backups").glob("research-*.sqlite3"))
+    backups = list((root / "backups").glob("research-*.dsbackup"))
     assert len(backups) == 1
     assert any("Verified online backup created" in message for message in messages)
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_args: (str(backups[0]), "SQLite backups"))

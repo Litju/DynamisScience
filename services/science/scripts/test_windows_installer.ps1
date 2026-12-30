@@ -37,6 +37,16 @@ $packagingMeasurements = Get-Content -LiteralPath (Join-Path $packagingRecord.Fu
 if ($packagingMeasurements.source_commit -notmatch '^[0-9a-f]{40}$' -or -not $packagingMeasurements.source_diff_sha256) {
     throw "The package does not record an exact source commit and working-tree fingerprint."
 }
+$packageReceipt = Join-Path $packagingRecord.FullName "packaging-measurements.json"
+uv --quiet run --directory $serviceRoot --no-project --offline --no-python-downloads python (Join-Path $PSScriptRoot "qa_run.py") source-state --receipt $packageReceipt | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    throw "Package source-state verification failed. Historical packages without this receipt must be rebuilt."
+}
+$installerHash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
+if ($installerHash -ne $packagingMeasurements.installer_sha256 -or
+    (Get-FileHash -LiteralPath $unpackedExe -Algorithm SHA256).Hash -ne $packagingMeasurements.executable_sha256) {
+    throw "The candidate executables differ from the package receipt."
+}
 
 $testRoot = Join-Path $env:TEMP ("dynamis-g4-installer-" + [guid]::NewGuid().ToString("N"))
 $onedirDataRoot = Join-Path $testRoot "onedir-data"
@@ -48,8 +58,9 @@ $benchmarks = [ordered]@{
     source_commit = $packagingMeasurements.source_commit
     source_status = @($packagingMeasurements.source_status)
     source_diff_sha256 = $packagingMeasurements.source_diff_sha256
+    source_state_receipt = $packagingMeasurements.source_state_receipt
     installer_path = $installer
-    installer_sha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
+    installer_sha256 = $installerHash
     runs = @()
     network_listeners = @()
 }
@@ -129,6 +140,7 @@ try {
         "_internal\THIRD_PARTY_LICENSES.md",
         "_internal\THIRD_PARTY_NOTICES.txt",
         "_internal\licenses\LGPL-3.0.txt",
+        "_internal\dynamis_stats\registry.py",
         "_internal\scripts\real_mixedlm.R"
     )
     foreach ($relativePath in $requiredInstalledPaths) {
@@ -141,6 +153,20 @@ try {
     }
     $benchmarks.runs += Invoke-PackagedSmoke $installedExe "installed" $installedDataRoot
     $benchmarks.runs += Invoke-PackagedSmoke $installedExe "installed-performance" $installedDataRoot "today"
+    $labProvenancePath = Join-Path $installedDataRoot "tmp\packaged-lab-provenance.json"
+    $labProcess = Start-Process -FilePath $installedExe `
+        -ArgumentList @("--lab-provenance-smoke", ('"{0}"' -f $labProvenancePath)) -PassThru -Wait -WindowStyle Hidden
+    if ($labProcess.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $labProvenancePath)) {
+        throw "The installed Lab provenance probe failed."
+    }
+    $labProvenance = Get-Content -LiteralPath $labProvenancePath -Raw | ConvertFrom-Json
+    if ($labProvenance.code -notmatch '^[0-9a-f]{64}$' -or
+        $labProvenance.dynamis_stats.source_sha256 -notmatch '^[0-9a-f]{64}$' -or
+        $labProvenance.dynamis_stats.source_sha256 -eq 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' -or
+        $labProvenance.dynamis_stats.catalogue_sha256 -notmatch '^[0-9a-f]{64}$') {
+        throw "The installed Lab did not return valid source and catalogue fingerprints."
+    }
+    $benchmarks.lab_provenance = $labProvenance
 
     $workerRequestPath = Join-Path $installedDataRoot "tmp\packaged-worker-request.json"
     $workerResponsePath = Join-Path $installedDataRoot "tmp\packaged-worker-response.json"
