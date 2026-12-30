@@ -24,7 +24,18 @@ def test_registered_time_mean(tmp_path, by):
              dict(role="computational", requires=[1], note="Fixed grid mean")]
     request = dict(question="Average over aligned time", steps=[dict(sheet=digest, run=run),
                    dict(sheet=digest, run=summary)], links=links)
-    out = lab.execute_workflow_review(lab.review_workflow(request))
+    review = lab.review_workflow(request)
+    child_review = review["methods_review"][1]
+    assert child_review["handoff"]["input"]["port"] == "aligned_time_mean"
+    assert child_review["result_tables"][0]["rows"] == 1
+    events = lab.store.events()
+    child_review["result_tables"][0]["sample"][0][2] += 1
+    with pytest.raises(Refusal, match="review changed"):
+        lab.execute_workflow_review(review)
+    assert events == lab.store.events()
+    fresh = lab.review_workflow(request)
+    out = lab.execute_workflow_review(fresh)
+    assert fresh["methods_review"][1]["result_tables"][0]["sample"] == out["tables"][-1]["rows"]
     source, child = out["evidence_graph"]["analyses"]
     assert child["input"]["receipt"] == source["receipt"]
     rows = out["tables"][0]["rows"]

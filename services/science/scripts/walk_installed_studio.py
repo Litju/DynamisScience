@@ -124,6 +124,10 @@ def aligned_mean(page, digest):
     dependency.wait_for()
     assert dependency.is_checked() and dependency.is_disabled()
     page.locator('[data-wf="review"]').click()
+    review = page.locator('[data-reviewed-step="2"]')
+    review.locator("summary").click()
+    assert "Numbers from step 1 via aligned_time_mean" in review.inner_text()
+    reviewed = list(map(float, review.locator("tbody td").all_text_contents()))
     with page.expect_response(lambda r: r.url.endswith("/research") and r.request.method == "POST"
                               and r.request.post_data_json.get("do") == "execute_workflow_review") as result:
         page.get_by_role("button", name="Approve reviewed workflow").click()
@@ -132,6 +136,7 @@ def aligned_mean(page, digest):
     assert child["input"] == dict(port="aligned_time_mean", source=1, receipt=first["receipt"])
     rows = saved["tables"][0]["rows"]
     start, end, *values = saved["tables"][-1]["rows"][0]
+    assert reviewed == [start, end, *values]
     times = [start, *(r[0] for r in rows), end]
     assert start == rows[0][0] and end == rows[-1][0] and len(values) == 3
     for col, got in enumerate(values, 1):
