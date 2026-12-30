@@ -14,7 +14,13 @@ const observed = vm.runInNewContext([
 ].join('\n'), {esc: s=>s});
 
 function render(method, ...tables) {
-  const result = observed({method,tables:tables.map(rows=>({rows,title:'Quantity',head:['Index','Time','Mean','Mode']}))});
+  const projected={
+    random_slopes:{slope:.4,low:.34,high:.46,prior:.4,residual:.7,gains:[{group:'returning',count:1,gain:2},{group:'unseen',count:1,gain:-1}]},
+    drift_alignment:{span_ms:2,markers:3,aligned:1},
+    trace_projection:{errors:[{label:'Mean alone',value:7},{label:'One mode',value:3}],count:2}
+  };
+  const diagnostics={method,schema:'validation-summary/1',...projected[method]};
+  const result = observed({method,diagnostics,tables:tables.map(rows=>({rows,title:'Quantity',head:['Index','Time','Mean','Mode']}))});
   assert.doesNotMatch(result,/NaN|undefined|Infinity/);
   return result;
 }
@@ -91,4 +97,12 @@ test('Provider panels never draw a span for absent or withheld values',()=>{
   assert.doesNotMatch(render(r),/<line |90%/);
   p.kind='forest';
   assert.doesNotMatch(render(r),/NaN|Infinity/);
+});
+
+test('Numeric rows alone cannot authorize validation claims',()=>{
+  for (const method of ['drift_alignment','random_slopes','trace_projection']) {
+    const tables=Array(3).fill({rows:[[1,2,3,4,5,6,7]]});
+    assert.equal(observed({method,tables}),'');
+    assert.equal(observed({method,tables,diagnostics:{schema:'validation-summary/1',method:'other'}}),'');
+  }
 });

@@ -30,7 +30,7 @@ def estimates(lab, body: dict) -> Figure | None:
     """Only project known provider layouts. Unknown historical forms remain tabular."""
     method = body.get("method")
     run = body.get("request", {}).get("run", {})
-    if body.get("withdrawn") or run.get("method") != method or not body.get("tables"):
+    if body.get("withdrawn") or body.get("estimates_withheld") or run.get("method") != method or not body.get("tables"):
         return None
     table = body["tables"][0]
     column = run.get("outcome")

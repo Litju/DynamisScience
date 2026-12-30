@@ -19,7 +19,11 @@ def test_projection():
         return analyse.run(frame, {k: dict({"role": None, "unit": None}, **v) for k, v in columns.items()},
                            req.run)["tables"]
 
+    from dynamis_science.lab.studio.diagnostics import diagnostics
     tables = run(rows)
+    projection = diagnostics(dict(tables=tables, method="trace_projection", request=dict(run={"method": "trace_projection"})))
+    for i, item in enumerate(projection["errors"], 2):
+        assert item["value"] == pytest.approx(sum(row[i] for row in tables[2]["rows"])/2)
     norm2 = .15*.1**2 + .15*.3**2 + .05*.4**2
     for who, score, baseline, error in tables[2]["rows"]:
         expected = (int(who)-3.5)*norm2**.5
