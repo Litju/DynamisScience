@@ -97,6 +97,20 @@ def panels(lab, body: dict) -> list[Panel]:
                      axis=axis + " " + unit(axis), estimate=2)
             if body.get("reference_check_passed") is True:
                 emit("Fine-model mean", tables[5]["rows"], units, "Monte Carlo", bounds=4)
+        elif method == "bayesian_persons" and version == "shared-level-comparison/1":
+            units = "log ratio" if run.get("log_ratio_reference") is not None else unit(run["outcome"])
+            reserved = run.get("held_out_person_flag") is not None
+            odds = tables[-5 if reserved else -1]
+            if odds["title"] != "Shared level against person-specific levels":
+                return []
+            emit("Individual levels given heterogeneity", tables[1]["rows"], units, "Posterior credible",
+                 estimate=3, bounds=4, observation=2)
+            emit("Posterior probability of a shared level by prior SD", odds["rows"], "probability", estimate=3)
+            if reserved:
+                for label, idx in (("Separate levels",4),("Shared level",-4),("Model average",-2)):
+                    emit(label+" · held-out person means", tables[idx]["rows"], units, "Posterior predictive",
+                         estimate=3, bounds=4, observation=2)
+                emit("Model average · held-out predictive CDF", tables[-2]["rows"], "probability", estimate=7)
         elif method == "bayesian_persons" and version == "lognormal-hierarchy-grid/1":
             units = unit(run["outcome"])
             emit("Individual log ratios", tables[1]["rows"], "log ratio", "Posterior credible",
