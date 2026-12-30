@@ -211,7 +211,7 @@ def qualify_variants():
             ("timetable", risk_sample(483701), risk_fields, {k:v for k,v in risk_run.items() if k!="method"}),
             ("multifidelity", split_sample(), split_fields, split_options),
             ("registered_curves", curves, {k:sensor_fields[k] for k in curves.columns},
-             dict(outcome="y", landmarks=["p1","p2"], by="g", maximum_gap=.02, draws=1000, landmark_error_bound=.01, gaussian_grid=True)),
+             dict(outcome="y", landmarks=["p1","p2"], by="g", maximum_gap=.02, draws=1000, landmark_error_bound=.01, gaussian_grid=True, exchangeable_people_reviewed=True)),
             ("standardize", contrasts(), cf, dict(co, adjustment_graph=GRAPH)),
             ("bayesian_persons", ratio_sample()[0], ratio_fields, ratio_options),
             ("bayesian_persons", people_sample(), person_fields, person_options),
@@ -233,6 +233,11 @@ def qualify_variants():
         saved = publish("analyse", dict(sheet=revision, run=dict(method=method, **options)))
         opened = call(do="result", digest=saved["digest"])
         assert len(opened["panels"]["plots"]) >= 2
+        if label == "registered_curves":
+            observed, count, draws, probability, *_ = opened["tables"][-2]["rows"][0]
+            assert probability == (count+1)/(draws+1)
+            null = opened["panels"]["plots"][-1]
+            assert len(null["points"]) == 101 and all(p["observation"] == observed for p in null["points"])
         if label == "bayesian_persons_shared":
             plots = opened["panels"]["plots"]
             assert len(plots)==6 and "Model average" in plots[4]["title"]
