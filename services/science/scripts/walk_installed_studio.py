@@ -124,6 +124,10 @@ def edit_table_step(page, digest):
     method.select_option(value="count")
     page.locator('#method [data-f="columns"] input[value="Mean"]').wait_for(state="detached")
     method.select_option(value="describe")
+    page.locator("[data-port-fields] summary").click()
+    page.locator('[data-port-use="Mean"]').uncheck()
+    page.locator('#method [data-f="columns"] input[value="Mean"]').wait_for(state="detached")
+    assert page.locator('[data-port-use="SD"]').is_checked()
     page.locator('#method [data-f="columns"] input[value="SD"]').check()
     page.get_by_role("button", name="Apply table edit").click()
     page.locator('[data-wf="review"]').click()
@@ -134,6 +138,7 @@ def edit_table_step(page, digest):
     saved = frozen.value.json()
     assert saved["digest"] != digest and len(saved["request"]["steps"]) == 2
     assert saved["request"]["steps"][1]["run"]["columns"] == ["SD"]
+    assert set(saved["request"]["steps"][1]["input"]["columns"]) == {"SD"}
     assert saved["request"]["links"][1]["note"] == "Retain the frozen units"
     table = saved["tables"][-1]
     assert table["rows"][0][table["head"].index("Mean")] == 2
