@@ -128,7 +128,10 @@ def negative_control():
 
 @pytest.mark.parametrize("method", list(extensions.METHODS))
 def test_every_interface_gives_the_same_numbers(tmp_path, method):
-    fields, rows, options = globals()[method]()
+    check_interfaces(tmp_path, method, *globals()[method]())
+
+
+def check_interfaces(tmp_path, method, fields, rows, options):
     path = tmp_path / "source.csv"
     with path.open("w", encoding="utf8", newline="") as stream:
         csv.writer(stream).writerows([list(fields), *rows])
@@ -161,6 +164,10 @@ def test_every_interface_gives_the_same_numbers(tmp_path, method):
         assert charts["plots"] and charts["method"] == method
         assert charts == saved["panels"] == research.result(lab, saved["digest"])["panels"]
         assert "panels" not in lab.store.get(saved["digest"], "analyse")
+        if options.get("welch_spectrum"):
+            spectrum = charts["plots"][-1]
+            assert spectrum["unit"] == "ms²/Hz" and spectrum["level"] is None
+            assert [[p["x"], p["estimate"]] for p in spectrum["points"]] == manual["tables"][-2]["rows"]
         if method == "multifidelity":
             assert charts["plots"][0]["points"][-1]["lower"] is None
         if method == "learned_twin":

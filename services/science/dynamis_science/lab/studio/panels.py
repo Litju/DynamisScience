@@ -144,9 +144,13 @@ def panels(lab, body: dict) -> list[Panel]:
                  axis="Time " + unit(run["time"]), bounds=2)
             emit("Lowest balance by recovery speed", tables[1]["rows"], units)
             emit("Final balance by recovery speed", tables[1]["rows"], units, estimate=2)
-        elif method == "heart_variability" and version == "rr-time-domain/1":
+        elif method == "heart_variability" and version in ("rr-time-domain/1", "rr-welch/1"):
             recordings = [[f"{r[0]} · {r[1]}", *r[5:8]] for r in first]
             emit("RMSSD by recording", recordings, "ms", "Approximate block-based", bounds=2)
+            if version == "rr-welch/1" and run.get("welch_spectrum") is True:
+                for table in tables:
+                    if table["head"] == ["Frequency (Hz)", "Density (ms²/Hz)"]:
+                        emit("NN spectral density", table["rows"], "ms²/Hz", axis="Frequency (Hz)")
         elif method == "respond" and body.get("version") == "joint@1.1.0":
             limits = ["Estimate", "Low 95%", "High 95%"]
             for table in tables:

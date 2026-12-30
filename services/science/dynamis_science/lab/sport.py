@@ -44,11 +44,13 @@ class WorkBalance(Request):
 
 
 class HeartVariability(Request):
-    """RMSSD and SDNN of each recording from beat-to-beat intervals. Beats that jump are left out and never joined over."""
+    """RMSSD and SDNN. Optional Welch spectrum requires one stationary resting NN series, contiguous beats, a protocol column and 300 seconds of coverage. Confirm rhythm, device, posture, breathing and artifact review."""
     method: Literal["heart_variability"] = "heart_variability"
     interval: Ref
     recording: Ref
     beat: Ref
+    welch_spectrum: bool = Field(default=False, strict=True)
+    stationary_resting_nn_reviewed: bool = Field(default=False, strict=True)
     largest_jump: float = Field(default=20., ge=5, le=50)    # % from the median of the beats around it
 
 
@@ -209,6 +211,32 @@ def beats(x, jump):
     return (x >= 300) & (x <= 2000) & (np.abs(x / around - 1) <= jump / 100)
 
 
+def _nn_spectrum(intervals):
+    """Intervals in ms at their ending beats. No imputation or extrapolation."""
+    from scipy.signal import periodogram
+
+    if np.any(intervals >= 1250):
+        raise Refusal("The beat spacing is too long for the full high-frequency band.")
+    end = np.cumsum(intervals) / 1000
+    if end[-1] - end[0] < 300:
+        raise Refusal("Supply at least 300 seconds between the first and last interval anchors.")
+    signal = np.interp(np.arange(1200) / 4, end - end[0], intervals)
+    segments = np.stack([signal[i:i+480] for i in range(0, 721, 240)])
+    hz, density = periodogram(segments, fs=4, window="hann", detrend="constant", scaling="density")
+    lf = (hz >= .04) & (hz < .15)
+    hf = (hz >= .15) & (hz <= .4)
+    powers = np.column_stack([density[:, band].sum(axis=1) / 120 for band in (lf, hf)])
+    if not np.isfinite(powers).all() or np.any(np.ptp(segments, axis=1) == 0):
+        raise Refusal("Every spectral segment must contain finite variation.")
+    spectrum = np.column_stack([hz, density.mean(axis=0)])[lf | hf]
+    return [_table("Welch band power", ["Band", "Mean (ms²)", "Segment minimum (ms²)", "Segment maximum (ms²)"],
+                   [[label, float(v.mean()), float(v.min()), float(v.max())]
+                    for label, v in zip(("LF [0.04, 0.15) Hz", "HF [0.15, 0.40] Hz"), powers.T)]),
+            _table("NN spectral density", ["Frequency (Hz)", "Density (ms²/Hz)"], spectrum.tolist()),
+            _table("Overlapping segments", ["Start (s)", "LF (ms²)", "HF (ms²)"],
+                   [[i*60, *v] for i, v in enumerate(powers.tolist())])]
+
+
 def heart_variability(s, r, **_):
     from .analyse import _done, _fmt
 
@@ -224,6 +252,19 @@ def heart_variability(s, r, **_):
     used = s.frame.select(who, rec, beat, rr)
     if used.select(who, rec, beat).null_count().sum_horizontal()[0]:
         raise Refusal("Every row needs its person, recording and beat number, also when the interval is missing.")
+    spectral = []
+    if r.welch_spectrum:
+        if not r.stationary_resting_nn_reviewed:
+            raise Refusal("Confirm stationary resting NN intervals and review artifacts and acquisition conditions.")
+        if unit not in ("ms", "s") or used.select(who, rec).n_unique() != 1:
+            raise Refusal("Choose a single recording with intervals in ms or s.")
+        protocols = [k for k, field in s.columns.items() if field.get("role") == "protocol"]
+        if not protocols or any(s.frame[k].n_unique() != 1 or s.frame[k].null_count()
+                                or not str(s.frame[k][0]).strip() for k in protocols):
+            raise Refusal("Identify one complete protocol including device, posture and breathing conditions.")
+        index = used[beat].cast(pl.Float64).to_numpy()
+        if not np.isfinite(index).all() or np.any(index % 1) or np.any(np.diff(index) != 1):
+            raise Refusal("Provide contiguous integer beat numbers in acquisition order.")
     rows, skipped, lost = [], [], used[rr].null_count()
     for (p, n), g in sorted(used.partition_by(who, rec, as_dict=True).items(), key=lambda q: (str(q[0][0]), q[0][1])):
         g = g.sort(beat)
@@ -234,6 +275,10 @@ def heart_variability(s, r, **_):
         good = known.copy()
         if known.sum() >= 11:
             good[known] = beats(x[known], r.largest_jump)
+        if r.welch_spectrum:
+            if len(x) < 11 or not good.all():
+                raise Refusal("Spectral analysis requires complete NN intervals without rejected beats.")
+            spectral = _nn_spectrum(x)
         out = 1 - good.mean()
         next_to = good[1:] & good[:-1] & (np.diff(order) == 1)          # a difference over a lost beat is no difference of neighbours
         d = np.diff(x)[next_to]
@@ -262,7 +307,12 @@ def heart_variability(s, r, **_):
     c = rows[0]
     reading = (f"{c[0]}: RMSSD {_fmt(c[5])} ms, 95% range {_fmt(c[6])} to {_fmt(c[7])}, at {_fmt(c[4])} beats per minute." if len(rows) == 1 else
                f"RMSSD runs from {_fmt(min(x[5] for x in rows))} to {_fmt(max(x[5] for x in rows))} ms over {len(rows)} recordings.")
-    return _done(reading, tables, lost, cautions, [dict(name="Largest jump kept, %", rows=[[r.largest_jump]])], recordings=len(rows), model_version="rr-time-domain/1")
+    if spectral:
+        tables.extend(spectral)
+        cautions.extend(["First 300 s from the first interval endpoint. Linear interpolation at 4 Hz. "
+                         "Welch density with four mean-centered 120 s Hann segments, 60 s overlap.",
+                         "Segment ranges describe variation, not confidence limits. Time summaries use all beats."])
+    return _done(reading, tables, lost, cautions, [dict(name="Largest jump kept, %", rows=[[r.largest_jump]])], recordings=len(rows), model_version="rr-welch/1" if spectral else "rr-time-domain/1")
 
 
 REQUESTS = LoadVelocity | WorkBalance | HeartVariability
