@@ -32,6 +32,7 @@ class BayesianPersons(Request):
     prior_between_sd: Positive            # scale of a half-normal prior
     held_out_person_flag: Ref | None = None
     log_ratio_reference: Positive | None = None
+    shared_level_probability: float | None = Field(default=None, ge=.001, le=.999)
     prior_within_sd: Positive             # scale of a half-normal prior
     seed: int = Field(default=1, ge=0, le=2147483647)
 
@@ -151,7 +152,7 @@ def interrupted(s, r, **_):
 
 # persons -----------------------------------------------------------------------------------------------
 
-def hierarchy(n, mean, within, m0, s0, a, b):
+def hierarchy(n, mean, within, m0, s0, a, b, *, resolution=80):
     """Joint posterior of the two SDs on an adaptive grid. Person levels and the group mean are integrated exactly."""
     persons, rows = len(n), n.sum()
 
@@ -173,7 +174,7 @@ def hierarchy(n, mean, within, m0, s0, a, b):
                - tau[:, None] ** 2 / (2 * a * a) - sigma ** 2 / (2 * b * b) + np.log(tau)[:, None] + np.log(sigma))
         return log, m, 1 / P
     tau, sigma = np.geomspace(a * 1e-4, a * 10, 120), np.geomspace(b * 1e-4, b * 10, 400)
-    for size in (60, 80, 80):
+    for size in (60, 80, resolution):
         log, m, v = surface(tau, sigma)
         w = np.exp(log - log.max())
         if not np.isfinite(w).all():
@@ -295,6 +296,85 @@ def positive_predictions(fit, validation, r, unit):
     return tables
 
 
+def _replicated_spread(n, r, draws=4000):
+    """Sample SD under the actual repeat counts. Draw sufficient statistics in small blocks."""
+    rng = np.random.default_rng(r.seed+120043)
+    total = int(n.sum())
+    values = []
+    for start in range(0,draws,128):
+        size = min(draws-start,128)
+        tau = r.prior_between_sd*rng.normal(size=size)
+        if r.shared_level_probability is not None:
+            tau[rng.random(size)<r.shared_level_probability] = 0.
+        sigma = r.prior_within_sd*rng.normal(size=size)
+        # A common mean cancels. Sample means and within-person sums of squares
+        # are independent conditional on the two SDs.
+        means = rng.normal(size=(size,len(n))) * np.sqrt(tau[:,None]**2+sigma[:,None]**2/n)
+        grand = (means*n).sum(axis=1)/total
+        residual = sigma**2*rng.chisquare(total-len(n),size)
+        ss = ((means-grand[:,None])**2*n).sum(axis=1) + residual
+        values.append(np.sqrt(ss/(total-1)))
+    return np.concatenate(values)
+
+
+def _common_level(n, means, within, r, size):
+    """One shared mean. Retain the same sufficient-statistic constants as hierarchy()."""
+    from scipy.special import logsumexp
+
+    count = n.sum()
+    average = float(np.average(means, weights=n))
+    ss = within + n @ ((means-average)**2)
+    b = r.prior_within_sd
+    sigma = np.geomspace(b*1e-4, b*10, size)
+    variance = sigma**2 / count
+    marginal = variance + r.prior_mean_sd**2
+    log = (.5*np.log(n).sum() - count*np.log(sigma) - .5*ss/sigma**2
+           - .5*np.log(marginal/variance) - .5*(average-r.prior_mean)**2/marginal
+           - .5*(sigma/b)**2 + np.log(sigma))
+    log[[0,-1]] -= np.log(2.)
+    z = logsumexp(log)
+    w = np.exp(log-z)
+    if not np.isfinite(w).all() or w[(sigma < b*.00011) | (sigma > b*9.5)].sum() > .001:
+        raise Refusal("The common-level posterior reaches the grid boundary. Check noise and units.")
+    v = variance * r.prior_mean_sd**2 / marginal
+    m = average + (r.prior_mean-average)*variance/marginal
+    keep = w > w.max()*1e-12
+    return dict(w=w[keep]/w[keep].sum(), m=m[keep], v=v[keep], sigma=sigma[keep],
+                tau=np.zeros(keep.sum()), evidence=float(z + np.log(np.log(sigma[1]/sigma[0]))))
+
+
+def pooling_comparison(n, means, within, r, fits, tick):
+    from scipy.special import expit, logit
+
+    shared = _common_level(n, means, within, r, 4001)
+    delta = abs(shared["evidence"]-_common_level(n, means, within, r, 2001)["evidence"])
+    rows = []
+    for index, (scale, fit) in enumerate(fits):
+        tick(.76+.04*index)
+        prior = r.model_copy(update=dict(prior_between_sd=scale))
+        check_log_grid(fit, prior)
+        refined = hierarchy(n, means, within, r.prior_mean, r.prior_mean_sd, scale, r.prior_within_sd,
+                            resolution=159)
+        check_log_grid(refined, prior)
+        error = delta + abs(refined["evidence"]-fit["evidence"])
+        # The within-scale normalization cancels. Only the alternative includes tau.
+        log_bf = shared["evidence"]-fit["evidence"] + np.log(scale*np.sqrt(np.pi/2))
+        if not np.isfinite([log_bf,error]).all() or error > .002:
+            raise Refusal("Marginal likelihoods are not resolved on both quadrature grids.")
+        p = expit(logit(r.shared_level_probability)+log_bf)
+        rows.append([float(scale),float(log_bf),r.shared_level_probability,float(p),float(error)])
+    return shared, rows
+
+
+def _model_average(shared, separate, probability):
+    keys = ("m","v","sigma","tau")
+    fit = {k:np.concatenate((shared[k],separate[k])) for k in keys}
+    fit["w"] = np.concatenate((probability*shared["w"],(1-probability)*separate["w"]))
+    active = fit["w"]>0
+    return {k:v[active] for k,v in fit.items()}
+
+
+
 def bayesian_persons(s, r, tick=lambda _:None, **_):
     from .analyse import _done
 
@@ -336,12 +416,15 @@ def bayesian_persons(s, r, tick=lambda _:None, **_):
     if n.sum() - k < 4 or ss.sum() <= 0:
         raise Refusal("At least 4 repeated tests are needed to separate a person from the noise of one test.")
     priors = (r.prior_mean, r.prior_mean_sd, r.prior_between_sd, r.prior_within_sd)
+    if r.shared_level_probability is not None and lost:
+        raise Refusal("Model comparison requires complete measurements for every person.")
     fit = hierarchy(n, mean, ss.sum(), *priors)
+    fits = [(r.prior_between_sd, fit)]
     w, unit = fit["w"], s.columns[y]["unit"] or "units"
     original_unit = unit
     if ref is not None:
         unit = f"log ratio to {ref:g} {original_unit}"
-        check_log_grid(fit,r)
+    check_log_grid(fit,r)
     group = [f"Group average ({unit})", float(w @ fit["m"]), *(mixture(w, fit["m"], np.sqrt(fit["v"]), stats.norm.cdf, q) for q in (.025, .975))]
     spreads = [[label, float(w @ fit[key]), _quantile(w, fit[key], .025), _quantile(w, fit[key], .975)]
                for label, key in ((f"SD between persons ({unit})", "tau"), (f"SD of one test ({unit})", "sigma"))]
@@ -377,12 +460,14 @@ def bayesian_persons(s, r, tick=lambda _:None, **_):
         made.append(features(rng.normal(centre, sigma), centre, sigma))
     share = (np.array(made) >= np.array(seen)).mean(0)
     replicated = [[label, float(v)] for label, v in zip(("Largest residual", "Skew of residuals", "Most against least variable person"), share)]
-    prior_sd = np.sqrt(rng.normal(size=4000) ** 2 * r.prior_between_sd ** 2 + rng.normal(size=4000) ** 2 * r.prior_within_sd ** 2)
+    prior_sd = _replicated_spread(n,r)
     observed = float(data[y].std())
     prior_share = float((prior_sd >= observed).mean())
     sensitive = []
     for label, factor in (("Half the prior spread between persons", .5), ("Twice the prior spread between persons", 2.)):
         other = hierarchy(n, mean, ss.sum(), r.prior_mean, r.prior_mean_sd, r.prior_between_sd * factor, r.prior_within_sd)
+        check_log_grid(other,r.model_copy(update=dict(prior_between_sd=r.prior_between_sd*factor)))
+        fits.append((r.prior_between_sd*factor, other))
         sensitive.append([label, float(other["w"] @ other["m"]), float(other["w"] @ other["tau"]), float(other["evidence"] - fit["evidence"] - np.log(factor))])
     cautions = ["Ranges are 95% posterior ranges. They depend on the priors you gave and on normal, independent errors."]
     if any(v < .01 or v > .99 for _, v in replicated):
@@ -391,6 +476,22 @@ def bayesian_persons(s, r, tick=lambda _:None, **_):
         cautions.insert(0, "The observed spread is far from what your priors expect. Check the units and the priors.")
     if max(abs(row[2] / spreads[0][1] - 1) for row in sensitive) > .2:
         cautions.append("The spread between persons depends on its prior: halving or doubling the prior moves it by more than 20%.")
+    comparison = []
+    if r.shared_level_probability is not None:
+        shared, results = pooling_comparison(n, mean, ss.sum(), r, fits, tick)
+        comparison.append(_table("Shared level against person-specific levels",
+            ["Between SD prior scale", "Log Bayes factor for shared level", "Prior probability shared",
+             "Posterior probability shared", "Summed absolute grid changes"], results))
+        cautions.append("The first row uses your prior. Remaining rows vary its scale. "
+                        "Person estimates condition on heterogeneity. Model odds depend on both priors "
+                        "and assume independent normal errors. They do not establish equivalence.")
+        if held is not None:
+            averaged = _model_average(shared, fit, results[0][3])
+            for label, model in (("Shared level",shared), ("Model average",averaged)):
+                for table in _new_people(model, held, who, y, float(mean.mean()), unit):
+                    comparison.append(dict(table,title=label+" · "+table["title"]))
+            cautions.append("Comparison scores are on the fitted scale. Each reserved person is scored "
+                            "separately with training weights fixed.")
     validation = []
     if held is not None:
         validation = _new_people(fit, held, who, y, float(mean.mean()), unit)
@@ -406,12 +507,16 @@ def bayesian_persons(s, r, tick=lambda _:None, **_):
                  [_table("Group and spread", ["Quantity", "Posterior mean", "Low 95%", "High 95%"], [group, *spreads]),
                   _table(f"Each person ({unit})", ["Person", "Tests", "Own average", "Estimate", "Low 95%", "High 95%"], people),
                   _table(f"Someone new ({unit})", ["Quantity", "Low 95%", "High 95%"], ahead),
-                  _table("Other priors", ["Prior", "Group average", "SD between persons", "Log evidence against yours"], sensitive), *validation],
+                  _table("Other priors", ["Prior", "Group average", "SD between persons", "Log evidence against yours"], sensitive), *validation, *comparison],
                  lost, cautions, [dict(name="Share of model replications at least as extreme as the data", rows=replicated),
                                   dict(name="Simulation SE of each replication share (1,000 independent draws)",
                                        rows=[[label, float(np.sqrt(p*(1-p)/(draws-1)))] for label,p in replicated]),
-                                  dict(name="Share of prior draws with at least the observed spread", rows=[[prior_share]])],
-                 persons=k, model_version="lognormal-hierarchy-grid/1" if ref is not None else "normal-hierarchy-grid/1", replication_policy="joint-levels/2")
+                                  dict(name="Prior predictive SD for the observed repeat counts (4,000 draws)",
+                                       rows=[["Observed",observed],["Median",float(np.median(prior_sd))],
+                                             ["Lower 2.5%",float(np.quantile(prior_sd,.025))],
+                                             ["Upper 97.5%",float(np.quantile(prior_sd,.975))],
+                                             ["Share at least as large",prior_share]])],
+                 persons=k, model_version="shared-level-comparison/1" if comparison else "lognormal-hierarchy-grid/1" if ref is not None else "normal-hierarchy-grid/1", replication_policy="joint-levels/3")
 
 
 # missing outcomes --------------------------------------------------------------------------------------
