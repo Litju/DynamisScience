@@ -12,6 +12,7 @@ from pydantic import TypeAdapter
 
 from .. import analyse, brief, engines, experiment, extensions, models, search, sheets
 from ..lab import presentation
+from .conduct import inspect_conduct
 from .diagnostics import diagnostics
 from .estimates import estimates
 from .panels import panels
@@ -152,6 +153,8 @@ def ask(lab, body: dict, tick=lambda _: None) -> dict:
         out = lab.look(kind, request, tick)
         if kind in WRITES:
             out["preview"] = lab.preview_id(kind, out)
+    if kind == "analyse_experiment":
+        return out | dict(conduct_detail=inspect_conduct(lab, out))
     return _analysis_view(lab, out) if kind == "analyse" else out
 
 
@@ -172,6 +175,8 @@ def result(lab, digest: str, kind: str = "analyse") -> dict:
     body = presentation(lab.store.get(digest, kind))
     if kind == "analyse":
         return dict(digest=digest, **_analysis_view(lab, body))
+    if kind == "analyse_experiment":
+        body = body | dict(conduct_detail=inspect_conduct(lab, body))
     return dict(digest=digest, **body, drawing=drawing(lab, body))
 
 

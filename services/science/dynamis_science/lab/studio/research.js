@@ -675,11 +675,25 @@ function registrationPanel() {
     ${group(START.register,START.register,designDraft)}
     <button class="go"${busy?' disabled':''}>Check power and precision</button></form>`;
 }
+function conductIssues(found,trial,digest) {
+  if (!found || found.sheet!==digest || found.experiment!==trial.digest) return '';
+  const check=found.conduct_detail;
+  if (!check || check.schema!=='conduct-detail/1' || check.experiment!==trial.digest ||
+      check.sheet!==digest || !Array.isArray(check.sessions))
+    return '<p class="fine">Session details unavailable. Inspect the frozen conduct counts.</p>';
+  const given=names=>names.map(n=>n===null?'Unrecorded':esc(n)).join(' · ');
+  return `<details data-conduct-detail><summary>Flagged sessions · ${check.flagged}</summary>
+    <p>${check.extra} rows outside the schedule. Masking and protocol judgments remain in the saved analysis.</p>
+    ${check.flagged>check.sessions.length?'<p>First 200 flagged sessions in participant and session order.</p>':''}
+    ${check.sessions.map(s=>`<div class="rule"><b>${esc(s.person)} · session ${s.session}</b>
+      <p>${esc(s.date||'Date missing')} · ${esc(s.reasons.join(' · '))}</p>
+      <p>Planned · ${given(s.planned)}<br>Received · ${given(s.received)}</p></div>`).join('')}</details>`;
+}
 function conductPanel(q) {
   const fields=Object.entries(V.columns), subject=fields.find(([,c])=>c.role==='subject');
   const outcome=V.columns[q.outcome], trialField=fields.find(([,c])=>c.type==='integer' && c.role==='trial');
   const defaults={outcome:outcome?q.outcome:undefined,session:q.design!=='groups'?trialField?.[0]:undefined};
-  return `<form id="judge"><h2>Actual conduct</h2><p class="fine">${esc(trial.analysis)}</p>
+  return conductIssues(found,trial,digest)+`<form id="judge"><h2>Actual conduct</h2><p class="fine">${esc(trial.analysis)}</p>
     <p>Registration ${trial.digest.slice(0,12)} · ${esc(q.outcome)} ${esc(q.unit||'')}</p>
     <label>Recorded observations<select data-open>${pick(Object.entries(START.sheets).flatMap(([n,versions])=>versions.map(v=>[v.digest,n+' · '+v.digest.slice(0,12)])),digest)}</select></label>
     ${subject?`<p>Participant identity · ${esc(subject[0])}</p>`:'<p role="alert">Assign the subject role in Data Studio.</p>'}
