@@ -56,6 +56,7 @@ const NAMES = {
   scenario_gain_floor:"Minimum total gain in every selection scenario",
   maximum_shortfall_probability:"Maximum probability below that floor (0 to 1)",
   independent_worlds_reviewed:"Scenarios are independent draws from the same distribution, split before choosing",
+  shared_level_probability:"Prior probability of one shared level (optional, 0.001 to 0.999). Leave blank to fit only person-specific levels",
   log_ratio_reference:"Positive reference in outcome units (optional). Use natural log-ratio priors for this model",
   reference_partition:"Optional fine check (calibrate, confirm, target). Complete all following fields together",
   oldest_refinement:"Oldest matched reference resolution (optional three-level check)",
