@@ -28,7 +28,7 @@ class RegisteredCurves(Request):
 
 
 class SensorFusion(Request):
-    """Several channels that measure the same quantity, at their own times and with their own delay and noise. Each estimate uses only what was known by then."""
+    """Several channels that measure the same quantity, at their own times and with their own delay and noise. Each estimate uses only what was known by then. Choose the positive filter only for a positive ratio scale with multiplicative changes and independently calibrated additive noise. Give the drift SD at the starting mean."""
     method: Literal["sensor_fusion"] = "sensor_fusion"
     participant: Annotated[str, Field(min_length=1, max_length=120)]
     value: Ref
@@ -43,6 +43,7 @@ class SensorFusion(Request):
     every: Positive                       # time between estimates
     maximum_age: Positive                 # no estimate when the newest usable reading is older
     channels_calibrated_to_one_scale: bool = False
+    positive_filter_reviewed: bool = Field(default=False, strict=True)
 
 
 class DeviceDrift(Request):
@@ -196,6 +197,108 @@ def walk(rows, mean, var, drift, until):
     return mean, var + (drift ** 2 * (until - last) if last is not None else 0), errors
 
 
+def positive_filter(rows, start, until, mean, sd, drift, count):
+    """Finite-volume approximation in log coordinates with additive measurement noise."""
+    from scipy.signal import fftconvolve
+
+    if not 1e-8 <= mean <= 1e10 or not (.005 <= sd/mean <= .4 and .001 <= drift/mean <= .25):
+        raise Refusal("Check the positive starting mean, initial SD (0.5–40%) and one-unit drift SD (0.1–25%).")
+    initial = np.log1p((sd/mean)**2)
+    rate = np.log1p((drift/mean)**2)
+    maximum = initial + rate*(until-start)
+    if not 0 < maximum <= .36:
+        raise Refusal("Log-state dispersion exceeds the supported horizon.")
+    grid = np.linspace(-10*np.sqrt(maximum), 10*np.sqrt(maximum), count)
+    dx = grid[1]-grid[0]
+    values = mean*np.exp(grid)
+    mass = np.exp(-.5*(grid+initial/2)**2/initial)
+    mass /= mass.sum()
+    innovations = []
+
+    def advance(prob, elapsed):
+        if elapsed == 0:
+            return prob
+        var = rate*elapsed
+        if var < (2*dx)**2:
+            raise Refusal("Time steps are too fine for the log-state grid.")
+        kernel = np.exp(-.5*(grid+var/2)**2/var)
+        moved = np.maximum(0., fftconvolve(prob, kernel/kernel.sum(), mode="same"))
+        if abs(moved.sum()-1) > 1e-8:
+            raise Refusal("Positive filter lost probability at its boundaries.")
+        return moved/moved.sum()
+
+    last = start
+    for t, _, channel, value, noise in rows:
+        mass = advance(mass, t-last)
+        last = t
+        if not .001 <= noise/mean <= 2 or abs(value/mean) > 100:
+            raise Refusal("Check sensor calibration and scale for the positive filter.")
+        pred = mass @ values
+        innovation = (value-pred)/np.sqrt(mass @ ((values-pred)**2)+noise**2)
+        likelihood = np.exp(-.5*((values-value)/noise)**2)
+        evidence = mass @ likelihood
+        if evidence < 1e-9 or abs(innovation) > 6:
+            raise Refusal("Observation outside predictive support. Check sensor calibration.")
+        innovations.append([t, channel, float(pred), float(innovation), float(np.log(evidence/(np.sqrt(2*np.pi)*noise)))])
+        mass *= likelihood/evidence
+        if mass.max() > .16 or mass[:4].sum()+mass[-4:].sum() > 1e-8:
+            raise Refusal("The positive posterior is not resolved on this grid.")
+    mass = advance(mass, until-last)
+    bounds = np.interp([.025, .975], mass.cumsum()-mass/2, values)
+    return np.array([mass @ values, *bounds]), innovations
+
+
+def positive_fusion(rows, audit, r, unit, clock, lost, tick):
+    from .analyse import _done
+
+    start, last = rows[0][0], max(q[1] for q in rows)
+    if not unit or not clock or len(rows) > 100 or (last-start)/r.every >= 60:
+        raise Refusal("The positive filter needs stated units, at most 100 readings and 60 time steps.")
+    output, checks, missing = [], [], 0
+    if start+r.every <= start or not np.isfinite(last+r.every):
+        raise Refusal("The time step is not resolved. Rebase time at the first reading.")
+    times = start + r.every*np.arange(int(np.floor((last-start)/r.every))+2)
+    if np.any(np.diff(times) <= 0):
+        raise Refusal("The time step is not resolved. Rebase time at the first reading.")
+    for i, at in enumerate(times):
+        tick(i/len(times))
+        past = [q for q in rows if q[0] <= at]
+        arrived = [q for q in past if q[1] <= at]
+        age = at-arrived[-1][0] if arrived else None
+
+        def resolved(data):
+            args = data, start, at, r.start_mean, r.start_sd, r.drift_sd
+            coarse, _ = positive_filter(*args, 1025)
+            fine, errors = positive_filter(*args, 2049)
+            delta = float(max(abs(fine-coarse)))
+            if delta > .002*r.start_mean:
+                raise Refusal("State or interval changed too much on refinement.")
+            return fine.tolist(), errors, delta
+
+        full, innovations, hindsight_error = resolved(past)
+        estimate, error = [None]*3, None
+        if age is None or age > r.maximum_age:
+            missing += 1
+        elif len(past) == len(arrived):
+            estimate, error = full, hindsight_error
+        else:
+            estimate, _, error = resolved(arrived)
+        output.append([float(at), *estimate, age, len(arrived), len(past)-len(arrived), full[0]])
+        checks.append([float(at), error, hindsight_error])
+    if missing == len(output):
+        raise Refusal("No recent reading available.")
+    tick(1.)
+    return _done(f"Positive latent state in {unit}. {len(output)-missing} supported time points.",
+                 [_table("Positive state", [f"Time ({clock})", "Estimate", "Low 95%", "High 95%", "Age", "Known", "Delayed", "Hindsight"], output),
+                  _table("Grid refinement", ["Time", "Maximum absolute change", "Hindsight change"], checks),
+                  _table("Event order diagnostics with late readings", ["Time", "Channel", "Prior mean", "Standardized residual", "Log density"], innovations),
+                  _table("Channels", ["Channel", "Rows", "Empty", "Rejected", "Longest delay"], [[k, *a[:3], a[4]] for k, a in audit.items()])],
+                 lost, ["Exploratory. Requires a positive ratio scale, lognormal starting state and independent multiplicative changes.",
+                        "Conditional intervals assume fixed calibration and independent additive Gaussian errors. Informative delays can bias estimates.",
+                        "The drift SD refers to one time unit at the starting mean. Hindsight and event order diagnostics use late readings."],
+                 unsupported=missing, model_version="as-of-positive/1")
+
+
 def sensor_fusion(s, r, tick=lambda f: None):
     from .analyse import _done
 
@@ -236,6 +339,8 @@ def sensor_fusion(s, r, tick=lambda f: None):
     rows.sort()
     if len(rows) < 3:
         raise Refusal("At least 3 usable readings are needed.")
+    if r.positive_filter_reviewed:
+        return positive_fusion(rows, audit, r, s.columns[y]["unit"], s.columns[s.time]["unit"], len(s.frame)-len(mine), tick)
     first, last = rows[0][0], max(q[1] for q in rows)
     if (last - first) / r.every > 500:
         raise Refusal("At most 500 estimates. Use a longer step.")
