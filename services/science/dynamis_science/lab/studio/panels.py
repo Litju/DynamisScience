@@ -84,12 +84,17 @@ def panels(lab, body: dict) -> list[Panel]:
             emit("Confirmation worlds", [[w,g] for w,part,g,_ in tables[6]["rows"] if part=="Confirmation"], units)
             emit("Shortfall risk", [["Upper bound (one-sided 95%)",tables[4]["rows"][0][3]],
                                     ["Prespecified limit",run["maximum_shortfall_probability"]]],"probability")
-        elif method == "multifidelity" and version == "split-fidelity/1":
+        elif method == "multifidelity" and version in {"split-fidelity/1", "split-fidelity/2"}:
             units = unit(run["accurate"])
             axis = run["inputs"][0]
             emit("Held-out fine and calibrated coarse runs", first, units,
                  axis=axis + " " + unit(axis), estimate=2, observation=1)
             emit("Fine minus calibrated coarse", first, units, axis=axis + " " + unit(axis), estimate=3)
+            if version == "split-fidelity/2":
+                emit("Observed order across three resolutions", tables[-2]["rows"], "order",
+                     axis=axis + " " + unit(axis))
+                emit("Conditional finest error (shared bias invisible)", tables[-2]["rows"], units,
+                     axis=axis + " " + unit(axis), estimate=2)
             if body.get("reference_check_passed") is True:
                 emit("Fine-model mean", tables[5]["rows"], units, "Monte Carlo", bounds=4)
         elif method == "bayesian_persons" and version == "lognormal-hierarchy-grid/1":
