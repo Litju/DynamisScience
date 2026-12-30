@@ -2,6 +2,9 @@ name: Native scientific regression
 on:
   pull_request:
   workflow_dispatch:
+concurrency:
+  group: science-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 jobs:
   python-qt-science:
     runs-on: windows-latest
