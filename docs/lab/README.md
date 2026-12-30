@@ -1,8 +1,8 @@
 # DynamisScience lab
 
-A standalone Windows workbench for one question: **what is likely to happen to these athletes' test results if we train this way?** It builds a model per athlete (the Twin lab), compares training plans for one athlete, any group, a position, a role or a body-mass band (the Scenario lab), and looks ahead to a date, such as a match (the Simulation lab).
+A local workbench for prepared human-performance measurements. Start with a sheet or a question. A synthetic squad is one example. Use the native window for manual mapping, spreadsheets, programme analysis, record history and export. The Studio provides typed sheets and SQL, statistics, fitted models, hypothetical plans, experiments and evidence. The earlier research desktop remains available with `python -m dynamis_science.desktop`.
 
-This is the first deep slice of the refoundation (RES-966). It replaces the interface direction of RES-754 to RES-761, not the earlier science, which stays in the repository and still runs as `python -m dynamis_science.desktop`.
+To reproduce a result, keep the sheet revision, units, protocol and method request. Review the provider, diagnostics, omissions and limits before interpreting intervals. Model draws describe uncertainty conditional on the model. They cannot establish that an intervention will work. The below-usual probability is withdrawn. Joint outcomes require matched dates, and unsupported group comparisons and correlation estimates are withheld.
 
 | Read | For |
 |---|---|

@@ -7,9 +7,9 @@
 ![Scientific stack](https://img.shields.io/badge/NumPy%20%C2%B7%20SciPy%20%C2%B7%20statsmodels-science-4B8BBE)
 ![Licence](https://img.shields.io/badge/licence-All%20rights%20reserved-B22222)
 
-## Next direction: the lab
+## Standalone Lab
 
-A new workbench is being built beside the application described below. It models how each athlete and squad responds to training, runs scenarios for one athlete, a group, a position, a role or a body-mass band, and looks ahead to a match. So far it is checked on synthetic data only. See [docs/lab](docs/lab/README.md).
+Start with a question or a table of prepared measurements. Use [the Lab](docs/lab/README.md) to check units and protocols, compare people or repeated measurements, fit longitudinal models, explore hypothetical scenarios, register experiments and keep evidence. The local assistant proposes an editable request. Review its inputs before running it. Model outputs remain research candidates. The empirical and installed-product acceptance gates are open.
 
 ## What it does
 
