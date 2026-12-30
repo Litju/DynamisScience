@@ -53,8 +53,8 @@ def records(lab, body: dict, tick=lambda _: None) -> dict:
         return lab.call("replay", dict(digest=digest), actor="studio", tick=tick)
     record = presentation(lab.store.get(digest, entry["kind"]))
     keys = ("status", "origin", "request", "limits", "withdrawn", "providers", "environment", "nodes", "handoff")
-    if entry["kind"] == "workflow":
-        keys += ("tables", "cautions", "reading")
+    if entry["kind"] in KINDS and not record.get("withdrawn") and isinstance(record.get("tables"), list):
+        keys += ("tables", "checks", "cautions", "reading", "sheet", "left_out", "method")
     return {"entry": entry, "details": {k: record[k] for k in keys if k in record},
             "programme": record.get("result") if entry["kind"] == "programme" else None}
 

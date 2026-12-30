@@ -140,6 +140,14 @@ def test_every_interface_gives_the_same_numbers(tmp_path, method):
     body = dict(capability="analyse", request=request)
     preview = research.ask(lab, body)
     saved = research.ask(lab, dict(body, keep=True, preview=preview["preview"]))
+    reopened = research.result(lab, saved["digest"])
+    ledger = research.records(lab, dict(digest=saved["digest"]))["details"]
+    assert ledger["tables"] == reopened["tables"] == manual["tables"]
+    assert reopened["estimates"] == saved["estimates"] == preview["estimates"]
+    assert "estimates" not in lab.store.get(saved["digest"], "analyse")
+    if method in {"resample", "random_effects"}:
+        assert reopened["estimates"]["unit"] == "N"
+        assert reopened["estimates"]["items"][0]["low"] == manual["tables"][0]["rows"][0][2]
     reviewed = lab.execute_workflow_review(lab.review_workflow(dict(question="Check one method", steps=[request])))
     cli = subprocess.check_output([sys.executable, "-B", "-X", "utf8", "-m", "dynamis_science.lab", str(folder), "analyse", json.dumps(request)], timeout=60)
     assert manual["tables"] == saved["tables"] == preview["tables"]

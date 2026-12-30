@@ -76,27 +76,38 @@ test('The workflow graph puts every step to the right of what it uses',()=>{
 // The picture and the big number both come from these.
 const {shapeOf, lead, read: request, group} = vm.runInNewContext([
   ...source.split('\n').filter(line=>/^const (FACE|unitOf|LEAD|CORE) =/.test(line)),
-  source.slice(source.indexOf('function shapeOf('),source.indexOf('/** One solid per estimate')),
+  source.slice(source.indexOf('function shapeOf('),source.indexOf('function intervalScene(')),
   source.slice(source.indexOf('function lead('),source.indexOf('const hero =')),
   source.slice(source.indexOf('const group ='),source.indexOf('const variants =')),
   '({shapeOf, lead, read, group})'
 ].join('\n'), {START:{units:['cm']}, field: k=>`<i>${k}</i>`});
 const table = (head, rows, title = 'Size (cm)') => ({method:'other', tables:[{head, rows, title}]});
 
-test('A result draws the estimate, range and sign that its table holds',()=>{
-  const ranged = table(['Comparison','Difference','Low 95%','High 95%'],[['B minus A',2,1,3],['C minus A',null,null,null]]);
-  assert.equal(JSON.stringify(shapeOf(ranged).items),JSON.stringify([{name:'B minus A',v:2,low:1,high:3}]));
-  assert.equal(JSON.stringify(lead(ranged)),JSON.stringify({v:2,unit:'cm',signed:true,words:'B minus A'}));
-  assert.equal(shapeOf(table(['Term','Estimate','SE'],[['Intercept',9,1],['x',1,.5]])).items[0].low,1-1.96*.5);
-  assert.equal(shapeOf(table(['Name','Value'],[['a',1]])),null);
-  assert.equal(shapeOf({method:'other',tables:[]}),null);
-  assert.equal(lead(table(['Name','Value'],[['a',1]])),null);
+test('Only an explicit provider projection authorizes estimates and bounds',()=>{
+  const r = table(['Term','Estimate','SE'],[['Intercept',9,1],['x',1,.5]]);
+  assert.equal(shapeOf(r),null);
+  assert.equal(lead(r),null);
+  const q = {name:'B minus A',v:-2,low:-3,high:-1,day:null};
+  const f = {schema:'estimates/1',method:'other',kind:'intervals',estimand:'Difference',unit:'cm',interval:'Bootstrap-t',level:.9,items:[q]};
+  r.estimates=f;
+  assert.equal(shapeOf(r),f);
+  assert.equal(JSON.stringify(lead(r)),JSON.stringify({v:-2,words:'B minus A',unit:'cm'}));
+  assert.equal(shapeOf({...r,withdrawn:['restricted']}),null);
+  for (const change of [{method:'different'},{level:null},{level:2},{items:[{...q,low:null}]},{items:[{...q,high:-4}]},{items:[{...q,v:Infinity}]}])
+    assert.equal(shapeOf({...r,estimates:{...f,...change}}),null);
+  const point={...f,level:null,interval:'',items:[{...q,low:null,high:null}]};
+  assert.equal(shapeOf({...r,estimates:point}),point);
 });
 
-test('An ordered course is drawn as a line and an unordered one is not',()=>{
-  const rows = Array.from({length:12},(_,i)=>[i,i*2,i,i*3]), head = ['Day','Level','Low 95%','High 95%'];
-  assert.equal(JSON.stringify(shapeOf(table(head,rows)).line),JSON.stringify({v:1,lo:2,hi:3}));
-  assert.equal(shapeOf(table(head,[...rows].reverse())).line,undefined);
+test('Ordered numbers and interval-like headings cannot authorize a trajectory',()=>{
+  const rows = Array.from({length:12},(_,i)=>[i,i*2,i,i*3]);
+  const r=table(['Day','Level','Low 95%','High 95%'],rows);
+  assert.equal(shapeOf(r),null);
+  const items=rows.map(([day,v,low,high])=>({day,v,low,high,name:'level'}));
+  r.estimates={schema:'estimates/1',method:'other',kind:'trajectory',items,unit:'cm',estimand:'Mean',interval:'Pointwise',level:.95};
+  assert.equal(shapeOf(r),r.estimates);
+  items.reverse();
+  assert.equal(shapeOf(r),null);
 });
 
 test('Optional choices fold away, required ones stay, and folded values are still sent',()=>{
@@ -107,4 +118,46 @@ test('Optional choices fold away, required ones stay, and folded values are stil
   const part = (f,value)=>({dataset:{f,kind:'number'},querySelector:()=>({value})});
   const form = {querySelectorAll:q=>q.includes('> details >')?[part('need','3'),part('a','0')]:[part('need','3')]};
   assert.equal(JSON.stringify(request(form)),'{"need":3,"a":0}');
+});
+
+test('Experimental contrasts keep their own limits, factorial cells and conduct counts',()=>{
+  const plots=[];
+  const cards=vm.runInNewContext(source.slice(source.indexOf('function contrastMark('),source.indexOf('function resting('))+'\nconductCards',{
+    card:x=>JSON.stringify(x), micro:{spans:x=>plots.push(x)}, signs:()=>'', brief:String,
+    esc:String,show:String,many:n=>n+' persons',range:(a,b)=>a+' to '+b
+  });
+  const found={kept:false,tables:[{rows:[['B minus A',4,2,7,.01,1,10]]},
+    {rows:[['B','high',8,5]]},{rows:[['interaction',9,2,20]]},{rows:[[10,1,2,0,3]]}]};
+  const render=()=>cards(found,{design:'groups',second:'Dose',smallest:1},'N');
+  const result=render();
+  assert.match(result,/B · high/);
+  assert.match(result,/1 of 10 without a value/);
+  assert.match(result,/3 not registered/);
+  assert.match(result,/Exploratory only/);
+  assert.equal(plots[0].low[0],2);
+  assert.equal(plots[0].zero,0);
+  found.tables[0].rows[0][2]=null;
+  assert.match(render(),/No interval reported/);
+  assert.equal(plots[1].high[0],null);
+});
+
+test('The rail exposes research without a squad and preserves saved squad destinations',()=>{
+  const kit=read('kit.js'), bar={querySelector:()=>null};
+  const rail=vm.runInNewContext(kit.slice(kit.indexOf('const PLACES'),kit.indexOf("bar.addEventListener('keydown'"))+'\nrail',
+    {document:{getElementById:()=>bar}});
+  rail('sheet',false,true);
+  for(const k of ['sheet','stats','models','trials','canvas','records']) assert.ok(bar.innerHTML.includes('data-go="'+k+'"'));
+  for(const [place,parent] of [['match','plan'],['season','sim'],['twin','models']]){
+    rail(place,true,true);
+    assert.ok(bar.innerHTML.includes('data-go="'+parent+'" aria-current="true"'));
+  }
+});
+
+test('Numbers pages reach the last row without dropping or duplicating the boundary',()=>{
+  const page=vm.runInNewContext(source.slice(source.indexOf('function tablePage('),source.indexOf('const table = (t,i)'))+'\ntablePage',{esc:String,show:String});
+  const t={title:'Series',head:['Day'],rows:Array.from({length:501},(_,i)=>[i])};
+  assert.match(page(t,0),/Rows 1–500 of 501/);
+  assert.doesNotMatch(page(t,0),/<td>500</);
+  assert.match(page(t,0,500),/<td>500</);
+  assert.doesNotMatch(page(t,0,500),/<td>499</);
 });

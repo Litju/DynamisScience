@@ -1,8 +1,10 @@
 // Statistics and experiments, on the Studio's own stage: any table, any subjects. Every form is drawn from the engine's own request types, and every number comes back from the engine.
 const Desk = {on: false, wanted: () => false};
 if (typeof START !== 'undefined' && START) (() => {
-const root = document.body, LENS = {stats: [['stats', 'Results'], ['sheet', 'Data'], ['ask', 'Ask'], ['sql', 'SQL'], ['records', 'History']], models: [['models', 'What if'], ['trials', 'Trials'], ['pulse', 'Twin study'], ['briefs', 'Briefs']]};
-const homeOf = at => LENS.stats.some(([k]) => k === at) ? 'stats' : 'models', knows = at => [...LENS.stats, ...LENS.models].some(([k]) => k === at);
+const root = document.body, LENS = {stats: [['stats', 'Results'], ['sheet', 'Data'], ['ask', 'Ask'], ['sql', 'SQL'], ['records', 'History']], models: [['models', 'Model Lab'], ['trials', 'Experiments'], ['pulse', 'Twin study'], ['briefs', 'Briefs']]};
+const toolsFor = at => LENS.stats.some(([k]) => k === at) ? 'stats' : 'models';
+const homeOf = at => ({sql:'sheet',ask:'stats',pulse:'models',briefs:'records'})[at] || at;
+const knows = at => at === 'canvas' || [...LENS.stats, ...LENS.models].some(([k]) => k === at);
 let ready = null; const asks = document.getElementById('q').placeholder;
 /** Take the stage. The engine's request types are read the first time. */
 async function enter(place) {
@@ -17,7 +19,7 @@ function leave() {
 }
 Object.assign(Desk, {enter, leave, wanted: () => knows(location.hash.slice(1))});
 // Registered before the Studio's own listener, so a step back to a squad screen is handled there.
-document.addEventListener('click', e => { const to = e.target.closest?.('[data-go]')?.dataset.go; if (!to) return; if (knows(to)) { if (!Desk.on || homeOf(to) !== Desk.place) enter(to); } else if (Desk.on) leave(); });
+document.addEventListener('click', e => { const to = e.target.closest?.('[data-go]')?.dataset.go; if (!to) return; if (knows(to)) { enter(to); } else if (Desk.on) leave(); });
 if (Desk.wanted()) addEventListener('load', () => { Kit.lamp(Kit.night()); enter(location.hash.slice(1)); });
 
 async function desk() {
@@ -130,7 +132,7 @@ function observed(r) {
     if (r.method==='cohort_forecast') return card({name:'Other participants',value:show(t.rows[0][0]),foot:'Only earlier records inform the shared slope.'}) +
       last.rows.filter(row=>row[1]==='Partial pooling').map(row=>card({name:esc(row[0])+' · partial pooling',value:show(row[3]),foot:'Observed '+show(row[2])+' · log loss '+show(row[6])+' nats. Standardized units.'})).join('') +
       '<p class="fine">Numbers compares models and point baselines at this cutoff. One reading cannot establish a preferred model.</p>';
-    if (r.method==='growth') return card({name:'Shared mean over days',note:esc(last.title),plot:micro.line({v:last.rows.map(row=>row[1]),label:'Population growth curve',tint:INK[1]}),foot:'Open Numbers for pointwise intervals and the second basis fit.'}) +
+    if (r.method==='growth') return card({name:'Shared mean over days',note:esc(last.title),plot:micro.line({v:last.rows.map(row=>row[1]),label:'Population growth curve',tint:INK[1]}),foot:r.estimates?.level ? 'Open Numbers for pointwise intervals and the second basis fit.' : 'No intervals displayed. Inspect diagnostics and the second basis fit.'}) +
       t.head.map((name,i)=>card({name:esc(name),value:show(t.rows[0][i]),foot:esc(t.title)})).join('');
     if (r.method==='exposure_twin') return t.rows.map(row=>card({name:esc(row[0]),value:show(row[1]),foot:'95% '+range(row[2],row[3])})).join('') +
       card({name:'Filtered state', note:'Ordered updates', plot:micro.dots({v:last.rows.map(row=>row[5]),zero:0,tint:signs,label:'Updated latent state'}),foot:'Numbers lists event and knowledge times.'});
@@ -186,37 +188,56 @@ function landscape(named, home, given, title) { const q = (given || V?.quality.c
 /** A label tied to its point; names and row ends make room for each other. */
 const tie = ([, p], i) => { const el = $('tags').children[i], t = el.firstElementChild, name = t?.classList.contains('tag-group'); return {el, at: () => p, room: name || t?.classList.contains('flat-end') ? [t.offsetWidth + 8, t.offsetHeight + 1, name ? -1 : 1] : null}; };
 function stage(L, tags, world, key, hits) { $('tags').innerHTML = tags.map(([h]) => `<div>${h}</div>`).join(''); World.label(tags.map(tie)); World.scene({points: null, threads: L.out, ...world}); Kit.tell(key, hits); }
-/** Where a method keeps the numbers worth drawing, when that is not its first table. */
-const FACE = {random_effects: 3, bayesian_persons: 1, interrupted: 2, change_point: 3, work_balance: 2, repeated_conditions: 1, timetable: 1, growth: -1};
-const unitOf = (...t) => { for (const x of t) { const u = /\(([^()]*)\)/.exec(x || '')?.[1]; if (u && (u === '%' || START.units.includes(u))) return u; } return ''; };
-/** A table as named estimates with their ranges, or as a course over an ordered number, or nothing. */
 function shapeOf(r) {
-  const T = r?.tables?.at(FACE[r.method] ?? 0); if (!T?.rows.length) return null;
-  const lo = T.head.findIndex(h => /^low\b/i.test(h)), num = i => T.rows.some(q => typeof q[i] === 'number') && T.rows.every(q => q[i] === null || typeof q[i] === 'number');
-  if (T.rows.length > 9 && num(0) && num(1) && T.rows.every((q, i) => !i || q[0] >= T.rows[i - 1][0])) return {T, line: lo === 2 ? {v: 1, lo: 2, hi: 3} : num(2) ? {y: 1, v: 2} : {v: 1}};
-  const se = T.head.indexOf('SE'), v = lo > 0 ? lo - 1 : se > 0 ? se - 1 : -1; if (v < 0 || !num(v)) return null;
-  const items = T.rows.map(q => ({name: q.slice(0, v).filter(x => typeof x === 'string').slice(0, 2).join(', '), v: q[v], low: lo > 0 ? q[lo] : q[v] - 1.96 * q[se], high: lo > 0 ? q[lo + 1] : q[v] + 1.96 * q[se]})).filter(q => [q.v, q.low, q.high].every(x => typeof x === 'number') && !/intercept/i.test(q.name));
-  return items.length && items.length <= 40 ? {T, items, head: T.head[v], ratio: /ratio/i.test(T.head[v])} : null;
+  const f = r?.estimates;
+  if (!f || r.withdrawn?.length || f.schema !== 'estimates/1' || f.method !== r.method ||
+      !['trajectory','intervals'].includes(f.kind) || !Array.isArray(f.items) || !f.items.length ||
+      typeof f.estimand !== 'string' || typeof f.unit !== 'string') return null;
+  const bounded = f.level !== null;
+  if (bounded && (!(f.level > 0 && f.level < 1) || !Number.isFinite(f.level) || !f.interval)) return null;
+  return f.items.every((q,i) => q && Number.isFinite(q.v) && typeof q.name === 'string' &&
+    (bounded ? Number.isFinite(q.low) && Number.isFinite(q.high) && q.low <= q.high : q.low === null && q.high === null) &&
+    (f.kind !== 'trajectory' || Number.isFinite(q.day) && (!i || q.day > f.items[i-1].day))) ? f : null;
 }
-/** One solid per estimate: highest at the estimate, reaching the floor just outside its 95% range. */
-function bells(items, {head = '', ratio = false, unit = '', dots = [], marks = [], key = {}} = {}) {
-  const L = new Lines(), tags = [], hits = [], balls = [], M = World.M || 128, n = items.length, wide = 8.4, half = q => (q.high - q.low) / 2 || Math.abs(q.v) * .01 || 1e-9, ref = ratio ? 1 : 0;
-  const w = items.map(half), apart = new Set(items.map(q => unitOf(q.name))).size > 1 || Math.max(...w) > 30 * Math.min(...w), k = apart ? q => 1 / half(q) : () => 1, S = items.map(q => [(q.v - ref) * k(q) + ref, (q.low - ref) * k(q) + ref, (q.high - ref) * k(q) + ref]);
-  let lo = Math.min(...S.map(q => q[1]), ...dots.flat(), ...marks.map(m => m[0])), hi = Math.max(...S.map(q => q[2]), ...dots.flat(), ...marks.map(m => m[0])); const reach = hi - lo || 1; if (ref >= lo - reach && ref <= hi + reach) { lo = Math.min(lo, ref); hi = Math.max(hi, ref); } const seen = ref >= lo && ref <= hi; lo -= reach * .22; hi += reach * .22;
-  const gap = Math.min(2.6, 8 / n), z = i => (i - (n - 1) / 2) * gap, X = floorAxis(L, tags, {lo, hi, wide, front: z(n - 1) + gap * .52, back: z(0) - .5, text: show, zero: seen ? ref : undefined, title: apart ? 'Distance from zero, in half-widths of its own 95% range' : `${esc(head)}${unit && !unitOf(head) ? `, ${esc(unit)}` : ''}`});
-  const tone = q => !seen ? ABOVE : q[1] > ref ? ABOVE : q[2] < ref ? BELOW : GREY, slices = S.map((q, i) => ({h: Float32Array.from({length: M}, (_, j) => { const x = lo + j / (M - 1) * (hi - lo), s = Math.max((x < q[0] ? q[0] - q[1] : q[2] - q[0]) / 1.96, (hi - lo) / 260); return Math.max(0, 2.7 * Math.exp(-.5 * ((x - q[0]) / s) ** 2) - .06); }), z: z(i), width: wide, thick: Math.min(.8, gap * .4), tint: tone(q), cut: 0, wash: 0}));
-  S.forEach((q, i) => { const front = z(i) + Math.min(.8, gap * .4) / 2 + .02, it = items[i]; for (const o of [0, .025]) L.add([[X(q[0]) + o, 0, front], [X(q[0]) + o, 2.64, front]], SOLID[0], 1, true); for (const e of [q[1], q[2]]) balls.push([X(e), .07, front + .08, -.075, ...tone(q), 1]);
-    const label = `${esc(it.name.length > 34 ? it.name.slice(0, 33) + '…' : it.name)}<small> ${show(+it.v.toPrecision(3))}</small>`; if (n < 4) tags.push([`<span class="tag-group">${label}</span>`, [X(q[0]), 2.9 + (n - 1 - i) * .4, z(i)]]); else if (n <= 24) tags.push([`<span class="tag-end flat-end" style="--k:${q[1] > ref || !seen ? INK[1] : q[2] < ref ? INK[2] : MUTE}">${label}</span>`, [wide / 2 + .2, .15, z(i)]]); hits.push({at: [[X(q[0]), 0, front], [X(q[0]), 2.64, front]], html: `<b>${esc(it.name || head)}</b>${show(it.v)}<br>95%: ${show(it.low)} to ${show(it.high)}`}); (dots[i] || []).forEach(v => balls.push([X(v), .12, front + .34, -.085, ...SOLID[0], 1])); });
-  if (seen) for (const o of [0, .03]) L.add([[X(ref) + o, .02, z(n - 1) + gap * .5], [X(ref) + o, .02, z(0) - .5]], RULE, .9, true);
-  for (const [v, t] of marks) { L.add([[X(v), 0, z(n - 1) + gap * .5], [X(v), 1.5, z(n - 1) + gap * .5]], BELOW, 1, true); tags.push(axisTag(esc(t), [X(v), 1.75, z(n - 1) + gap * .5])); }
-  stage(L, tags, {slices, balls, cam: scene([n < 4 ? -3.2 : 3.8, 5.4, 12.5], [n < 4 ? 0 : .6, 1.2, .2], {span: n < 4 ? 11.6 : 14, high: SPLIT ? 8.6 : 7.4, blur: .3})}, {t: esc(head || 'Estimate'), n: `Each solid is highest at the estimate. The balls at its feet mark the 95% range.${dots.length ? ' The row in front: one ball per person.' : ''}`, i: seen ? [...new Set(S.map(tone))].map(c => c === ABOVE ? [INK[1], `range above ${ref}`] : c === BELOW ? [INK[2], `range below ${ref}`] : [MUTE, `range includes ${ref}`]) : [], ...key}, hits); }
-/** A course over time or dose: the level as a ribbon with depth, its range as thin edges, every reading as a ball. */
-function course(T, c, unit) {
-  const L = new Lines(), tags = [], hits = [], balls = [], rows = T.rows.filter(q => q[c.v] !== null), W = 9, H = 5, all = rows.flatMap(q => [q[c.v], ...c.lo ? [q[c.lo], q[c.hi]] : [], ...c.y ? [q[c.y]] : []]).filter(v => typeof v === 'number'), pad = (Math.max(...all) - Math.min(...all) || 1) * .07, lo = Math.min(...all) - pad, hi = Math.max(...all) + pad, a = rows[0][0], b = rows.at(-1)[0], x = v => ((v - a) / (b - a || 1) - .5) * W, y = v => (v - lo) / (hi - lo) * H;
-  sideAxis(L, tags, {lo, hi, y, x0: -W / 2, x1: W / 2, z: 0, n: 5, text: show, base: 0, title: `${esc(T.head[c.y || c.v])}${unit && !unitOf(T.head[c.y || c.v]) ? `, ${esc(unit)}` : ''}`}); for (const v of nice(a, b, 6)) tags.push(axisTag(show(v), [x(v), -.35, 0])); tags.push(axisTag(`<b>${esc(T.head[0])}</b>`, [0, -.85, 0]));
-  for (let k = 0; k < 22; k++) L.add(rows.map(q => [x(q[0]), y(q[c.v]), -k * .055]), ABOVE, k ? .5 : 1, true); if (c.lo) for (const e of [c.lo, c.hi]) for (const k of [0, .5, 1]) L.add(rows.map(q => [x(q[0]), y(q[e]), -k * 1.15]), ABOVE, k ? .22 : .6, true);
-  const every = Math.ceil(rows.length / 400); rows.forEach((q, i) => { if (i % every) return; if (c.y && q[c.y] !== null) balls.push([x(q[0]), y(q[c.y]), .12, -.09, ...BELOW, 1]); hits.push({at: [x(q[0]), y(q[c.y || c.v]), .1], html: `<b>${esc(T.head[0])} ${show(q[0])}</b>${T.head.slice(1, 5).map((h, j) => `${esc(h)}: ${esc(show(q[j + 1]))}`).join('<br>')}`}); });
-  stage(L, tags, {balls, cam: scene([-1.6, 4.4, 14], [-.2, 2.2, 0], {span: 11.4, high: 8.6, read: true})}, {t: esc(T.title), n: c.lo ? 'Ribbon: the estimate. Thin edges: its 95% range.' : c.y ? 'Balls: what was measured. Ribbon: the model.' : 'Point at the ribbon for its values.', i: []}, hits); }
+function intervalScene(items, head, unit, interval) {
+  const L = new Lines(), tags = [], hits = [], balls = [], n = items.length;
+  const values = items.flatMap(q => interval ? [q.low,q.v,q.high] : [q.v]);
+  const lo = Math.min(...values), hi = Math.max(...values), pad = (hi - lo || 1) * .12;
+  const X = floorAxis(L, tags, {lo:lo-pad, hi:hi+pad, wide:8, front:4, back:-4,
+    text:show, title:esc(head + (unit ? ', '+unit : ''))});
+  items.forEach((q,i) => {
+    const z = (i-(n-1)/2)*Math.min(2,7/n), point = x => [X(x),.5,z];
+    if (interval) {
+      L.add([point(q.low),point(q.high)], ABOVE, 1, true);
+      for (const x of [q.low,q.high]) L.add([[X(x),.32,z],[X(x),.68,z]], ABOVE, 1, true);
+    }
+    balls.push([...point(q.v),-.12,...SOLID[0],1]);
+    if (n <= 12) tags.push(axisTag(esc(q.name), [4.2,.5,z]));
+    hits.push({at:point(q.v),html:'<b>'+esc(q.name)+'</b>'+show(q.v)+(interval ? '<br>'+esc(interval)+' '+show(q.low)+' to '+show(q.high) : '')});
+  });
+  stage(L,tags,{balls,cam:cam([2,8,12],[0,.5,0],13,9)},
+    {t:esc(head),n:interval ? 'Dots show estimates. Lines show '+esc(interval)+' intervals.' : 'Point estimates only. No interval displayed.',i:[]},hits);
+}
+function solid(r) {
+  const f = shapeOf(r);
+  if (!f || f.kind === 'intervals' && f.items.length > 40) return false;
+  const label = f.level === null ? '' : f.interval+' '+show(100*f.level)+'%';
+  if (f.kind === 'intervals') intervalScene(f.items,f.estimand,f.unit,label);
+  else {
+    const L = new Lines(), tags = [], hits = [], rows = f.items;
+    if (rows.length < 2) return false;
+    const values = rows.flatMap(q => label ? [q.v,q.low,q.high] : [q.v]);
+    const lo = Math.min(...values), hi = Math.max(...values), pad = (hi-lo || 1)*.1;
+    const a = rows[0].day, b = rows.at(-1).day, x = day => 9*((day-a)/(b-a)-.5), y = v => 5*(v-lo+pad)/(hi-lo+2*pad);
+    sideAxis(L,tags,{lo:lo-pad,hi:hi+pad,y,x0:-4.5,x1:4.5,z:0,n:5,text:show,title:esc(f.unit)});
+    for (const day of nice(a,b,6)) tags.push(axisTag(show(day),[x(day),-.35,0]));
+    tags.push(axisTag('Study day',[0,-.85,0]));
+    for (const k of label ? ['v','low','high'] : ['v']) L.add(rows.map(q => [x(q.day),y(q[k]),0]),ABOVE,k==='v'?1:.45,true);
+    rows.forEach(q => hits.push({at:[x(q.day),y(q.v),0],html:'Day '+show(q.day)+' · '+show(q.v)+(label ? '<br>'+show(q.low)+' to '+show(q.high) : '')}));
+    stage(L,tags,{cam:cam([0,3,14],[0,2.2,0],12,9)}, {t:esc(f.estimand),n:label ? esc(label)+' intervals' : 'Estimates only. Intervals withheld.',i:[]},hits);
+  }
+  return true;
+}
 /** One chosen column, big: how often each value occurs. */
 function column(q) { const c = V.columns[q.name] || {}, title = `${esc(q.name)}${c.unit ? `, ${esc(c.unit)}` : ''}`, L = new Lines(), tags = [], hits = []; if (!q.bins || !Math.max(...q.bins)) return landscape(true);
   if (q.mean !== undefined) { const M = World.M || 128, wide = 9, m = q.bins.length, step = (q.high - q.low) / m || 1, lo = q.low - step, hi = q.high + step, top = Math.max(...q.bins), h = Float32Array.from({length: M}, (_, i) => { const p = i / (M - 1) * (m + 2) - 1.5, k = Math.floor(p), t = (1 - Math.cos((p - k) * Math.PI)) / 2; return Math.max(0, ((q.bins[k] || 0) * (1 - t) + (q.bins[k + 1] || 0) * t) / top * 3 - .012); }), X = floorAxis(L, tags, {lo, hi, wide, front: .75, back: -.8, text: show, title}), at = v => h[Math.max(0, Math.min(M - 1, Math.round((v - lo) / (hi - lo) * (M - 1))))];
@@ -236,20 +257,55 @@ function power(t) { const rows = t.tables[1].rows, q = t.request, L = new Lines(
   sideAxis(L, tags, {lo: 0, hi: 100, y, x0: -W / 2, x1: W / 2, z: .55, n: 5, text: show, base: 0, title: 'Chance of seeing it, %'}); L.add([[-W / 2, y(80), .56], [W / 2, y(80), .56]], BELOW, .9, true); for (const v of nice(a, b, 6)) tags.push(axisTag(show(v), [x(v), -.3, .6])); tags.push(axisTag(`<b>True difference${q.unit ? `, ${esc(q.unit)}` : ''}</b>`, [0, -.8, .6])); const s = q.smallest; if (s >= a && s <= b) { for (const o of [0, .025]) L.add([[x(s) + o, 0, .58], [x(s) + o, y(at(s)) + .2, .58]], SOLID[0], 1, true); tags.push([`<span class="tag-group">matters from ${show(s)}<small> ${show(+at(s).toFixed(0))}%</small></span>`, [x(s), y(at(s)) + .35, .58]]); }
   rows.forEach(r => hits.push({at: [x(r[0]), y(r[1]), .5], html: `<b>${show(r[1])}%</b>if the true difference is ${show(r[0])} ${esc(q.unit || '')}`})); stage(L, tags, {slices: [{h: Float32Array.from({length: M}, (_, i) => y(at(a + i / (M - 1) * (b - a)))), z: 0, width: W, thick: 1, tint: ABOVE, cut: 0, wash: 0}], cam: scene([-1.8, 4, 14], [-.2, 1.5, 0], {span: 11.2, high: 6.6, read: true})}, {t: 'What this design can show', n: 'Worked out from the scatter you gave. The level line is 80%.', i: []}, hits); }
 /** What an experiment found, beside the difference that was said to matter. */
-function outcome(o) { const x = o.tables[0].rows[0]; bells([{name: x[0], v: x[1], low: x[2], high: x[3]}], {head: 'Difference', unit: unitOf(o.tables[0].title, ...o.tables[0].head), marks: [[x[5], 'matters from here']], key: {t: 'What the experiment found'}}); }
-/** The first result a brief rests on that has a picture of its own. */
+function contrastMark(o) {
+  const [name,v,low,high] = o.tables[0].rows[0];
+  const bounded = Number.isFinite(low) && Number.isFinite(high) && low <= high;
+  return {name,v,low:bounded ? low : null,high:bounded ? high : null};
+}
+function outcome(o, unit='') {
+  const q = contrastMark(o);
+  if (!Number.isFinite(q.v)) return tableOnly();
+  intervalScene([q], 'Difference', unit, q.low === null ? '' : o.kept ? '95%' : 'exploratory 95%');
+}
+function conductCards(found,q,u) {
+  const x = contrastMark(found), detail = found.tables[1].rows;
+  const primary = card({name:esc(x.name), note:found.kept ? 'As registered' : 'Exploratory only',
+    value:brief(x.v), unit:u, plot:micro.spans({v:[x.v],low:[x.low],high:[x.high],zero:0,tint:signs,label:'Difference from the reference condition'}),
+    foot:(x.low === null ? 'No interval reported.' : '95%: '+range(x.low,x.high)+'.')+' What matters: '+brief(q.smallest)});
+  let groups;
+  if (q.design !== 'groups') {
+    groups = card({name:q.design === 'one person' ? 'Each pair' : 'Each person',value:detail.length,
+      plot:micro.dots({v:detail.map(x=>x[1]),zero:0,tint:signs,label:'Differences'}),foot:esc(x.name)});
+  } else if (q.blocks || q.second) {
+    groups = detail.map(row => card({name:esc(row.slice(0,-2).join(' · ')),value:show(row.at(-2)),unit:u,
+      foot:'Observed mean across '+many(row.at(-1),'person')})).join('');
+  } else {
+    groups = detail.map(([name,mean,low,high,n]) => card({name:esc(name),value:show(mean),unit:u,
+      foot:many(n,'person')+(Number.isFinite(low) && Number.isFinite(high) ? ' · 95%: '+range(low,high) : '')})).join('');
+  }
+  const conduct = found.tables[q.second ? 3 : 2].rows[0];
+  return primary+groups+card({name:'Kept to the plan',value:found.kept ? 'Yes' : 'No',
+    foot:`${conduct[1]} of ${conduct[0]} without a value, ${conduct[2]} with another condition, ${conduct[3]} dated too early, ${conduct[4]} not registered`});
+}
 function resting() { for (const [kind, r] of rests) { if (kind === 'analyse_experiment') return outcome(r); if (kind === 'fit_model') return effects(r); if (r.figure?.kind || shapeOf(r)) return picture(r); } landscape(false); }
 const mainEffect = b => b.tables[0].rows.find(r => r[0] === `${b.exposures[0]}, 10% above usual for a long time`);
 /** What a model found: one solid per exposure, with every person in front of it. */
-function effects(b) { const T = b.tables[0].rows, P = b.tables.at(-1).rows, rows = b.exposures.map(x => T.find(r => r[0] === `${x}, 10% above usual for a long time`)); if (!rows.length || rows.some(r => !r)) return landscape(true); bells(rows.map((r, i) => ({name: `10% more ${b.exposures[i]}`, v: r[1], low: r[2], high: r[3]})), {head: `Change in ${b.outcome || b.request.outcome || 'the outcome'}`, unit: b.unit || '', dots: b.exposures.map((_, i) => P.map(r => r[5 + 3 * i]).filter(v => typeof v === 'number')), key: {t: 'What the model found, kept up for a long time'}}); }
+function effects(b) {
+  const rows = b.exposures.map(x => b.tables[0].rows.find(r => r[0] === x+', 10% above usual for a long time'));
+  if (!rows.length || rows.some(r => !r || !r.slice(1,4).every(Number.isFinite) || r.length<4 || r[2]>r[3])) return tableOnly();
+  intervalScene(rows.map(([name,v,low,high]) => ({name,v,low,high})), 'Modeled change', b.unit || '', 'central 95% model draw');
+}
 /** The solid for a result, or false when it has none of its own. */
-function solid(r) { const f = shapeOf(r); if (!f) return false; if (f.line) course(f.T, f.line, unitOf(f.T.title)); else bells(f.items, {head: f.head, ratio: f.ratio, unit: unitOf(f.T.title), key: {t: esc(f.T.title)}}); return true; }
+function tableOnly() {
+  stage(new Lines(),[],{cam:cam([0,5,12],[0,1,0],12,7)}, {t:'Tabular result',n:'Open Numbers for the reported values and checks.',i:[]},[]);
+}
 function picture(r) { if (!r.figure?.kind && solid(r)) return; const L = new Lines(), tags = [], rods = [], balls = [], d = r.drawing, k = r.figure?.kind, W = 9, H = 5.2, scale = (a, lo, hi, from, to) => v => from + (v - lo) / (hi - lo || 1) * (to - from), span = v => { const lo = Math.min(...v), hi = Math.max(...v), m = (hi - lo || Math.abs(hi) || 1) * .06; return [lo - m, hi + m]; };
   const hits = [], vertical = (lo, hi, y, title) => sideAxis(L, tags, {lo, hi, y, x0: -W / 2, x1: W / 2, z: 0, n: 5, text: show, title: esc(title || '')}); let key;
   const withUnit = n => d.units[n] ? `${n}, ${d.units[n]}` : n;
-  if (k === 'level') { const T = r.tables.find(t => t.head[2] === 'Level'), t0 = Date.parse(T.rows[0][0]), num = isNaN(t0) || typeof T.rows[0][0] === 'number', t = T.rows.map(x => num ? +x[0] : Date.parse(x[0]) / 864e5), F = r.tables.find(t => t.title === 'Forecast')?.rows || [], end = t.at(-1), all = [...t, ...F.map(f => end + f[0])], [lo, hi] = span([...T.rows.flatMap(x => [x[1], x[3], x[4]]), ...F.flatMap(f => [f[4], f[5]])]), x = scale(0, Math.min(...all), Math.max(...all), -W / 2, W / 2), y = scale(0, lo, hi, 0, H); vertical(lo, hi, y, T.head[1]);
+  if (r.withdrawn?.length) return tableOnly();
+  if (k === 'level' && r.method === 'trend') { const T = r.tables.at(-1), t0 = Date.parse(T.rows[0][0]), num = isNaN(t0) || typeof T.rows[0][0] === 'number', t = T.rows.map(x => num ? +x[0] : Date.parse(x[0]) / 864e5), F = r.tables.length === 2 ? r.tables[0].rows : [], end = t.at(-1), all = [...t, ...F.map(f => end + f[0])], [lo, hi] = span([...T.rows.flatMap(x => [x[1], x[3], x[4]]), ...F.flatMap(f => [f[4], f[5]])]), x = scale(0, Math.min(...all), Math.max(...all), -W / 2, W / 2), y = scale(0, lo, hi, 0, H); vertical(lo, hi, y, T.head[1]);
     T.rows.forEach((q, i) => balls.push([x(t[i]), y(q[1]), .05, -.09, ...GREY, 1])); for (const [c, a] of [[2, .95], [3, .35], [4, .35]]) L.add(T.rows.map((q, i) => [x(t[i]), y(q[c]), 0]), ABOVE, a); if (F.length) { const s = T.rows.at(-1); for (const [c, e, a] of [[1, 2, .95], [2, 3, .4], [3, 4, .4], [4, 4, .16], [5, 4, .16]]) L.add([[x(end), y(s[e]), 0], ...F.map(f => [x(end + f[0]), y(f[c]), 0])], BELOW, a); tags.push(axisTag('forecast', [x(end + F.at(-1)[0]), y(F.at(-1)[1]) + .3, 0])); }
-    T.rows.forEach((q, i) => hits.push({at: [x(t[i]), y(q[1]), 0], html: `<b>${esc(show(q[0]))}</b>Test ${show(q[1])}<br>Level ${show(q[2])}, ${show(q[3])} to ${show(q[4])}`})); key = {t: `${esc(T.head[1])} over time`, n: 'The level is what is left when the scatter of single tests is taken out. Thin lines hold 95%.', i: [[MUTE, 'tests'], [INK[1], 'level', 'line'], ...F.length ? [[INK[2], 'forecast', 'line']] : []]}; tags.push(axisTag(esc(T.rows[0][0]), [x(t[0]), -.35, 0]), axisTag(esc(T.rows.at(-1)[0]), [x(end), -.35, 0])); }
+    T.rows.forEach((q, i) => hits.push({at: [x(t[i]), y(q[1]), 0], html: `<b>${esc(show(q[0]))}</b>Test ${show(q[1])}<br>Level ${show(q[2])}, ${show(q[3])} to ${show(q[4])}`})); key = {t: `${esc(T.head[1])} over time`, n: 'The level is what is left when the scatter of single tests is taken out. Thin lines show nominal 95% model limits. Calibration is unknown.', i: [[MUTE, 'tests'], [INK[1], 'level', 'line'], ...F.length ? [[INK[2], 'forecast', 'line']] : []]}; tags.push(axisTag(esc(T.rows[0][0]), [x(t[0]), -.35, 0]), axisTag(esc(T.rows.at(-1)[0]), [x(end), -.35, 0])); }
   else if (k === 'groups' && d) return ridges(r);
   else if (['points', 'persons'].includes(k) && d && d.types[r.figure.x] !== 'category') { const [gx, gy] = [d.names.indexOf(r.figure.x), d.names.indexOf(r.figure.y)], who = r.figure.subject ? d.names.indexOf(r.figure.subject) : -1, people = who < 0 ? [] : [...new Set(d.rows.map(q => q[who]))], repeat = people.length && people.length < d.rows.length, [lo, hi] = span(d.rows.map(q => q[gy])), [a, b] = span(d.rows.map(q => q[gx])), y = scale(0, lo, hi, 0, H), x = scale(0, a, b, -W / 2, W / 2), Z = q => repeat ? (people.indexOf(q[who]) / Math.max(1, people.length - 1) - .5) * .5 : 0; vertical(lo, hi, y, withUnit(r.figure.y));
     for (const v of nice(a, b, 6)) { L.add([[x(v), 0, 0], [x(v), H, 0]], RULE, .13, true); tags.push(axisTag(show(v), [x(v), -.35, 0])); } tags.push(axisTag(`<b>${esc(withUnit(r.figure.x))}</b>`, [0, -.85, 0])); const path = new Map(); for (const q of d.rows) { const p = [x(q[gx]), y(q[gy]), Z(q)]; const me = r.figure.person && String(q[who]) === r.figure.person; balls.push([p[0], p[1], p[2], me ? -.16 : -.075, ...(me ? BELOW : r.figure.person ? GREY : ABOVE), 1]); if (me) tags.push(axisTag(`<b>${esc(r.figure.person)}</b>`, [p[0], p[1] + .32, p[2]])); if (repeat) { if (!path.has(q[who])) path.set(q[who], []); path.get(q[who]).push(p); } hits.push({at: p, html: `${who < 0 ? '' : `<b>${esc(show(q[who]))}</b>`}${esc(r.figure.x)}: ${show(q[gx])}<br>${esc(r.figure.y)}: ${show(q[gy])}`}); } for (const p of path.values()) L.add(p.sort((u, v) => u[0] - v[0]), GREY, .45, true); key = {t: `${esc(withUnit(r.figure.y))} against ${esc(withUnit(r.figure.x))}`, n: repeat ? 'One ball per measurement. A line joins one person’s measurements.' : 'One ball per person.', i: [...r.figure.person ? [[INK[2], esc(r.figure.person)], [MUTE, 'others']] : [[INK[1], 'measured']], ...r.figure.line ? [['var(--ink)', `model${r.tables[0].rows.length > 2 ? ', other terms held still' : ''}`, 'line']] : []]}; if (r.figure.line) for (const o of [0, .015, .03]) L.add(r.figure.line.map(p => [x(p[0]), y(p[1]) + o, .3]), RULE, 1, true); }
@@ -257,7 +313,7 @@ function picture(r) { if (!r.figure?.kind && solid(r)) return; const L = new Lin
     let last = -9; const ends = C.map((c, j) => [y(c.middle.at(-1)), j]).sort((a, b) => a[0] - b[0]); C.forEach((c, j) => { for (let o = 0; o < 14; o++) L.add(c.middle.map((v, i) => [x(D[i]), y(v), -o * .05]), tone(j), o ? .5 : 1, true); for (const e of [c.low, c.high]) L.add(e.map((v, i) => [x(D[i]), y(v), 0]), tone(j), .4, true); const every = Math.ceil(D.length / 40); D.forEach((t, i) => { if (i % every === 0) hits.push({at: [x(t), y(c.middle[i]), 0], html: `<b>${esc(c.plan)}</b>Day ${t}: ${show(c.middle[i])}<br>95%: ${show(c.low[i])} to ${show(c.high[i])}<br>${c.share.map((s, n) => `${esc(r.exposures[n])} ${show(s[i])}%`).join(', ')}`}); }); }); for (const [h, j] of ends) { last = Math.max(h, last + .42); tags.push([`<span class="tag-group">${esc(C[j].plan)}<small> ${show(C[j].middle.at(-1))}</small></span>`, [W / 2 + 1.25, last, 0]]); }
     key = {t: `Average of ${many(r.persons.length, 'person')} under each plan`, n: 'Thick: expected level. Thin: 95% range. Single tests scatter around it.', i: C.map((c, j) => [INK[TONES[j % 5]], esc(c.plan), 'line'])}; }
   else if (k === 'map') { const f = r.figure, m = Math.max(...f.x.map(Math.abs), ...f.y.map(Math.abs)) || 1, s = 4.2 / m; f.x.forEach((v, i) => balls.push([v * s, .12, -f.y[i] * s, -.11, ...ABOVE, 1])); L.add([[-4.6, 0, 0], [4.6, 0, 0]], RULE, .5); L.add([[0, 0, -4.6], [0, 0, 4.6]], RULE, .5); tags.push(axisTag('<b>Component 1</b>', [4.4, .3, .5]), axisTag('<b>Component 2</b>', [0, .3, -4.9])); f.persons.forEach((p, i) => hits.push({at: [f.x[i] * s, .12, -f.y[i] * s], html: `<b>${esc(p)}</b>Component 1: ${show(f.x[i])}<br>Component 2: ${show(f.y[i])}`})); key = {t: 'Who resembles whom', n: 'One ball per person. Close together means alike across all the measures.'}; if (f.persons.length <= 40) f.persons.forEach((p, i) => tags.push(axisTag(esc(p), [f.x[i] * s, .3, -f.y[i] * s]))); }
-  else { const T = r.tables.at(FACE[r.method] ?? 0), v = r.method === 'timetable' ? 5 : T.head.findIndex((h, i) => i && T.rows.some(q => typeof q[i] === 'number') && !['Missing', 'Persons'].includes(h) && (r.method !== 'describe' || h === 'Mean') && (r.method !== 'regress' && r.method !== 'mixed' || h === 'Estimate')), use = T.rows.slice(0, 30).filter(q => typeof q[v] === 'number'), top = Math.max(...use.map(q => Math.abs(q[v])), 1e-12), wide = Math.min(1, W / use.length); use.forEach((q, i) => { const X = -W / 2 + (i + .5) * W / use.length, h = Math.max(.02, Math.abs(q[v]) / top * H); rods.push([X, h, 0, wide * .3, ...(q[v] < 0 ? BELOW : ABOVE), 1]); tags.push([`<span class="tag-group">${show(q[v])}</span>`, [X, h + .3, 0]]); if (use.length <= 12) tags.push(axisTag(esc(q.slice(0, r.method === 'describe' && typeof q[1] === 'string' ? 2 : 1).join(', ')), [X, -.4, .8])); }); key = {t: `${esc(T.head[v])}${r.method === 'describe' ? ', each column on its own scale of the same picture' : ''}`, n: esc(T.title), i: use.some(q => q[v] < 0) ? [[INK[1], 'above zero'], [INK[2], 'below zero']] : []}; use.forEach((q, i) => hits.push({at: [[rods[i][0], 0, 0], [rods[i][0], rods[i][1], 0]], html: T.head.slice(0, 8).map((h, j) => `${esc(h)}: ${esc(show(q[j]))}`).join('<br>')})); }
+  else return tableOnly();
   $('tags').innerHTML = tags.map(([h]) => `<div>${h}</div>`).join(''); World.label(tags.map(tie)); World.scene({points: null, rods, balls, threads: L.out, cam: k === 'map' ? cam([0, 13, 8], [0, 0, 0], 10.5, 8.6) : k === 'plans' ? cam([-.8, 4.2, 14], [.9, 2.3, 0], 13.8, 8.4) : cam([-.2, 3.4, 14], [-.2, 2.3, 0], 11, 8.4)}); Kit.tell(key, hits); }
 
 const brief = v => show(+v.toPrecision(3)), range = (a, b) => `${brief(a)} to ${brief(b)}`, signs = q => q > 0 ? INK[1] : INK[2];
@@ -281,7 +337,14 @@ const differences = p => p.curves.length < 2 ? '' : (p.plan ? Object.entries(p.p
 
 // screens ----------------------------------------------------------------------------------------------
 const when = t => new Date(t).toLocaleString('en-GB', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
-const table = t => `<h2 style="margin:18px 0 8px">${esc(t.title)}</h2><table><thead><tr>${t.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.slice(0, 500).map(r => `<tr>${r.map(v => `<td>${esc(show(v))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+let displayedTables = [];
+function tablePage(t, index, start=0) {
+  const total=t.rows.length, stop=Math.min(total,start+500);
+  const button=(offset,label)=>`<button class="quiet" data-page="${offset}" data-index="${index}">${label}</button>`;
+  const pager=total>500 ? `<div class="row">${start ? button(start-500,'Previous') : ''}<span aria-live="polite">Rows ${start+1}–${stop} of ${total}</span>${stop<total ? button(stop,'Next') : ''}</div>` : '';
+  return `<h2 tabindex="-1" style="margin:18px 0 8px">${esc(t.title)}</h2>${pager}<table><thead><tr>${t.head.map(h => `<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${t.rows.slice(start,stop).map(r => `<tr>${r.map(v => `<td>${esc(show(v))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+const table = (t,i) => `<div data-result-table>${tablePage(t,i)}</div>`;
 /** The first sentence is the answer; the rest explains it. */
 const headline = t => { const i = t.length > 110 ? t.indexOf('. ') : -1; return i < 0 ? `<h1 class="h1b">${esc(t)}</h1>` : `<h1 class="h1b">${esc(t.slice(0, i + 1))}</h1><p>${esc(t.slice(i + 2))}</p>`; };
 const exits = (d, kinds) => `<div class="rule"><h2>Take it with you</h2><div class="row">${kinds.map(([k, t]) => `<button class="quiet" data-export="${k}" data-digest="${d}">${t}</button>`).join('')}</div></div>`;
@@ -310,7 +373,7 @@ function workflow(a) {
   return a.understood ? '<div class="row"><button class="go" data-review>Open it to check and run</button></div>' : '';
 }
 const pulse = PulseStudy({post, show, esc, tell, draw, work: (...args) => work(...args), active: () => Desk.on && at === 'pulse'});
-let entries = [], record, checked;
+let entries = [], record, checked, comparison;
 /** Stored names and kinds in words: a path becomes parts, an underscore a space. */
 const readable = n => String(n).split('/').filter((x, i, all) => i || all.length < 2 || !/^(analyse|twin|sheet|model|plan)$/.test(x)).map(x => x.replaceAll('_', ' ')).join(' · ').replace(/[A-Z]{2,}(?: [A-Z]{2,})+/g, x => x.toLowerCase()), KIND = k => ({analyse: 'Results', add_sheet: 'Sheets', sheet: 'Sheets', dataset: 'Squad data', fit_model: 'Models', project_model: 'Plans', search_plans: 'Plans found', register_experiment: 'Experiments', analyse_experiment: 'Experiment results', write_brief: 'Briefs', pulse_study: 'Twin studies', twin: 'Digital twins'})[k] || human(String(k));
 const workflowMethods = new Set(Object.keys(TITLES));
@@ -348,7 +411,7 @@ function graph() {
     <div class="wf" style="width:${width}px;height:${height}px"><svg width="${width}" height="${height}" aria-hidden="true">${paths}<path class="evidence" id="wf-pull"/></svg>
     ${sheets.map((id, i) => `<div class="wf-node wf-sheet" ${place([0, i])}><small>Sheet</small><b>${esc(sheetName(id))}</b><small>${esc(id.slice(0, 10))}</small></div>`).join('')}
     ${steps.map((s, i) => { const from = readsFrom(s), more = uses(i).filter(j => j !== from), text = from ? s.input ? `Table ${s.input.table} of step ${from}` : `${human(s.run.port)} of step ${from}` : `Sheet ${sheetName(s.sheet)}`, q = planPreview && lead({method: s.run.method, tables: planPreview.tables?.filter(t => t.title.startsWith(`${i + 1}. `)) || []});
-      return `<div class="wf-node" data-wf-node="${i}" ${place(spot[i])}><button data-wf="choose" data-index="${i}" aria-pressed="${i === chosen}" aria-label="Step ${i + 1}, ${esc(stepName(s))}. Reads ${esc(text)}.${more.length ? ` Uses evidence from step ${more.join(', ')}.` : ''}"><small>Step ${i + 1}${planPreview ? ', calculated' : ''}</small><b>${esc(stepName(s))}</b>${q ? `<b class="wf-num">${q.signed && q.v > 0 ? '+' : ''}${show(+q.v.toPrecision(3))}<small> ${esc(q.unit)}</small></b>` : ''}<small>${esc(text)}</small></button>${i < steps.length - 1 ? `<i data-wf-pull="${i}" title="Drag to a later step"></i>` : ''}</div>`; }).join('')}</div>`;
+      return `<div class="wf-node" data-wf-node="${i}" ${place(spot[i])}><button data-wf="choose" data-index="${i}" aria-pressed="${i === chosen}" aria-label="Step ${i + 1}, ${esc(stepName(s))}. Reads ${esc(text)}.${more.length ? ` Uses evidence from step ${more.join(', ')}.` : ''}"><small>Step ${i + 1}${planPreview ? ', calculated' : ''}</small><b>${esc(stepName(s))}</b>${q ? `<b class="wf-num">${show(+q.v.toPrecision(3))}<small> ${esc(q.unit)}</small></b>` : ''}<small>${esc(text)}</small></button>${i < steps.length - 1 ? `<i data-wf-pull="${i}" title="Drag to a later step"></i>` : ''}</div>`; }).join('')}</div>`;
 }
 function link(from, to) {                      // 0-based steps
   if (from === to) return;
@@ -381,7 +444,7 @@ function chosenStep() {
 function workflowControls() {
   const eligible = workflowMethods.has(answer?.method), steps = planDraft.steps.length;
   if (!steps && !eligible) return '';
-  if (!mapping) return `${port ? portPanel() : ''}<div class="rule"><h2>Research workflow</h2>
+  if (!mapping || !steps) return `${port ? portPanel() : ''}<div class="rule"><h2>Research workflow</h2>
     ${editing!==null ? `<p>Editing step ${editing+1}. Calculate the replacement before applying it.</p>
       ${eligible ? '<button class="quiet" data-wf="replace">Replace this step</button>':''}
       <button class="quiet" data-wf="cancel">Cancel edit</button>` :
@@ -492,7 +555,7 @@ hear('click', e=>{
 });
 async function ledger(id) {
   entries = (await post({do:'records'})).entries;
-  checked = null;
+  checked = comparison = null;
   record = id ? await post({do:'records', digest:id}) : null;
 }
 function programmeForm() {
@@ -516,11 +579,12 @@ const opening = () => { const all = ways(), at = Math.min(topic, all.length - 1)
     panel: `<div class="cards">${V.quality.columns.filter(c => c.mean !== undefined).slice(0, 6).map(c => card({name: esc(c.name), note: `${c.rows ?? V.rows - c.missing} values`, value: show(+c.mean.toPrecision(4)), unit: esc(V.columns[c.name].unit || ''), plot: micro.bars({v: c.bins || [], h: 30, tint: () => MUTE, label: `Spread of ${c.name}`}), foot: `Mean. From ${show(c.low)} to ${show(c.high)}`})).join('')}</div>`}; };
 /** The one number that answers the question, where a method has one. */
 // The one number of a result: [table, row, column] where it is not the first estimate.
-const LEAD = {compare: [0, 0, 3], change_point: [1, 0, 0, 'First value after the change'], work_balance: [0, 0, 1], timetable: [1, 0, 5], sensor_fusion: [0, -1, 1, 'Latest estimate'], bayesian_persons: [0, 0, 1], interrupted: [0, 0, 1], registered_curves: [2, 0, 2, 'of the spread between persons is timing'], random_effects: [0, 0, 0], input_shares: [0, 0, 1]};
-function lead(r) { const p = LEAD[r?.method], f = p ? null : shapeOf(r), T = r?.tables?.[p ? p[0] : 0]; if (!T?.rows.length || r.method === 'compare' && T.rows.length !== 1 || r.method === 'describe' || !p && !f?.items) return null;
-  const row = T.rows.at(p ? p[1] : 0), c = p ? p[2] : T.head.findIndex(h => /^low\b/i.test(h)) - 1, v = row[c]; if (typeof v !== 'number') return null; const words = row.slice(0, c).filter(x => typeof x === 'string').join(', ');
-  return {v, unit: r.method === 'compare' && r.drawing ? r.drawing.units?.[r.figure.y] || '' : unitOf(words, T.head[c], T.title) || (r.method === 'timetable' ? unitOf(r.tables[0].head[4]) : /%$/.test(T.head[c]) ? '%' : ''), signed: !p?.[3] && /difference|minus|effect|change|jump/i.test(`${T.head[c]} ${T.title} ${words}`), words: p?.[3] || (words || T.title).replace(/ \([^()]*\)/, '')}; }
-const hero = r => { const q = lead(r); return q ? `<div class="num">${q.signed && q.v > 0 ? '+' : ''}${show(+q.v.toPrecision(q.v >= 1000 ? 4 : r.method === 'compare' ? 2 : 3))}${q.unit ? `<small>${esc(q.unit)}</small>` : ''}</div>${r.method === 'compare' ? '' : `<p class="lead">${esc(q.words)}</p>`}` : ''; };
+function lead(r) {
+  const f = shapeOf(r);
+  if (!f || f.kind !== 'intervals' || f.items.length !== 1) return null;
+  return {v:f.items[0].v, words:f.items[0].name, unit:f.unit};
+}
+const hero = r => { const q = lead(r); return q ? `<div class="num">${show(+q.v.toPrecision(q.v >= 1000 ? 4 : r.method === 'compare' ? 2 : 3))}${q.unit ? `<small>${esc(q.unit)}</small>` : ''}</div>${r.method === 'compare' ? '' : `<p class="lead">${esc(q.words)}</p>`}` : ''; };
 /** How the numbers of an answer in SQL are spread, column by column. */
 const spread = q => q.columns.map((name, i) => { const v = q.head.map(r => r[i]).filter(x => x !== null); if (v.length < 2 || !v.every(x => typeof x === 'number')) return {name}; const low = Math.min(...v), high = Math.max(...v), bins = Array(16).fill(0); if (low === high) return {name}; for (const x of v) bins[Math.min(15, Math.floor((x - low) / (high - low) * 16))]++; return {name, low, high, bins, mean: 0}; });
 /** What a request holds, one plain line each. */
@@ -528,17 +592,28 @@ const facts = o => Object.entries(o || {}).filter(([,v])=>v!==null && v!=='' && 
 const SCREENS = {
   records() {
     const e=record?.entry, p=record?.programme, effect=p?.effect, d=record?.details;
+    const previous = entries.filter(a=>e && d.tables && a.kind===e.kind && a.name===e.name && a.digest!==e.digest);
+    const compared = comparison?.details;
+    const versions = previous.length ? `<details${compared?' open':''}><summary>Compare revisions</summary>
+      ${previous.map(a=>`<button class="quiet" data-compare-record="${a.digest}">v${a.version} · ${when(a.created_at)}</button>`).join('')}
+      ${compared ? `<h2>v${comparison.entry.version} · ${comparison.entry.digest.slice(0,12)}</h2><p>${esc(compared.reading || '')}</p>
+        <dl class="facts">${facts(compared.request?.run || compared.request)}</dl>
+        ${(compared.cautions || []).map(c=>`<p>${esc(c)}</p>`).join('')}
+        <p>Open Numbers to inspect each version separately. Check the units, sample and assumptions before comparing.</p>` : ''}</details>` : '';
+    const versionsShown = comparison ? [record,comparison] : record ? [record] : [];
+    const tables = versionsShown.flatMap(({entry,details}) => (details.tables || []).map(t=>({...t,title:'v'+entry.version+' · '+t.title})));
     const kinds = [...new Set(entries.map(a=>a.kind))], shelf = k => { const all = entries.filter(a=>a.kind===k); return `<details${k===(e?.kind || kinds[0])?' open':''}><summary>${esc(KIND(k))}<small class="hint"> ${all.length}</small></summary><div class="plans">${all.map(a=>`<button data-record="${a.digest}" aria-pressed="${a.digest===e?.digest}" title="${esc(a.name)}"><span>${esc(readable(a.name))}<small>v${a.version}, ${when(a.created_at)}</small></span></button>`).join('')}</div></details>`; };
     const say = e ? `<div class="scope">${esc(KIND(e.kind))}</div><h1 class="h1b">${esc(readable(e.name))}</h1><p>v${e.version} · ${when(e.created_at)} · ${e.digest.slice(0,12)}</p>
       ${effect?`<h2>${p.compared?'Adjusted difference in change':'Mean change'}</h2><div class="num">${effect.mean>0?'+':''}${show(+effect.mean.toPrecision(3))}<small>%</small></div><p>95% interval ${show(effect.low95)} to ${show(effect.high95)}%</p><p>${d.limits.map(l=>esc(l.message)).join(' ')}</p><p>${p.left_out.length} excluded</p>`:''}
-      <div class="row">${START.results.some(r=>r.digest===e.digest)?`<button class="go" data-reopen="${e.digest}">Open the result</button>`:''}${e.kind==='workflow'?'<button class="quiet" data-wf="fork">Fork workflow</button>':''}
+      <div class="row">${['analyse','sheet','fit_model','register_experiment','analyse_experiment','write_brief'].includes(e.kind) ? `<button class="go" data-open-record="${e.digest}">Reopen</button>` : ''}${e.kind==='workflow'?'<button class="quiet" data-wf="fork">Fork workflow</button>':''}
       <button class="quiet" data-recompute="${e.digest}">Replay</button><button class="quiet" data-export=".zip" data-digest="${e.digest}">Export ZIP</button></div>
       ${checked ? `<p><b>${checked.matches?'Numbers match':'Numbers differ'}</b></p>` : ''}
-      <h2>What went in</h2><dl class="facts">${facts({...d.status && {status:d.status}, ...d.origin && {origin:d.origin}, ...d.request?.run || d.request})}</dl>
+      ${d.reading?`<p>${esc(d.reading)}</p>`:''}${(d.cautions || []).map(c=>`<p>${esc(c)}</p>`).join('')}
+      ${versions}<h2>What went in</h2><dl class="facts">${facts({...d.status && {status:d.status}, ...d.origin && {origin:d.origin}, ...d.request?.run || d.request})}</dl>
       <details><summary>Evidence</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(d,null,2))}</pre></details>
       <div class="row"><button class="quiet" data-at="records">All of History</button></div>`
-      : `<h1 class="h1b">History</h1><div class="num">${show(entries.length)}</div><p>saved versions. Nothing is overwritten: a change makes a new version, and any of them can be calculated again.</p>${programmeForm()}`;
-    return {say, stage:true, render:timeline, table:d?.tables ? {tables:d.tables,checks:[]} : null, panel:'<h2>Saved versions</h2>'+kinds.map(shelf).join(''),
+      : `<h1 class="h1b">Evidence</h1><div class="num">${show(entries.length)}</div><p>saved versions. Nothing is overwritten: a change makes a new version, and any of them can be calculated again.</p>${programmeForm()}`;
+    return {say, stage:true, render:timeline, table:tables.length ? {tables,checks:versionsShown.flatMap(({entry,details})=>(details.checks || []).map(c=>({...c,name:'v'+entry.version+' · '+c.name})))} : null, panel:'<h2>Saved versions</h2>'+kinds.map(shelf).join(''),
       cards:p?.athletes.map(a=>Kit.card({name:esc(a.athlete),foot:show(a.before)+' → '+show(a.after)+' · '+show(a.change)+'%'})).join('')};
   },
   pulse: pulse.screen,
@@ -555,12 +630,15 @@ const SCREENS = {
       ${V.quality.issues.length ? `<details open><summary>${many(V.quality.issues.length, 'thing')} to look at</summary><ul>${V.quality.issues.map(i => `<li>${esc(i.message)}</li>`).join('')}</ul></details>` : '<p>No quality problem was found.</p>'}
       ${made.how === 'steps' ? `<details><summary>What was done</summary><ul>${made.report.map(x => `<li>${STEP[x.do]}: ${x.rows_before.toLocaleString('en-GB')} to ${x.rows_after.toLocaleString('en-GB')} rows${x.note ? `. ${esc(x.note)}` : ''}</li>`).join('')}</ul></details>` : ''}
       <details><summary>${many(revs.length, 'revision')}</summary><div class="shelf">${revs.map((r, i) => `<button data-${r.digest === digest ? 'none' : 'rev'}="${r.digest}">${r.digest.slice(0, 8)}${r.digest === digest ? ', shown' : ''}<small>${when(r.at)}</small></button>`).join('')}</div>${revs[0]?.digest !== digest ? '<button class="quiet" data-restore>Make this one current</button>' : ''}</details>${bring()}`,
-    panel: `<h2>${esc(col)}</h2><p class="fine">${[q.type, q.role, q.unit].filter(Boolean).join(', ')}. ${many(q.distinct, 'different value')}, ${q.missing} missing.${q.mean !== undefined ? ` Mean ${show(q.mean)}, SD ${show(q.sd)}, median ${show(q.median)}, from ${show(q.low)} to ${show(q.high)}.` : q.low ? ` From ${esc(q.low)} to ${esc(q.high)}.` : ''}</p><div class="rule"><h2>Change the sheet</h2><form id="step"><label><span>Step</span><select data-step>${pick(Object.entries(STEP), step)}</select></label>${group(STEPS[step], START.steps, step === 'describe' ? {column: col, ...Object.fromEntries(['type', 'role', 'unit', 'label'].map(k => [k, V.columns[col][k] ?? undefined]))} : {})}<button class="go"${busy ? ' disabled' : ''}>Make a new revision</button><p class="fine">The earlier revision stays. You can always go back.</p></form></div>${exits(digest, [['.csv', 'CSV'], ['.xlsx', 'Excel'], ['.parquet', 'Parquet']])}`}; },
-  stats() { if (!V && !answer) return {say: `<h1 class="big">No sheet yet</h1><p>Statistics work on a sheet.</p><button class="go" data-at="sheet">Bring in a table</button>`, panel: ''};
+    panel: `<div class="row"><button class="quiet" data-at="stats">Analyse</button><button class="quiet" data-at="models">Model</button><button class="quiet" data-at="trials">Experiment</button></div><h2>${esc(col)}</h2><p class="fine">${[q.type, q.role, q.unit].filter(Boolean).join(', ')}. ${many(q.distinct, 'different value')}, ${q.missing} missing.${q.mean !== undefined ? ` Mean ${show(q.mean)}, SD ${show(q.sd)}, median ${show(q.median)}, from ${show(q.low)} to ${show(q.high)}.` : q.low ? ` From ${esc(q.low)} to ${esc(q.high)}.` : ''}</p><div class="rule"><h2>Change the sheet</h2><form id="step"><label><span>Step</span><select data-step>${pick(Object.entries(STEP), step)}</select></label>${group(STEPS[step], START.steps, step === 'describe' ? {column: col, ...Object.fromEntries(['type', 'role', 'unit', 'label'].map(k => [k, V.columns[col][k] ?? undefined]))} : {})}<button class="go"${busy ? ' disabled' : ''}>Make a new revision</button><p class="fine">The earlier revision stays. You can always go back.</p></form></div>${exits(digest, [['.csv', 'CSV'], ['.xlsx', 'Excel'], ['.parquet', 'Parquet']])}`}; },
+  stats() { if (!V && !answer && !mapping) return {say: `<h1 class="big">No sheet yet</h1><p>Statistics work on a sheet.</p><button class="go" data-at="sheet">Bring in a table</button>`, panel: ''};
+    if (mapping && !planDraft.steps.length) return {
+      say:'<h1 class="big">Research Canvas</h1><p>Calculate an analysis, then choose Add this analysis to make it the first step. You can link its results to later steps and review the workflow before freezing it.</p>',
+      panel:'<button class="go" data-at="stats">Open Statistics</button><button class="quiet" data-at="records">Open saved workflows</button>'+workflowControls()};
     if (mapping && planDraft.steps.length) return {say: `<h1 class="big">Your workflow</h1><p>Each step keeps its own numbers, and a later step can read them. Nothing is saved until you freeze it.</p>${planPreview ? `<p>${esc(planPreview.reading)}</p>` : ''}`, sheet: graph(), panel: workflowControls()};
     if (!answer && !chose && !port && editing === null) return opening();
     const r = answer, people = V && Object.entries(V.columns).find(c => c[1].role === 'subject'), missing = {growth: 'r', mixed: 'r', trend: 'julia', respond: 'julia'}[method], off = missing && !START.engines.find(e => e.engine === missing)?.available;
-    return {stage: true, split: !!r, table: r, picture: r, cards: r?.method === 'describe' ? described(r) : r?.method === 'respond' ? responded(r) : ADVANCED[r?.method] && !OWN.has(r.method) ? null : observed(r), key: r?.method === 'respond' ? {t: 'Response to 10% more, kept up', n: 'Dot: estimate. Upright line: 95% range. Level line: zero. Groups stand in the order of the words below.'} : r?.method === 'describe' ? (T => ({t: T.head[1] === 'Rows' ? 'Each measurement' : `Each measurement, by ${esc(T.head[1])}`, n: T.head[1] === 'Rows' ? 'Bars: how often values occur, from lowest to highest.' : `Dot: mean of a group.${T.rows.some(x => x.at(-1) !== null) ? ' Line: 95% interval over persons.' : ''} Groups in table order.`}))(r.tables[0]) : r?.method === 'trace' ? {t: 'Processed windows', n: 'First 12 windows in acquisition order. Numbers contains every window.'} : r?.method === 'visits' ? {t: 'Observed change', n: 'Each dot represents the change for one person. Open Numbers for all visits and linked measurements.'} : null, landscape: !r, say: `${r ? `<div class="scope">${esc(r.sheet_name || name)}, ${esc(TITLES[r.method])}</div>${hero(r)}${headline(r.reading)}${r.left_out ? `<p>${many(r.left_out, 'row')} left out because a value is missing.</p>` : ''}${r.drawing && r.drawing.all > r.drawing.rows.length ? `<p>The picture shows ${r.drawing.rows.length.toLocaleString('en-GB')} of ${r.drawing.all.toLocaleString('en-GB')} rows. The numbers use all of them.</p>` : ''}<ul>${r.cautions.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : `<div class="scope">${esc(name)}</div><h1 class="big">${esc(TITLES[method])}</h1><p>${people ? `Each ${esc(people[0])} counts once, however many rows they have.` : 'Set which column holds the subject first, in Sheet. Most methods need to know which rows belong together.'}</p>`}
+    return {stage: true, split: !!r, table: r, picture: r, cards: r?.method === 'describe' ? described(r) : r?.method === 'respond' ? responded(r) : ADVANCED[r?.method] && !OWN.has(r.method) ? null : observed(r), key: r?.method === 'respond' ? {t: 'Response to 10% more, kept up', n: 'Dot: estimate. Upright line: 95% range. Level line: zero. Groups stand in the order of the words below.'} : r?.method === 'describe' ? (T => ({t: T.head[1] === 'Rows' ? 'Each measurement' : `Each measurement, by ${esc(T.head[1])}`, n: T.head[1] === 'Rows' ? 'Bars: how often values occur, from lowest to highest.' : `Dot: mean of a group.${T.rows.some(x => x.at(-1) !== null) ? ' Line: 95% interval over persons.' : ''} Groups in table order.`}))(r.tables[0]) : r?.method === 'trace' ? {t: 'Processed windows', n: 'First 12 windows in acquisition order. Numbers contains every window.'} : r?.method === 'visits' ? {t: 'Observed change', n: 'Each dot represents the change for one person. Open Numbers for all visits and linked measurements.'} : null, landscape: !r, say: `${r ? `<div class="scope">${esc(r.sheet_name || name)}, ${esc(TITLES[r.method])}</div>${hero(r)}${headline(r.reading)}${r.left_out ? `<p>${many(r.left_out, 'row')} left out. See the method notes for exclusions.</p>` : ''}${r.drawing && r.drawing.all > r.drawing.rows.length ? `<p>The picture shows ${r.drawing.rows.length.toLocaleString('en-GB')} of ${r.drawing.all.toLocaleString('en-GB')} rows. The numbers use all of them.</p>` : ''}<ul>${r.cautions.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : `<div class="scope">${esc(name)}</div><h1 class="big">${esc(TITLES[method])}</h1><p>${people ? `Each ${esc(people[0])} counts once, however many rows they have.` : 'Set which column holds the subject first, in Sheet. Most methods need to know which rows belong together.'}</p>`}
       ${saved()}<div class="row"><button class="quiet" data-way="">All questions</button></div>`,
     panel: (V ? `<form id="method"><h2>${esc(TITLES[method])}</h2><p class="fine">${esc((METHODS[method].description || '').replaceAll('``', ''))}</p>${group(METHODS[method], START.methods, given)}${off ? `<p class="fine"><b>${missing === 'r' ? 'R' : 'Julia'} is not installed here, so this method cannot run.</b></p>` : ''}<button class="go"${busy || off ? ' disabled' : ''}>${busy ? 'Working…' : port ? 'Add as a step' : 'Calculate'}</button></form>` : '') + (r ? `<div class="rule">${r.digest ? `<p class="fine">Saved as ${r.digest.slice(0, 12)}.</p>` : '<button class="quiet" data-keep>Save this result</button>'}</div>${r.digest ? exits(r.digest, [['.zip', 'Complete record']]) : ''}` : '') + workflowControls()}; },
   models() { const all = Object.entries(START.models), julia = START.engines.find(e => e.engine === 'julia')?.available, less = t => `<p class="fine">${esc(t)}</p>`, p = planned?.model === model?.digest ? planned : null, b = model?.body;
@@ -568,7 +646,7 @@ const SCREENS = {
     if (making || !model) return {stage: true, landscape: true, say: V ? `<div class="scope">Tests in <select data-open aria-label="Sheet with the tests">${pick(Object.entries(START.sheets).map(([n, r]) => [r[0].digest, n]), digest)}</select></div><h1 class="big">What would happen if?</h1><p>Describe who was tested, and what they were exposed to: training, matches, heat, sleep. The model learns how much each person responds and how fast it fades. Then it has to forecast later tests it has not seen.</p>${all.length ? `<button class="quiet" data-model="${all[0][1][0].digest}">Back to the models</button>` : ''}` : '<h1 class="big">No sheet yet</h1><p>A model needs repeated tests of at least five persons.</p><button class="go" data-at="sheet">Bring in a table</button>',
       panel: V ? `<form id="fit"><h2>New model of ${esc(name)}</h2>${group(START.fit, START.fit, making || {name: name}, ['sheet', 'seed'])}${julia ? '' : less('Julia is not installed here, so models cannot run.')}<button class="go"${busy || !julia ? ' disabled' : ''}>Fit and judge it</button>${less('This takes about half a minute.')}</form>` : ''};
     const revs = START.models[b.name] || [], i = revs.findIndex(r => r.digest === model.digest), old = revs[i + 1], r = told || p || b, why = model.now.why;
-    return {stage: true, split: !p || !!told, render: told || p ? null : () => effects(b), table: r, picture: told ? null : p, cards: told ? changes(told) : p ? null : estimates(b), key: told ? {t: 'Older and newer', n: 'Dots: the two estimates. Lines hold 95%.', i: [[MUTE, 'older'], [INK[1], 'newer']]} : p ? null : {t: 'What the model found', n: 'Every range holds 95%. Dots are persons.'},
+    return {stage: true, split: !p || !!told, render: told || p ? null : () => effects(b), table: r, picture: told ? null : p, cards: told ? changes(told) : p ? null : estimates(b), key: told ? {t: 'Older and newer', n: 'Dots: the two estimates. Lines hold 95%.', i: [[MUTE, 'older'], [INK[1], 'newer']]} : p ? null : {t: 'What the model found', n: 'Ranges show central 95% model draw intervals.'},
       say: `${list}${!told && !p && mainEffect(b) ? `<div class="num">${mainEffect(b)[1] > 0 ? '+' : ''}${brief(mainEffect(b)[1])}<small>${esc(b.unit || '')}</small></div><p class="lead">for 10% more ${esc(b.exposures[0])}, kept up</p>` : ''}${headline(r.reading)}${!told && !p && why.length ? `<p><b>Not current.</b> ${why.map(w => esc(w.text)).join(' ')}</p>${why.some(w => w.reason !== 'revision') ? `<button class="quiet" data-refit${busy ? ' disabled' : ''}>Fit again with what is new</button>` : ''}` : ''}${p && !told ? `<div class="cards">${differences(p)}</div>` : ''}<ul>${r.cautions.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
         <div class="row">${told || p ? '<button class="quiet" data-findings>What the model found</button>' : ''}${old && !told ? `<button class="quiet" data-changed="${old.digest}">What changed since the one before</button>` : ''}<button class="quiet" data-new>New model</button></div>
         ${revs.length > 1 ? `<details><summary>${many(revs.length, 'revision')}</summary><div class="shelf">${revs.map(x => `<button data-model="${x.digest}">${x.digest.slice(0, 8)}${x.digest === model.digest ? ', shown' : ''}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : ''}${START.plans.length ? `<details><summary>${many(START.plans.length, 'saved plan')}</summary><div class="shelf">${START.plans.map(x => `<button data-plan="${x.digest}" data-kind="${x.kind}">${esc(x.name)}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : ''}`,
@@ -576,9 +654,9 @@ const SCREENS = {
   trials() { const list = START.experiments, shelf = (t, items, key) => items.length ? `<details><summary>${t}</summary><div class="shelf">${items.map(x => `<button data-${key}="${x.digest}">${esc(x.name)}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : '', shelves = shelf(many(list.length, 'registered experiment'), list, 'trial') + shelf(many(START.outcomes.length, 'result'), START.outcomes, 'found');
     if (!trial) return {say: `<h1 class="big">Does it work?</h1><p>Write it down first: who, what, how often, and which difference matters. Chance then decides who gets what and when. Use a fresh random seed, under more choices, for an independent allocation. Keep assignments concealed. An effect requires adherence and valid design assumptions.</p>${shelves}`, panel: `<form id="register"><h2>Register an experiment</h2>${group(START.register, START.register, making || {})}<button class="go"${busy ? ' disabled' : ''}>Draw and register</button><p class="fine">A registration cannot be changed afterwards.</p></form>`};
     const q = trial.request, r = found || trial, u = esc(q.unit || ''), c = trial.tables[1].rows;
-    const cards = found ? (x => card({name: esc(x[0]), note: `${x[6]} ${q.design === 'one person' ? 'pairs' : 'persons'}`, value: (x[1] > 0 ? '+' : '') + brief(x[1]), unit: u, plot: micro.spans({v: [x[1]], low: [Math.min(x[2], 0)], high: [Math.max(x[3], 0)], tint: signs, label: 'Difference and its range'}), foot: `95%: ${range(x[2], x[3])}. What matters: ${brief(x[5])}`}))(found.tables[0].rows[0]) + (q.design === 'groups' ? card({name: 'Each group', value: range(...found.tables[1].rows.map(x => x[1])), plot: micro.spans({v: found.tables[1].rows.map(x => x[1]), low: found.tables[1].rows.map(x => x[2]), high: found.tables[1].rows.map(x => x[3]), tint: (v, i) => i ? INK[1] : MUTE, label: 'Mean of each group'}), foot: `${u ? `In ${u}. ` : ''}${found.tables[1].rows.map(x => esc(x[0])).join(', then ')}`}) : card({name: q.design === 'one person' ? 'Each pair' : 'Each person', value: `${found.tables[1].rows.filter(x => x[1] > 0).length} of ${found.tables[1].rows.length}`, unit: 'higher', plot: micro.dots({v: found.tables[1].rows.map(x => x[1]), zero: 0, tint: signs, label: 'Differences'}), foot: `${esc(q.conditions[1])} minus ${esc(q.conditions[0])}. The line is no difference`})) + (k => card({name: 'Kept to the plan', value: found.kept ? 'Yes' : 'No', foot: `${k[1]} of ${k[0]} without a value, ${k[2]} with another condition, ${k[3]} dated too early`}))(found.tables[2].rows[0])
+    const cards = found ? conductCards(found,q,u)
       : card({name: 'Chance of seeing it', note: `if it is ${show(q.smallest)} ${u}`, value: trial.power.toFixed(0), unit: '%', plot: micro.line({v: c.map(x => x[1]), low: undefined, zero: 80, label: 'Chance against the true difference'}), foot: `From a difference of ${show(c[0][0])} to ${show(c.at(-1)[0])} ${u}. The line is 80%`}) + card({name: 'Range of the answer', value: `±${brief(trial.half_width)}`, unit: u, foot: 'Expected half-width of the 95% range'}) + card({name: 'Sessions', value: String(trial.tables[0].rows.length), foot: `${many(q.persons.length, 'person')}, ${esc(q.conditions.join(' and '))}`});
-    return {stage: true, split: true, render: () => found ? outcome(found) : power(trial), table: r, cards, key: {t: found ? 'What was found' : 'What this design can show', n: found ? (found.kept ? 'Conduct checks passed.' : 'Departures from the plan. Exploratory only.') : 'Worked out from the scatter you gave. Who gets what is under Numbers.'}, say: `<div class="scope">${esc(q.name)}, registered ${when(list.find(x => x.digest === trial.digest)?.at || Date.now())}</div>${found ? `<div class="num">${found.tables[0].rows[0][1] > 0 ? '+' : ''}${brief(found.tables[0].rows[0][1])}<small>${u}</small></div>` : `<div class="num">${trial.power.toFixed(0)}<small>%</small></div><p class="lead">chance of seeing a difference of ${show(q.smallest)} ${u}</p>`}${headline(r.reading)}<p>${esc(q.question)}</p>${q.measurement_dates?.length ? `<p>Scheduled days · ${esc(q.measurement_dates.join(', '))}</p>` : ''}${found?.earlier_looks ? `<p><b>Analysed ${many(found.earlier_looks, 'time')} before on other data.</b> Looking several times makes false alarms more likely.</p>` : ''}<ul>${r.cautions.map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="row"><button class="quiet" data-untrial>New experiment</button>${found ? `<button class="quiet" data-trial="${trial.digest}">Back to the registration</button>` : ''}</div>${shelves}`,
+    return {stage: true, split: true, render: () => found ? outcome(found,q.unit) : power(trial), table: r, cards, key: {t: found ? 'What was found' : 'What this design can show', n: found ? (found.kept ? 'Conduct checks passed.' : 'Departures from the plan. Exploratory only.') : 'Worked out from the scatter you gave. Who gets what is under Numbers.'}, say: `<div class="scope">${esc(q.name)}, registered ${when(list.find(x => x.digest === trial.digest)?.at || Date.now())}</div>${found ? `<div class="num">${found.tables[0].rows[0][1] > 0 ? '+' : ''}${brief(found.tables[0].rows[0][1])}<small>${u}</small></div>` : `<div class="num">${trial.power.toFixed(0)}<small>%</small></div><p class="lead">chance of seeing a difference of ${show(q.smallest)} ${u}</p>`}${headline(r.reading)}<p>${esc(q.question)}</p>${q.measurement_dates?.length ? `<p>Scheduled days · ${esc(q.measurement_dates.join(', '))}</p>` : ''}${found?.earlier_looks ? `<p><b>Analysed ${many(found.earlier_looks, 'time')} before on other data.</b> Looking several times makes false alarms more likely.</p>` : ''}<ul>${r.cautions.map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="row"><button class="quiet" data-untrial>New experiment</button>${found ? `<button class="quiet" data-trial="${trial.digest}">Back to the registration</button>` : ''}</div>${shelves}`,
       panel: (V ? `<form id="judge"><h2>Analyse it</h2><p class="fine">${esc(trial.analysis)}</p><p class="fine">Data: ${esc(name)}. Choose another in Sheet.</p>${group(START.judge, START.judge, {}, ['experiment', 'sheet'])}<button class="go"${busy ? ' disabled' : ''}>Analyse as registered</button></form>` : '<p class="fine">Bring in the results as a sheet to analyse them.</p>') + exits(r.digest, [['.zip', 'Complete record']])}; },
   briefs() { const all = [...START.outcomes.map(x => ['Experiment', x]), ...START.results.map(x => ['Records', x]), ...Object.entries(START.models).map(([n, r]) => ['Model', {...r[0], name: n}]), ...START.plans.map(x => ['Expected', x])], shelf = START.briefs.length ? `<details><summary>${many(START.briefs.length, 'brief')}</summary><div class="shelf">${START.briefs.map(x => `<button data-paper="${x.digest}">${esc(x.name)}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : '';
     if (!paper) return {say: `<h1 class="big">Say what you found</h1><p>Choose the results that bear on one question and write your conclusion. Each result keeps its own words and cautions beside yours.</p>${shelf}`, panel: all.length ? `<form id="brief"><h2>Write a brief</h2>${group(START.write, START.write, {}, ['results'])}<fieldset><legend>Results it rests on</legend><div class="shelf">${all.map(([k, x]) => `<label class="tick"><input type="checkbox" name="rests" value="${x.digest}"> <span>${k}: ${esc(x.name.replace('/', ', '))}<small> ${when(x.at)}</small></span></label>`).join('')}</div></fieldset><button class="go"${busy ? ' disabled' : ''}>Write the brief</button><p class="fine">It cannot be changed afterwards. A new version is a new brief.</p></form>` : '<p class="fine">Save a result first.</p>'};
@@ -593,13 +671,14 @@ function draw() {
   if (!Desk.on) return;
   // Read focus at redraw time so a late preview cannot move it back after a Tab.
   const field = at === 'pulse' && document.activeElement?.dataset.pulseField;
-  const s = SCREENS[at](); SPLIT = !!s.split && (!!s.cards || at === 'sheet' || !!sql && at === 'sql'); document.body.classList.toggle('stage', !!s.stage); root.classList.toggle('split', SPLIT); root.classList.toggle('mapped', at === 'stats' && !!s.sheet); $('say').innerHTML = `<div class="lens" role="group" aria-label="Tools">${LENS[homeOf(at)].map(([k, t]) => `<button data-at="${k}" aria-pressed="${k === at}">${t}</button>`).join('')}</div>${s.say}`; $('panel').innerHTML = s.panel; $('source').textContent = at === 'records' ? 'Workspace history' : at === 'pulse' ? 'Synthetic study · '+pulse.person() : at === 'models' && model && !making ? `${model.body.sheet_name}${model.body.origin === 'SYNTHETIC' ? ', synthetic data' : ''}` : V ? `${name}${V.origin === 'SYNTHETIC' ? ', synthetic data' : ''}` : '';
+  const s = SCREENS[at](); SPLIT = !!s.split && (!!s.cards || at === 'sheet' || !!sql && at === 'sql'); document.body.classList.toggle('stage', !!s.stage); root.classList.toggle('split', SPLIT); root.classList.toggle('mapped', at === 'stats' && !!s.sheet); $('say').innerHTML = `<div class="lens" role="group" aria-label="Tools">${LENS[toolsFor(at)].map(([k, t]) => `<button data-at="${k}" aria-pressed="${k === at}">${t}</button>`).join('')}${at === 'models' && DATA ? '<button data-go="twin">Squad twins</button>' : ''}</div>${s.say}`; $('panel').innerHTML = s.panel; $('source').textContent = at === 'records' ? 'Workspace history' : at === 'pulse' ? 'Synthetic study · '+pulse.person() : at === 'models' && model && !making ? `${model.body.sheet_name}${model.body.origin === 'SYNTHETIC' ? ', synthetic data' : ''}` : V ? `${name}${V.origin === 'SYNTHETIC' ? ', synthetic data' : ''}` : '';
   if (field) {
     const control = $('panel').querySelector('[data-pulse-field="' + CSS.escape(field) + '"]');
     if (control && !control.disabled) control.focus({preventScroll:true});
   }
-  Kit.rail(Desk.place = homeOf(at), !!DATA, true); $('q').placeholder = 'Ask: compare jump between squads';
+  Kit.rail(Desk.place = at === 'stats' && mapping ? 'canvas' : homeOf(at), !!DATA, true); $('q').placeholder = 'Ask: compare jump between squads';
   const parent = V?.made.how === 'steps' && at === 'sheet' && !file ? V.parents[0] : null; $('back').hidden = !parent; const wide = !!s.table; $('numbers').hidden = !wide; const on = s.sheet || wide && numbers; $('sheet').hidden = !on; $('numbers').setAttribute('aria-pressed', !!(wide && numbers));
+  displayedTables = s.table?.tables || [];
   $('sheet').className = s.sheet ? 'admit' : ''; if (on) $('sheet').innerHTML = s.sheet || `<header><h2>Numbers</h2><button class="quiet" data-numbers style="margin-left:auto">Close</button></header>${s.table.tables.map(table).join('')}${s.table.checks.length ? '<h2 style="margin:22px 0 4px">Checks</h2>' + s.table.checks.map(c => `<p>${esc(c.name)}: ${esc(c.rows.map(r => r.map(show).join(' ')).join('; '))}</p>`).join('') : ''}`;
   const cards = !!s.cards; $('board').hidden = !cards; root.classList.toggle('boarded', cards); root.classList.toggle('home', !!s.home); if (cards) $('board').innerHTML = `${SPLIT && s.key?.n ? `<p class="fine">${s.key.n}</p>` : ''}<div class="cards">${s.cards}</div>`;
   if (s.render) s.render(); else if (s.picture && !(cards && !SPLIT)) { if (!cards) picture(s.picture); else if (['describe', 'visits', 'trace'].includes(s.picture.method) || !solid(s.picture)) landscape((s.picture.sheet || s.picture.request?.sheet) === digest); } else landscape(!!s.landscape && !cards, !!s.home); if (cards && !SPLIT) Kit.tell(s.key); grid(); }
@@ -615,15 +694,40 @@ const look = async (part) => { file.seen = await post({do: 'file', capability: '
 // hands ------------------------------------------------------------------------------------------------
 hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt && cellAt.closest('#grid')) { cell = cellAt.dataset.at.split(',').map(Number); fill(); return; } const b = e.target.closest?.('button'); if (!b || b.disabled) return; const d = b.dataset;
   if (b.id === 'lamp') { Kit.lamp(!document.documentElement.classList.contains('dark')); draw(); }
+  else if (d.page !== undefined) {
+    const container=b.closest('[data-result-table]'), t=displayedTables[+d.index];
+    if (!container || !t || !(+d.page>=0 && +d.page<t.rows.length)) return;
+    container.innerHTML=tablePage(t,+d.index,+d.page);
+    container.querySelector('h2').focus();
+  }
   else if (b.id === 'numbers' || 'numbers' in d) { numbers = !numbers; draw(); } else if (b.id === 'back') work(async () => { const p = V.parents[0]; await post({do: 'ask', keep: true, capability: 'restore_sheet', request: {sheet: p, name}}); await reload(); await open(p, true); });
   else if (d.topic !== undefined) { topic = +d.topic; draw(); }
   else if (d.way !== undefined) { chose = !!d.way; answer = null; given = {}; if (d.way) method = d.way; draw(); }
+  else if (d.compareRecord) work(async()=>{
+    const selected = record, other = await post({do:'records',digest:d.compareRecord});
+    if (selected === record && other.entry.kind === record.entry.kind && other.entry.name === record.entry.name) comparison=other;
+  });
   else if (d.record) work(()=>ledger(d.record));
+  else if (d.openRecord && record?.entry.digest === d.openRecord) work(async()=>{
+    const id=d.openRecord;
+    switch(record.entry.kind) {
+      case 'analyse': await reopen(id); at='stats'; break;
+      case 'sheet': await open(id,true); file=sql=null; at='sheet'; break;
+      case 'fit_model': await show_model(id); at='models'; break;
+      case 'register_experiment': trial=await post({do:'result',kind:'register_experiment',digest:id}); found=making=null; at='trials'; break;
+      case 'analyse_experiment': {
+        const result=await post({do:'result',kind:'analyse_experiment',digest:id});
+        trial=await post({do:'result',kind:'register_experiment',digest:result.experiment});
+        found=result; making=null; at='trials'; break;
+      }
+      case 'write_brief': await showPaper(await post({do:'result',kind:'write_brief',digest:id})); at='briefs'; break;
+    }
+  });
   else if (d.reopen) work(async () => { await reopen(d.reopen); at = 'stats'; });
   else if (d.try) askQuestion(d.try, model?.digest);
   else if (d.table) { const t = $('say').querySelector('textarea'); t.setRangeText(d.table, t.selectionStart, t.selectionEnd, 'end'); t.focus(); }
   else if (d.recompute) work(async()=>{checked=await post({do:'records',action:'replay',digest:d.recompute});});
-  else if (d.at) { at = d.at; making = null; if (at==='records') return work(()=>ledger()); if (at !== 'sheet') file = null; if (at === 'sheet' && sql && digest) sql = null; const last = Object.values(START.models)[0]; if (at === 'pulse') { numbers = !World.ok; pulse.enter(); } else if (at === 'models' && !model && last) work(() => show_model(last[0].digest)); else draw(); } else if (d.col !== undefined) { if (!sql) { col = d.col; draw(); } } else if (d.more) { b.parentElement.querySelector(':scope>.many').insertAdjacentHTML('beforeend', b.previousElementSibling.innerHTML); b.textContent = 'Add another'; }
+  else if (d.at) { mapping = false; at = d.at; making = null; if (at==='records') return work(()=>ledger()); if (at !== 'sheet') file = null; if (at === 'sheet' && sql && digest) sql = null; const last = Object.values(START.models)[0]; if (at === 'pulse') { numbers = !World.ok; pulse.enter(); } else if (at === 'models' && !model && last) work(() => show_model(last[0].digest)); else draw(); } else if (d.col !== undefined) { if (!sql) { col = d.col; draw(); } } else if (d.more) { b.parentElement.querySelector(':scope>.many').insertAdjacentHTML('beforeend', b.previousElementSibling.innerHTML); b.textContent = 'Add another'; }
   else if (d.rev) work(() => open(d.rev, true)); else if ('restore' in d) work(async () => { await post({do: 'ask', keep: true, capability: 'restore_sheet', request: {sheet: digest, name}}); await reload(); }); else if ('cancel' in d) { file = null; draw(); }
   else if (d.result) work(() => reopen(d.result)); else if ('keep' in d) work(async () => { answer = await post({do: 'ask', keep: true, capability: 'analyse', request: answer.request, preview: answer.preview}); await reload(); tell('Saved with the sheet revision it came from.'); });
   else if ('less' in d) { const i = b.parentElement; if (i.parentElement.children.length > +i.parentElement.dataset.least) i.remove(); else tell('One has to stay.'); }
@@ -702,6 +806,9 @@ let sized; hear('resize', () => { clearTimeout(sized); sized = setTimeout(() => 
 document.body.insertAdjacentHTML('beforeend', `<datalist id="units">${START.units.map(u => `<option value="${esc(u)}">`).join('')}</datalist>`);
 const newest = Object.values(START.sheets).map(r => r[0]).sort((a, b) => a.at < b.at ? 1 : -1)[0]; if (newest) await open(newest.digest);
 window.Research = {get state() { return {at, name, digest, V, answer, sql}; }};
-return {go(place) { at = place; if (place === 'pulse') { numbers = !World.ok; pulse.enter(); } else if (place === 'records') work(() => ledger()); else if (place === 'models' && !model && Object.values(START.models)[0]) work(() => show_model(Object.values(START.models)[0][0].digest)); else draw(); }};
+return {go(place) {
+  mapping = place === 'canvas';
+  at = mapping ? 'stats' : place;
+  if (place === 'sheet') sql = null; if (place === 'pulse') { numbers = !World.ok; pulse.enter(); } else if (place === 'records') work(() => ledger()); else if (place === 'models' && !model && Object.values(START.models)[0]) work(() => show_model(Object.values(START.models)[0][0].digest)); else draw(); }};
 }
 })();
