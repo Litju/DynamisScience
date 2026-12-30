@@ -22,6 +22,7 @@ def reviewed_question(page, original):
     assert unknown["missing"] and not unknown.get("review")
     page.locator("#say .answer", has_text="Still to choose").wait_for()
     assert not page.locator("[data-execute]").count()
+    question_controls = controls(page, "ask")
     plan = ask("Describe grip")
     review = plan["review"]
     assert review["tool"] == "analyse" and review["inputs"] == original["request"]
@@ -34,7 +35,7 @@ def reviewed_question(page, original):
         assert original[field] == result[field], field
     page.locator("#method").wait_for()
     page.locator("#panel", has_text="Saved as " + result["digest"][:12]).wait_for()
-    return dict(missing=unknown["missing"], approved=result["digest"], manual=original["digest"],
+    return dict(controls=question_controls, missing=unknown["missing"], approved=result["digest"], manual=original["digest"],
                 mean=result["tables"][0]["rows"][0][result["tables"][0]["head"].index("Mean")])
 
 
@@ -229,6 +230,47 @@ def edit_table_step(page, digest):
     return dict(parent=digest, fork=saved["digest"], source_receipt=nodes[0]["receipt"], mean_sd=2, replayed=True)
 
 
+def controls(page, route):
+    """Count names from the browser accessibility tree, including keyboard-only actions."""
+    counts, missing = {}, []
+    for role in ("button", "combobox", "textbox", "searchbox", "checkbox", "radio", "slider", "spinbutton"):
+        counts[role] = page.get_by_role(role).count()
+        empty = page.get_by_role(role, name="", exact=True)
+        for index in range(empty.count()):
+            missing.append([role, empty.nth(index).evaluate(
+                "(el) => [el.tagName, el.id, el.name, el.closest('[data-f]')?.dataset.f]")])
+    print("Installed control names", route, counts, ascii(missing), flush=True)
+    assert counts["button"] >= 9 and not missing, (route, missing)
+    return counts
+
+
+def palette_contrast(tokens):
+    """WCAG relative luminance on Studio's opaque canvas and base panel composite."""
+    def rgba(value):
+        raw = bytes.fromhex(value.strip().removeprefix("#"))
+        return tuple(c/255 for c in raw)
+
+    def brightness(rgb):
+        return sum(w*(x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4)
+                   for w, x in zip((.2126,.7152,.0722), rgb, strict=True))
+
+    def ratio(a, b):
+        lo, hi = sorted([brightness(a), brightness(b)])
+        return (hi+.05)/(lo+.05)
+
+    background = rgba(tokens["bg"])
+    *glass, opacity = rgba(tokens["glass"])
+    panel = [opacity*a+(1-opacity)*b for a,b in zip(glass, background, strict=True)]
+    evidence = {}
+    for key, limit in (("ink",7), ("soft",4.5)):
+        evidence[key] = min(ratio(rgba(tokens[key]), base) for base in (background,panel))
+        assert evidence[key] >= limit, (key, evidence)
+    for key in ("c1","c2","c3","c4"):
+        evidence[key] = ratio(rgba(tokens[key]), background)
+        assert evidence[key] >= 2.4, (key, evidence)
+    return evidence
+
+
 def workspace_controls(page, output):
     """Check the installed shell from Data Studio, without relying on service responses."""
     import hashlib
@@ -243,18 +285,22 @@ def workspace_controls(page, output):
         assert page.locator("#rail button:focus").inner_text() == label
     lamp = page.locator("#lamp")
     initial = lamp.get_attribute("aria-pressed")
-    images = {}
+    images, contrast = {}, {}
     for _ in range(2):
         lamp.press("Enter")
         page.locator("#grid").wait_for()
         dark = lamp.get_attribute("aria-pressed") == "true"
         assert dark == ("dark" in (page.locator("html").get_attribute("class") or "").split())
         mode = "dark" if dark else "light"
+        colors = page.locator("html").evaluate("""el => Object.fromEntries(
+            ['bg','glass','soft','ink','c1','c2','c3','c4'].map(key =>
+                [key, getComputedStyle(el).getPropertyValue('--'+key)]))""")
+        contrast[mode] = palette_contrast(colors)
         image = page.screenshot(path=output / f"studio-{mode}.png", animations="disabled")
         assert image.startswith(b"\x89PNG") and len(image) > 1024
         images[mode] = hashlib.sha256(image).hexdigest()
     assert len(set(images.values())) == 2 and lamp.get_attribute("aria-pressed") == initial
-    return dict(workspaces=expected, key_navigation=True, screenshots=images)
+    return dict(workspaces=expected, key_navigation=True, screenshots=images, contrast=contrast)
 
 
 def scenario_controls(page, address, individual):
@@ -405,6 +451,7 @@ def walk(folder, evidence, output):
             grid = page.locator('#grid[aria-rowcount="513"]')
             grid.wait_for()
             page.locator("#stop-review").wait_for(state="hidden")
+            evidence["controls"] = {"sheet": controls(page, "sheet")}
             header = grid.locator('[data-col="force_right_n"]')
             header.click()
             grid.locator('[data-col="force_right_n"].col').wait_for()
@@ -465,6 +512,7 @@ def walk(folder, evidence, output):
             assert hits.count() == 1 and hits.first.get_attribute("data-way") == "sensor_fusion"
             hits.first.click()
             page.locator('#method [data-f="channel"]').wait_for(state="attached")
+            evidence["controls"]["stats"] = controls(page, "stats")
             for key in ["localPlan", "localSim", "models", "trials", "canvas", "records"]:
                 button = page.locator(f'#rail [data-go="{key}"]')
                 button.focus()
@@ -472,6 +520,7 @@ def walk(folder, evidence, output):
                 page.locator(f'#rail [data-go="{key}"][aria-current="true"]').wait_for(state="attached")
                 page.locator("#stop-review").wait_for(state="hidden")
                 assert button.evaluate("(element) => element === document.activeElement"), key
+                evidence["controls"][key] = controls(page, key)
                 assert "Statistics could not start" not in page.locator("#say").inner_text()
             page.locator('[data-evidence-search]').wait_for()
             reopened = reopen_registry(page, evidence["registry"])
