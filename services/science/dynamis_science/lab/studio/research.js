@@ -622,7 +622,21 @@ document.addEventListener('click', e=>{
     }
   });
 });
+let verification = null;
+function integrityControls(result) {
+  const action = '<button class="quiet" data-integrity>Check every file</button>';
+  if (!result) return action;
+  const bad = result.damaged, missing = result.missing;
+  const ok = result.sqlite === 'ok' && !bad.length && !missing.length;
+  const examples = list => list.slice(0,10).map(x=>esc(x)).join(', ');
+  return action+`<div data-check-result role="status"><p>${ok?'Workspace intact at last check.':'Workspace integrity check failed.'}
+    Checked ${result.objects} objects and ${result.files} stored files. SQLite · ${esc(result.sqlite)}</p>
+    ${ok?'':`<p>Damaged · ${bad.length} ${examples(bad)}</p><p>Missing · ${missing.length} ${examples(missing)}</p>
+    <p>Showing up to ten identities per list. Preserve the workspace and check a separate backup before restoring.</p>`}
+    <p class="fine">This checks stored data and references. It cannot confirm scientific validity or the original external files.</p></div>`;
+}
 async function ledger(id) {
+  verification = null;
   entries = (await post({do:'records'})).entries;
   checked = null;
   record = id ? await post({do:'records', digest:id}) : null;
@@ -763,7 +777,7 @@ const SCREENS = {
       <button class="quiet" data-recompute="${e.digest}">Replay</button> · <button class="quiet" data-export=".zip" data-digest="${e.digest}">Export ZIP</button>
       <p>${checked ? (checked.matches?'Numbers match':'Numbers differ') : ''}</p>
       <details open><summary>Evidence</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(record.details,null,2))}</pre></details>`:'<p>Select a saved version to inspect its evidence.</p>'}${programmeForm()}`;
-    return {say, table:record?.details.tables ? {tables:record.details.tables,checks:[]} : null, panel:'<h2>Saved versions</h2><div class="plans">'+entries.map(a=>`<button data-record="${a.digest}" aria-pressed="${a.digest===e?.digest}">${esc(a.name)} · v${a.version}</button>`).join('')+'</div>',
+    return {say, table:record?.details.tables ? {tables:record.details.tables,checks:[]} : null, panel:integrityControls(verification)+'<h2>Saved versions</h2><div class="plans">'+entries.map(a=>`<button data-record="${a.digest}" aria-pressed="${a.digest===e?.digest}">${esc(a.name)} · v${a.version}</button>`).join('')+'</div>',
       cards:p?.athletes.map(a=>Kit.card({name:esc(a.athlete),foot:show(a.before)+' → '+show(a.after)+' · '+show(a.change)+'%'})).join('')};
   },
   pulse: pulse.screen,
@@ -990,6 +1004,11 @@ document.addEventListener('click', e => { const cellAt = e.target.closest?.('[da
   if (b.id === 'lamp') { Kit.lamp(!document.documentElement.classList.contains('dark')); draw(); }
   else if (b.id === 'numbers' || 'numbers' in d) { numbers = !numbers; draw(); } else if (b.id === 'back') work(async () => { const p = V.parents[0]; await post({do: 'ask', keep: true, capability: 'restore_sheet', request: {sheet: p, name}}); await reload(); await open(p, true); });
   else if (d.record) work(()=>ledger(d.record));
+  else if ('integrity' in d) work(async()=>{
+    verification=null;
+    document.querySelector('[data-check-result]')?.remove();
+    verification=await post({do:'records',action:'integrity'});
+  });
   else if (d.recompute) work(async()=>{checked=await post({do:'records',action:'replay',digest:d.recompute});});
   else if (d.at) { at = d.at; making = null; if (at==='records') return work(()=>ledger()); if (at !== 'sheet') file = null; if (at === 'sheet' && sql && digest) sql = null; const last = Object.values(START.models)[0]; if (at === 'pulse') { numbers = !World.ok; pulse.enter(); } else if (at === 'models' && !model && last) work(() => show_model(last[0].digest)); else draw(); } else if (d.col !== undefined) { if (!sql) { col = d.col; draw(); } } else if (d.more) { b.parentElement.querySelector(':scope>.many').insertAdjacentHTML('beforeend', b.previousElementSibling.innerHTML); b.textContent = 'Add another'; }
   else if (d.rev) work(() => open(d.rev, true)); else if ('restore' in d) work(async () => { await post({do: 'ask', keep: true, capability: 'restore_sheet', request: {sheet: digest, name}}); await reload(); }); else if ('cancel' in d) { file = null; draw(); }
