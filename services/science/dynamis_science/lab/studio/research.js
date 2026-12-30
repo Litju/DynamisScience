@@ -421,6 +421,53 @@ function picture(r) { if (!r.figure?.kind && solid(r)) return; const L = new Lin
 
 const brief = v => show(+v.toPrecision(3)), range = (a, b) => `${brief(a)} to ${brief(b)}`, signs = q => q > 0 ? INK[1] : INK[2];
 /** What a model found, one card per question. */
+function modelEvidence(b,revision) {
+  const q=b.request, e=b.evaluation;
+  const date=v=>['date','datetime'].includes(b.time?.kind)?new Date(v*86400000).toISOString().slice(0,10):show(v);
+  const gap=e?.difference, valid=Array.isArray(gap) && gap.length===3 && gap.every(Number.isFinite);
+  return `<details open><summary>Validation · ${esc(revision.slice(0,12))}</summary>
+    <p>${esc(q.outcome)} · ${esc(b.unit||'unit unspecified')} · ${many(b.persons.length,'participant')}</p>
+    <p>Full fit through ${date(b.until)} · source ${esc(q.sheet.slice(0,12))}</p>
+    ${e?.done?`<p>Training cutoff ${date(e.until)}. Later checks used ${many(e.tests,'test')} from ${many(e.persons,'person','people')}.</p>
+      ${valid?`<p>Mean CRPS difference against ${esc(e.best_simple)} · ${show(gap[0])} (95% interval ${range(gap[1],gap[2])}). Negative favors this model. Each person counts once.</p>`:'<p>Baseline comparison inconclusive.</p>'}
+      <p>${esc(e.verdict||'No comparative verdict')}. Numbers includes scores and coverage on held-out observations.</p>`
+      :`<p role="status">No held-out validation. ${esc(e?.why||'Treat projections as exploratory.')}</p>`}
+    ${b.usable===false?'<p role="alert">A simpler forecast performed better. Projection is unavailable.</p>':''}
+    <details><summary>Diagnostics and fit inputs</summary>
+      ${(b.checks||[]).map(c=>`<p>${esc(c.name)} · ${esc(c.rows.map(row=>row.map(show).join(' ')).join(' / '))}</p>`).join('')}
+      <pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(q,null,2))}</pre>
+    </details></details>`;
+}
+function sweepPanel(b) {
+  if(!b.exposures.length || !b.usable) return '';
+  return `<details><summary>Compare exposure levels</summary>
+    <form id="sweep"><p>Baseline is each participant’s usual exposure. Only the chosen exposure changes throughout the horizon. Other exposures stay at usual levels.</p>
+      <label>Exposure<select name="variable">${pick(b.exposures.map(x=>[x,x]))}</select></label>
+      <label>Days<input name="days" type="number" required min="1" max="365" value="28"></label>
+      <label>Alternatives as percentages of usual<input name="levels" required placeholder="90, 110"></label>
+      <fieldset><legend>Participants · leave empty for the full cohort</legend>
+        <div class="ticks">${b.persons.map(id=>`<label><input type="checkbox" name="person" value="${esc(id)}">${esc(id)}</label>`).join('')}</div>
+      </fieldset>
+      <p class="fine">Enter up to five alternatives. The model checks support before projecting. Changes are hypothetical.</p>
+      <button class="go"${busy?' disabled':''}>Preview comparisons</button></form></details>`;
+}
+function sweepRequest(form, model) {
+  const days=Number(form.get('days')), only=form.get('variable'), who=form.getAll('person');
+  const values=form.get('levels').split(',').map(x=>x.trim());
+  const levels=values.map(Number);
+  if(!model.body.exposures.includes(only) || !Number.isInteger(days) || days<1 || days>365) throw Error('Choose an exposure and 1 to 365 days.');
+  if(levels.length>5 || new Set(levels).size!==levels.length || levels.includes(100) ||
+      values.some(v=>!/^\d+(?:\.\d+)?$/.test(v)) || levels.some(v=>v>300))
+    throw Error('Enter one to five distinct percentages from 0 to 300. The 100% baseline is included.');
+  const plans=[100,...levels].map(percent=>({name:percent===100?'As usual':percent+'%',phases:[{days,percent,only}]}));
+  return {model:model.digest,days,plans,...(who.length?{who}:{}),accept_exploratory:false};
+}
+function scenarioContext(p) {
+  if(!p?.request) return '';
+  return `<details><summary>Scenario assumptions · ${esc(p.model.slice(0,12))}</summary>
+    <p>${p.plan?'Constrained search':'Hypothetical comparison'} · ${esc(p.origin)}. Differences depend on the fitted model and the exposure assumptions.</p>
+    <pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(p.request,null,2))}</pre></details>`;
+}
 function estimates(b) { const E = Object.fromEntries(b.tables[0].rows.map(r => [r[0], r])), P = b.tables.at(-1), u = esc(b.unit || ''), out = [], F = b.tables.find(t => t.title.startsWith('Forecasts')), n = b.persons.length;
   b.exposures.forEach((x, k) => { const e = E[`${x}, 10% above usual for a long time`], f = E[`${x}, fading time in days`], v = P.rows.map(r => r[5 + 3 * k]); out.push(card({name: `10% more ${esc(x)}`, note: 'kept up', value: (e[1] > 0 ? '+' : '') + brief(e[1]), unit: u, plot: micro.dots({v, zero: 0, tint: signs, label: `Effect in each of ${n} persons`}), foot: `95%: ${range(e[2], e[3])}. Single persons: ${range(Math.min(...v), Math.max(...v))}`}), card({name: `${esc(x)} fades in`, value: show(+f[1].toPrecision(2)), unit: 'days', side: range(+f[2].toPrecision(2), +f[3].toPrecision(2)), foot: 'After this time about a third of the effect is left'}), card({name: 'Recorded range', note: esc(x), value: `${b.support[k][0].toFixed(0)} to ${b.support[k][1].toFixed(0)}`, unit: '%', foot: 'of usual. Plans inside this range rest on records'})); });
   if (F) out.push(card({name: 'Error on later tests', note: `${b.evaluation.tests} tests`, value: brief(F.rows[0][2]), unit: u, plot: micro.bars({v: F.rows.map(r => r[2]), tint: (q, i) => i ? MUTE : INK[1], label: F.rows.map(r => `${r[0]}: ${show(r[2])}`).join('. ')}), foot: `Lower is better. Blue: this model. Then ${F.rows.slice(1).map(r => esc(r[0].toLowerCase())).join('; ')}`}), card({name: 'Later tests inside the range', value: show(+F.rows[0][5].toFixed(0)), unit: '%', foot: 'Should be near 95. The model had not seen these tests'}));
@@ -562,6 +609,15 @@ function workflowControls() {
       <button class="go" data-wf="freeze">${planPreview.inputs?'Approve reviewed workflow':'Freeze workflow'}</button>`:''}</div>`;
 }
 hear('input', e=>{
+  if(e.target.closest('#plan,#hunt,#sweep') && planned) {
+    document.querySelector('[data-keepplan]')?.remove();
+    if(!$('scenario-change')){
+      const note=document.createElement('p');
+      note.id='scenario-change'; note.setAttribute('role','status');
+      note.textContent='Inputs changed. The displayed scenario uses the previous request. Preview again before saving changes.';
+      $('say').prepend(note);
+    }
+  }
   if(e.target.closest('#register')) designDraft=read($('register').querySelector('[data-group]'));
   if(e.target.matches('[data-method-search]')) {
     const box=e.target.closest('details'), query=e.target.value.toLowerCase().trim();
@@ -728,8 +784,8 @@ function studyLab(simulation) {
     ${V?`<label>Study data<select data-open>${pick(revisions(),digest)}</select></label>`:''}
     <div class="row"><button class="quiet" data-go="models">Fit or inspect a model</button>
     ${DATA?`<button class="quiet" data-go="${simulation?'sim':'plan'}">Squad study</button>`:''}</div>
-    <div class="shelf">${Object.entries(START.models).map(([title,revs])=>`<button data-model="${revs[0].digest}">${esc(title)}<small>Open model and check eligibility for projection · ${revs[0].digest.slice(0,12)}</small></button>`).join('')}</div>`,
-    panel:studyTasks(groups)};
+    <div class="shelf">${Object.entries(START.models).map(([title,revs])=>`<button data-mode="${simulation?'search':'project'}" data-model="${revs[0].digest}">${esc(title)}<small>Open model and check eligibility for projection · ${revs[0].digest.slice(0,12)}</small></button>`).join('')}</div>`,
+    panel:studyTasks(groups)+`<details><summary>Saved comparisons and searches</summary><div class="shelf">${START.plans.map(x=>`<button data-plan="${x.digest}" data-kind="${x.kind}">${esc(x.name)}<small>${when(x.at)} · ${x.digest.slice(0,12)}</small></button>`).join('')||'<p>No saved scenarios.</p>'}</div></details>`};
 }
 const freshDesign=()=>({seed:crypto.getRandomValues(new Uint32Array(1))[0] >>> 1});
 let designDraft=freshDesign(), designCheck=null;
@@ -830,7 +886,7 @@ const SCREENS = {
       say: `${list}${!told && !p && mainEffect(b) ? `<div class="num">${mainEffect(b)[1] > 0 ? '+' : ''}${brief(mainEffect(b)[1])}<small>${esc(b.unit || '')}</small></div><p class="lead">for 10% more ${esc(b.exposures[0])}, kept up</p>` : ''}${headline(r.reading)}${!told && !p && why.length ? `<p><b>Not current.</b> ${why.map(w => esc(w.text)).join(' ')}</p>${why.some(w => w.reason !== 'revision') ? `<button class="quiet" data-refit${busy ? ' disabled' : ''}>Fit again with what is new</button>` : ''}` : ''}${p && !told ? `<div class="cards">${differences(p)}</div>` : ''}<ul>${r.cautions.map(c => `<li>${esc(c)}</li>`).join('')}</ul>
         <div class="row">${told || p ? '<button class="quiet" data-findings>What the model found</button>' : ''}${old && !told ? `<button class="quiet" data-changed="${old.digest}">What changed since the one before</button>` : ''}<button class="quiet" data-new>New model</button></div>
         ${revs.length > 1 ? `<details><summary>${many(revs.length, 'revision')}</summary><div class="shelf">${revs.map(x => `<button data-model="${x.digest}">${x.digest.slice(0, 8)}${x.digest === model.digest ? ', shown' : ''}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : ''}${START.plans.length ? `<details><summary>${many(START.plans.length, 'saved plan')}</summary><div class="shelf">${START.plans.map(x => `<button data-plan="${x.digest}" data-kind="${x.kind}">${esc(x.name)}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : ''}`,
-      panel: studyTasks() + (b.exposures.length ? `<form id="${hunt ? 'hunt' : 'plan'}"><div class="row"><button type="button" class="quiet" data-hunt="" aria-pressed="${!hunt}">Compare plans</button><button type="button" class="quiet" data-hunt="1" aria-pressed="${hunt}">Find a plan</button></div>${less(`In percent of what each person usually does. Recorded: ${Object.entries(b.support).map(([k, s]) => `${b.exposures[k]} ${s[0].toFixed(0)} to ${s[1].toFixed(0)}%`).join(', ')}.`)}${hunt ? group(START.search, START.search, p?.plan ? p.request : draft || {}, ['model', 'seed']) : group(START.project, START.project, p && !p.plan ? p.request : draft ? draft : {days: 28, plans: [{name: 'As usual', phases: [{days: 28, percent: 100}]}, {name: 'A fifth more', phases: [{days: 28, percent: 120}]}]}, ['model', 'seed'])}<button class="go"${busy ? ' disabled' : ''}>${hunt ? 'Find' : 'Compare'}</button></form>` : less('This model has no exposure, so there is nothing to plan with.')) + `<div class="rule">${p ? p.digest ? less(`Saved as ${p.digest.slice(0, 12)}.`) : '<button class="quiet" data-keepplan>Save this plan</button>' : ''}</div>${exits(p?.digest || model.digest, [['.zip', 'Complete record']])}`}; },
+      panel: modelEvidence(b,model.digest) + scenarioContext(p) + sweepPanel(b) + (b.exposures.length && b.usable !== false ? `<form id="${hunt ? 'hunt' : 'plan'}"><div class="row"><button type="button" class="quiet" data-hunt="" aria-pressed="${!hunt}">Compare plans</button><button type="button" class="quiet" data-hunt="1" aria-pressed="${hunt}">Find a plan</button></div>${less(`In percent of what each person usually does. Recorded: ${Object.entries(b.support).map(([k, s]) => `${esc(b.exposures[k])} ${s[0].toFixed(0)} to ${s[1].toFixed(0)}%`).join(', ')}.`)}${hunt ? group(START.search, START.search, p?.plan ? p.request : draft || {}, ['model', 'seed']) : group(START.project, START.project, p && !p.plan ? p.request : draft ? draft : {days: 28, plans: [{name: 'As usual', phases: [{days: 28, percent: 100}]}, {name: 'A fifth more', phases: [{days: 28, percent: 120}]}]}, ['model', 'seed'])}<button class="go"${busy ? ' disabled' : ''}>${hunt ? 'Find' : 'Compare'}</button></form>` : less(b.exposures.length?'Plans unavailable for this model.':'This model has no exposure, so there is nothing to plan with.')) + studyTasks() + `<div class="rule">${p ? p.digest ? less(`Saved as ${p.digest.slice(0, 12)}.`) : '<button class="quiet" data-keepplan>Save this plan</button>' : ''}</div>${exits(p?.digest || model.digest, [['.zip', 'Complete record']])}`}; },
   trials() { const list = START.experiments, shelf = (t, items, key) => items.length ? `<details><summary>${t}</summary><div class="shelf">${items.map(x => `<button data-${key}="${x.digest}">${esc(x.name)}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : '', shelves = shelf(many(list.length, 'registered experiment'), list, 'trial') + shelf(many(START.outcomes.length, 'result'), START.outcomes, 'found');
     if (!trial) return {say: `<h1 class="big">Does it work?</h1><p>Write it down first: who, what, how often, and which difference matters. Chance then decides who gets what and when. Use a fresh random seed, under more choices, for an independent allocation. Keep assignments concealed. An effect requires adherence and valid design assumptions.</p>${shelves}`, panel: registrationPanel()};
     const q = trial.request, r = found || trial, u = esc(q.unit || ''), c = trial.tables[1].rows;
@@ -1042,7 +1098,7 @@ hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt 
   else if (d.rev) work(() => open(d.rev, true)); else if ('restore' in d) work(async () => { await post({do: 'ask', keep: true, capability: 'restore_sheet', request: {sheet: digest, name}}); await reload(); }); else if ('cancel' in d) { file = null; draw(); }
   else if (d.result) work(() => reopen(d.result)); else if ('keep' in d) work(async () => { answer = await post({do: 'ask', keep: true, capability: 'analyse', request: answer.request, preview: answer.preview}); await reload(); tell('Saved with the sheet revision it came from.'); });
   else if ('less' in d) { const i = b.parentElement; if (i.parentElement.children.length > +i.parentElement.dataset.least) i.remove(); else tell('One has to stay.'); }
-  else if (d.model) { at='models'; work(() => show_model(d.model)); } else if ('new' in d) { making = {name}; other = null; draw(); } else if ('findings' in d) { planned = told = null; draw(); } else if (d.changed) work(async () => { told = await post({do: 'ask', capability: 'compare_models', request: {older: d.changed, newer: model.digest}}); });
+  else if (d.model) { at='models'; work(async()=>{ await show_model(d.model); hunt=d.mode==='search'; }); } else if ('new' in d) { making = {name}; other = null; draw(); } else if ('findings' in d) { planned = told = null; draw(); } else if (d.changed) work(async () => { told = await post({do: 'ask', capability: 'compare_models', request: {older: d.changed, newer: model.digest}}); });
   else if ('refit' in d) work(() => { const now = x => x && Object.values(START.sheets).find(r => r.some(q => q.digest === x))?.[0].digest || x, q = model.body.request; return fit({...q, sheet: now(q.sheet), exposure_sheet: now(q.exposure_sheet)}); });
   else if (d.trial) work(async () => { trial = await post({do: 'result', kind: 'register_experiment', digest: d.trial}); found = null; }); else if ('untrial' in d) { designCheck=null; designDraft=freshDesign(); trial = found = making = null; draw(); } else if (d.found) work(async () => { found = await post({do: 'result', kind: 'analyse_experiment', digest: d.found}); trial = await post({do: 'result', kind: 'register_experiment', digest: found.experiment}); });
   else if (d.paper) work(async () => { await showPaper(await post({do: 'result', kind: 'write_brief', digest: d.paper})); }); else if ('unpaper' in d) { paper = null; draw(); }
@@ -1075,7 +1131,7 @@ hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt 
   else if ('stopReview' in d) post({do: 'cancel_review'}).catch(e => tell(e.message));
   else if ('review' in d) work(async () => { const a = asked, r = a.request; if (a.sheet && a.sheet !== digest) await open(a.sheet);
     if (a.screen === 'briefs') paper = null; else if (a.screen === 'stats') { method = r.method; given = {...r}; delete given.method; answer = null; } else if (a.screen === 'trials') {trial=found=making=designCheck=null; designDraft={...freshDesign(),...r};} else if (a.screen === 'models') { if (r.model) { await show_model(r.model); hunt = a.capability === 'search_plans'; draft = r; } else making = {name, ...r}; } at = a.screen; });
-  else if ('hunt' in d) { hunt = !!d.hunt; draw(); } else if (d.plan) work(async () => { const o = await post({do: 'result', kind: d.kind, digest: d.plan}); hunt = !!o.plan; if (model?.digest !== o.model) await show_model(o.model); planned = o; told = null; }); else if ('keepplan' in d) work(async () => { planned = await post({do: 'ask', keep: true, capability: planned.plan ? 'search_plans' : 'project_model', request: planned.request, preview: planned.preview}); await reload(); tell('Saved with the model it came from.'); });
+  else if ('hunt' in d) { hunt = !!d.hunt; draw(); } else if (d.plan) work(async () => { at='models'; const o = await post({do: 'result', kind: d.kind, digest: d.plan}); hunt = !!o.plan; if (model?.digest !== o.model) await show_model(o.model); planned = o; told = null; }); else if ('keepplan' in d) work(async () => { planned = await post({do: 'ask', keep: true, capability: planned.plan ? 'search_plans' : 'project_model', request: planned.request, preview: planned.preview}); await reload(); tell('Saved with the model it came from.'); });
   else if (d.export) work(async () => { const o = await post({do: 'export', digest: d.digest, kind: d.export}); tell(`${o.already ? 'Already there' : 'Written'}: ${o.path}`); }, true); });
 const askQuestion = (q, selected) => work(async () => {
   if (/^(?:open |explore )?(?:synthetic )?(?:pulse study|digital twin|twin study)$/i.test(q.trim())) {
@@ -1109,6 +1165,14 @@ hear('submit', e => { e.preventDefault(); const t = e.target; if (t.id === 'ask'
   }
   else if (t.id === 'judge') { const request = {experiment: trial.digest, sheet: digest, ...read(t.querySelector('[data-group]'))}; work(async () => { found = await post({do: 'ask', keep: true, capability: 'analyse_experiment', request}); await reload(); }); }
   else if (t.id === 'fit') { making = read(t.querySelector('[data-group]')); work(() => fit({sheet: digest, ...making})); }
+  else if (t.id === 'sweep') {
+    const form=new FormData(t);
+    work(async()=>{
+      const request=sweepRequest(form,model);
+      const result=await post({do:'ask',capability:'project_model',request});
+      if(result.model===model.digest) { hunt=false; told=draft=null; planned=result; }
+    });
+  }
   else if (t.id === 'plan' || t.id === 'hunt') { const capability = t.id === 'hunt' ? 'search_plans' : 'project_model'; const request = {model: model.digest, ...read(t.querySelector('[data-group]'))}; work(async () => { told = null; planned = await post({do: 'ask', capability, request}); }); }
   else if (t.id === 'waveform') work(()=>inspectTrial(t.elements.trial.value,0));
   else if (t.id === 'force-review' || t.id === 'force-save') work(()=>forceSubmit(t));

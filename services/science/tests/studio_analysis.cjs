@@ -228,3 +228,18 @@ test('Numeric rows alone cannot authorize validation claims',()=>{
     assert.equal(observed({method,tables,diagnostics:{schema:'validation-summary/1',method:'other'}}),'');
   }
 });
+
+test('Exposure sweeps share a horizon and untouched baseline and never enable extrapolation',()=>{
+  const request=vm.runInNewContext(source.slice(source.indexOf('function sweepRequest'),source.indexOf('function scenarioContext'))+'\nsweepRequest');
+  const model={digest:'revision',body:{exposures:['cycling','running']}};
+  const form=new URLSearchParams({variable:'cycling',days:'12',levels:'85, 115',person:'R7'});
+  const result=request(form,model);
+  assert.equal(result.model,'revision');
+  assert.equal(result.who[0],'R7');
+  assert.equal(result.accept_exploratory,false);
+  assert.equal(result.plans.map(p=>p.phases[0].percent).join(','),'100,85,115');
+  assert.ok(result.plans.every(p=>p.phases[0].days===12 && p.phases[0].only==='cycling'));
+  for(const invalid of ['','100','100,90','1,,2','-1','301','2,2','1,2,3,4,5,6']){
+    form.set('levels',invalid); assert.throws(()=>request(form,model));
+  }
+});
