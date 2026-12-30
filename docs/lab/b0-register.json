@@ -1,0 +1,3800 @@
+{
+  "version": 1,
+  "source": "2c5110077e75ba3194fa0b4936799c338562ea81",
+  "history": "f81f855a7490257a47dc35b85bb2d4c0d42e6223",
+  "authority": "RES-1103",
+  "interpretation": {
+    "issues": "Historical references from docs/lab/acceptance-matrix.md. Status and updated reflect the Linear snapshot. Lines are 1-based nonblank source anchors in Linear fetch text, excluding dividers. A line can contain several requirements. All require individual disposition before acceptance.",
+    "methods": "Lab analyse.RUN. Schema is the discriminator line in the provider module under services/science/dynamis_science/lab. Roles are necessary checks from studio/research.py. Full eligibility, units, assumptions and diagnostics require provider review.",
+    "variants": "Synthetic installed variants from services/science/scripts/verify_installed_studio.py qualify_variants in source order. Coverage beyond these options remains open.",
+    "operations": "Lab CAPABILITIES in lab.py. Issue denotes relevant review scope. Request types define input contracts. All interfaces require applicable refusal, identity, revision, preview, publication, export and replay checks.",
+    "interactions": "RES-1000. First 166 from docs/lab/studio-parity.tsv. Remaining rows list assert and expected exception lines from history under services/science/tests. No retirement or installed parity inferred.",
+    "admission": "No current-source qualification or human approval. No athlete-level inference. Retain original failed arms and thresholds even after requalification."
+  },
+  "issues": [
+    {
+      "id": "RES-966",
+      "prs": [
+        12
+      ],
+      "scope": "M0 architecture gate",
+      "files": "lab/engines.py, lab/store.py, data_root.py",
+      "checks": "lab_engines, lab_workspace, storage_isolation",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent architecture review",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:57:54.193Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1026",
+      "prs": [
+        13
+      ],
+      "scope": "Below-usual probability",
+      "files": "lab/squad.py BELOW_WITHDRAWN, lab/lab.py withdrawn_from",
+      "checks": "lab_squad (refusal, old record, export, replay), lab_studio (see parity register for UI gaps), qualify_below.py",
+      "historicalClaim": "Withdrawn",
+      "historicalGap": "None. It stays withdrawn; no repair met the preset standard",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:57:55.898Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "withdrawn"
+    },
+    {
+      "id": "RES-1032",
+      "prs": [
+        13
+      ],
+      "scope": "Capability registry and workers",
+      "files": "lab/lab.py, lab/methods.py, lab/engines.py",
+      "checks": "lab_engines (cancel, time limit, memory limit, crash, wrong or missing output, malformed job)",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent review",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:57:57.542Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1033",
+      "prs": [
+        13
+      ],
+      "scope": "One engine for preview and saved result",
+      "files": "lab/lab.py, lab/extensions.py, studio/research.js",
+      "checks": "extension_routes, lab_studio, studio_study, studio_fallback.cjs",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent review",
+      "status": "In Progress",
+      "updated": "2026-12-30T20:13:59.887Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1034",
+      "prs": [
+        13
+      ],
+      "scope": "Julia and R workers on Windows",
+      "files": "lab/engines.py, lab/workers/",
+      "checks": "lab_engines; qualification-workers.json",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "A disconnected clean PC",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:58:00.948Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-968",
+      "prs": [
+        14
+      ],
+      "scope": "Data admission gate",
+      "files": "admission.py, importer.py, lab/sheets.py",
+      "checks": "admission, import_review, importer, real_admission, lab_sheets",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent replay by a person",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:58:02.608Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-969",
+      "prs": [
+        14
+      ],
+      "scope": "Statistical workbench gate",
+      "files": "lab/analyse.py, lab/advanced.py, lab/general.py, lab/estimation.py",
+      "checks": "lab_analyse, advanced_sheet, general_inference, method_catalogue, gaps",
+      "historicalClaim": "Built, restricted",
+      "historicalGap": "Reviewer; panel and joint restrictions below",
+      "status": "In Progress",
+      "updated": "2026-12-30T01:42:04.310Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-981",
+      "prs": [
+        14
+      ],
+      "scope": "Admission and revisions",
+      "files": "admission.py, dataworkspace.py",
+      "checks": "admission, data_workspace, persistent_workspace",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent review",
+      "status": "In Progress",
+      "updated": "2026-12-30T20:25:05.482Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-982",
+      "prs": [
+        14
+      ],
+      "scope": "Protocol, device and timing metadata",
+      "files": "measurement_trust.py, lab/observations.py",
+      "checks": "measurement_trust, lab_alignment, multimodal",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent review",
+      "status": "In Progress",
+      "updated": "2026-12-30T15:07:12.746Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-983",
+      "prs": [
+        14
+      ],
+      "scope": "Reliability and meaningful change",
+      "files": "measurement_trust.py, lab/analyse.py, lab/multimodal.py device_drift",
+      "checks": "measurement_trust, advanced_sheet, measurement_value, multimodal",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Real repeat-test data with known protocol",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:58:09.693Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-984",
+      "prs": [
+        14
+      ],
+      "scope": "Group and individual comparison",
+      "files": "lab/analyse.py, lab/general.py",
+      "checks": "lab_analyse, sheet_evidence, general_inference",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent review",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:58:10.745Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-985",
+      "prs": [
+        14
+      ],
+      "scope": "Methods in the Studio",
+      "files": "lab/analyse.py, lab/extensions.py, studio/research.js",
+      "checks": "lab_analyse, lab_studio, extension_routes",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent review",
+      "status": "In Progress",
+      "updated": "2026-12-30T15:07:20.518Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1037",
+      "prs": [
+        14
+      ],
+      "scope": "Data sheets and SQL",
+      "files": "lab/sheets.py, lab/data.py",
+      "checks": "lab_sheets, data_workspace, sqlite_recovery",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent review",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:58:13.887Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-619",
+      "prs": [
+        14
+      ],
+      "scope": "Independent method audit",
+      "files": "method_catalogue.py, lab/methods.py, packages/dynamis-stats",
+      "checks": "method_catalogue; numerical references of the package",
+      "historicalClaim": "Waits for people or data",
+      "historicalGap": "An independent human statistician",
+      "status": "In Review",
+      "updated": "2026-12-29T23:58:15.722Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11
+      ],
+      "admission": "external"
+    },
+    {
+      "id": "RES-722",
+      "prs": [
+        14
+      ],
+      "scope": "Source and identity reconciliation",
+      "files": "reconciliation.py",
+      "checks": "reconciliation, reconciliation_baseline",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent review",
+      "status": "In Review",
+      "updated": "2026-12-29T23:58:17.337Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1070",
+      "prs": [
+        14,
+        20
+      ],
+      "scope": "Shared statistics package in the workbench",
+      "files": "lab/advanced.py, lab/analyse.py",
+      "checks": "sheet_evidence, advanced_sheet, extension_routes",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent review",
+      "status": "In Progress",
+      "updated": "2026-12-30T04:41:40.480Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11,
+        15,
+        17,
+        19,
+        21,
+        23,
+        25,
+        27
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-970",
+      "prs": [
+        15
+      ],
+      "scope": "Forecast gate",
+      "files": "lab/model*.py, lab/pool.py, lab/joint.py",
+      "checks": "lab_model, lab_models, lab_joint; qualification-models.json",
+      "historicalClaim": "Built, restricted",
+      "historicalGap": "Real chronological data; panel limits below",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:58:21.163Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-971",
+      "prs": [
+        15
+      ],
+      "scope": "Revisioned twins gate",
+      "files": "lab/lab.py calibrate, compare_models",
+      "checks": "lab_model_history, cohort_forecast, lab_workspace",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent review",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:58:22.664Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-974",
+      "prs": [
+        15
+      ],
+      "scope": "Domain modules gate",
+      "files": "lab/domains.py, lab/mechanics.py, lab/sport.py",
+      "checks": "lab_domains, lab_growth, gaps",
+      "historicalClaim": "Built, tested on synthetic truth",
+      "historicalGap": "Outside validation of each domain. Not built: heart-rate variability in the frequency domain, recovery speed fitted to a person",
+      "status": "In Progress",
+      "updated": "2026-12-30T15:07:18.922Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-978",
+      "prs": [
+        15
+      ],
+      "scope": "Individual response model",
+      "files": "lab/response.py",
+      "checks": "lab_model; qualification.json",
+      "historicalClaim": "Built, tested on synthetic truth",
+      "historicalGap": "Real chronological data",
+      "status": "In Review",
+      "updated": "2026-12-29T23:58:25.857Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-979",
+      "prs": [
+        15
+      ],
+      "scope": "Cohort response model",
+      "files": "lab/pool.py, lab/models.py, lab/slopes.py",
+      "checks": "lab_pool, lab_models, random_slopes",
+      "historicalClaim": "Built, restricted",
+      "historicalGap": "Real data; panel limits below",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:58:27.635Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-986",
+      "prs": [
+        15
+      ],
+      "scope": "Forecast check on real data",
+      "files": "realanalysis.py, lab/models.py",
+      "checks": "real_admission; tests on the owner's private snapshots",
+      "historicalClaim": "Waits for people or data",
+      "historicalGap": "A rights-cleared frozen cohort with later outcomes",
+      "status": "Todo",
+      "updated": "2026-12-30T15:07:15.479Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "external"
+    },
+    {
+      "id": "RES-987",
+      "prs": [
+        15
+      ],
+      "scope": "Exposure and recovery dynamics",
+      "files": "lab/response.py, lab/saturation.py, lab/learned.py",
+      "checks": "cohort_forecast, saturation, learned_twin",
+      "historicalClaim": "Built, restricted",
+      "historicalGap": "Real data; saturation and hidden-tiredness limits",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:58:30.944Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-988",
+      "prs": [
+        15
+      ],
+      "scope": "Interruption and return scenarios",
+      "files": "lab/comeback.py, lab/availability.py",
+      "checks": "lab_model_history, lab_squad, squad_rules",
+      "historicalClaim": "Built, tested on synthetic truth",
+      "historicalGap": "Real return data. It is never a clearance",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:58:32.556Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-989",
+      "prs": [
+        15
+      ],
+      "scope": "Several outcomes and groups",
+      "files": "lab/joint.py",
+      "checks": "lab_joint; qualification-joint.json",
+      "historicalClaim": "Built, restricted",
+      "historicalGap": "Joint limits below",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:58:34.697Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-990",
+      "prs": [
+        15
+      ],
+      "scope": "Twin history and replay",
+      "files": "lab/lab.py replay, lab/store.py",
+      "checks": "lab_model_history, lab_workspace, table_ports",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent review",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:58:36.019Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-996",
+      "prs": [
+        15
+      ],
+      "scope": "Curves and body mass",
+      "files": "traces.py, lab/multimodal.py registered_curves, lab/analyse.py",
+      "checks": "traces, trace_projection, decimation, multimodal",
+      "historicalClaim": "Built, tested on synthetic truth",
+      "historicalGap": "Independent waveform reference data",
+      "status": "Todo",
+      "updated": "2026-12-30T15:07:12.234Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11,
+        13,
+        17,
+        19
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1003",
+      "prs": [
+        15
+      ],
+      "scope": "Endurance capacity",
+      "files": "lab/analyse.py capacity, lab/sport.py work_balance",
+      "checks": "lab_analyse; capacity-protocol.md, gaps; gaps-protocol.md",
+      "historicalClaim": "Built, tested on synthetic truth",
+      "historicalGap": "Measured duration trials; day-to-day repeatability",
+      "status": "Todo",
+      "updated": "2026-12-30T18:05:24.537Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11,
+        13,
+        17,
+        19
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1038",
+      "prs": [
+        15
+      ],
+      "scope": "Model Lab",
+      "files": "lab/models.py, lab/lab.py",
+      "checks": "lab_models, lab_model_history, research_workflow",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent review",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:58:41.754Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1039",
+      "prs": [
+        15
+      ],
+      "scope": "Mobility and cardiorespiratory models",
+      "files": "lab/domains.py, lab/analyse.py, lab/sport.py",
+      "checks": "lab_domains, gaps",
+      "historicalClaim": "Built, tested on synthetic truth",
+      "historicalGap": "Real data of each kind",
+      "status": "In Progress",
+      "updated": "2026-12-30T18:02:47.057Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-972",
+      "prs": [
+        16
+      ],
+      "scope": "Scenario gate",
+      "files": "lab/search.py, lab/simulate.py, lab/planning.py",
+      "checks": "lab_search, planning, lab_workspace",
+      "historicalClaim": "Built, restricted",
+      "historicalGap": "Reviewer; search limits below",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:58:51.544Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-973",
+      "prs": [
+        16
+      ],
+      "scope": "Experiment gate",
+      "files": "experiments.py, lab/experiment.py",
+      "checks": "experiments, experiment_analysis, lab_experiment",
+      "historicalClaim": "Built, tested on synthetic truth",
+      "historicalGap": "A real registered experiment",
+      "status": "In Progress",
+      "updated": "2026-12-30T18:34:41.772Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-992",
+      "prs": [
+        16
+      ],
+      "scope": "Sweeps and sensitivity",
+      "files": "lab/simulate.py, lab/planning.py input_shares",
+      "checks": "lab_search, planning",
+      "historicalClaim": "Built, tested on synthetic truth",
+      "historicalGap": "Independent review",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:58:54.694Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-993",
+      "prs": [
+        16
+      ],
+      "scope": "Selection and robust choice",
+      "files": "lab/search.py, lab/planning.py timetable",
+      "checks": "lab_search, planning; qualification-search.json",
+      "historicalClaim": "Built, restricted",
+      "historicalGap": "Search limits below",
+      "status": "In Progress",
+      "updated": "2026-12-30T15:07:16.224Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-994",
+      "prs": [
+        16
+      ],
+      "scope": "Registered and N-of-1 experiments",
+      "files": "lab/experiment.py, lab/sequential.py, randomized_onset.py",
+      "checks": "lab_experiment, experiment_series, randomized_onset, sequential",
+      "historicalClaim": "Built, restricted",
+      "historicalGap": "Few persons per block: ranges are too wide",
+      "status": "In Progress",
+      "updated": "2026-12-30T19:51:46.171Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-995",
+      "prs": [
+        16
+      ],
+      "scope": "Evidence and value of information",
+      "files": "lab/brief.py, lab/planning.py information_value",
+      "checks": "lab_brief, experiment_reports, measurement_value, planning",
+      "historicalClaim": "Built, tested on synthetic truth",
+      "historicalGap": "Independent review",
+      "status": "In Progress",
+      "updated": "2026-12-30T20:25:08.168Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1036",
+      "prs": [
+        16
+      ],
+      "scope": "Simulation and robust optimization",
+      "files": "lab/simulate.py, lab/planning.py",
+      "checks": "lab_search, planning (against all 4096 plans)",
+      "historicalClaim": "Built, tested on synthetic truth",
+      "historicalGap": "Independent review",
+      "status": "In Progress",
+      "updated": "2026-12-30T15:07:16.639Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-975",
+      "prs": [
+        17
+      ],
+      "scope": "Agent workbench gate",
+      "files": "lab/question.py, lab/lab.py review_workflow",
+      "checks": "lab_question, research_workflow, result_ports",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent review",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:59:06.738Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-976",
+      "prs": [
+        17
+      ],
+      "scope": "Studio gate",
+      "files": "lab/studio/",
+      "checks": "lab_studio, studio_study, studio_analysis.cjs, studio_fallback.cjs",
+      "historicalClaim": "Waits for the owner",
+      "historicalGap": "Owner's look at the design and a physical display",
+      "status": "In Progress",
+      "updated": "2026-12-30T17:31:00.915Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-997",
+      "prs": [
+        17
+      ],
+      "scope": "Agent request checks",
+      "files": "lab/question.py",
+      "checks": "lab_question (correct, ambiguous, refused, hostile and foreign requests)",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "A held-out request set written by somebody else",
+      "status": "In Progress",
+      "updated": "2026-12-30T20:14:02.805Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-999",
+      "prs": [
+        17
+      ],
+      "scope": "Owner and practitioner walkthrough",
+      "files": "installed Studio",
+      "checks": "none can replace it",
+      "historicalClaim": "Waits for the owner",
+      "historicalGap": "The walkthrough itself",
+      "status": "Todo",
+      "updated": "2026-12-30T15:07:25.424Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11
+      ],
+      "admission": "external"
+    },
+    {
+      "id": "RES-1024",
+      "prs": [
+        17
+      ],
+      "scope": "One scientific Studio",
+      "files": "lab/studio/",
+      "checks": "lab_studio, studio_study, studio_entry",
+      "historicalClaim": "Built and tested: the owner agreed and the old desktop is removed",
+      "historicalGap": "Owner accepts the finished Studio",
+      "status": "In Progress",
+      "updated": "2026-12-30T17:50:01.876Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11,
+        15,
+        17
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1035",
+      "prs": [
+        17
+      ],
+      "scope": "Agent execution and evidence",
+      "files": "lab/question.py, lab/lab.py",
+      "checks": "lab_question, research_workflow, studio_study",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent review",
+      "status": "In Progress",
+      "updated": "2026-12-30T18:34:42.379Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-587",
+      "prs": [
+        18
+      ],
+      "scope": "Real data and qualification",
+      "files": "admission.py, ingest_real.py, realanalysis.py",
+      "checks": "real_admission, service (see parity register for historical tests)",
+      "historicalClaim": "Waits for people or data",
+      "historicalGap": "Rights-cleared longitudinal data and a reviewer",
+      "status": "In Progress",
+      "updated": "2026-12-30T08:05:40.583Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11
+      ],
+      "admission": "external"
+    },
+    {
+      "id": "RES-589",
+      "prs": [
+        18
+      ],
+      "scope": "Local security and recovery",
+      "files": "data_root.py, storage_isolation, lab/engines.py",
+      "checks": "storage_isolation, storage_isolation_probe, sqlite_recovery, lab_engines",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent security review",
+      "status": "In Progress",
+      "updated": "2026-12-29T23:59:15.856Z",
+      "lines": [
+        1,
+        3
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-977",
+      "prs": [
+        18
+      ],
+      "scope": "Owner acceptance",
+      "files": "all",
+      "checks": "none can replace it",
+      "historicalClaim": "Waits for the owner",
+      "historicalGap": "Owner only",
+      "status": "Backlog",
+      "updated": "2026-12-30T23:15:46.840Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11,
+        13,
+        17,
+        19,
+        23,
+        25,
+        27,
+        29
+      ],
+      "admission": "external"
+    },
+    {
+      "id": "RES-1000",
+      "prs": [
+        18
+      ],
+      "scope": "Earlier work and records preserved",
+      "files": "lab/lab.py replay, lab/studio/archive.py",
+      "checks": "persistent_workspace, sqlite_recovery, lab_model_history, integrity_636, randomized_onset, studio_parity",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Rehearsal on a copy of the owner's workspace, if wanted",
+      "status": "In Progress",
+      "updated": "2026-12-30T21:03:37.052Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11,
+        15,
+        17
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1001",
+      "prs": [
+        18
+      ],
+      "scope": "Installed Windows app",
+      "files": "scripts/build_windows.ps1, scripts/rehearse_candidate.ps1",
+      "checks": "installer rehearsal under a test identity",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "A clean disconnected PC with an earlier version",
+      "status": "In Progress",
+      "updated": "2026-12-30T15:07:24.854Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1074",
+      "prs": [
+        18
+      ],
+      "scope": "V1 closeout",
+      "files": "PRs 12 to 18",
+      "checks": "hosted regression of each head",
+      "historicalClaim": "Waits for the owner",
+      "historicalGap": "Review and merge permission",
+      "status": "In Progress",
+      "updated": "2026-12-30T23:15:46.840Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11,
+        13,
+        17,
+        19,
+        23,
+        25,
+        27,
+        29,
+        31,
+        33,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        44,
+        46,
+        47,
+        48,
+        49,
+        50,
+        52,
+        54
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1076",
+      "prs": [
+        20
+      ],
+      "scope": "Method foundation",
+      "files": "packages/dynamis-stats, lab/general.py, lab/advanced.py, lab/estimation.py",
+      "checks": "general_inference, advanced_sheet; general-protocol.md, gaps; gaps-protocol.md",
+      "historicalClaim": "Built, tested on synthetic truth",
+      "historicalGap": "Independent review",
+      "status": "In Progress",
+      "updated": "2026-12-30T23:15:46.840Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11,
+        13,
+        17,
+        19,
+        23,
+        25,
+        27,
+        29,
+        30,
+        31,
+        32,
+        34,
+        36,
+        37,
+        38,
+        39,
+        41,
+        43,
+        45
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1077",
+      "prs": [
+        21
+      ],
+      "scope": "Longitudinal, Bayesian and causal inference",
+      "files": "lab/inference.py, lab/experiment.py, lab/slopes.py, lab/sequential.py, lab/estimation.py",
+      "checks": "advanced_inference, random_slopes, sequential; inference-protocol.md, gaps; gaps-protocol.md",
+      "historicalClaim": "Built, restricted",
+      "historicalGap": "General samplers (HMC) need a new runtime; reviewer. Not built: a general Bayesian model builder, splines with several persons and terms, more than one change point",
+      "status": "In Progress",
+      "updated": "2026-12-30T20:35:08.610Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11,
+        13,
+        17,
+        19,
+        21,
+        23,
+        24,
+        25,
+        26,
+        28,
+        30,
+        31,
+        32,
+        33,
+        35,
+        37,
+        39
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1078",
+      "prs": [
+        22
+      ],
+      "scope": "Several sensors and curves",
+      "files": "lab/multimodal.py, lab/observations.py, traces.py",
+      "checks": "multimodal, clock_drift, decimation, trace_projection; multimodal-protocol.md",
+      "historicalClaim": "Built, tested on synthetic truth",
+      "historicalGap": "Real synchronized recordings",
+      "status": "In Progress",
+      "updated": "2026-12-30T20:14:02.194Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11,
+        13,
+        17,
+        19,
+        21,
+        23,
+        24,
+        25,
+        26,
+        28,
+        30,
+        31,
+        32,
+        33,
+        35,
+        37,
+        39
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1079",
+      "prs": [
+        23
+      ],
+      "scope": "Dynamic twins",
+      "files": "lab/learned.py, lab/dynamic.py, lab/saturation.py",
+      "checks": "learned_twin, saturation, cohort_forecast; learned-protocol.md",
+      "historicalClaim": "Built, tested on synthetic truth",
+      "historicalGap": "Real athletes; no continuous-time or neural model. Not built: nonlinear filters",
+      "status": "In Progress",
+      "updated": "2026-12-30T19:04:22.185Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11,
+        13,
+        17,
+        19,
+        21,
+        23,
+        24,
+        25,
+        26,
+        28,
+        30,
+        31,
+        32,
+        33,
+        35,
+        37,
+        39
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1080",
+      "prs": [
+        24
+      ],
+      "scope": "Coupled scenarios",
+      "files": "lab/planning.py, lab/simulate.py",
+      "checks": "planning, measurement_value; planning-protocol.md",
+      "historicalClaim": "Built, tested on synthetic truth",
+      "historicalGap": "No mechanical solver is claimed; reviewer. Not built: a trained stand-in for a solver",
+      "status": "In Progress",
+      "updated": "2026-12-30T19:13:13.762Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11,
+        13,
+        17,
+        19,
+        21,
+        23,
+        24,
+        25,
+        26,
+        27,
+        29,
+        31,
+        32,
+        33,
+        34,
+        36,
+        38,
+        40
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1081",
+      "prs": [
+        25
+      ],
+      "scope": "Studio workflows",
+      "files": "lab/lab.py TableStep, studio/research.js",
+      "checks": "table_ports, extension_routes, result_ports, studio_analysis.cjs",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Independent usability check. A saved workflow is recalculated as a whole, not only the changed steps",
+      "status": "In Progress",
+      "updated": "2026-12-30T23:15:46.840Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11,
+        15,
+        17,
+        19,
+        23,
+        25,
+        27,
+        29,
+        30,
+        31,
+        32,
+        34,
+        36,
+        37,
+        38,
+        39,
+        41,
+        43,
+        45
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1082",
+      "prs": [
+        26
+      ],
+      "scope": "Integrated qualification",
+      "files": "scripts/, docs/lab/",
+      "checks": "this folder; hosted regression; installer rehearsal",
+      "historicalClaim": "Built and tested",
+      "historicalGap": "Clean PC, reviewers, owner. Hosted rehearsal checks installed payload and emits windows.cdx.json. Signing remains open",
+      "status": "In Progress",
+      "updated": "2026-12-30T23:15:46.840Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11,
+        13,
+        17,
+        19,
+        23,
+        25,
+        27,
+        29,
+        30,
+        31,
+        32,
+        33,
+        35,
+        37,
+        39,
+        41
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1075",
+      "prs": [
+        12,
+        13,
+        19,
+        14,
+        15,
+        16,
+        17,
+        18,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26
+      ],
+      "scope": "V2 coordination",
+      "files": "all of 20 to 26",
+      "checks": "this matrix",
+      "historicalClaim": "Waits for the owner",
+      "historicalGap": "Follows the issues above",
+      "status": "In Progress",
+      "updated": "2026-12-30T15:07:26.159Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11,
+        13,
+        17,
+        19,
+        23,
+        25,
+        27,
+        29,
+        31,
+        33,
+        35,
+        36,
+        37,
+        38,
+        39,
+        41,
+        43,
+        45,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        57,
+        59,
+        61
+      ],
+      "admission": "unverified"
+    },
+    {
+      "id": "RES-1083",
+      "prs": [
+        12,
+        13,
+        19,
+        14,
+        15,
+        16,
+        17,
+        18,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26
+      ],
+      "scope": "Campaign controller",
+      "files": "all",
+      "checks": "this matrix",
+      "historicalClaim": "Waits for the owner",
+      "historicalGap": "Stays open until the outside gates close",
+      "status": "In Progress",
+      "updated": "2026-12-30T23:15:46.840Z",
+      "lines": [
+        1,
+        3,
+        5,
+        9,
+        11,
+        15,
+        17,
+        21,
+        23,
+        25,
+        29,
+        31,
+        35,
+        37,
+        39,
+        41,
+        43,
+        44,
+        46,
+        48,
+        49,
+        50,
+        51,
+        52,
+        54,
+        56,
+        58,
+        60,
+        61,
+        62,
+        64
+      ],
+      "admission": "unverified"
+    }
+  ],
+  "operations": [
+    {
+      "id": "workflow",
+      "request": "Workflow",
+      "writes": true,
+      "issue": "RES-1081",
+      "admission": "unverified"
+    },
+    {
+      "id": "research",
+      "request": "Research",
+      "writes": true,
+      "issue": "RES-1081",
+      "admission": "unverified"
+    },
+    {
+      "id": "import_data",
+      "request": "ImportData",
+      "writes": true,
+      "issue": "RES-981",
+      "admission": "unverified"
+    },
+    {
+      "id": "check_data",
+      "request": "CheckData",
+      "writes": false,
+      "issue": "RES-981",
+      "admission": "unverified"
+    },
+    {
+      "id": "calibrate",
+      "request": "Calibrate",
+      "writes": true,
+      "issue": "RES-978",
+      "admission": "unverified"
+    },
+    {
+      "id": "pool",
+      "request": "Pool",
+      "writes": true,
+      "issue": "RES-979",
+      "admission": "unverified"
+    },
+    {
+      "id": "simulate",
+      "request": "Simulate",
+      "writes": true,
+      "issue": "RES-972",
+      "admission": "unverified"
+    },
+    {
+      "id": "sensitivity",
+      "request": "Sensitivity",
+      "writes": true,
+      "issue": "RES-992",
+      "admission": "unverified"
+    },
+    {
+      "id": "sweep",
+      "request": "Sweep",
+      "writes": true,
+      "issue": "RES-992",
+      "admission": "unverified"
+    },
+    {
+      "id": "stress",
+      "request": "Stress",
+      "writes": true,
+      "issue": "RES-993",
+      "admission": "unverified"
+    },
+    {
+      "id": "squad",
+      "request": "SquadSimulate",
+      "writes": true,
+      "issue": "RES-972",
+      "admission": "unverified"
+    },
+    {
+      "id": "rank",
+      "request": "Rank",
+      "writes": true,
+      "issue": "RES-993",
+      "admission": "unverified"
+    },
+    {
+      "id": "forecast",
+      "request": "Forecast",
+      "writes": true,
+      "issue": "RES-970",
+      "admission": "unverified"
+    },
+    {
+      "id": "squad_sweep",
+      "request": "SquadSweep",
+      "writes": true,
+      "issue": "RES-992",
+      "admission": "unverified"
+    },
+    {
+      "id": "session_value",
+      "request": "SessionValue",
+      "writes": true,
+      "issue": "RES-995",
+      "admission": "unverified"
+    },
+    {
+      "id": "load_check",
+      "request": "Loads",
+      "writes": true,
+      "issue": "RES-987",
+      "admission": "unverified"
+    },
+    {
+      "id": "after_match",
+      "request": "AfterMatch",
+      "writes": true,
+      "issue": "RES-988",
+      "admission": "unverified"
+    },
+    {
+      "id": "real_change",
+      "request": "RealChange",
+      "writes": true,
+      "issue": "RES-983",
+      "admission": "unverified"
+    },
+    {
+      "id": "programme",
+      "request": "Programme",
+      "writes": true,
+      "issue": "RES-987",
+      "admission": "unverified"
+    },
+    {
+      "id": "availability",
+      "request": "Availability",
+      "writes": true,
+      "issue": "RES-988",
+      "admission": "unverified"
+    },
+    {
+      "id": "return_plan",
+      "request": "Comeback",
+      "writes": true,
+      "issue": "RES-988",
+      "admission": "unverified"
+    },
+    {
+      "id": "replay",
+      "request": "Replay",
+      "writes": false,
+      "issue": "RES-990",
+      "admission": "unverified"
+    },
+    {
+      "id": "export",
+      "request": "Export",
+      "writes": true,
+      "issue": "RES-995",
+      "admission": "unverified"
+    },
+    {
+      "id": "read_file",
+      "request": "sheets.ReadFile",
+      "writes": false,
+      "issue": "RES-1037",
+      "admission": "unverified"
+    },
+    {
+      "id": "add_sheet",
+      "request": "sheets.AddSheet",
+      "writes": true,
+      "issue": "RES-1037",
+      "admission": "unverified"
+    },
+    {
+      "id": "view_sheet",
+      "request": "sheets.ViewSheet",
+      "writes": false,
+      "issue": "RES-1037",
+      "admission": "unverified"
+    },
+    {
+      "id": "change_sheet",
+      "request": "sheets.ChangeSheet",
+      "writes": true,
+      "issue": "RES-1037",
+      "admission": "unverified"
+    },
+    {
+      "id": "restore_sheet",
+      "request": "sheets.RestoreSheet",
+      "writes": true,
+      "issue": "RES-1037",
+      "admission": "unverified"
+    },
+    {
+      "id": "query_sheets",
+      "request": "sheets.QuerySheets",
+      "writes": false,
+      "issue": "RES-1037",
+      "admission": "unverified"
+    },
+    {
+      "id": "save_query",
+      "request": "sheets.SaveQuery",
+      "writes": true,
+      "issue": "RES-1037",
+      "admission": "unverified"
+    },
+    {
+      "id": "export_sheet",
+      "request": "sheets.ExportSheet",
+      "writes": true,
+      "issue": "RES-1037",
+      "admission": "unverified"
+    },
+    {
+      "id": "analyse",
+      "request": "analyse.Analyse",
+      "writes": true,
+      "issue": "RES-985",
+      "admission": "unverified"
+    },
+    {
+      "id": "fit_model",
+      "request": "models.FitModel",
+      "writes": true,
+      "issue": "RES-1038",
+      "admission": "unverified"
+    },
+    {
+      "id": "project_model",
+      "request": "models.ProjectModel",
+      "writes": true,
+      "issue": "RES-1038",
+      "admission": "unverified"
+    },
+    {
+      "id": "search_plans",
+      "request": "search.SearchPlans",
+      "writes": true,
+      "issue": "RES-993",
+      "admission": "unverified"
+    },
+    {
+      "id": "register_experiment",
+      "request": "experiment.RegisterExperiment",
+      "writes": true,
+      "issue": "RES-994",
+      "admission": "unverified"
+    },
+    {
+      "id": "analyse_experiment",
+      "request": "experiment.AnalyseExperiment",
+      "writes": true,
+      "issue": "RES-994",
+      "admission": "unverified"
+    },
+    {
+      "id": "compare_models",
+      "request": "models.CompareModels",
+      "writes": false,
+      "issue": "RES-1038",
+      "admission": "unverified"
+    },
+    {
+      "id": "check_model",
+      "request": "models.CheckModel",
+      "writes": false,
+      "issue": "RES-1038",
+      "admission": "unverified"
+    },
+    {
+      "id": "plan_question",
+      "request": "question.PlanQuestion",
+      "writes": false,
+      "issue": "RES-1035",
+      "admission": "unverified"
+    },
+    {
+      "id": "write_brief",
+      "request": "brief.WriteBrief",
+      "writes": true,
+      "issue": "RES-995",
+      "admission": "unverified"
+    }
+  ],
+  "methods": [
+    {
+      "id": "generalized",
+      "issue": "RES-969",
+      "provider": "general.generalized",
+      "schema": 18,
+      "request": "Generalized",
+      "intent": "Yes/no outcomes as odds ratios, or counts as rate ratios. Intervals treat the person as the independent unit, also when a person has several rows.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "repeated_conditions",
+      "issue": "RES-969",
+      "provider": "general.repeated_conditions",
+      "schema": 27,
+      "request": "RepeatedConditions",
+      "intent": "Difference between three or more conditions measured in the same persons, corrected for unequal spread of the differences (Greenhouse-Geisser).",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "resample",
+      "issue": "RES-969",
+      "provider": "general.resample",
+      "schema": 34,
+      "request": "Resample",
+      "intent": "Two groups of persons compared without assuming a normal shape: a studentized permutation test and a bootstrap-t interval.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "random_effects",
+      "issue": "RES-969",
+      "provider": "general.random_effects",
+      "schema": 43,
+      "request": "RandomEffects",
+      "intent": "Combine independent studies whose true effects differ. The spread between studies is estimated (Paule-Mandel) and carried into the interval (Hartung-Knapp).",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "interrupted",
+      "issue": "RES-1077",
+      "provider": "inference.interrupted",
+      "schema": 20,
+      "request": "Interrupted",
+      "intent": "One person or group followed over time: how far the level and the slope moved when something changed. Neighbouring values may resemble each other, and the uncertainty about how much is included.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "bayesian_persons",
+      "issue": "RES-1077",
+      "provider": "inference.bayesian_persons",
+      "schema": 28,
+      "request": "BayesianPersons",
+      "intent": "Everyone's own level in one Bayesian hierarchy with your priors, solved by numerical integration. Persons with few tests lean on the group.",
+      "requiredRoles": [
+        "subject"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "missing_outcomes",
+      "issue": "RES-1077",
+      "provider": "inference.missing_outcomes",
+      "schema": 42,
+      "request": "MissingOutcomes",
+      "intent": "Two groups with outcomes that went missing: multiple imputation, then how much worse the unseen values would have to be before the conclusion changes.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "response_spread",
+      "issue": "RES-1077",
+      "provider": "inference.response_spread",
+      "schema": 63,
+      "request": "ResponseSpread",
+      "intent": "Do persons really differ in their response? Compares the spread of change with a treatment against the spread without it.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "hidden_cause",
+      "issue": "RES-1077",
+      "provider": "inference.hidden_cause",
+      "schema": 54,
+      "request": "HiddenCause",
+      "intent": "How strong would something nobody measured have to be before a link disappears? Straight-line model with the measured causes held equal.",
+      "requiredRoles": [],
+      "worker": null,
+      "restriction": "Sensitivity does not identify a causal effect.",
+      "admission": "restricted"
+    },
+    {
+      "id": "registered_curves",
+      "issue": "RES-1078",
+      "provider": "multimodal.registered_curves",
+      "schema": 21,
+      "request": "RegisteredCurves",
+      "intent": "One trace per person, lined up at events such as take-off or peak force. Separates differences in timing from differences in size, on the displayed grid. The default band is exploratory. Choose Gaussian grid only for independent people with Gaussian values at each aligned time within group.",
+      "requiredRoles": [
+        "subject",
+        "time"
+      ],
+      "worker": null,
+      "restriction": "Review skew and landmark uncertainty before inference.",
+      "admission": "restricted"
+    },
+    {
+      "id": "sensor_fusion",
+      "issue": "RES-1078",
+      "provider": "multimodal.sensor_fusion",
+      "schema": 35,
+      "request": "SensorFusion",
+      "intent": "Several channels that measure the same quantity, at their own times and with their own delay and noise. Each estimate uses only what was known by then. Choose the positive filter only for a positive ratio scale with multiplicative changes and independently calibrated additive noise. Give the drift SD at the starting mean.",
+      "requiredRoles": [
+        "subject",
+        "time"
+      ],
+      "worker": null,
+      "restriction": "Noise misspecification can invalidate forecast coverage.",
+      "admission": "restricted"
+    },
+    {
+      "id": "device_drift",
+      "issue": "RES-1078",
+      "provider": "multimodal.device_drift",
+      "schema": 55,
+      "request": "DeviceDrift",
+      "intent": "Check a device against a reference over time: offset, gain, drift per unit of time, and how to correct a reading today.",
+      "requiredRoles": [
+        "time"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "learned_twin",
+      "issue": "RES-1079",
+      "provider": "learned.learned_twin",
+      "schema": 26,
+      "request": "LearnedTwin",
+      "intent": "Learn a twin of one person from a group followed over time: sensor noise, memory, response to load and individual differences are all estimated, checked on later days, and carried into the forecast.",
+      "requiredRoles": [
+        "subject",
+        "time"
+      ],
+      "worker": null,
+      "restriction": "No general forecast calibration under sensor noise shift.",
+      "admission": "restricted"
+    },
+    {
+      "id": "timetable",
+      "issue": "RES-1080",
+      "provider": "planning.timetable",
+      "schema": 23,
+      "request": "Timetable",
+      "intent": "Choose sessions for several persons over days. Every rule is kept, bad scenarios can weigh more than average ones, and the chosen plan is judged on scenarios that did not help to choose it. Places per day apply per session, shared places across all sessions. Rest separates hard sessions unless complete rest is selected.",
+      "requiredRoles": [
+        "subject",
+        "time"
+      ],
+      "worker": null,
+      "restriction": "Adverse shift can invalidate selected schedule.",
+      "admission": "restricted"
+    },
+    {
+      "id": "multifidelity",
+      "issue": "RES-1080",
+      "provider": "planning.multifidelity",
+      "schema": 51,
+      "request": "Multifidelity",
+      "intent": "Many cheap runs and a few accurate ones: the average of the accurate model, using the cheap runs only as far as they really follow it.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "input_shares",
+      "issue": "RES-1080",
+      "provider": "planning.input_shares",
+      "schema": 75,
+      "request": "InputShares",
+      "intent": "Which inputs drive the outcome when inputs move together? Shares the explained spread fairly over them (Shapley effects of a linear model).",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "information_value",
+      "issue": "RES-995",
+      "provider": "planning.information_value",
+      "schema": 83,
+      "request": "InformationValue",
+      "intent": "One row per simulated world, one column per option. What is it worth to know everything, or one quantity, before choosing?",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "load_velocity",
+      "issue": "RES-974",
+      "provider": "sport.load_velocity",
+      "schema": 18,
+      "request": "LoadVelocity",
+      "intent": "The heaviest load each person could lift once, from the speed of lighter lifts. The speed of a true maximum, and how much it varies between persons, must come from you.",
+      "requiredRoles": [
+        "subject"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "work_balance",
+      "issue": "RES-1003",
+      "provider": "sport.work_balance",
+      "schema": 27,
+      "request": "WorkBalance",
+      "intent": "How much work above the critical power or speed is left during an intermittent session, and how fast it comes back (differential W′ balance). For individual recovery, use one row per independent trial. Set time to trial chronology, intensity to recovery W, duration in s and recovered work in J. Use separately calibrated fixed CP and W′ with SEs set to zero. Session gap and simulation settings apply only to continuous sessions.",
+      "requiredRoles": [],
+      "worker": null,
+      "restriction": "Rate shifts invalidate constant recovery transfer.",
+      "admission": "restricted"
+    },
+    {
+      "id": "heart_variability",
+      "issue": "RES-974",
+      "provider": "sport.heart_variability",
+      "schema": 52,
+      "request": "HeartVariability",
+      "intent": "RMSSD and SDNN. Optional Welch spectrum requires one stationary resting NN series, contiguous beats, a protocol column and 300 seconds of coverage. Confirm rhythm, device, posture, breathing and artifact review.",
+      "requiredRoles": [
+        "subject"
+      ],
+      "worker": null,
+      "restriction": "Inspect band boundaries, stationarity and NN protocol.",
+      "admission": "restricted"
+    },
+    {
+      "id": "weighted",
+      "issue": "RES-1077",
+      "provider": "estimation.weighted",
+      "schema": 19,
+      "request": "Weighted",
+      "intent": "Regression where each value comes with its own standard error. Precise values count more; the scatter the errors do not explain is estimated.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "imputed",
+      "issue": "RES-1077",
+      "provider": "estimation.imputed",
+      "schema": 27,
+      "request": "Imputed",
+      "intent": "Regression with missing numbers filled in many times (multiple imputation). Right only if what is missing depends on the columns used here. Optionally state a positive shift in outcome units to check both directions of departure for missing outcomes, holding predictor imputations fixed.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "change_point",
+      "issue": "RES-1077",
+      "provider": "estimation.change_point",
+      "schema": 38,
+      "request": "ChangePoint",
+      "intent": "Test one unknown level change, or opt into exact Bayesian partitions with 2–4 possible changes. Set the Gaussian level prior and independently known IID noise SD in outcome units. Bayesian forecasts hold the last level fixed. Draws, seed and trend apply to the single-change test only.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "negative_control",
+      "issue": "RES-1077",
+      "provider": "estimation.negative_control",
+      "schema": 56,
+      "request": "NegativeControl",
+      "intent": "Repeat an adjusted comparison on an outcome the exposure cannot change. An effect there points to a hidden difference between persons.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "measurement_value",
+      "issue": "RES-995",
+      "provider": "advanced.measurement_value",
+      "schema": 337,
+      "request": "MeasurementValue",
+      "intent": "Compare fixed counts of independent binary measurements under a reviewed finite decision model.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "random_slopes",
+      "issue": "RES-1077",
+      "provider": "advanced.random_slopes",
+      "schema": 424,
+      "request": "RandomSlopes",
+      "intent": "One future observation per test person. Calibrate scales independently before reviewing outcomes.",
+      "requiredRoles": [
+        "subject",
+        "time"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "decimate",
+      "issue": "RES-1078",
+      "provider": "advanced.decimate",
+      "schema": 13,
+      "request": "Decimate",
+      "intent": "Offline integer rate reduction for one regular trace. Declare the expected grid including gaps.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "drift_alignment",
+      "issue": "RES-1078",
+      "provider": "advanced.drift_alignment",
+      "schema": 131,
+      "request": "DriftAlignment",
+      "intent": "Fit affine clock bounds from synchronization rows. On these rows enter device time in the time column and reference time in the marker column, leaving both signals empty. Known times use reference seconds.",
+      "requiredRoles": [
+        "subject",
+        "time"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "sequential",
+      "issue": "RES-1077",
+      "provider": "advanced.sequential",
+      "schema": 958,
+      "request": "Sequential",
+      "intent": "Always versus never over two decisions. One row per person, with numeric times in a common unit. Treatment is the first decision. Retention equals one when the final outcome is observed.",
+      "requiredRoles": [
+        "subject"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "cohort_forecast",
+      "issue": "RES-1079",
+      "provider": "advanced.exposure_twin",
+      "schema": 810,
+      "request": "CohortForecast",
+      "intent": "Predict a held-out participant reading at cutoff. Other participants estimate the shared response. Coefficient prior SD is between-person variation. Population SD scales the prior on the shared mean.",
+      "requiredRoles": [
+        "subject",
+        "time"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "new_participant",
+      "issue": "RES-1079",
+      "provider": "advanced.exposure_twin",
+      "schema": 816,
+      "request": "NewParticipant",
+      "intent": "Compare saturating and linear responses using only peers to learn the dose relationship.",
+      "requiredRoles": [
+        "subject",
+        "time"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "checked_exposure",
+      "issue": "RES-1079",
+      "provider": "advanced.exposure_twin",
+      "schema": 804,
+      "request": "CheckedExposure",
+      "intent": "Screen normalized innovations under the supplied Gaussian calibration before interpretation.",
+      "requiredRoles": [
+        "subject",
+        "time"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "aipw",
+      "issue": "RES-1077",
+      "provider": "advanced.standardize",
+      "schema": 627,
+      "request": "Augmented",
+      "intent": "Two-fold population contrast under a fixed baseline adjustment set.",
+      "requiredRoles": [
+        "subject"
+      ],
+      "worker": null,
+      "restriction": "Hidden confounding can invalidate adjustment.",
+      "admission": "restricted"
+    },
+    {
+      "id": "paired_curve",
+      "issue": "RES-1078",
+      "provider": "advanced.functional",
+      "schema": 746,
+      "request": "PairedCurve",
+      "intent": "Compare paired registered traces on the same physical grid for each independent person.",
+      "requiredRoles": [
+        "subject",
+        "time"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "growth",
+      "issue": "RES-1077",
+      "provider": "advanced.growth",
+      "schema": 498,
+      "request": "Growth",
+      "intent": "Estimate a shared smooth over study days with random participant intercepts using R and mgcv. Optional posterior sampling conditions on fitted REML scales and masks one central visit per person for interpolation.",
+      "requiredRoles": [
+        "subject",
+        "time"
+      ],
+      "worker": "r",
+      "admission": "unverified"
+    },
+    {
+      "id": "alignment",
+      "issue": "RES-1078",
+      "provider": "advanced.alignment",
+      "schema": 111,
+      "request": "Alignment",
+      "intent": "Align two sampled signals within one participant and trial. Enter the signed correction added to channel B times.",
+      "requiredRoles": [
+        "subject",
+        "time"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "exposure_twin",
+      "issue": "RES-1079",
+      "provider": "advanced.exposure_twin",
+      "schema": 784,
+      "request": "ExposureTwin",
+      "intent": "Filter one participant through a cutoff day. Use one reading per row, days since origin, normalized daily doses and externally calibrated channel scales.",
+      "requiredRoles": [
+        "subject",
+        "time"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "functional",
+      "issue": "RES-1078",
+      "provider": "advanced.functional",
+      "schema": 678,
+      "request": "Functional",
+      "intent": "Compare aligned traces on the original physical grid. Use one trial per subject and a time column.",
+      "requiredRoles": [
+        "subject",
+        "time"
+      ],
+      "worker": null,
+      "restriction": "Distributional misspecification can invalidate intervals.",
+      "admission": "restricted"
+    },
+    {
+      "id": "trace_projection",
+      "issue": "RES-1078",
+      "provider": "advanced.trace_projection",
+      "schema": 685,
+      "request": "TraceProjection",
+      "intent": "Project entire test traces on a training mode. Assign each person to train or test before fitting.",
+      "requiredRoles": [
+        "subject",
+        "time"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "standardize",
+      "issue": "RES-1077",
+      "provider": "advanced.standardize",
+      "schema": 621,
+      "request": "Standardize",
+      "intent": "Fixed-population standardization. Use one row per person, exposure 0 or 1 and baseline strata.",
+      "requiredRoles": [
+        "subject"
+      ],
+      "worker": null,
+      "restriction": "Hidden confounding can invalidate adjustment.",
+      "admission": "restricted"
+    },
+    {
+      "id": "paired_agreement",
+      "issue": "RES-983",
+      "provider": "advanced.agreement",
+      "schema": 542,
+      "request": "Agreement",
+      "intent": "Compare two readings taken together at each visit. Differences are second minus first.",
+      "requiredRoles": [
+        "subject"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "synthesis",
+      "issue": "RES-1077",
+      "provider": "advanced.synthesis",
+      "schema": 550,
+      "request": "Synthesis",
+      "intent": "Combine independent estimates with known standard errors. Prespecify heterogeneity in outcome units.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "trace",
+      "issue": "RES-996",
+      "provider": "domains.trace",
+      "schema": 126,
+      "request": "Trace",
+      "intent": "Summarize processed force or velocity windows. Set subject, trial, time and protocol. State the maximum permissible sample gap in seconds.",
+      "requiredRoles": [
+        "subject",
+        "time",
+        "protocol",
+        "trial"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "visits",
+      "issue": "RES-1039",
+      "provider": "domains.visits",
+      "schema": 25,
+      "request": "Visits",
+      "intent": "Observed first-to-last change in one protocol. Mark subject, time and protocol. Use distinct trial IDs for repeated values within a visit.",
+      "requiredRoles": [
+        "subject",
+        "time",
+        "protocol"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "respond",
+      "issue": "RES-989",
+      "provider": "analyse.respond",
+      "schema": 124,
+      "request": "Respond",
+      "intent": "Whether a role, a cohort or a measure of the person changes the response to an exposure, for one to three outcomes in one model. Tests and daily amounts must be in one sheet: open the daily amounts and use “Add columns of another sheet” to bring in the tests, matched by person and day. A test on a day without a row of amounts is lost. A group is only reported with at least 8 persons.",
+      "requiredRoles": [
+        "subject",
+        "time"
+      ],
+      "worker": "julia",
+      "restriction": "Joint model failed four of twelve historical arms.",
+      "admission": "restricted"
+    },
+    {
+      "id": "capacity",
+      "issue": "RES-1003",
+      "provider": "analyse.capacity",
+      "schema": 116,
+      "request": "Capacity",
+      "intent": "Critical power or critical speed: the intensity that maximal efforts settle towards, and the fixed amount of work or distance above it. Needs at least three maximal efforts of 2 to 15 minutes per person.",
+      "requiredRoles": [
+        "subject"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "describe",
+      "issue": "RES-985",
+      "provider": "analyse.describe",
+      "schema": 30,
+      "request": "Describe",
+      "intent": "Centre, spread and missing values of number columns, for everybody or per group. Intervals are for the mean of persons.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "count",
+      "issue": "RES-985",
+      "provider": "analyse.count",
+      "schema": 37,
+      "request": "Count",
+      "intent": "How often each category occurs, and whether two categories go together.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "relate",
+      "issue": "RES-985",
+      "provider": "analyse.relate",
+      "schema": 44,
+      "request": "Relate",
+      "intent": "Correlations. With several rows per person it relates changes within persons, not differences between them.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "compare",
+      "issue": "RES-984",
+      "provider": "analyse.compare",
+      "schema": 51,
+      "request": "Compare",
+      "intent": "Difference between groups of persons, or between conditions measured in the same persons.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "adjust",
+      "issue": "RES-984",
+      "provider": "analyse.adjust",
+      "schema": 59,
+      "request": "Adjust",
+      "intent": "Groups of persons who also differ in body size, age or something else: the difference as measured, and the difference with those held equal.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "place",
+      "issue": "RES-984",
+      "provider": "analyse.place",
+      "schema": 68,
+      "request": "Place",
+      "intent": "One person against others like them: the same group, and the same size, age or other measure held equal. The person is not part of the comparison group.",
+      "requiredRoles": [
+        "subject"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "regress",
+      "issue": "RES-985",
+      "provider": "analyse.regress",
+      "schema": 77,
+      "request": "Regress",
+      "intent": "Linear regression with robust intervals, one row per person. ``log`` fits a power relation, so that a body-size exponent is estimated, never assumed.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "mixed",
+      "issue": "RES-985",
+      "provider": "analyse.mixed",
+      "schema": 85,
+      "request": "Mixed",
+      "intent": "Mixed model for repeated measurements: common effects, with each person's own level and, if wanted, own slope for the first number term.",
+      "requiredRoles": [
+        "subject"
+      ],
+      "worker": "r",
+      "admission": "unverified"
+    },
+    {
+      "id": "reliability",
+      "issue": "RES-983",
+      "provider": "analyse.reliability",
+      "schema": 94,
+      "request": "Reliability",
+      "intent": "Test-retest reliability: typical error, smallest detectable change and intraclass correlation.",
+      "requiredRoles": [
+        "subject"
+      ],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "reduce",
+      "issue": "RES-985",
+      "provider": "analyse.reduce",
+      "schema": 102,
+      "request": "Reduce",
+      "intent": "Principal components of several measurements, one row per person.",
+      "requiredRoles": [],
+      "worker": null,
+      "admission": "unverified"
+    },
+    {
+      "id": "trend",
+      "issue": "RES-970",
+      "provider": "analyse.trend",
+      "schema": 108,
+      "request": "Trend",
+      "intent": "A drifting level for one person, from tests at uneven times, with a forecast.",
+      "requiredRoles": [
+        "subject",
+        "time"
+      ],
+      "worker": "julia",
+      "admission": "unverified"
+    }
+  ],
+  "variants": [
+    {
+      "method": "timetable",
+      "option": "risk",
+      "admission": "unverified"
+    },
+    {
+      "method": "multifidelity",
+      "option": "refinement",
+      "admission": "unverified"
+    },
+    {
+      "method": "registered_curves",
+      "option": "landmark uncertainty",
+      "admission": "unverified"
+    },
+    {
+      "method": "standardize",
+      "option": "adjustment graph",
+      "admission": "unverified"
+    },
+    {
+      "method": "bayesian_persons",
+      "option": "log ratio",
+      "admission": "unverified"
+    },
+    {
+      "method": "bayesian_persons",
+      "option": "reserved people",
+      "admission": "unverified"
+    },
+    {
+      "method": "bayesian_persons",
+      "option": "shared level",
+      "admission": "unverified"
+    },
+    {
+      "method": "growth",
+      "option": "conditional posterior",
+      "admission": "unverified"
+    },
+    {
+      "method": "sensor_fusion",
+      "option": "positive cutoff",
+      "admission": "unverified"
+    },
+    {
+      "method": "imputed",
+      "option": "delta",
+      "admission": "unverified"
+    },
+    {
+      "method": "heart_variability",
+      "option": "Welch spectrum",
+      "admission": "unverified"
+    },
+    {
+      "method": "change_point",
+      "option": "partitions",
+      "admission": "unverified"
+    },
+    {
+      "method": "work_balance",
+      "option": "recovery trials",
+      "admission": "unverified"
+    }
+  ],
+  "interactions": [
+    {
+      "retired": "test_desktop.py::test_parquet_preview_is_bounded_and_offset_correct",
+      "destination": "Data Studio",
+      "check": "test_service.py::test_parquet_preview_is_bounded_and_offset_correct",
+      "standing": "same-body"
+    },
+    {
+      "retired": "test_desktop.py::test_task_results_are_delivered_on_gui_thread",
+      "destination": "Questions",
+      "check": "test_lab_studio.py",
+      "standing": "owner-review"
+    },
+    {
+      "retired": "test_desktop.py::test_fixture_generator_build_override_preserves_repository_manifest",
+      "destination": "Qualification",
+      "check": "test_service.py::test_fixture_generator_build_override_preserves_repository_manifest",
+      "standing": "same-body"
+    },
+    {
+      "retired": "test_desktop.py::test_native_entry_point_smokes_and_reopens_its_private_store",
+      "destination": "Questions",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_desktop.py::test_native_window_loads_research_tabs_and_catalogue",
+      "destination": "Questions",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_desktop.py::test_real_mendeley_movesmart_runs_evidence_waveforms_and_exports",
+      "destination": "Evidence",
+      "check": "test_service.py::test_real_mendeley_movesmart_runs_evidence_waveforms_and_exports",
+      "standing": "same-body"
+    },
+    {
+      "retired": "test_desktop.py::test_raw_archive_r_pipeline_reproduces_reliability_and_trial_selection",
+      "destination": "Statistics",
+      "check": "test_service.py::test_raw_archive_r_pipeline_reproduces_reliability_and_trial_selection",
+      "standing": "same-body"
+    },
+    {
+      "retired": "test_desktop.py::test_raw_source_r_pipeline_reproduces_mixedlm_fit_and_residuals",
+      "destination": "Statistics",
+      "check": "test_service.py::test_raw_source_r_pipeline_reproduces_mixedlm_fit_and_residuals",
+      "standing": "same-body"
+    },
+    {
+      "retired": "test_desktop.py::test_native_research_journey_executes_promotes_freezes_and_exports",
+      "destination": "Evidence",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_desktop.py::test_native_investigation_editor_and_report_version_comparison",
+      "destination": "Evidence",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_desktop.py::test_native_project_and_study_creation_forms",
+      "destination": "Questions",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_desktop.py::test_native_admission_form_verifies_rights_runs_qc_and_admits",
+      "destination": "Data Studio",
+      "check": "test_real_admission.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_desktop.py::test_admission_dialog_preserves_sprint_coordinate_and_explains_quarantine",
+      "destination": "Data Studio",
+      "check": "test_real_admission.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_desktop.py::test_native_cohort_and_plan_forms_support_freeze_fork_and_history",
+      "destination": "Evidence",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_desktop.py::test_performance_direct_service_preserves_records_and_science",
+      "destination": "Historical performance",
+      "check": "test_service.py::test_performance_direct_service_preserves_records_and_science",
+      "standing": "same-body"
+    },
+    {
+      "retired": "test_desktop.py::test_performance_domain_imports_without_http_or_webengine",
+      "destination": "Historical performance",
+      "check": "test_service.py::test_performance_domain_imports_without_http_or_webengine",
+      "standing": "same-body"
+    },
+    {
+      "retired": "test_desktop.py::test_native_performance_os_workspaces_load_without_errors",
+      "destination": "Historical performance",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_desktop.py::test_athlete_inspector_full_profile_preserves_selection_on_first_load",
+      "destination": "Questions",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_desktop.py::test_native_performance_operations_edit_monitor_and_reports",
+      "destination": "Historical performance",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_desktop.py::test_native_database_tools_verify_backup_and_restore_safely",
+      "destination": "Database recovery",
+      "check": "test_sqlite_recovery.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_desktop.py::test_native_qualification_action_reports_an_honest_empty_state",
+      "destination": "Evidence",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_import_review.py::test_initial_surface_is_simple_accessible_and_compact",
+      "destination": "Studio",
+      "check": "studio_fallback.cjs",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_import_review.py::test_saved_profile_runs_all_stages_then_opens_actual_dataset",
+      "destination": "Data Studio",
+      "check": "test_lab_sheets.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_import_review.py::test_first_file_asks_one_question_and_keeps_original",
+      "destination": "Data Studio",
+      "check": "test_importer.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_import_review.py::test_partial_import_retains_bad_rows_and_optional_issues",
+      "destination": "Data Studio",
+      "check": "test_lab_sheets.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_import_review.py::test_invalid_file_quarantines_without_success",
+      "destination": "Data Studio",
+      "check": "test_real_admission.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_import_review.py::test_unsupported_and_empty_folder_offer_reselection",
+      "destination": "Data Studio",
+      "check": "test_importer.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_import_review.py::test_worker_failure_preserves_diagnostics_and_retry",
+      "destination": "Data Studio",
+      "check": "test_importer.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_import_review.py::test_catalogue_failure_never_shows_ready_and_retry_is_idempotent",
+      "destination": "Data Studio",
+      "check": "test_importer.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_import_review.py::test_drop_and_picker_start_import_without_extra_click",
+      "destination": "Data Studio",
+      "check": "test_lab_sheets.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_import_review.py::test_missing_rate_recovery_and_no_unrelated_last_profile",
+      "destination": "Data Studio",
+      "check": "test_recording_sheet.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_import_review.py::test_actual_worker_keeps_event_loop_responsive_and_blocks_reentry",
+      "destination": "Statistics",
+      "check": "test_studio_estimates.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_import_review.py::test_real_rights_require_specific_confirmation",
+      "destination": "Data Studio",
+      "check": "test_real_admission.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_import_review.py::test_folder_uses_each_files_authorized_source_context",
+      "destination": "Data Studio",
+      "check": "test_importer.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_import_review.py::test_new_service_reopens_durable_import",
+      "destination": "Data Studio",
+      "check": "test_lab_sheets.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_import_review.py::test_first_admission_then_reloaded_profile_does_not_duplicate_batch",
+      "destination": "Data Studio",
+      "check": "test_real_admission.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_import_review.py::test_main_window_open_dataset_navigates_to_selected_workspace",
+      "destination": "Data Studio",
+      "check": "test_lab_sheets.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_import_review.py::test_theme_and_small_logical_desktop",
+      "destination": "Studio",
+      "check": "studio_fallback.cjs",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_every_question_opens_its_lab_with_an_answer",
+      "destination": "Questions",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_the_page_shows_the_numbers_of_the_engine",
+      "destination": "Questions",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_a_slider_changes_the_plan_and_undo_restores_it",
+      "destination": "Scenario Lab",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_dragging_a_bar_changes_that_day_and_nothing_else",
+      "destination": "Scenario Lab",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_the_chart_works_from_the_keyboard",
+      "destination": "Studio",
+      "check": "studio_fallback.cjs",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_beyond_recorded_loads_is_refused_until_accepted",
+      "destination": "Scenario Lab",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_a_plan_can_apply_to_some_athletes_only",
+      "destination": "Scenario Lab",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_match_day_order_follows_the_chosen_comparison",
+      "destination": "Scenario Lab",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_single_athlete_tools_ask_for_one_athlete",
+      "destination": "Questions",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_a_late_answer_never_replaces_a_newer_question",
+      "destination": "Questions",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_the_assistant_proposes_and_the_person_decides",
+      "destination": "Research Canvas",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_saved_results_can_be_recomputed_and_checked",
+      "destination": "Evidence",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_reopening_a_workspace_restores_its_models",
+      "destination": "Models & Digital Twins",
+      "check": "test_lab_workspace.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_pages_fit_a_small_window_and_text_is_readable",
+      "destination": "Studio",
+      "check": "studio_fallback.cjs",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_every_control_has_a_name",
+      "destination": "Studio",
+      "check": "studio_fallback.cjs",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_stopping_a_build_keeps_the_window_usable",
+      "destination": "Questions",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_our_names_keep_qt_methods",
+      "destination": "Questions",
+      "check": "test_lab_studio.py",
+      "standing": "owner-review"
+    },
+    {
+      "retired": "test_lab_ui.py::test_simulations_say_when_they_go_beyond_the_data_and_ask_again_for_another_plan",
+      "destination": "Simulation Lab",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_a_shorter_date_drops_later_matches_from_the_picture",
+      "destination": "Scenario Lab",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_the_page_shows_what_the_assistant_ran",
+      "destination": "Research Canvas",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_a_choice_the_data_cannot_answer_is_explained",
+      "destination": "Questions",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_an_unmoved_drag_is_not_a_step_to_undo",
+      "destination": "Scenario Lab",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_equal_plans_claim_no_effect",
+      "destination": "Scenario Lab",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_plan_button_keeps_the_keyboard_and_enter_opens_a_row",
+      "destination": "Scenario Lab",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_small_axis_steps_get_enough_decimals",
+      "destination": "Questions",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_question_cards_show_all_their_words_in_a_small_window",
+      "destination": "Studio",
+      "check": "studio_fallback.cjs",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_one_athlete_that_cannot_be_modelled_does_not_stop_the_squad",
+      "destination": "Models & Digital Twins",
+      "check": "test_lab_workspace.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_roster_columns_matched_by_hand_are_used",
+      "destination": "Data Studio",
+      "check": "test_lab_workspace.py::test_roster_columns_matched_by_hand_are_used",
+      "standing": "same-body"
+    },
+    {
+      "retired": "test_lab_ui.py::test_each_record_question_shows_the_engines_numbers",
+      "destination": "Questions",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_a_return_plan_starts_from_what_the_athlete_already_does",
+      "destination": "Scenario Lab",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_a_programme_says_when_nobody_is_compared_and_asks_for_real_dates",
+      "destination": "Simulation Lab",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_record_answers_are_saved_and_recomputed_like_any_other",
+      "destination": "Evidence",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_leaving_a_record_tool_brings_the_models_back",
+      "destination": "Models & Digital Twins",
+      "check": "test_lab_workspace.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_lab_ui.py::test_the_assistant_runs_record_questions_and_the_page_shows_the_same",
+      "destination": "Research Canvas",
+      "check": "test_lab_studio.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_native_context_study.py::test_native_twenty_athlete_twelve_week_context",
+      "destination": "Models & Digital Twins",
+      "check": "test_training_context.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_native_experiment_series.py::test_native_series_complete_journey",
+      "destination": "Experiments",
+      "check": "test_experiment_series.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_native_experiment_series.py::test_switch_clears_data_and_rejects_late_callback",
+      "destination": "Experiments",
+      "check": "test_experiment_series.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_native_experiment_series.py::test_figure_keeps_individual_units_actual_time_and_missing_gaps",
+      "destination": "Experiments",
+      "check": "test_experiment_series.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_native_experiments.py::test_native_two_athlete_protocol_visit_workflow",
+      "destination": "Experiments",
+      "check": "test_experiment_series.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_native_experiments.py::test_switch_discards_late_experiment_completion",
+      "destination": "Experiments",
+      "check": "test_experiment_series.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_native_measurement_trust.py::test_twenty_athletes_retest_correction_and_refusals_in_native_results",
+      "destination": "Statistics",
+      "check": "test_measurement_trust.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_native_method_suite.py::test_cohort_and_individual_native_method_journeys",
+      "destination": "Statistics",
+      "check": "test_method_suite.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_native_method_suite.py::test_planning_is_read_only_and_exclusions_match_execution",
+      "destination": "Statistics",
+      "check": "test_method_suite.py::test_planning_is_read_only_and_exclusions_match_execution",
+      "standing": "same-body"
+    },
+    {
+      "retired": "test_native_randomized_onset.py::test_native_future_allocation_and_explicit_condition",
+      "destination": "Experiments",
+      "check": "test_randomized_onset.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_native_randomized_onset.py::test_native_two_athletes_exact_results_and_report",
+      "destination": "Evidence",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_native_reconciliation.py::test_native_reconcile_twenty_athletes",
+      "destination": "Evidence",
+      "check": "test_integrity_636.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_native_report_history.py::test_preview_and_export_frozen_report_without_changing_active_revision",
+      "destination": "Evidence",
+      "check": "test_randomized_onset.py::test_studio_historical_report_matches_export_without_selecting_revision",
+      "standing": "service-only"
+    },
+    {
+      "retired": "test_research_compact.py::test_compact_surface_receipt",
+      "destination": "Studio",
+      "check": "studio_fallback.cjs",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_research_compact.py::test_primary_toolbar_keyboard_actions",
+      "destination": "Studio",
+      "check": "studio_fallback.cjs",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_research_compact.py::test_series_sort_keeps_athlete_identity_and_full_details",
+      "destination": "Experiments",
+      "check": "test_experiment_series.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_research_compact.py::test_visit_counts_sort_numerically",
+      "destination": "Experiments",
+      "check": "test_experiment_series.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_research_compact.py::test_compact_randomized_schedule_keeps_frozen_constraints",
+      "destination": "Experiments",
+      "check": "test_experiment_series.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_research_workflow.py::test_research_tasks_keep_athlete_across_data_series_append_and_restart",
+      "destination": "Experiments",
+      "check": "test_experiment_series.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_research_workflow.py::test_frozen_history_rejects_late_workspace_and_report_callbacks",
+      "destination": "Evidence",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_twelve_week_workflow.py::test_twelve_week_researcher_journey",
+      "destination": "Experiments",
+      "check": "test_longitudinal_research.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_integration.py::test_run_stale_rerun_and_study_switch",
+      "destination": "Statistics",
+      "check": "test_lab_analyse.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_integration.py::test_not_qualified_kind_is_stated_and_not_promotable",
+      "destination": "Evidence",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_integration.py::test_reference_occasion_change_reruns",
+      "destination": "Statistics",
+      "check": "test_lab_analyse.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_integration.py::test_descriptive_kinds_render_blocks_and_never_promote",
+      "destination": "Evidence",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_integration.py::test_admitted_source_uses_recorded_provenance_for_descriptives",
+      "destination": "Statistics",
+      "check": "test_studio_estimates.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_integration.py::test_mixed_model_trajectories_link_with_by_athlete",
+      "destination": "Statistics",
+      "check": "test_studio_estimates.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_integration.py::test_signals_in_results_and_perspective_switch",
+      "destination": "Data Studio",
+      "check": "test_recording_sheet.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_interactive.py::test_model_band_uses_recorded_estimates_only",
+      "destination": "Statistics",
+      "check": "test_studio_estimates.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_interactive.py::test_observed_and_depth_axes_never_use_identifier_as_continuous",
+      "destination": "Statistics",
+      "check": "test_studio_estimates.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_interactive.py::test_trajectory_plot_hover_select_and_missing",
+      "destination": "Statistics",
+      "check": "test_studio_estimates.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_interactive.py::test_trajectory_3d_controls_or_fallback",
+      "destination": "Statistics",
+      "check": "test_studio_estimates.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_interactive.py::test_describe_counts_absent_and_null_as_missing",
+      "destination": "Statistics",
+      "check": "test_studio_estimates.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_interactive.py::test_descriptives_block_follows_statistic_and_plot_options",
+      "destination": "Statistics",
+      "check": "test_studio_estimates.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_interactive.py::test_frequencies_always_list_missing",
+      "destination": "Statistics",
+      "check": "test_studio_estimates.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_interactive.py::test_athlete_change_keeps_missing_athletes",
+      "destination": "Statistics",
+      "check": "test_studio_estimates.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_interactive.py::test_descriptive_blocks_are_observed_and_never_promotable",
+      "destination": "Evidence",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_interactive.py::test_load_table_pages_and_caps",
+      "destination": "Data Studio",
+      "check": "test_lab_sheets.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_interactive.py::test_signals_view_with_fake_service",
+      "destination": "Data Studio",
+      "check": "test_recording_sheet.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_interactive.py::test_real_trajectory_and_descriptives",
+      "destination": "Statistics",
+      "check": "test_studio_estimates.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_interactive.py::test_real_signals",
+      "destination": "Data Studio",
+      "check": "test_recording_sheet.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_no_spec_or_syntax_before_a_dataset",
+      "destination": "Data Studio",
+      "check": "test_lab_sheets.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_views_models_and_missing_marks",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_by_athlete_without_occasion_explains_instead_of_blank",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_header_click_selects_variable",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_variables_drag_mime",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "owner-review"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_assignment_syntax_and_run_state",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_rejection_message_and_shake",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "owner-review"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_keyboard_assignment_and_delete",
+      "destination": "Studio",
+      "check": "studio_fallback.cjs",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_switching_dataset_clears_specs_and_run_state",
+      "destination": "Data Studio",
+      "check": "test_lab_sheets.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_method_status_chip_follows_analysis",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_descriptive_options_do_not_claim_a_method_record",
+      "destination": "Statistics",
+      "check": "test_studio_estimates.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_by_athlete_value_follows_the_assigned_outcome",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_rounded_zero_is_never_signed_negative",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_syntax_bar_fits_its_lines_then_scrolls",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_palette_offers_and_runs_variable_assignments",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_descriptives_options_are_checkboxes_bound_to_the_spec",
+      "destination": "Statistics",
+      "check": "test_studio_estimates.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_role_placeholders_wrap_instead_of_truncating",
+      "destination": "Studio",
+      "check": "studio_fallback.cjs",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_tab_order_follows_variables_assign_roles_options",
+      "destination": "Studio",
+      "check": "studio_fallback.cjs",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_panes.py::test_variables_view_shows_role_and_distribution",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_results.py::test_helpers",
+      "destination": "Evidence",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_results.py::test_repetition_summary_distinguishes_singletons_and_legacy_runs",
+      "destination": "Evidence",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_results.py::test_not_qualified_analyses_are_never_promotable",
+      "destination": "Evidence",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_results.py::test_mixed_model_block_shows_recorded_specification",
+      "destination": "Statistics",
+      "check": "test_studio_estimates.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_results.py::test_reliability_block_separates_catalogue_and_analysed_cohort",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_results.py::test_stale_and_superseded_gate_promotion",
+      "destination": "Evidence",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_results.py::test_exports_print_run_digest_and_method_status_on_the_figure",
+      "destination": "Evidence",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_results.py::test_promote_add_to_report_and_export",
+      "destination": "Evidence",
+      "check": "test_sheet_evidence.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_results.py::test_workspace_reliability_honors_selected_activity",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_variable_classification",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_identifier_only_as_subject",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_valid_specs_have_no_errors",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_validation_messages",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_hash_stable_and_sensitive",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_method_status_from_codebase",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_mixed_payload_and_syntax",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_reliability_payload_and_syntax",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_payload_refused_when_invalid_or_unsupported",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_payload_keys_match_service_contract",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_syntax_per_analysis",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_rows_model_pages_and_is_bounded",
+      "destination": "Data Studio",
+      "check": "test_lab_sheets.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_rows_model_missing_is_visible_not_blank",
+      "destination": "Data Studio",
+      "check": "test_lab_sheets.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_variables_model",
+      "destination": "Data Studio",
+      "check": "test_lab_sheets.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_variable_mime_roundtrip",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "owner-review"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_unknown_missing_count_is_not_zero",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_by_athlete_pivot_shows_missing_and_sorts",
+      "destination": "Data Studio",
+      "check": "test_lab_sheets.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_spec.py::test_descriptives_options_drive_syntax_and_validation",
+      "destination": "Statistics",
+      "check": "test_studio_estimates.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_theme.py::test_text_tokens_meet_wcag_aa_on_their_surfaces",
+      "destination": "Studio",
+      "check": "studio_fallback.cjs",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_theme.py::test_frozen_tokens_match_the_design_source",
+      "destination": "Studio",
+      "check": "studio_fallback.cjs",
+      "standing": "owner-review"
+    },
+    {
+      "retired": "test_workbench_theme.py::test_stylesheet_is_fully_generated_for_both_themes",
+      "destination": "Studio",
+      "check": "studio_fallback.cjs",
+      "standing": "owner-review"
+    },
+    {
+      "retired": "test_workbench_theme.py::test_chip_axes_are_separate",
+      "destination": "Studio",
+      "check": "studio_fallback.cjs",
+      "standing": "owner-review"
+    },
+    {
+      "retired": "test_workbench_theme.py::test_shell_api_layout_keyboard_and_accessibility",
+      "destination": "Studio",
+      "check": "studio_fallback.cjs",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_theme.py::test_options_title_follows_every_way_the_analysis_changes",
+      "destination": "Statistics",
+      "check": "test_studio_forms.py",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_workbench_theme.py::test_fit_scale_shrinks_uniformly_for_small_work_areas_only",
+      "destination": "Studio",
+      "check": "studio_fallback.cjs",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_data_workspace.py::test_dialog_browse_filter_query_inspect_and_continue_into_analysis",
+      "line": 104,
+      "assertions": [
+        110,
+        111,
+        112,
+        113,
+        118,
+        121,
+        122,
+        125,
+        128,
+        130,
+        132,
+        136,
+        138
+      ],
+      "destination": "Data Studio",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_data_workspace.py::test_logical_dataset_unions_batches_per_source",
+      "line": 146,
+      "assertions": [
+        152,
+        154,
+        156,
+        157,
+        159,
+        160,
+        163,
+        167,
+        168,
+        171
+      ],
+      "destination": "Data Studio",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_data_workspace.py::test_compare_labels_derived_and_recorded_values",
+      "line": 190,
+      "assertions": [
+        198,
+        199,
+        200,
+        201,
+        202,
+        208,
+        209,
+        216
+      ],
+      "raises": [
+        203
+      ],
+      "destination": "Data Studio",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_experiment_reports.py::test_native_experiment_analysis_chart_and_report",
+      "line": 47,
+      "assertions": [
+        72,
+        74,
+        78,
+        79,
+        80,
+        83,
+        84,
+        85,
+        90,
+        101,
+        105,
+        107,
+        112,
+        118,
+        119
+      ],
+      "destination": "Experiments",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_longitudinal_research.py::test_native_squad_home_athlete_branches_and_simulation",
+      "line": 209,
+      "assertions": [
+        227,
+        229,
+        230,
+        232,
+        234,
+        235,
+        241,
+        242,
+        245,
+        250,
+        253,
+        263,
+        265,
+        273,
+        274,
+        283,
+        290,
+        291,
+        292
+      ],
+      "destination": "Scenario Lab",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_longitudinal_research.py::test_individual_comparison_discards_completion_after_revision_change",
+      "line": 351,
+      "assertions": [
+        364
+      ],
+      "destination": "Statistics",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_monitoring_import.py::test_native_events_screen_opens_athletes_and_starts_follow_ups",
+      "line": 132,
+      "assertions": [
+        153,
+        155,
+        158,
+        162,
+        163,
+        169,
+        170,
+        173
+      ],
+      "destination": "Questions",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_monitoring_import.py::test_mixed_file_has_targeted_explicit_family_recovery",
+      "line": 177,
+      "assertions": [
+        182,
+        187,
+        188,
+        191,
+        192
+      ],
+      "destination": "Data Studio",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_persistent_workspace.py::test_workspace_native_controls_and_stale_completion",
+      "line": 165,
+      "assertions": [
+        175,
+        176,
+        184,
+        185,
+        187,
+        190,
+        191,
+        201
+      ],
+      "destination": "Studio",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_research_v2.py::test_existing_lab_navigation_with_saved_research",
+      "line": 122,
+      "assertions": [
+        133,
+        134,
+        135,
+        139,
+        140
+      ],
+      "destination": "Research Canvas",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_studio_entry.py::test_installed_default_opens_studio",
+      "line": 4,
+      "assertions": [
+        11,
+        14
+      ],
+      "destination": "Studio",
+      "standing": "launcher-replacement",
+      "check": "test_studio_entry.py::test_the_program_opens_studio_and_nothing_else"
+    },
+    {
+      "retired": "test_training_context.py::test_native_workspace_import_reviews_and_reads_source",
+      "line": 73,
+      "assertions": [
+        96,
+        100,
+        101,
+        103,
+        106,
+        107,
+        108,
+        114,
+        115,
+        116,
+        119,
+        120,
+        122,
+        125,
+        127,
+        128
+      ],
+      "destination": "Data Studio",
+      "standing": "verify-interaction"
+    },
+    {
+      "retired": "test_training_context.py::test_native_quarantine_keeps_raw_bytes_out_of_investigation",
+      "line": 203,
+      "assertions": [
+        210,
+        214,
+        215,
+        216,
+        220,
+        223,
+        225,
+        227,
+        228
+      ],
+      "destination": "Data Studio",
+      "standing": "verify-interaction"
+    }
+  ],
+  "journeys": [
+    {
+      "name": "measurement reliability and change",
+      "issues": [
+        "RES-983",
+        "RES-985"
+      ],
+      "admission": "unverified"
+    },
+    {
+      "name": "longitudinal intervention",
+      "issues": [
+        "RES-970",
+        "RES-1077"
+      ],
+      "admission": "unverified"
+    },
+    {
+      "name": "registered crossover and N-of-1",
+      "issues": [
+        "RES-994",
+        "RES-1077"
+      ],
+      "admission": "unverified"
+    },
+    {
+      "name": "multimodal testing and functional analysis",
+      "issues": [
+        "RES-996",
+        "RES-1078"
+      ],
+      "admission": "unverified"
+    },
+    {
+      "name": "individual dynamic twin",
+      "issues": [
+        "RES-971",
+        "RES-1079"
+      ],
+      "admission": "unverified"
+    },
+    {
+      "name": "endurance and recovery",
+      "issues": [
+        "RES-1003",
+        "RES-987"
+      ],
+      "admission": "unverified"
+    },
+    {
+      "name": "robust scenarios and simulation",
+      "issues": [
+        "RES-993",
+        "RES-1080"
+      ],
+      "admission": "unverified"
+    },
+    {
+      "name": "editable Canvas and reviewed agent",
+      "issues": [
+        "RES-1035",
+        "RES-1081"
+      ],
+      "admission": "unverified"
+    }
+  ],
+  "workspaces": [
+    "Questions",
+    "Data Studio",
+    "Statistics",
+    "Models & Digital Twins",
+    "Experiments",
+    "Scenario Lab",
+    "Simulation Lab",
+    "Research Canvas",
+    "Evidence"
+  ],
+  "historicalRestrictions": {
+    "reference": "docs/lab/robustness.md",
+    "panel": {
+      "passed": 4,
+      "total": 11
+    },
+    "joint": {
+      "passed": 8,
+      "total": 12
+    },
+    "search": {
+      "passed": 3,
+      "total": 5
+    },
+    "below_usual": {
+      "passed": 1,
+      "total": 12,
+      "admission": "withdrawn"
+    }
+  }
+}

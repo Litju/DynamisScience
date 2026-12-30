@@ -20,6 +20,13 @@ class QaRunError(RuntimeError):
     """Raised when a QA run cannot be safely allocated or finalized."""
 
 
+def reject_links(path: str | Path) -> None:
+    absolute = Path(path).expanduser().absolute()
+    for part in (absolute, *absolute.parents):
+        if part.is_symlink() or part.is_junction():
+            raise QaRunError(f"Link or junction in protected path: {part}")
+
+
 def resolved(path: str | Path) -> Path:
     return Path(path).expanduser().resolve(strict=False)
 
@@ -35,6 +42,7 @@ def validate_scratch_parent(
     protected_roots: tuple[str | Path, ...],
 ) -> Path:
     raw_candidate = Path(parent).expanduser().absolute()
+    reject_links(raw_candidate)
     candidate = raw_candidate.resolve(strict=False)
     if candidate == candidate.anchor or len(candidate.parts) < 3:
         raise QaRunError("Scratch parent is too broad; use a dedicated directory below a user temp root.")
@@ -52,7 +60,7 @@ def tree_bytes(root: str | Path) -> int:
     base = Path(root)
     total = 0
     for directory, dirnames, filenames in os.walk(base, followlinks=False):
-        dirnames[:] = [name for name in dirnames if not (Path(directory) / name).is_symlink()]
+        dirnames[:] = [name for name in dirnames if not (Path(directory) / name).is_symlink() and not (Path(directory) / name).is_junction()]
         for filename in filenames:
             path = Path(directory) / filename
             try:
@@ -66,6 +74,7 @@ def tree_bytes(root: str | Path) -> int:
 
 def read_marker(root: str | Path) -> dict[str, Any]:
     raw_root = Path(root).expanduser().absolute()
+    reject_links(raw_root)
     if raw_root.is_symlink():
         raise QaRunError("Run root cannot be a symbolic link.")
     run_root = raw_root.resolve(strict=True)
@@ -88,7 +97,8 @@ def write_marker(root: str | Path, marker: dict[str, Any]) -> None:
     path = run_root / MARKER_NAME
     temporary = run_root / f"{MARKER_NAME}.tmp"
     payload = json.dumps(marker, sort_keys=True, indent=2)
-    temporary.write_text(payload, encoding="utf-8")
+    with temporary.open("x", encoding="utf-8") as stream:
+        stream.write(payload)
     os.replace(temporary, path)
 
 
@@ -248,6 +258,7 @@ def _windows_pid_is_alive(pid: int) -> bool:
 
 def stale_run_roots(parent: str | Path, *, older_than_seconds: int) -> list[Path]:
     """List old, marked roots whose ownership lock and recorded process are inactive."""
+    reject_links(parent)
     root_parent = Path(parent).resolve(strict=True)
     now = time.time()
     stale: list[Path] = []
@@ -256,11 +267,14 @@ def stale_run_roots(parent: str | Path, *, older_than_seconds: int) -> list[Path
             continue
         try:
             marker = read_marker(candidate)
+            if marker.get("state") not in {"RUNNING", "ALLOCATED"}:
+                continue
             created = datetime.fromisoformat(marker["created_at"].replace("Z", "+00:00")).timestamp()
             if now - created < older_than_seconds:
                 continue
             if pid_is_alive(int(marker.get("owner_pid", -1))):
                 continue
+            reject_links(candidate / LOCK_NAME)
             with candidate.joinpath(LOCK_NAME).open("r+b") as lock_handle:
                 if not _try_lock(lock_handle):
                     continue
@@ -274,6 +288,7 @@ def stale_run_roots(parent: str | Path, *, older_than_seconds: int) -> list[Path
 def purge_run_root(root: str | Path, *, issue_id: str, linear_recording_reference: str) -> dict[str, Any]:
     if not linear_recording_reference.strip():
         raise QaRunError("A Linear comment or document reference is required before purge.")
+    reject_links(root)
     run_root = Path(root).resolve(strict=True)
     marker = read_marker(run_root)
     if marker.get("issue_id") != issue_id:
@@ -295,13 +310,14 @@ def purge_run_root(root: str | Path, *, issue_id: str, linear_recording_referenc
         if any(_overlaps(run_root, Path(item).resolve(strict=False)) for item in marker["protected_roots"]):
             raise QaRunError("Run root overlaps a protected data root.")
         # Raise through the context so its handle releases the lock before deletion.
-        raise _PurgeAfterLock(run_root, bytes_reclaimed, free_before)
+        raise _PurgeAfterLock(run_root, bytes_reclaimed, free_before, marker)
 
 
 class _PurgeAfterLock(Exception):
     """Private control flow used to release the advisory lock before deleting the tree."""
 
-    def __init__(self, root: Path, bytes_reclaimed: int, free_before: int):
+    def __init__(self, root: Path, bytes_reclaimed: int, free_before: int, marker: dict):
+        self.marker = marker
         self.root = root
         self.bytes_reclaimed = bytes_reclaimed
         self.free_before = free_before
@@ -315,6 +331,12 @@ def finalize_purge(root: str | Path, *, issue_id: str, linear_recording_referenc
     except _PurgeAfterLock as pending:
         # The exception is raised inside the RunLock context and reaches here after __exit__ released it.
         try:
+            reject_links(pending.root)
+            if read_marker(pending.root) != pending.marker:
+                raise QaRunError("Run identity changed during cleanup")
+            for entry in pending.root.rglob("*"):
+                if entry.is_symlink() or entry.is_junction():
+                    raise QaRunError("Refusing to purge a tree containing links")
             shutil.rmtree(pending.root)
         except OSError as exc:
             free_after = shutil.disk_usage(pending.root.parent).free

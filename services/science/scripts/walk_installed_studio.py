@@ -80,6 +80,127 @@ def reviewed_question(page, original):
                 mean=result["tables"][0]["rows"][0][result["tables"][0]["head"].index("Mean")])
 
 
+def verify_numbers(page, result):
+    """Check the first visible page against the frozen analysis before recalculating."""
+    import math
+
+    tables = page.locator("#sheet [data-result-table]").evaluate_all("""
+        tables => tables.map(t => ({
+            title: t.querySelector('h2').textContent,
+            head: Array.from(t.querySelectorAll('thead th'), cell => cell.textContent),
+            rows: Array.from(t.querySelectorAll('tbody tr'), row =>
+                Array.from(row.cells, cell => cell.textContent))
+        }))""")
+    cells = 0
+    for actual, expected in zip(tables, result["tables"], strict=True):
+        assert actual["title"] == expected["title"] and actual["head"] == expected["head"]
+        for shown, row in zip(actual["rows"], expected["rows"][:500], strict=True):
+            for value, source in zip(shown, row, strict=True):
+                if type(source) in (float, int):
+                    assert value.strip(), (expected["title"], source)
+                    number = float(value.replace("−", "-").replace(",", ""))
+                    # Studio prints whole units above 1000, two significant digits
+                    # below .001 and four significant digits elsewhere.
+                    magnitude = abs(source)
+                    if float(source).is_integer():
+                        assert number == source, (value, source)
+                    else:
+                        digits = 2 if magnitude < .001 else 4
+                        step = 1 if magnitude >= 1000 else 10 ** (math.floor(math.log10(magnitude)) + 1 - digits)
+                        assert abs(number - source) <= step * .50000001, (value, source)
+                    cells += 1
+                else:
+                    text = "" if source is None else ("yes" if source else "no") if isinstance(source, bool) else str(source)
+                    assert value == text, (value, text)
+    checks = page.locator("#sheet > p").all_text_contents()
+    for shown, check in zip(checks, result["checks"], strict=True):
+        assert shown.startswith(check["name"] + ": ")
+    return dict(numeric_cells=cells, checks=len(checks), page_limit=500)
+
+
+def verify_plots(page, result):
+    """Check the user-facing labels, sampled marks and interval count on fallback graphics."""
+    import math
+
+    assert page.locator("#numbers").get_attribute("aria-pressed") == "false"
+    assert page.locator("#numbers").evaluate("node => node === document.activeElement")
+    cautions = page.locator("#say li").all_text_contents()
+    for warning in result["cautions"]:
+        assert warning in cautions, warning
+    plots = (result.get("panels") or {}).get("plots", [])
+    drawings = page.locator('#board .card svg[role="img"]').evaluate_all("""
+        svgs => svgs.filter(s => s.getAttribute('aria-label')?.includes('. Dots show estimates'))
+                    .map(s => ({label: s.getAttribute('aria-label'), visible: !!s.getClientRects().length,
+                                marks: s.querySelectorAll('g > title').length,
+                                intervals: s.querySelectorAll('g > line').length}))""")
+    for actual, plot in zip(drawings, plots, strict=True):
+        title = plot["title"] + (" (" + plot["unit"] + ")" if plot.get("unit") else "")
+        assert actual["visible"] and actual["label"].startswith(title + ". "), title
+        points = plot["points"]
+        if plot["kind"] == "forest":
+            shown = points[:40]
+        else:
+            stride = math.ceil(len(points) / 800)
+            shown = [p for i, p in enumerate(points) if i % stride == 0 or i == len(points) - 1]
+        assert actual["marks"] == len(shown) > 0
+        intervals = 0
+        if plot.get("interval") and 0 < (plot.get("level") or 0) < 1:
+            for p in shown:
+                if all(p.get(k) is not None for k in ("estimate", "lower", "upper")):
+                    assert p["lower"] <= p["upper"]
+                    intervals += 1
+        assert actual["intervals"] == intervals, title
+        if intervals:
+            assert "Lines show " + plot["interval"] + " " in actual["label"]
+    return dict(cautions=len(result["cautions"]), plots=len(plots),
+                intervals=sum(d["intervals"] for d in drawings), keyboard_return=True)
+
+
+def journey_receipts(evidence):
+    """Partial observations only. Synthetic fixture setup and installed interaction are distinct."""
+    registry, variants = evidence["registry"], evidence["variants"]
+    assert len(registry) == 57 and len(variants) == 13
+    for case in [*registry.values(), *variants.values()]:
+        assert case["form_recalculation_matches"] and case["cli_review_matches"]
+        assert case["unknown_option_refused"] and len(case["export_sha256"]) == 64
+        assert case["display"]["keyboard_return"] and case["sheet"] and case["workflow"]
+    assert evidence["experiment"]["observed_session"] == 1 and evidence["carryover"]["displayed"] == 4
+    assert evidence["individual"]["results"] and evidence["scenario_controls"]["exact_payload"]
+    assert evidence["canvas_review"]["replayed"] and evidence["table_edit"]["replayed"]
+    assert evidence["aligned_mean"]["replayed"] and registry["describe"]["agent_question"]["mean"] == 20
+    assert variants["bayesian_persons_shared"]["display"]["intervals"] > 0
+
+    def partial(issue, methods, options, observations, remaining):
+        return dict(status="partial", issue=issue, remaining=remaining,
+                    results={m: registry[m]["digest"] for m in methods},
+                    variants={m: variants[m]["digest"] for m in options},
+                    observations=observations)
+
+    return {
+        "measurement_change": partial("RES-983", ["reliability", "paired_agreement"], [],
+                                      ["admission_review"], "Protocol-specific meaningful change decision"),
+        "longitudinal_intervention": partial("RES-1077", ["interrupted", "trend", "mixed"],
+                                             ["growth", "bayesian_persons_shared"], [],
+                                             "End-to-end intervention chronology and identification review"),
+        "registered_crossover": partial("RES-994", [], [], ["experiment", "carryover"],
+                                        "Interactive registration through complete N-of-1 analysis"),
+        "multimodal_functional": partial("RES-1078", ["trace", "functional", "sensor_fusion"],
+                                         ["registered_curves", "sensor_fusion"], ["grid", "aligned_mean"],
+                                         "Cross-device provenance and distribution stress review"),
+        "individual_twin": partial("RES-1079", ["learned_twin", "exposure_twin"], [],
+                                   ["individual"], "Interactive recalibration across revisions"),
+        "endurance_recovery": partial("RES-1003", ["capacity", "work_balance"],
+                                      ["work_balance", "heart_variability"], ["cycling"],
+                                      "Changing recovery dynamics and spectral boundary interpretation"),
+        "robust_scenarios": partial("RES-1080", ["timetable", "multifidelity"],
+                                    ["timetable", "multifidelity"], ["scenario_controls"],
+                                    "Adverse-shift decision and uncertainty review"),
+        "canvas_agent": partial("RES-1081", ["describe"], [],
+                                ["canvas_review", "table_edit", "historical_versions"],
+                                "Independent walkthrough and complete workflow parity"),
+    }
+
+
 def reopen_registry(page, registry):
     """Use visible Studio controls and the immutable identities returned by this same install."""
     reopened = []
@@ -98,7 +219,9 @@ def reopen_registry(page, registry):
         with page.expect_response(action("result")) as stored:
             page.locator(f'[data-open-record="{digest}"]').click()
         original = stored.value.json()
-        assert original["digest"] == digest
+        assert original["digest"] == digest and original["sheet"] == receipt["sheet"]
+        assert original["method"] == receipt["method"]
+        assert original["request"]["run"]["method"] == original["method"]
         page.locator("#method").wait_for()
         page.locator("#panel").get_by_text("Saved as " + digest[:12] + ".", exact=True).wait_for()
         numbers = page.locator("#numbers")
@@ -107,7 +230,9 @@ def reopen_registry(page, registry):
         page.locator("#sheet [data-result-table]").first.wait_for()
         count = page.locator("#sheet [data-result-table]").count()
         assert count >= 1 and count == receipt.get("tables", count), (method, count)
+        receipt["display"] = verify_numbers(page, original)
         page.keyboard.press("Escape")
+        receipt["display"].update(verify_plots(page, original))
         with page.expect_response(action("ask"), timeout=240000) as computed:
             page.locator("#method button.go").click()
         fresh = computed.value.json()
@@ -647,6 +772,7 @@ def walk(folder, evidence, output):
             evidence["scenario_controls"] = scenario_controls(page, address, evidence["individual"])
             evidence["historical_versions"] = historical_versions(page, output)
             assert not errors, errors
+            evidence["journeys"] = journey_receipts(evidence)
             return dict(browser=browser.version, viewport=page.viewport_size, reduced_motion=True,
                         webgl=False, sample_rows=4, saved_window=True, method_search=True, keyboard_routes=6,
                         reopened=reopened, linked=linked)

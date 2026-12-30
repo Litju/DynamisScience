@@ -151,7 +151,11 @@ def qualify_routes(call, report):
         archive = Path(call(do="export", digest=digest, kind=".zip")["path"])
         with zipfile.ZipFile(archive) as z:
             assert "objects/sheet-"+item["sheet"]+".json" in z.namelist()
-            assert json.loads(z.read("objects/analyse-"+digest+".json"))["tables"] == opened["tables"]
+            payload = z.read("objects/analyse-" + digest + ".json")
+            archived = json.loads(payload)
+            for field in ("sheet", "method", "request", "tables", "checks", "left_out"):
+                assert archived[field] == opened[field], (method, field)
+            item.update(method=opened["method"], result_file_sha256=hashlib.sha256(payload).hexdigest())
             assert z.testzip() is None
         item.update(workflow=flow["digest"], cli_review_matches=True, unknown_option_refused=True,
                     export_sha256=hashlib.sha256(archive.read_bytes()).hexdigest())

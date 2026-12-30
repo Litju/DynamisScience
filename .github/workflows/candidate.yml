@@ -1,7 +1,8 @@
 name: Windows synthetic installer rehearsal
 on:
+  workflow_dispatch:
   push:
-    branches: [milestone/m5-qualification, v2/qualification]
+    branches: [main, v2/qualification]
 permissions:
   contents: read
 jobs:
@@ -18,6 +19,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.2'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.10'
       - uses: julia-actions/setup-julia@v2
         with:
           version: '1.13.5'
@@ -35,11 +42,11 @@ jobs:
       - name: Build and exercise the exact pushed tree with synthetic data
         run: |
           $scratch = Join-Path $env:RUNNER_TEMP 'ds-rehearsal'
-          uv run --frozen python scripts/qa_run.py run --issue RES-1001 --scratch-parent $scratch --max-scratch-mib 8192 --min-free-mib 4096 --timeout-seconds 2400 -- pwsh -NoProfile -File scripts/rehearse_candidate.ps1
+          uv run --frozen python -B -m scripts.qualify_product candidate --issue RES-1103 --hosted
           $result = $LASTEXITCODE
           Get-ChildItem -LiteralPath $scratch -Force -Filter .dynamisscience-qa-run.json -Recurse | ForEach-Object {
             Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json |
-              Select-Object peak_bytes, free_bytes_start, free_bytes_end_before_purge, duration_seconds, exit_code |
+              Select-Object job_peak_mib, limits, stop_reason, peak_bytes, free_bytes_start, free_bytes_end_before_purge, duration_seconds, exit_code |
               ConvertTo-Json | Set-Content -LiteralPath "$scratch/resources.json" -Encoding utf8
           }
           if ($result -ne 0) {
@@ -58,6 +65,7 @@ jobs:
             ${{ runner.temp }}/ds-rehearsal/*/upgrade.json
             ${{ runner.temp }}/ds-rehearsal/*/windows.cdx.json
             ${{ runner.temp }}/ds-rehearsal/resources.json
+            ${{ runner.temp }}/ds-rehearsal/*/evidence/receipt.json
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v4
@@ -66,38 +74,5 @@ jobs:
           name: sealed-candidate-${{ github.sha }}
           path: ${{ runner.temp }}/ds-rehearsal/*/candidate.zip.gpg
           compression-level: 0
-          if-no-files-found: error
-          retention-days: 7
-
-  prospective-check:
-    if: github.repository == 'Litju/DynamisScience' && github.ref == 'refs/heads/v2/qualification' && contains(github.event.head_commit.message, '[prospective]')
-    runs-on: windows-latest
-    timeout-minutes: 145
-    defaults:
-      run:
-        shell: pwsh
-        working-directory: services/science
-    env:
-      OPENBLAS_NUM_THREADS: 1
-      POLARS_MAX_THREADS: 1
-      OMP_NUM_THREADS: 1
-      MKL_NUM_THREADS: 1
-      PYTHONUTF8: 1
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: false
-      - name: Evaluate the registered synthetic squads serially
-        run: |
-          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw "Wrong source" }
-          uv run --frozen python -B -m scripts.qualify_forecast_origins "$env:RUNNER_TEMP/prospective"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: prospective-synthetic-results
-          path: ${{ runner.temp }}/prospective/
           if-no-files-found: error
           retention-days: 7

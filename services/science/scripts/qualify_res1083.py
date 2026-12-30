@@ -8,7 +8,10 @@ from scipy.integrate import quad
 from scipy.stats import binomtest, norm
 
 from dynamis_science.lab.mechanics import compare
-from qualify_extensions import contrast, trajectory, summarize
+if __package__:
+    from .qualify_extensions import contrast, trajectory, summarize
+else:
+    from qualify_extensions import contrast, trajectory, summarize
 
 SCALE = .4 / np.pi
 TAIL = quad(lambda z: z*norm.pdf(z), -np.inf, norm.ppf(.1))[0]/.1
