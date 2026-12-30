@@ -296,6 +296,27 @@ def positive_predictions(fit, validation, r, unit):
     return tables
 
 
+def _replicated_spread(n, r, draws=4000):
+    """Sample SD under the actual repeat counts. Draw sufficient statistics in small blocks."""
+    rng = np.random.default_rng(r.seed+120043)
+    total = int(n.sum())
+    values = []
+    for start in range(0,draws,128):
+        size = min(draws-start,128)
+        tau = r.prior_between_sd*rng.normal(size=size)
+        if r.shared_level_probability is not None:
+            tau[rng.random(size)<r.shared_level_probability] = 0.
+        sigma = r.prior_within_sd*rng.normal(size=size)
+        # A common mean cancels. Sample means and within-person sums of squares
+        # are independent conditional on the two SDs.
+        means = rng.normal(size=(size,len(n))) * np.sqrt(tau[:,None]**2+sigma[:,None]**2/n)
+        grand = (means*n).sum(axis=1)/total
+        residual = sigma**2*rng.chisquare(total-len(n),size)
+        ss = ((means-grand[:,None])**2*n).sum(axis=1) + residual
+        values.append(np.sqrt(ss/(total-1)))
+    return np.concatenate(values)
+
+
 def _common_level(n, means, within, r, size):
     """One shared mean. Retain the same sufficient-statistic constants as hierarchy()."""
     from scipy.special import logsumexp
@@ -439,7 +460,7 @@ def bayesian_persons(s, r, tick=lambda _:None, **_):
         made.append(features(rng.normal(centre, sigma), centre, sigma))
     share = (np.array(made) >= np.array(seen)).mean(0)
     replicated = [[label, float(v)] for label, v in zip(("Largest residual", "Skew of residuals", "Most against least variable person"), share)]
-    prior_sd = np.sqrt(rng.normal(size=4000) ** 2 * r.prior_between_sd ** 2 + rng.normal(size=4000) ** 2 * r.prior_within_sd ** 2)
+    prior_sd = _replicated_spread(n,r)
     observed = float(data[y].std())
     prior_share = float((prior_sd >= observed).mean())
     sensitive = []
@@ -460,7 +481,7 @@ def bayesian_persons(s, r, tick=lambda _:None, **_):
         shared, results = pooling_comparison(n, mean, ss.sum(), r, fits, tick)
         comparison.append(_table("Shared level against person-specific levels",
             ["Between SD prior scale", "Log Bayes factor for shared level", "Prior probability shared",
-             "Posterior probability shared", "Grid log evidence change bound"], results))
+             "Posterior probability shared", "Summed absolute grid changes"], results))
         cautions.append("The first row uses your prior. Remaining rows vary its scale. "
                         "Person estimates condition on heterogeneity. Model odds depend on both priors "
                         "and assume independent normal errors. They do not establish equivalence.")
@@ -490,8 +511,12 @@ def bayesian_persons(s, r, tick=lambda _:None, **_):
                  lost, cautions, [dict(name="Share of model replications at least as extreme as the data", rows=replicated),
                                   dict(name="Simulation SE of each replication share (1,000 independent draws)",
                                        rows=[[label, float(np.sqrt(p*(1-p)/(draws-1)))] for label,p in replicated]),
-                                  dict(name="Share of prior draws with at least the observed spread", rows=[[prior_share]])],
-                 persons=k, model_version="shared-level-comparison/1" if comparison else "lognormal-hierarchy-grid/1" if ref is not None else "normal-hierarchy-grid/1", replication_policy="joint-levels/2")
+                                  dict(name="Prior predictive SD for the observed repeat counts (4,000 draws)",
+                                       rows=[["Observed",observed],["Median",float(np.median(prior_sd))],
+                                             ["Lower 2.5%",float(np.quantile(prior_sd,.025))],
+                                             ["Upper 97.5%",float(np.quantile(prior_sd,.975))],
+                                             ["Share at least as large",prior_share]])],
+                 persons=k, model_version="shared-level-comparison/1" if comparison else "lognormal-hierarchy-grid/1" if ref is not None else "normal-hierarchy-grid/1", replication_policy="joint-levels/3")
 
 
 # missing outcomes --------------------------------------------------------------------------------------

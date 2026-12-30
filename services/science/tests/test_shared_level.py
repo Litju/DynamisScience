@@ -103,3 +103,25 @@ if __name__=="__main__":
             except Refusal as exc:
                 item = dict(refused=str(exc))
             print(json.dumps(dict(seed=seed,heterogeneous=heterogeneous,**item),allow_nan=False),flush=True)
+
+
+def test_design_conditioned_prior_sd_against_raw_draws():
+    counts = np.array([1,2,2,3,14])
+    owner = np.repeat(np.arange(len(counts)),counts)
+    rng = np.random.default_rng(81094)
+    size = 30000
+    for p in (None,.8):
+        r = inference.BayesianPersons(**(OPTIONS|dict(shared_level_probability=p)))
+        mean = rng.normal(0,2,(size,1))
+        tau = rng.normal(0,2,(size,1))
+        tau[rng.random(size)<(p or 0)] = 0.
+        levels = mean + tau*rng.normal(size=(size,len(counts)))
+        data = levels[:,owner]+rng.normal(size=(size,1))*rng.normal(size=(size,len(owner)))
+        direct = data.std(axis=1,ddof=1)
+        fast = inference._replicated_spread(counts,r,draws=size)
+        # Compare the two independent empirical CDFs.
+        from scipy.stats import ks_2samp
+        assert ks_2samp(fast,direct).statistic < .02
+        # Trace of the covariance after subtracting the grand mean.
+        expected = 1 + 4*(1-(p or 0))*(len(owner)-counts@counts/len(owner))/(len(owner)-1)
+        assert np.mean(fast**2) == pytest.approx(expected,rel=.04)
