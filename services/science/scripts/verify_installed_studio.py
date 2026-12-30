@@ -189,9 +189,21 @@ def qualify_variants():
     fields["protocol"] = dict(type="category", role="protocol")
     beats = dict(interval="rr", recording="day", beat="beat", welch_spectrum=True,
                  stationary_resting_nn_reviewed=True)
+    import numpy as np
+    import polars as pl
+
+    time = np.tile(np.arange(16.), 16)
+    people = np.repeat(np.arange(16), 16)
+    growth = pl.DataFrame(dict(person=["P"+str(i) for i in people], day=time,
+        height=6+time-.04*time**2+(people-7.5)/5+np.random.default_rng(70217).normal(0,.25,len(time))))
+    growth_fields = dict(person=dict(type="category", role="subject"),
+                         day=dict(type="number", unit="day", role="time"),
+                         height=dict(type="number", unit="cm"))
     sensor_data, _ = sensors()
     variants = {}
     for method, frame, columns, options in (
+            ("growth", growth, growth_fields,
+             dict(common_time_origin=True, outcome="height", conditional_posterior=True)),
             ("sensor_fusion", sensor_data, {k: sensor_fields[k] for k in sensor_data.columns}, positive),
             ("imputed", sample(), {k: COLUMNS[k] for k in ("who", "x", "y")}, delta),
             ("heart_variability", nn, fields, beats),
