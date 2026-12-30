@@ -473,6 +473,50 @@ def scenario_controls(page, address, individual):
                 undo=True, repeat_reset=True, equal_plans=True, keyboard_day=day, day_percent=90, restored=True)
 
 
+def historical_versions(page, output):
+    """Only create a new synthetic report archive within this disposable rehearsal."""
+    from contextlib import closing
+    from hashlib import sha256
+    import os
+    import sqlite3
+
+    assert output.resolve() == Path(os.environ["DYNAMISSCIENCE_QA_RUN_ROOT"]).resolve()
+    root = output/"synthetic-archive"
+    root.mkdir(exist_ok=False)
+    folder = root/"research"
+    folder.mkdir()
+    archive = folder/"research.db"
+    with closing(sqlite3.connect(archive)) as db:
+        db.execute("CREATE TABLE report_versions(entity_id TEXT, version INTEGER, status TEXT, "
+                   "content_hash TEXT, document TEXT, created_at TEXT)")
+        for version, title in enumerate(("Initial draft", "Revised draft"),1):
+            frozen = dict(study_id="synthetic", title=title, data_revision=2**58+version)
+            canonical = json.dumps(frozen,sort_keys=True,separators=(",",":"))
+            checksum = sha256(canonical.encode()).hexdigest()
+            document = json.dumps(dict(version=version,entity_id="synthetic",status="FROZEN",
+                                       content_hash=checksum,frozen_content=frozen))
+            db.execute("INSERT INTO report_versions VALUES ('synthetic',?,'FROZEN',?,?,'2026-01-01')",
+                       (version,checksum,document))
+        db.commit()
+    before = sha256(archive.read_bytes()).hexdigest()
+    page.locator('#rail [data-go="records"]').click()
+    page.locator('[data-archive-page="0"]').press("Enter")
+    page.locator('[data-archive-index="0"]').press("Enter")
+    page.locator("#say h1",has_text="Revised draft").wait_for()
+    page.locator("[data-compare-archive]").press("Enter")
+    comparison = page.get_by_role("region",name="Frozen version comparison")
+    comparison.wait_for()
+    shown = comparison.inner_text()
+    assert all(x in shown for x in ("Initial draft","Revised draft",str(2**58+1),str(2**58+2)))
+    with page.expect_download() as exported:
+        page.locator('[data-report-download="document"]').press("Enter")
+    data = exported.value.path().read_bytes()
+    assert data == document.encode()
+    page.locator("[data-close-archive]").press("Enter")
+    assert sha256(archive.read_bytes()).hexdigest()==before
+    return dict(archive=before,selected=2,compared=1,document_sha256=sha256(data).hexdigest())
+
+
 def walk(folder, evidence, output):
     address = (folder / "studio-ready.txt").read_text("ascii")
     assert address.startswith("http://127.0.0.1:") and address.endswith("#pulse")
@@ -588,6 +632,7 @@ def walk(folder, evidence, output):
                 page.locator('#rail [data-go="canvas"]').click()
                 page.locator("[data-evidence-search]").wait_for(state="detached")
             evidence["scenario_controls"] = scenario_controls(page, address, evidence["individual"])
+            evidence["historical_versions"] = historical_versions(page, output)
             assert not errors, errors
             return dict(browser=browser.version, viewport=page.viewport_size, reduced_motion=True,
                         webgl=False, sample_rows=4, saved_window=True, method_search=True, keyboard_routes=6,

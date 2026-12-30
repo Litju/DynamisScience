@@ -75,7 +75,11 @@ $paths.inventory_sha256 = (Get-FileHash -LiteralPath "$root/windows.cdx.json").H
 foreach ($phase in @("cold", "warm")) {
     $workspace = Join-Path $root "$phase-studio"
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    $studio = Start-Process -FilePath $exe -ArgumentList @("--studio", $workspace, "--quiet", "--write-ready") -PassThru -WindowStyle Hidden
+    $previousRoot = $env:DYNAMISSCIENCE_DATA_ROOT
+    try {
+        $env:DYNAMISSCIENCE_DATA_ROOT = Join-Path $root "synthetic-archive"
+        $studio = Start-Process -FilePath $exe -ArgumentList @("--studio", $workspace, "--quiet", "--write-ready") -PassThru -WindowStyle Hidden
+    } finally { $env:DYNAMISSCIENCE_DATA_ROOT = $previousRoot }
     try {
         while (-not (Test-Path -LiteralPath "$workspace/studio-ready.txt")) {
             if ($studio.HasExited -or $timer.Elapsed.TotalSeconds -gt 240) { throw "Studio did not open ($phase)." }
