@@ -20,6 +20,14 @@ Never use the rejected checkout. Preserve the dirty manifest and private inputs.
 On insufficient capacity use hosted synthetic checks only. Keep private receipts
 out of Git and public artifacts. No paid work, peer changes or live data transfers.
 
+Use regression with --copy-source only for an authorized disposable local
+run. A copy cannot attest the release source. Download each workflow artifact
+into a separate directory named after that artifact under a private evidence
+root outside the checkout. Run
+`python -B -m scripts.qualify_product report --issue RES-1103 --evidence PATH`
+on the exact clean head with matching Python. Preserve its JSON output. The
+command exits nonzero on HOLD, including pending human acceptance.
+
 Q0 requires pristine intended source, locked dependencies and frozen DynamisStats
 0.3.1. Q1 requires every applicable regression including JS and recovery.
 Q2 compares independent raw calculations separately from shared provider checks.

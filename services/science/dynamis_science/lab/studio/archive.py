@@ -69,6 +69,32 @@ def _changes(current, other, store):
     return dict(changes=changes)
 
 
+def frozen_context(frozen, store):
+    """Project only the hash-verified version. Never fill omissions from current selections."""
+    def fields(key, *names):
+        item = frozen.get(key)
+        return {k: item[k] for k in names if k in item} if isinstance(item, dict) else {}
+
+    context = {
+        "Study": fields("study", "id", "version", "design", "active_data_revision_id"),
+        "Cohort": fields("cohort", "id", "version", "snapshot_id", "status"),
+        "Data revision": fields("data_revision", "id", "number", "mode", "snapshot_id", "parent_revision_id"),
+        "Snapshot": fields("snapshot", "id", "checksums"),
+        "Plan": fields("plan", "id", "version", "primary_estimand", "cohort_id", "snapshot_id"),
+        "Protocols": fields("study", "protocols").get("protocols"),
+        "Cutoff": fields("plan", "cutoff").get("cutoff"),
+    }
+    parameters = fields("plan", "parameters").get("parameters")
+    if isinstance(parameters, dict) and context["Cutoff"] is None:
+        context["Cutoff"] = parameters.get("cutoff")
+    if not context["Study"] and "study_id" in frozen:
+        context["Study"] = {"id": frozen["study_id"]}
+    if not context["Snapshot"] and "snapshot_id" in frozen:
+        context["Snapshot"] = {"id": frozen["snapshot_id"]}
+    return {k: None if v is None or v == {} or v == [] else store._canonical(v)
+            for k, v in context.items()}
+
+
 def reports(body: dict) -> dict:
     from ...data_root import data_root, DataRootConfigurationError
     from ... import researchstore as store
@@ -110,7 +136,7 @@ def reports(body: dict) -> dict:
                 "SELECT entity_id, version, content_hash FROM report_versions "
                 "WHERE status='FROZEN' AND entity_id=? AND version<>? ORDER BY version DESC",
                 (identity["entity_id"],identity["version"])).fetchall()
-            result = dict(document=raw, title=frozen.get("title") or identity["entity_id"],
+            result = dict(document=raw, context=frozen_context(frozen, store), title=frozen.get("title") or identity["entity_id"],
                           alternatives=[dict(v) for v in versions])
             required = {"study", "project", "question", "hypotheses", "snapshot", "plan", "cohort"}
             if not required.issubset(frozen):

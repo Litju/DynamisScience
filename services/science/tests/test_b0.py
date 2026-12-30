@@ -122,3 +122,59 @@ def test_owned_job(monkeypatch, tmp_path, mode):
     if mode == "timeout":
         assert not qa_cleanup.pid_is_alive(int((root/"run.log").read_text().strip()))
     assert not qa.stale_run_roots(scratch, older_than_seconds=0)
+
+
+def test_unexpected_hosted_skips_and_duplicate_cases(tmp_path, monkeypatch):
+    monkeypatch.setattr(qa, "_git", lambda *args: "fixture")
+    path = tmp_path / "results.xml"
+    case = '<testcase classname="tests.test_service" name="pass"/>'
+    skipped = '<testcase classname="tests.test_service" name="unapproved"><skipped/></testcase>'
+    path.write_text(f"<testsuite>{case}{skipped}</testsuite>")
+    with pytest.raises(ValueError, match="Unexpected"):
+        product.native_result(path, True)
+    path.write_text(f"<testsuite>{case}{case}</testsuite>")
+    with pytest.raises(ValueError, match="Duplicate"):
+        product.native_result(path, True)
+
+
+def test_report_missing_gates(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(product, "identity", lambda: dict(commit="source", stats=product.STATS))
+    assert product.report("RES-1103", tmp_path) != 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["decision"] == "HOLD" and not result["gates"]["Q0"]["wheel_verified"]
+    assert all(any(b.startswith(k) for b in result["blockers"]) for k in ("Q1", "Q2", "Q3", "Q4-Q5"))
+
+
+def test_receipt_requires_exact_junit_and_artifacts(tmp_path):
+    xml = tmp_path/"results.xml"
+    xml.write_text('<testsuite><testcase classname="suite" name="case"/></testsuite>')
+    source = {k: "exact" for k in ("commit", "tree", "data", "stats", "lock", "protocols", "python")}
+    commands = product.plan("affected")
+    steps = {k: dict(command=v, code=0) for k, v in commands.items()}
+    steps["Q0-wheel"]["sha256"] = product.WHEEL
+    steps["Q1-python"]["tests"] = ["suite.case"]
+    files = {"results.xml": product.digest(xml)}
+    for key in commands:
+        path = tmp_path/(key+".log")
+        path.write_text("done")
+        files[path.name] = product.digest(path)
+    receipt = dict(issue="RES-1103", status="executed", source=source, steps=steps, artifacts=files,
+                   profile="affected", study=None, node="v22.22.2",
+                   workers=dict(r=dict(version="4.6.2"), julia=dict(version="1.13.5")))
+    (tmp_path/"resources.json").write_text(json.dumps(dict(exit_code=0, stop_reason=None, job_peak_mib=32)))
+    def check(expected):
+        (tmp_path/"receipt.json").write_text(json.dumps(receipt))
+        return product.check_receipt(tmp_path, "RES-1103", "affected", expected)
+    assert check(source)
+    with pytest.raises(ValueError, match="Stale"):
+        check(source | dict(commit="other"))
+    steps["Q1-python"]["tests"] = ["suite.other"]
+    with pytest.raises(ValueError, match="inventory"):
+        check(source)
+    steps["Q1-python"]["tests"] = ["suite.case"]
+    (tmp_path/"Q1-python.log").write_text("edited")
+    with pytest.raises(ValueError, match="Artifact"):
+        check(source)
+    del files["results.xml"]
+    with pytest.raises(ValueError, match="inventory"):
+        check(source)

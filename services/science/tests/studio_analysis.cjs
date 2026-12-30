@@ -13,6 +13,17 @@ const observed = vm.runInNewContext([
   'observed'
 ].join('\n'), {esc: s=>s});
 
+test('replay keeps restrictions visible alongside exact and relative verdicts', () => {
+  const replay = vm.runInNewContext(source.slice(source.indexOf('function replayReceipt('),
+    source.indexOf('function libraryView(')) + ';replayReceipt', {esc: s => s.replaceAll('<', '&lt;')});
+  for (const comparison of ['legacy-relative','exact-scientific-payload']) {
+    const html = replay({comparison, matches:true, restrictions:['Withdrawn <old>', 'Synthetic only']});
+    assert.match(html,/Withdrawn &lt;old>/);
+    assert.match(html,/Synthetic only/);
+    assert.doesNotMatch(html,/<old>/);
+  }
+});
+
 function render(method, ...tables) {
   const projected={
     random_slopes:{slope:.4,low:.34,high:.46,prior:.4,residual:.7,gains:[{group:'returning',count:1,gain:2},{group:'unseen',count:1,gain:-1}]},

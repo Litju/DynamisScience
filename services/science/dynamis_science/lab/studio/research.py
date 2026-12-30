@@ -11,7 +11,7 @@ import polars as pl
 from pydantic import TypeAdapter
 
 from .. import analyse, brief, engines, experiment, extensions, models, search, sheets
-from ..lab import presentation
+from ..lab import ARCHIVED_FORECAST, archived_forecast, presentation, restrictions
 from .conduct import inspect_conduct
 from .diagnostics import diagnostics
 from .estimates import estimates
@@ -126,6 +126,13 @@ def forecast_context(body):
     return body
 
 
+def _history_view(lab, digest, kind):
+    record = presentation(lab.store.get(digest, kind))
+    if kind == "write_brief" and any(archived_forecast(lab.store.get(d)) for d in record.get("parents", [])):
+        return record | dict(cautions=[ARCHIVED_FORECAST, *record.get("cautions", [])])
+    return record
+
+
 def records(lab, body: dict, tick=lambda _: None) -> dict:
     """Inspect the ledger through the same withdrawal filter as other Studio views."""
     if body.get("action") == "integrity":
@@ -141,11 +148,13 @@ def records(lab, body: dict, tick=lambda _: None) -> dict:
         raise Refusal("No saved record with that identity.")
     if body.get("action") == "replay":
         return lab.call("replay", dict(digest=digest), actor="studio", tick=tick)
-    record = forecast_context(presentation(lab.store.get(digest, entry["kind"])))
+    record = forecast_context(_history_view(lab, digest, entry["kind"]))
     keys = ("status", "origin", "request", "limits", "withdrawn", "providers", "environment", "nodes", "handoff")
     if entry["kind"] in KINDS and not record.get("withdrawn") and isinstance(record.get("tables"), list):
         keys += ("tables", "checks", "cautions", "reading", "sheet", "left_out", "method")
     details = {k: record[k] for k in keys if k in record}
+    if notes := restrictions(record):
+        details["restrictions"] = notes
     if not record.get("withdrawn"):
         from .plan_history import comparison_tables
         if tables := comparison_tables(entry["kind"],record):
@@ -261,7 +270,7 @@ def _analysis_view(lab, body: dict) -> dict:
 def result(lab, digest: str, kind: str = "analyse") -> dict:
     if kind not in KINDS:
         raise Refusal("The studio has no such action.")
-    body = presentation(lab.store.get(digest, kind))
+    body = _history_view(lab, digest, kind)
     if kind == "analyse":
         return dict(digest=digest, **_analysis_view(lab, body))
     if kind == "analyse_experiment":

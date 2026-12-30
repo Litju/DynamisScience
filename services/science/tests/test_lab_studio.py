@@ -219,7 +219,7 @@ def test_a_model_is_fitted_kept_asked_and_checked_from_the_page(served):
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="Node is not on this computer")
-@pytest.mark.parametrize("name", ["studio_analysis", "studio_fallback", "studio_pages"])
+@pytest.mark.parametrize("name", ["studio_analysis", "studio_fallback", "studio_pages", "studio_frozen"])
 def test_the_pages_pass_their_own_checks(name):
     done = subprocess.run(["node", "--test", str(Path(__file__).with_name(f"{name}.cjs"))], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert done.returncode == 0, done.stdout[-3000:]

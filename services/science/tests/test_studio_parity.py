@@ -77,3 +77,19 @@ def test_archive_rejects_changed_content_without_initializing_or_mutating_store(
     with pytest.raises(Refusal, match="unavailable"):
         reports(dict(identity=dict(first["items"][0], entity_id="51")))
     assert db.read_bytes() == original
+
+
+def test_context_uses_frozen_revision_and_exact_cutoff():
+    import json
+    from dynamis_science import researchstore
+    from dynamis_science.lab.studio.archive import frozen_context
+
+    state = dict(study_id="A", plan=dict(parameters=dict(cutoff=2**58+1)),
+                 data_revision=dict(id="revision-a", number=3),
+                 cohort=dict(id="cohort-a", version=2))
+    scope = frozen_context(state, researchstore)
+    assert scope["Cutoff"] == str(2**58+1)
+    assert json.loads(scope["Study"]) == {"id": "A"}
+    assert json.loads(scope["Cohort"]) == state["cohort"]
+    assert json.loads(scope["Data revision"]) == state["data_revision"]
+    assert scope["Protocols"] is None and scope["Snapshot"] is None

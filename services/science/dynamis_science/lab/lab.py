@@ -25,7 +25,7 @@ from dynamis_stats.registry import REGISTRY as STATS_REGISTRY, REVISION as STATS
 from pydantic import Field, ValidationError, field_validator
 
 from . import analyse, availability, brief, comeback, data, experiment, models, monitor, pool, question, response, search, sheets, simulate, squad
-from . import recordings
+from . import recordings, sport
 from .availability import Availability
 from .comeback import Comeback
 from .monitor import AfterMatch, Loads, Programme, RealChange
@@ -794,7 +794,8 @@ class Lab:
                 raise Refusal("Missing or linked export file.")
             with item.open("rb") as stream:
                 hashes[item.name] = hashlib.file_digest(stream, "sha256").hexdigest()
-        return dict(format=2, files=hashes)
+        # A byte-identical ZIP made before the current warning policy still needs renewal.
+        return dict(format=3 if path.suffix == ".zip" else 2, files=hashes)
 
     def _export_sheet(self, r: sheets.ExportSheet, tick) -> dict:
         path, body = Path(r.path), self.store.get(r.sheet, "sheet")
@@ -923,7 +924,7 @@ class Lab:
         if lost := [d for d in r.results if d not in kinds]:
             raise Refusal(f"No result {lost[0][:12]} in this workspace.")
         self._lineage(r.results, kinds)
-        body = dict(title=r.title, parents=r.results, method="brief", version=brief.VERSION, request=r.model_dump(mode="json"), **brief.write(r, [(d, kinds[d], self.store.get(d)) for d in r.results]), environment=environment())
+        body = dict(title=r.title, parents=r.results, method="brief", version=brief.VERSION, request=r.model_dump(mode="json"), **brief.write(r, [(d, kinds[d], presentation(self.store.get(d))) for d in r.results]), environment=environment())
         # what had already changed when the brief was written; a later replay may find more, so it is not compared
         sources = [b if "sheet_name" in b else self.store.get(b["model"], "fit_model") for b in map(self.store.get, r.results) if "sheet_name" in b or kinds.get(b.get("model")) == "fit_model"]
         body["changed"] = sorted({b["sheet_name"] for b in sources if self.store.latest(f"sheet/{b['sheet_name']}") != b["sheet"]})
@@ -1533,6 +1534,7 @@ class Lab:
         if kind == "analyse" and "providers" not in stored:
             ignore.add("providers")  # compare historical numbers without attributing new providers
         withdrawn = withdrawn_from(stored)
+        notices = list(dict.fromkeys(restrictions(stored) + restrictions(again)))
         if withdrawn:   # an older record holds numbers the lab no longer computes; the rest must still match
             ignore |= {"withheld"}
             stored = _without_withdrawn_probabilities(stored)
@@ -1544,7 +1546,7 @@ class Lab:
         current = again.get("environment") or environment()
         exact = canonical(before) == canonical(after)
         strict = kind in ("analyse", "workflow") or stored.get("precision") == "canonical-json/1"
-        return dict(replayed=r.digest, kind=kind, withdrawn=withdrawn,
+        return dict(replayed=r.digest, kind=kind, withdrawn=withdrawn, restrictions=notices,
                     comparison="exact-scientific-payload" if strict else "legacy-relative",
                     exact_payload=exact, same_environment=stored["environment"] == current,
                     matches=exact if strict else worst <= 1e-6,
@@ -1641,7 +1643,7 @@ class Lab:
                     data = self.store.get_blob(blob)
                     if synthetic:
                         add(f"blobs/{blob}", data)
-                add("summary.md", summary_text(chain[r.digest], kinds[r.digest], r.digest))
+                add("summary.md", summary_text(presentation(chain[r.digest]), kinds[r.digest], r.digest))
                 add("README.txt", "Objects are identified by SHA-256 of kind, newline and canonical JSON. "
                     "Views omit withdrawn probabilities and retain only the historical source identity. "
                     "Only wholly synthetic chains include source bytes. Other inputs require separate authorized access. "
@@ -1690,7 +1692,7 @@ ARCHIVED_FORECAST = ("Archived forecast. The historical check used later exposur
 def presentation(body: dict) -> dict:
     """Only the stored source and replay may see the original withdrawn fields."""
     reasons = withdrawn_from(body)
-    return _without_withdrawn_probabilities(body) | {"withdrawn": reasons} if reasons else body
+    return _without_withdrawn_probabilities(body) | {"withdrawn": reasons} if reasons else sport.historical_context(body)
 
 
 def withdrawn_from(body: dict) -> list[str]:
@@ -1763,10 +1765,21 @@ def _difference(a, b, path="") -> tuple[float, str]:
     return max(pairs, default=(0.0, ""), key=lambda p: p[0])
 
 
+def restrictions(body: dict) -> list[str]:
+    """Interpretive limits travel with the comparison, outside the immutable payload."""
+    notes = [ARCHIVED_FORECAST] if archived_forecast(body) else []
+    notes.extend(withdrawn_from(body))
+    notes.extend(body.get("cautions", []))
+    for key, field in (("withheld", "reason"), ("limits", "message")):
+        notes.extend(item.get(field) for item in body.get(key, []) if isinstance(item, dict))
+    return list(dict.fromkeys(note for note in notes if isinstance(note, str) and note))
+
+
 def summary_text(body: dict, kind: str, digest: str) -> str:
     lines = [f"# {kind.replace('_', ' ').capitalize()} {digest[:12]}", "", f"Data origin: **{body['origin']}**", f"Status: **{body.get('status', 'n/a')}**"]
     lines += [f"- {limit['message']}" for limit in body.get("limits", [])]
     lines += [f"- **Do not use `below_count` and `chance_below` in this record.** {reason}" for reason in withdrawn_from(body)]
+    lines += [f"- {item['reason']}" for item in body.get("withheld", []) if isinstance(item, dict) and item.get("reason")]
     if kind == "research":
         study = body["result"]
         p = study["state"]["forecast"]["force"]

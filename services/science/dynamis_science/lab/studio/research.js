@@ -1065,7 +1065,8 @@ function replayReceipt(check) {
   const context=check.same_environment===undefined ? '' :
     (check.same_environment?'Recorded environment matches.':'Recorded environment differs or is incomplete.');
   const delta=check.largest_relative_difference;
-  return `<p role="status"><b>${verdict}</b> ${context}
+  return `${(check.restrictions || check.withdrawn || []).map(c=>`<p>${esc(c)}</p>`).join('')}
+    <p role="status"><b>${verdict}</b> ${context}
     ${!strict && check.comparison==='legacy-relative' ? (check.exact_payload?'Compared payload matches exactly.':'Relative comparison only. The payload differs.') : ''}</p>
     ${check.where?`<p>Largest difference at ${esc(check.where)}${Number.isFinite(delta)?' · relative difference '+esc(String(delta)):''}</p>`:''}
     ${check.recorded?`<details><summary>Replay environments</summary><pre>${esc(JSON.stringify({recorded:check.recorded,current:check.current},null,2))}</pre></details>`:''}`;
@@ -1111,6 +1112,8 @@ function reportView({identity,report,difference}) {
     ${alternatives.length?`<label>Another frozen version<select id="archive-alternative">
       ${pick(alternatives.map((v,i)=>[i,'v'+v.version+' · '+v.content_hash.slice(0,12)]),difference?.index ?? 0)}
     </select></label><button class="quiet" data-compare-archive>Compare frozen versions</button>`:''}
+    ${report.context?`<details><summary>Study and data at freeze</summary>
+      ${Object.entries(report.context).map(([key,record])=>`<strong>${esc(key)}</strong>${value(record)}`).join('')}</details>`:''}
     ${changes}
     <div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(report.text)}</div>
     <details><summary>Stored document</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(report.document)}</pre></details>`,
@@ -1366,7 +1369,7 @@ const SCREENS = {
       ${previous.map(a=>`<button class="quiet" data-compare-record="${a.digest}">v${a.version} · ${when(a.created_at)}</button>`).join('')}
       ${compared ? `<h2>v${comparison.entry.version} · ${comparison.entry.digest.slice(0,12)}</h2><p>${esc(compared.reading || '')}</p>
         <dl class="facts">${facts(compared.request?.run || compared.request)}</dl>
-        ${(compared.cautions || []).map(c=>`<p>${esc(c)}</p>`).join('')}
+        ${[...new Set([...(compared.restrictions || []), ...(compared.cautions || [])])].map(c=>`<p>${esc(c)}</p>`).join('')}
         <p>Open Numbers to inspect each version separately. Check the units, sample and assumptions before comparing.</p>` : ''}</details>` : '';
     const versionsShown = comparison ? [record,comparison] : record ? [record] : [];
     const tables = versionsShown.flatMap(({entry,details}) => (details.tables || []).map(t=>({...t,title:'v'+entry.version+' · '+t.title})));
@@ -1376,7 +1379,7 @@ const SCREENS = {
       <div class="row">${['analyse','sheet','fit_model','register_experiment','analyse_experiment','write_brief','project_model','search_plans'].includes(e.kind) ? `<button class="go" data-open-record="${e.digest}">Reopen</button>` : ''}${e.kind==='workflow'?'<button class="quiet" data-wf="fork">Fork workflow</button>':''}
       <button class="quiet" data-recompute="${e.digest}">Replay</button><button class="quiet" data-export=".zip" data-digest="${e.digest}">Export ZIP</button></div>
       ${checked ? replayReceipt(checked) : ''}
-      ${d.reading?`<p>${esc(d.reading)}</p>`:''}${(d.cautions || []).map(c=>`<p>${esc(c)}</p>`).join('')}
+      ${d.reading?`<p>${esc(d.reading)}</p>`:''}${[...new Set([...(d.restrictions || []), ...(d.cautions || [])])].map(c=>`<p>${esc(c)}</p>`).join('')}
       ${['simulation','stress','sensitivity','sweep'].includes(e.kind)&&!d.withdrawn?.length?`<button class="quiet" data-saved-twin="${e.digest}">Inspect simulation</button>`:''}
       ${savedTwin?.digest===e.digest?twinReadout(e.kind==='simulation'?'simulate':e.kind,savedTwin):''}
       ${sheetRevision(d,compared)}${evidenceSources(d)}${versions}<h2>What went in</h2><dl class="facts">${facts({...d.status && {status:d.status}, ...d.origin && {origin:d.origin}, ...d.request?.run || d.request})}</dl>

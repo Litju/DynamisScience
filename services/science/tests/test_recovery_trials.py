@@ -41,6 +41,18 @@ def test_recovery_reference_and_later_trials(rate):
     assert fit(changed)[0] == params
 
 
+def test_slowing_warning_follows_results_and_history():
+    from dynamis_science.lab.lab import presentation
+
+    request = analyse.Analyse(sheet="s", run=dict(method="work_balance", **OPTIONS))
+    result = analyse.run(trials(1.35), FIELDS, request.run)
+    assert any("1 of 800" in message for message in result["cautions"])
+    frozen = dict(nodes=[dict(model_version="conditional-recovery/1"), dict(model_version="rr-welch/1")], cautions=[])
+    view = presentation(frozen)
+    assert "1 of 800" in view["cautions"][0] and "leakage" in view["cautions"][1]
+    assert presentation(view) == view and frozen["cautions"] == []
+
+
 def test_conditional_interval_coverage():
     rng = np.random.Generator(np.random.PCG64(1003009))
     covered = 0

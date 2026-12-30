@@ -56,6 +56,7 @@ def direct(rr):
 def test_nn_spectrum(hz, phase):
     frame = series(hz, phase)
     result = compute(frame)
+    assert any("0.15 Hz" in message and "leakage" in message for message in result["cautions"])
     bands, psd, segments = result["tables"][-3:]
     assert len(segments["rows"]) == 4
     lf, hf = [r[1] for r in bands["rows"]]

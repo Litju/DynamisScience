@@ -201,6 +201,7 @@ def test_the_chance_of_being_below_usual_is_withheld_and_older_records_say_so(re
     saved = lab.store.put("rank", old, "rank/old")
     again = lab.call("replay", dict(digest=saved))
     assert again["matches"] and "withdrawn" in again["withdrawn"][0]
+    assert squad.BELOW_WITHDRAWN in again["restrictions"]
     assert lab.store.get(saved)["outcomes"][0]["below_count"] == [1.0]   # history is flagged, never edited
     lab.call("export", dict(digest=saved, path=str(tmp_path / "old.zip")))
     with zipfile.ZipFile(tmp_path / "old.zip") as bundle:

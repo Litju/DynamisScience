@@ -1,15 +1,16 @@
 {
-  "version": 1,
-  "source": "2c5110077e75ba3194fa0b4936799c338562ea81",
+  "version": 2,
+  "source": "539e098715ad3ddb683c0bc7513e787cee9a2eef",
   "history": "f81f855a7490257a47dc35b85bb2d4c0d42e6223",
   "authority": "RES-1103",
   "interpretation": {
     "issues": "Historical references from docs/lab/acceptance-matrix.md. Status and updated reflect the Linear snapshot. Lines are 1-based nonblank source anchors in Linear fetch text, excluding dividers. A line can contain several requirements. All require individual disposition before acceptance.",
-    "methods": "Lab analyse.RUN. Schema is the discriminator line in the provider module under services/science/dynamis_science/lab. Roles are necessary checks from studio/research.py. Full eligibility, units, assumptions and diagnostics require provider review.",
-    "variants": "Synthetic installed variants from services/science/scripts/verify_installed_studio.py qualify_variants in source order. Coverage beyond these options remains open.",
+    "methods": "Lab analyse.RUN at source. Path, schema discriminator, request class and handler lines identify dispatch. Assumptions and diagnostics are review criteria, not assertions of enforcement. Listed kernels are conditional and do not establish independent verification. Empty arrays mean no link identified in this audit.",
+    "variants": "Installed synthetic options in verify_installed_studio.py source order. Specific references supplement the parent method. Other options and combinations remain open. reviewVersion is the source model_version to check, where provided. A null value denotes a field-based check.",
     "operations": "Lab CAPABILITIES in lab.py. Issue denotes relevant review scope. Request types define input contracts. All interfaces require applicable refusal, identity, revision, preview, publication, export and replay checks.",
     "interactions": "RES-1000. First 166 from docs/lab/studio-parity.tsv. Remaining rows list assert and expected exception lines from history under services/science/tests. No retirement or installed parity inferred.",
-    "admission": "No current-source qualification or human approval. No athlete-level inference. Retain original failed arms and thresholds even after requalification."
+    "admission": "No current-source qualification or human approval. No athlete-level inference. Retain original failed arms and thresholds even after requalification.",
+    "evidence": "Git blobs pin the inspected files. Tests, protocols and studies are review targets, including component studies. No execution, passing threshold, release authority or exact candidate evidence is implied. Each variant inherits its method review criteria. Reconcile exact arm coverage before admission."
   },
   "issues": [
     {
@@ -1694,7 +1695,31 @@
       "intent": "Yes/no outcomes as odds ratios, or counts as rate ratios. Intervals treat the person as the independent unit, also when a person has several rows.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/general.py",
+      "classLine": 16,
+      "handlerLine": 54,
+      "estimand": "Conditional odds or rate ratio",
+      "assumptions": "Independent persons, binary outcomes or event counts with exposure at risk",
+      "units": "Ratio per predictor increment",
+      "diagnostics": "Check event support and clustered uncertainty",
+      "tests": [
+        "services/science/tests/test_general_inference.py"
+      ],
+      "protocols": [
+        "docs/lab/general-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_general.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "repeated_conditions",
@@ -1705,7 +1730,33 @@
       "intent": "Difference between three or more conditions measured in the same persons, corrected for unequal spread of the differences (Greenhouse-Geisser).",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/general.py",
+      "classLine": 25,
+      "handlerLine": 124,
+      "estimand": "Within-person condition means and pairwise contrasts",
+      "assumptions": "Matched complete conditions, independent persons",
+      "units": "Outcome scale",
+      "diagnostics": "Check Greenhouse-Geisser correction and Holm comparisons",
+      "tests": [
+        "services/science/tests/test_general_inference.py"
+      ],
+      "protocols": [
+        "docs/lab/general-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_general.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [
+        "multiplicity.holm"
+      ],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "resample",
@@ -1716,7 +1767,32 @@
       "intent": "Two groups of persons compared without assuming a normal shape: a studentized permutation test and a bootstrap-t interval.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/general.py",
+      "classLine": 32,
+      "handlerLine": 171,
+      "estimand": "Two independent groups' mean contrast",
+      "assumptions": "Resample persons, review exchangeability and small samples",
+      "units": "Outcome scale",
+      "diagnostics": "Inspect studentization, seed and bootstrap interval",
+      "tests": [
+        "services/science/tests/test_general_inference.py"
+      ],
+      "protocols": [
+        "docs/lab/general-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_general.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "restriction": "Historical false-alarm rate 0.081 for small skewed groups. Avoid relying on results with skew under 50 persons per group.",
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "random_effects",
@@ -1727,7 +1803,32 @@
       "intent": "Combine independent studies whose true effects differ. The spread between studies is estimated (Paule-Mandel) and carried into the interval (Hartung-Knapp).",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/general.py",
+      "classLine": 41,
+      "handlerLine": 239,
+      "estimand": "Mean effect across heterogeneous studies",
+      "assumptions": "Independent studies and comparable estimands with valid SEs",
+      "units": "Common estimate scale",
+      "diagnostics": "Inspect between-study dispersion and interval width",
+      "tests": [
+        "services/science/tests/test_general_inference.py",
+        "services/science/tests/test_studio_estimates.py"
+      ],
+      "protocols": [
+        "docs/lab/general-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_general.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "interrupted",
@@ -1738,7 +1839,31 @@
       "intent": "One person or group followed over time: how far the level and the slope moved when something changed. Neighbouring values may resemble each other, and the uncertainty about how much is included.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/inference.py",
+      "classLine": 18,
+      "handlerLine": 106,
+      "estimand": "Level and slope changes at the intervention boundary",
+      "assumptions": "One ordered series, prespecified change and segmented AR(1) errors",
+      "units": "Outcome and outcome per time",
+      "diagnostics": "Review intervention timing and autocorrelation. Concurrent changes preclude attribution",
+      "tests": [
+        "services/science/tests/test_advanced_inference.py"
+      ],
+      "protocols": [
+        "docs/lab/inference-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_inference.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "bayesian_persons",
@@ -1751,7 +1876,37 @@
         "subject"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/inference.py",
+      "classLine": 26,
+      "handlerLine": 378,
+      "estimand": "Individual levels partially pooled across people",
+      "assumptions": "Exchangeable people, within-person observation model and declared priors",
+      "units": "Outcome or log ratio to positive reference",
+      "diagnostics": "Inspect posterior sensitivity and held-out predictions. Shared levels require separate comparison",
+      "tests": [
+        "services/science/tests/test_advanced_inference.py",
+        "services/science/tests/test_pooling_panels.py",
+        "services/science/tests/test_pooling_replay.py",
+        "services/science/tests/test_positive_hierarchy.py",
+        "services/science/tests/test_reserved_people.py",
+        "services/science/tests/test_shared_level.py"
+      ],
+      "protocols": [
+        "docs/lab/inference-protocol.md",
+        "docs/lab/shared-level-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_inference.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "missing_outcomes",
@@ -1762,7 +1917,31 @@
       "intent": "Two groups with outcomes that went missing: multiple imputation, then how much worse the unseen values would have to be before the conclusion changes.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/inference.py",
+      "classLine": 40,
+      "handlerLine": 534,
+      "estimand": "Two-group contrast across imputation departures",
+      "assumptions": "Independent persons, imputation model conditional on measured columns",
+      "units": "Outcome scale",
+      "diagnostics": "Inspect missingness and tipping shift. Sensitivity cannot establish ignorability",
+      "tests": [
+        "services/science/tests/test_advanced_inference.py"
+      ],
+      "protocols": [
+        "docs/lab/inference-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_inference.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "response_spread",
@@ -1773,7 +1952,31 @@
       "intent": "Do persons really differ in their response? Compares the spread of change with a treatment against the spread without it.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/inference.py",
+      "classLine": 61,
+      "handlerLine": 616,
+      "estimand": "Excess spread of change relative to controls",
+      "assumptions": "Comparable groups, independent changes and comparable error variation",
+      "units": "Outcome SD",
+      "diagnostics": "Review normality and uncertainty before interpreting heterogeneity",
+      "tests": [
+        "services/science/tests/test_advanced_inference.py"
+      ],
+      "protocols": [
+        "docs/lab/inference-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_inference.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "hidden_cause",
@@ -1785,7 +1988,29 @@
       "requiredRoles": [],
       "worker": null,
       "restriction": "Sensitivity does not identify a causal effect.",
-      "admission": "restricted"
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/inference.py",
+      "classLine": 52,
+      "handlerLine": 666,
+      "estimand": "Confounding strength sufficient to explain an adjusted association",
+      "assumptions": "Linear specification with measured baseline covariates",
+      "units": "Outcome per exposure and dimensionless sensitivity",
+      "diagnostics": "Review omitted-variable robustness. Unmeasured confounding remains possible",
+      "tests": [
+        "services/science/tests/test_advanced_inference.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "registered_curves",
@@ -1799,8 +2024,42 @@
         "time"
       ],
       "worker": null,
-      "restriction": "Review skew and landmark uncertainty before inference.",
-      "admission": "restricted"
+      "restriction": "Respect the failed skew stress and person-permutation restrictions. Gaussian marginal coverage is conditional.",
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/multimodal.py",
+      "classLine": 19,
+      "handlerLine": 191,
+      "estimand": "Aligned pointwise means or contrasts and landmark timing",
+      "assumptions": "One trace per independent person. Gaussian bands require Gaussian marginal values. Permutation requires exchangeability",
+      "units": "Signal and time axes",
+      "diagnostics": "Review skew, landmark errors and group overlap. Grid inference does not establish continuous-time coverage",
+      "tests": [
+        "services/science/tests/test_multimodal.py",
+        "services/science/tests/test_grid_limits.py",
+        "services/science/tests/test_grid_port.py",
+        "services/science/tests/test_permutation_view.py",
+        "services/science/tests/test_person_permutation.py",
+        "services/science/tests/test_timing_extrema.py"
+      ],
+      "protocols": [
+        "docs/lab/multimodal-protocol.md",
+        "docs/lab/conditional-grid-protocol.md",
+        "docs/lab/person-permutation-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_multimodal.py",
+        "services/science/scripts/qualify_grid.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [
+        "multiplicity.holm"
+      ],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "sensor_fusion",
@@ -1815,7 +2074,33 @@
       ],
       "worker": null,
       "restriction": "Noise misspecification can invalidate forecast coverage.",
-      "admission": "restricted"
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/multimodal.py",
+      "classLine": 33,
+      "handlerLine": 465,
+      "estimand": "As-of latent estimate across channels",
+      "assumptions": "One scale, calibrated delays and noise. Positive filter needs positive ratio scale",
+      "units": "Calibrated measurement scale",
+      "diagnostics": "Check innovations, cutoff and unsupported estimates. Do not infer coverage after a noise shift",
+      "tests": [
+        "services/science/tests/test_multimodal.py",
+        "services/science/tests/test_fusion_cutoff.py",
+        "services/science/tests/test_positive_filter.py"
+      ],
+      "protocols": [
+        "docs/lab/multimodal-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_multimodal.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "device_drift",
@@ -1828,7 +2113,31 @@
         "time"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/multimodal.py",
+      "classLine": 53,
+      "handlerLine": 571,
+      "estimand": "Calibration offset, gain, drift and corrected reading",
+      "assumptions": "Comparable device and reference samples in supported time range",
+      "units": "Reference and device units, drift per time",
+      "diagnostics": "Compare correction interval with allowed error",
+      "tests": [
+        "services/science/tests/test_multimodal.py"
+      ],
+      "protocols": [
+        "docs/lab/multimodal-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_multimodal.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "learned_twin",
@@ -1842,8 +2151,35 @@
         "time"
       ],
       "worker": null,
-      "restriction": "No general forecast calibration under sensor noise shift.",
-      "admission": "restricted"
+      "restriction": "Historical use of later exposure cannot demonstrate a prospective gain.",
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/learned.py",
+      "classLine": 24,
+      "handlerLine": 346,
+      "estimand": "Later outcome distribution for an individual conditional on load history",
+      "assumptions": "Chronological validation, comparable people and stable noise and response model",
+      "units": "Individual outcome scale, horizon in days",
+      "diagnostics": "Check per-outcome support and effective draws. Historical forecasts with future exposure cannot show prospective performance",
+      "tests": [
+        "services/science/tests/test_learned_twin.py",
+        "services/science/tests/test_forecast_context.py",
+        "services/science/tests/test_forecast_panel.py"
+      ],
+      "protocols": [
+        "docs/lab/learned-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_learned.py",
+        "services/science/scripts/qualify_forecast_origins.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "timetable",
@@ -1858,7 +2194,33 @@
       ],
       "worker": null,
       "restriction": "Adverse shift can invalidate selected schedule.",
-      "admission": "restricted"
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/planning.py",
+      "classLine": 21,
+      "handlerLine": 191,
+      "estimand": "Constrained plan value with downside risk",
+      "assumptions": "Prespecified feasible actions and scenarios distinct from evaluation worlds",
+      "units": "Gain and risk on the supplied scale",
+      "diagnostics": "Review optimality, tail score and stress failures. Shift may invalidate selected schedules",
+      "tests": [
+        "services/science/tests/test_planning.py",
+        "services/science/tests/test_schedule_risk.py"
+      ],
+      "protocols": [
+        "docs/lab/planning-protocol.md",
+        "docs/lab/shared-capacity-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_planning.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "multifidelity",
@@ -1869,7 +2231,36 @@
       "intent": "Many cheap runs and a few accurate ones: the average of the accurate model, using the cheap runs only as far as they really follow it.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/planning.py",
+      "classLine": 49,
+      "handlerLine": 358,
+      "estimand": "Mean accurate-model output with cheap controls",
+      "assumptions": "Paired comparable simulations and independent split for estimated corrections",
+      "units": "Accurate-model scale",
+      "diagnostics": "Inspect mismatch and reference uncertainty. Refinement does not validate the physical model",
+      "tests": [
+        "services/science/tests/test_planning.py",
+        "services/science/tests/test_refinement.py",
+        "services/science/tests/test_split_reference.py"
+      ],
+      "protocols": [
+        "docs/lab/planning-protocol.md",
+        "docs/lab/refinement-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_planning.py"
+      ],
+      "auxiliarySources": [
+        "services/science/dynamis_science/lab/fidelity.py"
+      ],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "input_shares",
@@ -1880,7 +2271,31 @@
       "intent": "Which inputs drive the outcome when inputs move together? Shares the explained spread fairly over them (Shapley effects of a linear model).",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/planning.py",
+      "classLine": 73,
+      "handlerLine": 439,
+      "estimand": "Linear-model explained variance allocated across inputs",
+      "assumptions": "Independent simulated cases, linear relationship accounting for correlated inputs",
+      "units": "Dimensionless shares",
+      "diagnostics": "Check explained and unexplained variation. Importance is model-dependent",
+      "tests": [
+        "services/science/tests/test_planning.py"
+      ],
+      "protocols": [
+        "docs/lab/planning-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_planning.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "information_value",
@@ -1891,7 +2306,31 @@
       "intent": "One row per simulated world, one column per option. What is it worth to know everything, or one quantity, before choosing?",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/planning.py",
+      "classLine": 81,
+      "handlerLine": 491,
+      "estimand": "Expected benefit of full or partial information",
+      "assumptions": "Comparable options within each world and representative independent worlds",
+      "units": "Utility per decision",
+      "diagnostics": "Review option gap and cross-fit stability",
+      "tests": [
+        "services/science/tests/test_planning.py"
+      ],
+      "protocols": [
+        "docs/lab/planning-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_planning.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "load_velocity",
@@ -1904,7 +2343,31 @@
         "subject"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/sport.py",
+      "classLine": 16,
+      "handlerLine": 65,
+      "estimand": "Load predicted at declared maximum-effort velocity",
+      "assumptions": "Independent persons, calibrated endpoint variation and linear speed-load relation",
+      "units": "Load and velocity",
+      "diagnostics": "Review extrapolation and Fieller bounds",
+      "tests": [
+        "services/science/tests/test_gaps.py"
+      ],
+      "protocols": [
+        "docs/lab/gaps-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_gaps.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "work_balance",
@@ -1916,7 +2379,34 @@
       "requiredRoles": [],
       "worker": null,
       "restriction": "Rate shifts invalidate constant recovery transfer.",
-      "admission": "restricted"
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/sport.py",
+      "classLine": 25,
+      "handlerLine": 222,
+      "estimand": "Remaining supracritical work or distance and conditional recovery rate",
+      "assumptions": "Calibrated critical threshold and finite capacity. Independent trials for fitting, ordered validation",
+      "units": "Power and seconds to J, or speed and seconds to distance",
+      "diagnostics": "Inspect later prediction misses and errors. Do not transfer a constant-rate fit after changed dynamics",
+      "tests": [
+        "services/science/tests/test_gaps.py",
+        "services/science/tests/test_recovery_trials.py"
+      ],
+      "protocols": [
+        "docs/lab/gaps-protocol.md",
+        "docs/lab/recovery-speed-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_gaps.py",
+        "services/science/scripts/qualify_recovery_speed.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "heart_variability",
@@ -1930,7 +2420,34 @@
       ],
       "worker": null,
       "restriction": "Inspect band boundaries, stationarity and NN protocol.",
-      "admission": "restricted"
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/sport.py",
+      "classLine": 50,
+      "handlerLine": 319,
+      "estimand": "RMSSD, SDNN and optional spectral density",
+      "assumptions": "Contiguous reviewed NN beats. Welch requires a stationary resting protocol with at least 300 s",
+      "units": "NN intervals, Hz and ms²/Hz",
+      "diagnostics": "Inspect jumps, leakage and 0.15 Hz boundary. No readiness interpretation",
+      "tests": [
+        "services/science/tests/test_gaps.py",
+        "services/science/tests/test_nn_spectrum.py"
+      ],
+      "protocols": [
+        "docs/lab/gaps-protocol.md",
+        "docs/lab/nn-spectrum-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_gaps.py",
+        "services/science/scripts/qualify_nn_boundary.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "weighted",
@@ -1941,7 +2458,31 @@
       "intent": "Regression where each value comes with its own standard error. Precise values count more; the scatter the errors do not explain is estimated.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/estimation.py",
+      "classLine": 17,
+      "handlerLine": 84,
+      "estimand": "Precision-weighted regression coefficients",
+      "assumptions": "Independent observations with known standard errors and residual heterogeneity",
+      "units": "Outcome per predictor increment",
+      "diagnostics": "Review residual variation and degrees of freedom",
+      "tests": [
+        "services/science/tests/test_gaps.py"
+      ],
+      "protocols": [
+        "docs/lab/gaps-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_gaps.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "imputed",
@@ -1952,7 +2493,32 @@
       "intent": "Regression with missing numbers filled in many times (multiple imputation). Right only if what is missing depends on the columns used here. Optionally state a positive shift in outcome units to check both directions of departure for missing outcomes, holding predictor imputations fixed.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/estimation.py",
+      "classLine": 25,
+      "handlerLine": 141,
+      "estimand": "Pooled regression coefficients across completed datasets",
+      "assumptions": "Conditional missing-at-random reference. Delta changes outcome imputations only",
+      "units": "Outcome per predictor increment, shifts in outcome units",
+      "diagnostics": "Review seed, copies, missingness and both shift directions",
+      "tests": [
+        "services/science/tests/test_gaps.py",
+        "services/science/tests/test_mi_delta.py"
+      ],
+      "protocols": [
+        "docs/lab/gaps-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_gaps.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "change_point",
@@ -1963,7 +2529,34 @@
       "intent": "Test one unknown level change, or opt into exact Bayesian partitions with 2–4 possible changes. Set the Gaussian level prior and independently known IID noise SD in outcome units. Bayesian forecasts hold the last level fixed. Draws, seed and trend apply to the single-change test only.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/estimation.py",
+      "classLine": 36,
+      "handlerLine": 322,
+      "estimand": "Unknown level change or posterior partitions",
+      "assumptions": "Chronological series. Bayesian option requires independently known Gaussian IID noise",
+      "units": "Outcome levels, observation time",
+      "diagnostics": "Review prior sensitivity, search multiplicity and last-level forecast assumption",
+      "tests": [
+        "services/science/tests/test_gaps.py",
+        "services/science/tests/test_partitions.py",
+        "services/science/tests/test_studio_estimates.py"
+      ],
+      "protocols": [
+        "docs/lab/gaps-protocol.md",
+        "docs/lab/partition-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_gaps.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "negative_control",
@@ -1974,7 +2567,31 @@
       "intent": "Repeat an adjusted comparison on an outcome the exposure cannot change. An effect there points to a hidden difference between persons.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/estimation.py",
+      "classLine": 54,
+      "handlerLine": 392,
+      "estimand": "Adjusted association on a control outcome",
+      "assumptions": "Independent persons. Exposure cannot cause the control outcome",
+      "units": "Distinct outcome and control scales",
+      "diagnostics": "An association flags residual differences. A null result does not exclude confounding",
+      "tests": [
+        "services/science/tests/test_gaps.py"
+      ],
+      "protocols": [
+        "docs/lab/gaps-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_gaps.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "measurement_value",
@@ -1985,7 +2602,31 @@
       "intent": "Compare fixed counts of independent binary measurements under a reviewed finite decision model.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 335,
+      "handlerLine": 353,
+      "estimand": "Expected utility of repeated binary readings",
+      "assumptions": "Independent measurements given a fixed state and calibrated likelihoods",
+      "units": "Utility, unitless probabilities",
+      "diagnostics": "Review state priors, costs and completeness of alternatives",
+      "tests": [
+        "services/science/tests/test_measurement_value.py",
+        "services/science/tests/test_panel_trace_routes.py"
+      ],
+      "protocols": [
+        "docs/lab/measurement-value-protocol.md"
+      ],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "random_slopes",
@@ -1999,7 +2640,34 @@
         "time"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 422,
+      "handlerLine": 443,
+      "estimand": "Predictive distribution of one future observation per test person",
+      "assumptions": "Independent scale calibration, common origin and no late training inputs",
+      "units": "Outcome, measurement SD and days",
+      "diagnostics": "Review prior and predictive tail refusals, held-out error and interval coverage",
+      "tests": [
+        "services/science/tests/test_random_slopes.py",
+        "services/science/tests/test_slopes_reference.py"
+      ],
+      "protocols": [
+        "docs/lab/random-slopes-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_slopes.py"
+      ],
+      "auxiliarySources": [
+        "services/science/dynamis_science/lab/slopes.py"
+      ],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "decimate",
@@ -2010,7 +2678,31 @@
       "intent": "Offline integer rate reduction for one regular trace. Declare the expected grid including gaps.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 11,
+      "handlerLine": 34,
+      "estimand": "Filtered signal on a lower-rate grid",
+      "assumptions": "One regular trace, known sampling grid and complete available windows",
+      "units": "Seconds and input signal scale",
+      "diagnostics": "Review gap masks, aliasing and cutoff. Offline filtering does not establish real-time performance",
+      "tests": [
+        "services/science/tests/test_decimation.py",
+        "services/science/tests/test_result_ports.py"
+      ],
+      "protocols": [
+        "docs/lab/decimation-protocol.md"
+      ],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "drift_alignment",
@@ -2024,7 +2716,30 @@
         "time"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 128,
+      "handlerLine": 175,
+      "estimand": "Signal alignment under bounded affine clock uncertainty",
+      "assumptions": "Distinct clocks, ordered synchronization markers and continuous signals",
+      "units": "Seconds and named channel scales",
+      "diagnostics": "Review feasible clock envelope, stable brackets and no extrapolation",
+      "tests": [
+        "services/science/tests/test_clock_drift.py"
+      ],
+      "protocols": [
+        "docs/lab/clock-drift-protocol.md"
+      ],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "sequential",
@@ -2037,7 +2752,34 @@
         "subject"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 955,
+      "handlerLine": 972,
+      "estimand": "Always-treated versus never-treated contrast across two decisions",
+      "assumptions": "Independent persons, chronological decisions, conditional exchangeability, positivity and retention assumptions",
+      "units": "Outcome contrast, common time axis",
+      "diagnostics": "Review support and loss to follow-up. Hidden causes can invalidate causal interpretation",
+      "tests": [
+        "services/science/tests/test_sequential.py"
+      ],
+      "protocols": [
+        "docs/lab/sequential-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_sequential.py"
+      ],
+      "auxiliarySources": [
+        "services/science/dynamis_science/lab/sequential.py"
+      ],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "restriction": "Identification depends on measured treatment and retention histories. Do not infer protection from hidden causes.",
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "cohort_forecast",
@@ -2051,7 +2793,34 @@
         "time"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 807,
+      "handlerLine": 903,
+      "estimand": "Held-out reading conditional on cohort response and participant history",
+      "assumptions": "Exchangeable participants, declared prior variation and prospective cutoff",
+      "units": "Event day and knowledge day, dose ratio, force N and velocity m/s",
+      "diagnostics": "Check held-out log score and interval coverage under stress",
+      "tests": [
+        "services/science/tests/test_cohort_forecast.py"
+      ],
+      "protocols": [
+        "docs/lab/cohort-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_cohort.py"
+      ],
+      "auxiliarySources": [
+        "services/science/dynamis_science/lab/dynamic.py"
+      ],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "restriction": "No calibration claim after noise or protocol shift.",
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "new_participant",
@@ -2065,7 +2834,35 @@
         "time"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 814,
+      "handlerLine": 903,
+      "estimand": "Peer-trained saturating versus linear response predictions",
+      "assumptions": "Exclude test participant from peer fitting and respect cutoff",
+      "units": "Event day and knowledge day, dose ratio, force N and velocity m/s",
+      "diagnostics": "Review held-out scores. No unrestricted dose recommendation",
+      "tests": [
+        "services/science/tests/test_cohort_forecast.py",
+        "services/science/tests/test_panel_trace_routes.py"
+      ],
+      "protocols": [],
+      "studies": [
+        "services/science/scripts/qualify_saturation.py"
+      ],
+      "auxiliarySources": [
+        "services/science/dynamis_science/lab/dynamic.py",
+        "services/science/dynamis_science/lab/saturation.py"
+      ],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "restriction": "Fixed noise, common decay and independent errors are assumptions.",
+      "open": [
+        "protocol-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "checked_exposure",
@@ -2079,7 +2876,35 @@
         "time"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 802,
+      "handlerLine": 903,
+      "estimand": "Innovation-screened individual latent trajectory",
+      "assumptions": "Independent Gaussian sensor calibration and chronological availability",
+      "units": "Event day and knowledge day, dose ratio, force N and velocity m/s",
+      "diagnostics": "Withhold unsupported estimates. Passing innovation checks does not prove calibration",
+      "tests": [
+        "services/science/tests/test_advanced_sheet.py"
+      ],
+      "protocols": [
+        "docs/lab/res1083-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_extensions.py",
+        "services/science/scripts/qualify_res1083.py"
+      ],
+      "auxiliarySources": [
+        "services/science/dynamis_science/lab/dynamic.py"
+      ],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "restriction": "Do not discard failed raw forecasts or infer calibration from retained cases.",
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "aipw",
@@ -2093,7 +2918,34 @@
       ],
       "worker": null,
       "restriction": "Hidden confounding can invalidate adjustment.",
-      "admission": "restricted"
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 625,
+      "handlerLine": 633,
+      "estimand": "Two-fold augmented inverse-probability population contrast",
+      "assumptions": "Independent persons, pretreatment adjustment, overlap and conditional exchangeability",
+      "units": "Outcome difference",
+      "diagnostics": "Review overlap and sensitivity. Hidden causes can invalidate identification",
+      "tests": [
+        "services/science/tests/test_advanced_sheet.py",
+        "services/science/tests/test_adjustment_graph.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [
+        "services/science/dynamis_science/lab/backdoor.py"
+      ],
+      "dynamisStats": [
+        "research.aipw"
+      ],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "paired_curve",
@@ -2107,7 +2959,31 @@
         "time"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 744,
+      "handlerLine": 751,
+      "estimand": "Paired mean trajectory differences",
+      "assumptions": "Independent persons, common physical grid and verified registration",
+      "units": "Force, velocity or displacement over seconds or milliseconds",
+      "diagnostics": "Check gaps and simultaneous bands. Review sensitivity to skew",
+      "tests": [
+        "services/science/tests/test_advanced_sheet.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [
+        "research.paired_curve"
+      ],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "growth",
@@ -2121,7 +2997,36 @@
         "time"
       ],
       "worker": "r",
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 496,
+      "handlerLine": 505,
+      "estimand": "Shared smooth trajectory and person intercepts",
+      "assumptions": "Common day origin, participant grouping and fitted smoothing assumptions",
+      "units": "Outcome over days",
+      "diagnostics": "Review mgcv diagnostics. Optional interpolation conditions on fitted REML scales",
+      "tests": [
+        "services/science/tests/test_lab_growth.py",
+        "services/science/tests/test_studio_estimates.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [
+        "services/science/dynamis_science/lab/methods.py",
+        "services/science/dynamis_science/lab/inference.py"
+      ],
+      "dynamisStats": [],
+      "workerJobs": [
+        "growth",
+        "growth_posterior"
+      ],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "alignment",
@@ -2135,7 +3040,29 @@
         "time"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 109,
+      "handlerLine": 264,
+      "estimand": "Second signal interpolated at reference times",
+      "assumptions": "One trial and participant, continuous signals with known clock correction",
+      "units": "Seconds and both named channel scales",
+      "diagnostics": "Review gaps, knowledge times and refusal to extrapolate",
+      "tests": [
+        "services/science/tests/test_lab_alignment.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "exposure_twin",
@@ -2149,7 +3076,35 @@
         "time"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 782,
+      "handlerLine": 903,
+      "estimand": "Conditional latent response and forecast through cutoff",
+      "assumptions": "Single participant, calibrated channels, known doses and chronology",
+      "units": "Event day and knowledge day, dose ratio, force N and velocity m/s",
+      "diagnostics": "Inspect calibrated versus triple-noise arms. Triple noise failed coverage",
+      "tests": [
+        "services/science/tests/test_advanced_sheet.py"
+      ],
+      "protocols": [
+        "docs/lab/res1083-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_extensions.py",
+        "services/science/scripts/qualify_res1083.py"
+      ],
+      "auxiliarySources": [
+        "services/science/dynamis_science/lab/dynamic.py"
+      ],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "restriction": "Preserve failed triple-noise coverage arms with and without innovation screening.",
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "functional",
@@ -2164,7 +3119,31 @@
       ],
       "worker": null,
       "restriction": "Distributional misspecification can invalidate intervals.",
-      "admission": "restricted"
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 676,
+      "handlerLine": 751,
+      "estimand": "Leading physical-grid functional variation",
+      "assumptions": "One aligned trial per independent subject with comparable units",
+      "units": "Force, velocity or displacement over seconds or milliseconds",
+      "diagnostics": "Review grid gaps and reconstruction. No general distribution-free inference",
+      "tests": [
+        "services/science/tests/test_lab_domains.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [
+        "research.fpca"
+      ],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "trace_projection",
@@ -2178,7 +3157,33 @@
         "time"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 683,
+      "handlerLine": 689,
+      "estimand": "Held-out reconstruction error on a fitted functional mode",
+      "assumptions": "Participant-disjoint training and testing on identical grids",
+      "units": "Signal units and physical time",
+      "diagnostics": "Inspect reconstruction error and withheld identities",
+      "tests": [
+        "services/science/tests/test_trace_projection.py",
+        "services/science/tests/test_result_ports.py"
+      ],
+      "protocols": [
+        "docs/lab/trace-projection-protocol.md"
+      ],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [
+        "research.fpca"
+      ],
+      "workerJobs": [],
+      "open": [
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "standardize",
@@ -2192,7 +3197,37 @@
       ],
       "worker": null,
       "restriction": "Hidden confounding can invalidate adjustment.",
-      "admission": "restricted"
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 619,
+      "handlerLine": 633,
+      "estimand": "Population contrast at fixed baseline stratum weights",
+      "assumptions": "One row per person, pretreatment strata, overlap and exchangeability",
+      "units": "Outcome difference and absolute bias bound",
+      "diagnostics": "Review graph and sensitivity. Preserve the hidden-confounding failure",
+      "tests": [
+        "services/science/tests/test_adjustment_graph.py",
+        "services/science/tests/test_result_projections.py"
+      ],
+      "protocols": [
+        "docs/lab/res1083-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_extensions.py",
+        "services/science/scripts/qualify_res1083.py"
+      ],
+      "auxiliarySources": [
+        "services/science/dynamis_science/lab/backdoor.py"
+      ],
+      "dynamisStats": [
+        "research.standardize"
+      ],
+      "workerJobs": [],
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "paired_agreement",
@@ -2205,7 +3240,32 @@
         "subject"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 540,
+      "handlerLine": 578,
+      "estimand": "Second minus first reading across visits",
+      "assumptions": "Paired measurements on the same occasion with balanced repeated visits",
+      "units": "Matching measurement scale",
+      "diagnostics": "Review bias, limits of agreement and independence across persons",
+      "tests": [
+        "services/science/tests/test_advanced_sheet.py",
+        "services/science/tests/test_studio_estimates.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [
+        "research.paired_agreement"
+      ],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "synthesis",
@@ -2216,7 +3276,31 @@
       "intent": "Combine independent estimates with known standard errors. Prespecify heterogeneity in outcome units.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/advanced.py",
+      "classLine": 548,
+      "handlerLine": 591,
+      "estimand": "Pooled independent estimates given heterogeneity",
+      "assumptions": "Nonoverlapping samples and prespecified heterogeneity with valid SEs",
+      "units": "Common estimate scale",
+      "diagnostics": "Inspect influence of heterogeneity and source comparability",
+      "tests": [
+        "services/science/tests/test_advanced_sheet.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [
+        "research.synthesis"
+      ],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "trace",
@@ -2232,7 +3316,32 @@
         "trial"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/domains.py",
+      "classLine": 124,
+      "handlerLine": 131,
+      "estimand": "Window summaries including force impulse or velocity integral",
+      "assumptions": "Processed continuous signal in a single trial and protocol per window",
+      "units": "N s or m, time in seconds",
+      "diagnostics": "Review maximal sample gap and window boundaries",
+      "tests": [
+        "services/science/tests/test_lab_domains.py",
+        "services/science/tests/test_recording_sheet.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [
+        "simulation.window"
+      ],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "visits",
@@ -2247,7 +3356,32 @@
         "protocol"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/domains.py",
+      "classLine": 23,
+      "handlerLine": 57,
+      "estimand": "Observed first-to-last change",
+      "assumptions": "Comparable protocol and unique trial identifiers within visits",
+      "units": "Outcome scale, percentage points for percent measurements",
+      "diagnostics": "Review unequal follow-up spans and missing repeated measurements",
+      "tests": [
+        "services/science/tests/test_lab_domains.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [
+        "descriptive.sample",
+        "descriptive.mean_interval"
+      ],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "respond",
@@ -2262,7 +3396,36 @@
       ],
       "worker": "julia",
       "restriction": "Joint model failed four of twelve historical arms.",
-      "admission": "restricted"
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/analyse.py",
+      "classLine": 122,
+      "handlerLine": 939,
+      "estimand": "Effect modification of exposure associations across outcomes",
+      "assumptions": "Matched daily amounts and tests, grouped participants and comparable exposure history",
+      "units": "Outcome-specific scale over person-days",
+      "diagnostics": "Review posterior diagnostics and group support. Preserve four joint failures. No causal forecast",
+      "tests": [
+        "services/science/tests/test_lab_joint.py",
+        "services/science/tests/test_result_projections.py"
+      ],
+      "protocols": [],
+      "studies": [
+        "services/science/dynamis_science/lab/qualify_joint.py"
+      ],
+      "auxiliarySources": [
+        "services/science/dynamis_science/lab/methods.py",
+        "services/science/dynamis_science/lab/joint.py"
+      ],
+      "dynamisStats": [],
+      "workerJobs": [
+        "joint"
+      ],
+      "open": [
+        "protocol-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "capacity",
@@ -2275,7 +3438,34 @@
         "subject"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "restricted",
+      "path": "services/science/dynamis_science/lab/analyse.py",
+      "classLine": 114,
+      "handlerLine": 869,
+      "estimand": "Critical power or speed and finite work or distance above threshold",
+      "assumptions": "At least three maximal efforts of 120–900 s per person",
+      "units": "Power and J or speed and distance",
+      "diagnostics": "Review effort duration bounds and fit uncertainty. Capacity alone cannot establish recovery",
+      "tests": [
+        "services/science/tests/test_lab_analyse.py"
+      ],
+      "protocols": [
+        "docs/lab/capacity-protocol.md"
+      ],
+      "studies": [
+        "services/science/scripts/qualify_capacity.py"
+      ],
+      "auxiliarySources": [],
+      "dynamisStats": [
+        "descriptive.mean_interval"
+      ],
+      "workerJobs": [],
+      "restriction": "The warning is not diagnostic of a nonmaximal effort.",
+      "open": [
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "describe",
@@ -2286,7 +3476,33 @@
       "intent": "Centre, spread and missing values of number columns, for everybody or per group. Intervals are for the mean of persons.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/analyse.py",
+      "classLine": 28,
+      "handlerLine": 274,
+      "estimand": "Row summaries and person-level mean interval",
+      "assumptions": "Person-level inference requires independent people, with repeated observations aggregated",
+      "units": "Column units and counts",
+      "diagnostics": "Review missingness, grouping and independent denominator",
+      "tests": [
+        "services/science/tests/test_lab_analyse.py",
+        "services/science/tests/test_sheet_evidence.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [
+        "descriptive.sample",
+        "descriptive.mean_interval"
+      ],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "count",
@@ -2297,7 +3513,29 @@
       "intent": "How often each category occurs, and whether two categories go together.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/analyse.py",
+      "classLine": 35,
+      "handlerLine": 319,
+      "estimand": "Category frequencies and association",
+      "assumptions": "Define categorical units and dependence before interpreting association",
+      "units": "Counts and proportions",
+      "diagnostics": "Review sparse groups and row versus person denominator",
+      "tests": [
+        "services/science/tests/test_lab_analyse.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "relate",
@@ -2308,7 +3546,35 @@
       "intent": "Correlations. With several rows per person it relates changes within persons, not differences between them.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/analyse.py",
+      "classLine": 42,
+      "handlerLine": 346,
+      "estimand": "Within-person or independent-person correlation",
+      "assumptions": "Separate repeated from independent measurements and preserve pairing",
+      "units": "Unitless coefficient",
+      "diagnostics": "Inspect multiplicity, sample count and withheld interval for dependent pairs",
+      "tests": [
+        "services/science/tests/test_lab_analyse.py",
+        "services/science/tests/test_sheet_evidence.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [
+        "association.pearson_spearman",
+        "association.pearson_interval",
+        "association.spearman_interval",
+        "multiplicity.holm"
+      ],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "compare",
@@ -2319,7 +3585,35 @@
       "intent": "Difference between groups of persons, or between conditions measured in the same persons.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/analyse.py",
+      "classLine": 49,
+      "handlerLine": 409,
+      "estimand": "Independent group or paired condition contrast",
+      "assumptions": "Independent persons, valid group labels and complete matched conditions",
+      "units": "Outcome difference",
+      "diagnostics": "Review pairing and loss of incomplete cells. Group differences alone do not imply causation",
+      "tests": [
+        "services/science/tests/test_lab_analyse.py",
+        "services/science/tests/test_sheet_evidence.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [
+        "contrast.independent",
+        "contrast.paired",
+        "contrast.repeated",
+        "descriptive.mean_interval"
+      ],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "adjust",
@@ -2330,7 +3624,31 @@
       "intent": "Groups of persons who also differ in body size, age or something else: the difference as measured, and the difference with those held equal.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/analyse.py",
+      "classLine": 57,
+      "handlerLine": 575,
+      "estimand": "Covariate-adjusted between-group differences",
+      "assumptions": "Independent people and adequate common support on measured predictors",
+      "units": "Outcome difference",
+      "diagnostics": "Review overlap and multiple comparisons. Adjustment cannot rule out hidden causes",
+      "tests": [
+        "services/science/tests/test_lab_analyse.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [
+        "multiplicity.holm"
+      ],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "place",
@@ -2343,7 +3661,29 @@
         "subject"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/analyse.py",
+      "classLine": 66,
+      "handlerLine": 616,
+      "estimand": "Individual standing relative to comparable peers",
+      "assumptions": "Exclude the index person and restrict comparison to supported covariate values",
+      "units": "Outcome scale and standardized position",
+      "diagnostics": "Review peer sample size and residual distribution",
+      "tests": [
+        "services/science/tests/test_lab_analyse.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "regress",
@@ -2354,7 +3694,29 @@
       "intent": "Linear regression with robust intervals, one row per person. ``log`` fits a power relation, so that a body-size exponent is estimated, never assumed.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/analyse.py",
+      "classLine": 75,
+      "handlerLine": 668,
+      "estimand": "Linear coefficients or power-law exponents",
+      "assumptions": "Independent persons, full-rank design and positive values on logarithmic scales",
+      "units": "Outcome per predictor, dimensionless log-log exponent",
+      "diagnostics": "Review robust intervals, leverage and extrapolation",
+      "tests": [
+        "services/science/tests/test_lab_analyse.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "mixed",
@@ -2367,7 +3729,34 @@
         "subject"
       ],
       "worker": "r",
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/analyse.py",
+      "classLine": 83,
+      "handlerLine": 705,
+      "estimand": "Common effects and person-specific deviations",
+      "assumptions": "Repeated visits grouped by independent participant and specified dependence structure",
+      "units": "Outcome per term and residual outcome SD",
+      "diagnostics": "Review fit, random effects and serial dependence",
+      "tests": [
+        "services/science/tests/test_lab_analyse.py"
+      ],
+      "protocols": [],
+      "studies": [
+        "services/science/dynamis_science/lab/qualify_workers.py"
+      ],
+      "auxiliarySources": [
+        "services/science/dynamis_science/lab/methods.py"
+      ],
+      "dynamisStats": [],
+      "workerJobs": [
+        "mixed_model"
+      ],
+      "open": [
+        "protocol-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "reliability",
@@ -2380,7 +3769,34 @@
         "subject"
       ],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/analyse.py",
+      "classLine": 92,
+      "handlerLine": 758,
+      "estimand": "Typical error, smallest detectable change and ICC",
+      "assumptions": "Comparable repeat tests within person and independent people",
+      "units": "Outcome scale or log-derived percent, unitless ICC",
+      "diagnostics": "Review consistency versus agreement. Detectability does not define meaningful improvement",
+      "tests": [
+        "services/science/tests/test_lab_analyse.py",
+        "services/science/tests/test_sheet_evidence.py",
+        "services/science/tests/test_studio_estimates.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [
+        "reliability.icc.consistency",
+        "reliability.icc.agreement"
+      ],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "reduce",
@@ -2391,7 +3807,29 @@
       "intent": "Principal components of several measurements, one row per person.",
       "requiredRoles": [],
       "worker": null,
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/analyse.py",
+      "classLine": 100,
+      "handlerLine": 806,
+      "estimand": "Principal components of multivariate measurements",
+      "assumptions": "One row per independent person and comparable preprocessing",
+      "units": "Component scores and dimensionless variation shares",
+      "diagnostics": "Review scaling and explained variation. Components are descriptive",
+      "tests": [
+        "services/science/tests/test_lab_analyse.py"
+      ],
+      "protocols": [],
+      "studies": [],
+      "auxiliarySources": [],
+      "dynamisStats": [],
+      "workerJobs": [],
+      "open": [
+        "protocol-link",
+        "registered-study-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     },
     {
       "id": "trend",
@@ -2405,74 +3843,202 @@
         "time"
       ],
       "worker": "julia",
-      "admission": "unverified"
+      "admission": "unverified",
+      "path": "services/science/dynamis_science/lab/analyse.py",
+      "classLine": 106,
+      "handlerLine": 835,
+      "estimand": "Latent level and future observation forecast",
+      "assumptions": "One person's ordered uneven observations under local-level assumptions",
+      "units": "Outcome and declared time scale",
+      "diagnostics": "Distinguish latent and observation intervals, inspect residual dependence and no-drift weight",
+      "tests": [
+        "services/science/tests/test_lab_analyse.py",
+        "services/science/tests/test_result_projections.py"
+      ],
+      "protocols": [],
+      "studies": [
+        "services/science/dynamis_science/lab/qualify_workers.py"
+      ],
+      "auxiliarySources": [
+        "services/science/dynamis_science/lab/methods.py"
+      ],
+      "dynamisStats": [],
+      "workerJobs": [
+        "state_space"
+      ],
+      "open": [
+        "protocol-link",
+        "independent-reference",
+        "current-receipt",
+        "point-of-use-verification"
+      ]
     }
   ],
   "variants": [
     {
       "method": "timetable",
       "option": "risk",
-      "admission": "unverified"
+      "admission": "unverified",
+      "tests": [
+        "services/science/tests/test_schedule_risk.py"
+      ],
+      "references": [
+        "docs/lab/schedule-confirmation.md"
+      ],
+      "reviewVersion": "milp-cvar/2"
     },
     {
       "method": "multifidelity",
       "option": "refinement",
-      "admission": "unverified"
+      "admission": "unverified",
+      "tests": [
+        "services/science/tests/test_refinement.py",
+        "services/science/tests/test_split_reference.py"
+      ],
+      "references": [
+        "docs/lab/refinement-protocol.md",
+        "docs/lab/fidelity-split.md"
+      ],
+      "reviewVersion": "split-fidelity/2"
     },
     {
       "method": "registered_curves",
       "option": "landmark uncertainty",
-      "admission": "unverified"
+      "admission": "unverified",
+      "tests": [
+        "services/science/tests/test_grid_limits.py",
+        "services/science/tests/test_person_permutation.py"
+      ],
+      "references": [
+        "docs/lab/landmark-bounds.md",
+        "docs/lab/conditional-grid-protocol.md"
+      ],
+      "reviewVersion": "landmark-grid/2"
     },
     {
       "method": "standardize",
       "option": "adjustment graph",
-      "admission": "unverified"
+      "admission": "unverified",
+      "tests": [
+        "services/science/tests/test_adjustment_graph.py"
+      ],
+      "references": [
+        "docs/lab/baseline-adjustment.md"
+      ],
+      "reviewVersion": null,
+      "reviewField": "adjustment_graph"
     },
     {
       "method": "bayesian_persons",
       "option": "log ratio",
-      "admission": "unverified"
+      "admission": "unverified",
+      "tests": [
+        "services/science/tests/test_positive_hierarchy.py"
+      ],
+      "references": [
+        "docs/lab/positive-hierarchy.md"
+      ],
+      "reviewVersion": "lognormal-hierarchy-grid/1"
     },
     {
       "method": "bayesian_persons",
       "option": "reserved people",
-      "admission": "unverified"
+      "admission": "unverified",
+      "tests": [
+        "services/science/tests/test_reserved_people.py"
+      ],
+      "references": [
+        "docs/lab/person-prediction.md"
+      ],
+      "reviewVersion": "normal-hierarchy-grid/1"
     },
     {
       "method": "bayesian_persons",
       "option": "shared level",
-      "admission": "unverified"
+      "admission": "unverified",
+      "tests": [
+        "services/science/tests/test_shared_level.py",
+        "services/science/tests/test_pooling_panels.py"
+      ],
+      "references": [
+        "docs/lab/shared-level-protocol.md"
+      ],
+      "reviewVersion": "shared-level-comparison/1"
     },
     {
       "method": "growth",
       "option": "conditional posterior",
-      "admission": "unverified"
+      "admission": "unverified",
+      "tests": [
+        "services/science/tests/test_lab_growth.py"
+      ],
+      "references": [
+        "docs/lab/growth-posterior.md"
+      ],
+      "reviewVersion": "conditional-growth-mh/1"
     },
     {
       "method": "sensor_fusion",
       "option": "positive cutoff",
-      "admission": "unverified"
+      "admission": "unverified",
+      "tests": [
+        "services/science/tests/test_positive_filter.py",
+        "services/science/tests/test_fusion_cutoff.py"
+      ],
+      "references": [
+        "docs/lab/positive-filter.md"
+      ],
+      "reviewVersion": "as-of-positive/2"
     },
     {
       "method": "imputed",
       "option": "delta",
-      "admission": "unverified"
+      "admission": "unverified",
+      "tests": [
+        "services/science/tests/test_mi_delta.py"
+      ],
+      "references": [
+        "docs/lab/mi-delta.md"
+      ],
+      "reviewVersion": "gaussian-mi-delta/1"
     },
     {
       "method": "heart_variability",
       "option": "Welch spectrum",
-      "admission": "unverified"
+      "admission": "unverified",
+      "tests": [
+        "services/science/tests/test_nn_spectrum.py"
+      ],
+      "references": [
+        "docs/lab/nn-spectrum-protocol.md",
+        "docs/lab/nn-spectrum-sensitivity.md"
+      ],
+      "reviewVersion": "rr-welch/1"
     },
     {
       "method": "change_point",
       "option": "partitions",
-      "admission": "unverified"
+      "admission": "unverified",
+      "tests": [
+        "services/science/tests/test_partitions.py"
+      ],
+      "references": [
+        "docs/lab/partition-protocol.md"
+      ],
+      "reviewVersion": "gaussian-partitions/1"
     },
     {
       "method": "work_balance",
       "option": "recovery trials",
-      "admission": "unverified"
+      "admission": "unverified",
+      "tests": [
+        "services/science/tests/test_recovery_trials.py"
+      ],
+      "references": [
+        "docs/lab/recovery-speed-protocol.md",
+        "docs/lab/recovery-speed-stress.md"
+      ],
+      "reviewVersion": "conditional-recovery/1"
     }
   ],
   "interactions": [
@@ -3796,5 +5362,138 @@
       "total": 12,
       "admission": "withdrawn"
     }
+  },
+  "openGates": [
+    "Check input custody, unit conversion, independence and chronology with raw-source references.",
+    "Verify each estimand, variant and restriction on installed forms, CLI, workers where applicable, reviewed execution, export and replay.",
+    "Attach current-source results with failed arms, denominators, uncertainty and refusal counts.",
+    "Resolve every Linear clause and historical assertion independently. Obtain human and owner reviews."
+  ],
+  "blobs": {
+    "docs/lab/baseline-adjustment.md": "d4499612dc00b43bac76e4ac91295c8f2b6a81ae",
+    "docs/lab/capacity-protocol.md": "4fd2b6605e0de0a6c497e16e8917536073feec01",
+    "docs/lab/clock-drift-protocol.md": "1704cbdc9f72fd651b986bc908dc088da148cdda",
+    "docs/lab/cohort-protocol.md": "d7e5d1e5798815b55a84956d780c4e6b996725f7",
+    "docs/lab/conditional-grid-protocol.md": "a1e3a7f9a06136384f275cc5a124ec41073fb008",
+    "docs/lab/decimation-protocol.md": "465b2023ead28c847ef4c55d42d3de89fba0aef8",
+    "docs/lab/fidelity-split.md": "47547df31c19cc62dadd8d58036e26eda5cfea51",
+    "docs/lab/gaps-protocol.md": "80595f7cf8b41f3f80ef1d11df5b767f35bd16e7",
+    "docs/lab/general-protocol.md": "b98ba84de0d8ba9b7914a86692b3c8d212484a01",
+    "docs/lab/growth-posterior.md": "ebb9b60cdc878d16a7485685e5f80c1e40ef1d86",
+    "docs/lab/inference-protocol.md": "88000bb336c67902ff1cb8284d8fe1a37c1bb5bd",
+    "docs/lab/landmark-bounds.md": "5bfa2bfd4c61a59cadb30e529df03ef223e2ebad",
+    "docs/lab/learned-protocol.md": "7d307bb5efc58e6f82a601947eedc60b1b56e096",
+    "docs/lab/measurement-value-protocol.md": "ac90d1f8a2b5e21484f858e447e1f6fff1d278eb",
+    "docs/lab/mi-delta.md": "e1ba685ae78c4783dfa4753faec0575e5ec78340",
+    "docs/lab/multimodal-protocol.md": "6c933cb6ff85e825a558db294664b5b74a0c9613",
+    "docs/lab/nn-spectrum-protocol.md": "38877c45c75a23e78faa19f74001b673cd8a2101",
+    "docs/lab/nn-spectrum-sensitivity.md": "851efc59ef4320d26fa90b8f41e902576b608906",
+    "docs/lab/partition-protocol.md": "3be4fe3df9ceb5e172718ede1772045cdd68a4dd",
+    "docs/lab/person-permutation-protocol.md": "de08e6df847117f2c6d7425c2138d986e9d1cd58",
+    "docs/lab/person-prediction.md": "e6084f995b651a9a5adf1e333f5a6014ddf59cd0",
+    "docs/lab/planning-protocol.md": "bff99874601bf104a1ef8e9015452654f3e88be0",
+    "docs/lab/positive-filter.md": "10495c6c0810d3067db12c213b00369fa8505245",
+    "docs/lab/positive-hierarchy.md": "7a9aa7e400c4e9722524691e2cec1d6d887337ef",
+    "docs/lab/random-slopes-protocol.md": "4ccdeeb58a286368f81a7db53f898c473dc77bfa",
+    "docs/lab/recovery-speed-protocol.md": "3021fe5a822bb69c65f5bed5ca5f933c7e08dbc3",
+    "docs/lab/recovery-speed-stress.md": "97982e3a1ca58cac962b1e6196e42dbf1e6fe041",
+    "docs/lab/refinement-protocol.md": "fd6f0a41a79295b8f4733073ca7e4246d5e591fe",
+    "docs/lab/res1083-protocol.md": "304d75cbfb1b11bf36c7a4899bd4927a118a8a84",
+    "docs/lab/robustness.md": "23c1f7837c1238a1dfa84aa3f6a3debdfc518e5d",
+    "docs/lab/schedule-confirmation.md": "85870857438552e5482b0f81c416eefa37db0b2e",
+    "docs/lab/sequential-protocol.md": "9c7eeffeb118a4bcd7c9f307261299ead4a86919",
+    "docs/lab/shared-capacity-protocol.md": "0822854ad27d763d7f55db747e968eab47d9f0c4",
+    "docs/lab/shared-level-protocol.md": "548539008494e033d07938cf069a07b63cb6f57d",
+    "docs/lab/trace-projection-protocol.md": "ab433c1dda8b586e37eec16049863b6c292598b8",
+    "docs/lab/v2-conditional-qualification.md": "ca0393d3a119db8604250913fa98484c2fd893ff",
+    "services/science/dynamis_science/lab/advanced.py": "1ac5387cf109eecaa6e084a959b4b24cb8f179e7",
+    "services/science/dynamis_science/lab/analyse.py": "35e72aaf954c58edba1ce47fa8f2ef5e6246d2c4",
+    "services/science/dynamis_science/lab/backdoor.py": "c4a99029502e088ed7af340b1fc6b2a2d9c38372",
+    "services/science/dynamis_science/lab/domains.py": "ca240681fd3f5636f3567bcc57d431e0949c0420",
+    "services/science/dynamis_science/lab/dynamic.py": "eec0933a194db176fc7683b8732c34339f4de5b0",
+    "services/science/dynamis_science/lab/estimation.py": "4dbe42fd8ea201f4d43852721d2e45a9b8e4e5cd",
+    "services/science/dynamis_science/lab/fidelity.py": "5096a5fd0d7e964000f55009269a3a963cc206a1",
+    "services/science/dynamis_science/lab/general.py": "0368ad2b72ae19a48fbcffe815091f715fd51307",
+    "services/science/dynamis_science/lab/inference.py": "19e6145756b25dabe0c2558d307350b768a74180",
+    "services/science/dynamis_science/lab/joint.py": "69db7ac1ef3773c3e5e9064234119f8f9e9546e5",
+    "services/science/dynamis_science/lab/lab.py": "66144a249731907614d10795c2d4ebbd4d1463d7",
+    "services/science/dynamis_science/lab/learned.py": "cc82fa927b1d0bf1a1a0840d3b5a1d4778543979",
+    "services/science/dynamis_science/lab/methods.py": "2d144bd38f997871d8a255cb858206d6bb4899ec",
+    "services/science/dynamis_science/lab/multimodal.py": "b12abbb42300756d6e5f31324903587797c7a332",
+    "services/science/dynamis_science/lab/planning.py": "a3da60e6d930ced313166d0ccffcf6a5387ee21d",
+    "services/science/dynamis_science/lab/qualify_joint.py": "76c74d9e3befc6eb66e029e02548399cfc7acf76",
+    "services/science/dynamis_science/lab/qualify_workers.py": "9469f68a6833f081337252519d3cb07ed0b47716",
+    "services/science/dynamis_science/lab/saturation.py": "0380712855ada7d0deaacb686f671b9b08601fae",
+    "services/science/dynamis_science/lab/sequential.py": "05a495e48c75bf092f68fa482f5420bf5b7fb88e",
+    "services/science/dynamis_science/lab/slopes.py": "bea2ff4deddb13331f0a579e6039f72bb10eb650",
+    "services/science/dynamis_science/lab/sport.py": "e0601b5d1835ffd7c265f6cb6663633928897266",
+    "services/science/dynamis_science/lab/studio/research.py": "1f57d3cf5bae64f901a8d00b79a9daf314ece276",
+    "services/science/scripts/qualify_capacity.py": "b8fd6ca61cfe530cbb1293b0fe3ee5ab23c0d99c",
+    "services/science/scripts/qualify_cohort.py": "d358b8f6e3efecc68454c1d6027043bfb79b399f",
+    "services/science/scripts/qualify_extensions.py": "f7a99ef8ade266ec72feeaee34683f2787b3c4f5",
+    "services/science/scripts/qualify_forecast_origins.py": "3ed3d2462d66d5a750bbf80a88a84eda25453920",
+    "services/science/scripts/qualify_gaps.py": "326dbda68bcaf3e650fcf5df102bbc0f1b14ebbe",
+    "services/science/scripts/qualify_general.py": "78a0bbe1f540b038fe4d2080b610872f41599c54",
+    "services/science/scripts/qualify_grid.py": "60c2385ff783421590fac9114681c693b23a4687",
+    "services/science/scripts/qualify_inference.py": "e58ad308f8d144e34ad6c60d40260e6857bef176",
+    "services/science/scripts/qualify_learned.py": "e6758d364591c6b949809714cedc9c1c3d7e6b1b",
+    "services/science/scripts/qualify_multimodal.py": "a7ac4685a53a2bc9303068051eef6a73aa8fde23",
+    "services/science/scripts/qualify_nn_boundary.py": "0a08189862a1e825db129f3d32a458c949648efb",
+    "services/science/scripts/qualify_planning.py": "bfa11e565a828ee57419028bef3385f5c582e62d",
+    "services/science/scripts/qualify_recovery_speed.py": "b9bba3955a9e095bef2bc5009945bad7772ca4aa",
+    "services/science/scripts/qualify_res1083.py": "c48a50fcb2ca4801ac359b3e704c38de69450089",
+    "services/science/scripts/qualify_saturation.py": "74d99c0ca003bd8ad116cb60babf8ee38c66827c",
+    "services/science/scripts/qualify_sequential.py": "1a99d133cf772c8f166b807233600dc882e53b48",
+    "services/science/scripts/qualify_slopes.py": "096e861dc84c450aeab526979b60133f2f5b8a32",
+    "services/science/scripts/verify_installed_studio.py": "2b9695e930bd751a1546ee5863b399b3c4ce929c",
+    "services/science/scripts/walk_installed_studio.py": "0a055a34f9cd1653d2023d23bbe69fd4769de14d",
+    "services/science/tests/test_adjustment_graph.py": "afe98b4fb94ab076b48276d067dc4c4bf8f250db",
+    "services/science/tests/test_advanced_inference.py": "59b569155b527bd24c54c82dac3ba97572724bc0",
+    "services/science/tests/test_advanced_sheet.py": "6f58fb6616f732dcffe72f9ff6cd5e01939bd083",
+    "services/science/tests/test_clock_drift.py": "28bfe556ba2cabe7da728c237b77364a0fef069e",
+    "services/science/tests/test_cohort_forecast.py": "c773358f799eecffe17f83eeb5f0b7276f8ef155",
+    "services/science/tests/test_decimation.py": "108e5d05c56df1aff5db01795a6c47e1cd37b32c",
+    "services/science/tests/test_forecast_context.py": "747727884a46b96798a9b4b9467567eebfe23630",
+    "services/science/tests/test_forecast_panel.py": "c853d6ec9e73f8ad0a06fa615c06649164f9153a",
+    "services/science/tests/test_fusion_cutoff.py": "2472dcf0c09013422787a555dedd7284f848845d",
+    "services/science/tests/test_gaps.py": "fa5267cada6c49bdcd39c59a72739bc6fa6c6c5c",
+    "services/science/tests/test_general_inference.py": "c21fcf756084f11a7fbc6885b4a28e08940b1eea",
+    "services/science/tests/test_grid_limits.py": "5a20742ec93c566fe34d25d8e39eab6b05ffc91f",
+    "services/science/tests/test_grid_port.py": "710b25b2abbbdf362067271a5a4877ac4882b9ff",
+    "services/science/tests/test_lab_alignment.py": "fbadd79245dd8532aa0d773e107cdd179b54f57b",
+    "services/science/tests/test_lab_analyse.py": "068299382330217070d4a1fbd13c57dfcf59d9b0",
+    "services/science/tests/test_lab_domains.py": "c3e16e61bd2f6e36c92b99e8015fe6cf16ccb4ce",
+    "services/science/tests/test_lab_growth.py": "14cb88d7a2210423f214169d40ca89234c9ad3c4",
+    "services/science/tests/test_lab_joint.py": "1ba0e44a861da51536a0c041dbb747b65669a20a",
+    "services/science/tests/test_learned_twin.py": "e8508e5d08bd574f89f3ec675af18a5c708c1aec",
+    "services/science/tests/test_measurement_value.py": "7dc02ccfcea5c3ead18ade204359092319a9060a",
+    "services/science/tests/test_mi_delta.py": "afca67e600906e78dd0c133ab41b972260089b9b",
+    "services/science/tests/test_multimodal.py": "97319ddb0148b7cb59e451ed769bd4a284b7df67",
+    "services/science/tests/test_nn_spectrum.py": "4b6f65317c2f4fa2e9b0ee64432411b4fc6af80e",
+    "services/science/tests/test_panel_trace_routes.py": "9abfed76a7f56d35830bafd74d802a48ae6f17d4",
+    "services/science/tests/test_partitions.py": "5b00f9d61cacc25017a9b90403ccd87f261b8eed",
+    "services/science/tests/test_permutation_view.py": "3ad0be30cd9693136a127273c11bf97a347b72e0",
+    "services/science/tests/test_person_permutation.py": "af7352891fa7b329724cf67b2534eca7f0e7ec67",
+    "services/science/tests/test_planning.py": "b2a1c872bea8e41d2f42e78bd788fbcc1a89541f",
+    "services/science/tests/test_pooling_panels.py": "d5c00f90bf8fe04b8abd0b1d53269f82d5661158",
+    "services/science/tests/test_pooling_replay.py": "2ef9f151cb96b0c051d4f6bed5912a5f0b4f563e",
+    "services/science/tests/test_positive_filter.py": "8ff273edf3d6f0b56fb029b0e94a22dd92cd3d9e",
+    "services/science/tests/test_positive_hierarchy.py": "f621e9c76cb7b584baee05aec132e03fa561a13d",
+    "services/science/tests/test_random_slopes.py": "86edfc79e38909cfbf3f0fe7161247c877ded4b8",
+    "services/science/tests/test_recording_sheet.py": "6e5acea7f472e3bc4578d6b83ef69885dd5b76bb",
+    "services/science/tests/test_recovery_trials.py": "3445af852ac7798043dc462377189bd523db5b10",
+    "services/science/tests/test_refinement.py": "2c83535d722cefaed438f8602c6deb2e0895e4a8",
+    "services/science/tests/test_reserved_people.py": "58e2352cb7d73b82558f1498311db7afb22efc16",
+    "services/science/tests/test_result_ports.py": "ec3ddfaa80922c50e44512b85f03b65b5121c8cb",
+    "services/science/tests/test_result_projections.py": "fbd9a6c7d8670e6e8a9256feb1b7caa97fc4d91d",
+    "services/science/tests/test_schedule_risk.py": "a4197a7943bc9d2457181889185c9bb7400e565d",
+    "services/science/tests/test_sequential.py": "6edc52a0da11a00218689aeb297dc1164b78cd31",
+    "services/science/tests/test_shared_level.py": "c3344ce527925467fb44e2c16d08e75da1704911",
+    "services/science/tests/test_sheet_evidence.py": "cc8888d4ebd89679f3679acc16d9de5dbed773f8",
+    "services/science/tests/test_slopes_reference.py": "23aea4ef912d6d2f6e1e64e0b199472789aebe55",
+    "services/science/tests/test_split_reference.py": "bdf321bed87dd659cbb7965a5e6088414dcf44a7",
+    "services/science/tests/test_studio_estimates.py": "290e629819081dbf975115d79ed41deb05e52ce4",
+    "services/science/tests/test_timing_extrema.py": "47ba40a8100e8b1cc59ef88709669a74d1eccea8",
+    "services/science/tests/test_trace_projection.py": "681b78f013063dabd5f764deb761ab60207b50dc"
   }
 }

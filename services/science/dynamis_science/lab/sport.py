@@ -13,6 +13,24 @@ from .sheets import QUANTITY, UNITS, Ref
 from .squad import Request
 
 
+# Stress findings in docs/lab/{recovery-speed-stress,nn-spectrum-sensitivity}.md.
+RECOVERY_SHIFT = ("Do not transfer the fitted speed across changes in recovery dynamics. "
+                  "After a simulated slowing, the prediction limits covered only 1 of 800 later observations.")
+SPECTRAL_LEAKAGE = ("Near 0.15 Hz, spectral leakage can put most power in the opposite band. "
+                    "Interpolation can attenuate power. These bands cannot identify a physiological mechanism.")
+
+
+def historical_context(body: dict) -> dict:
+    """Display current restrictions alongside exact historical records without altering them."""
+    messages = {"conditional-recovery/1": RECOVERY_SHIFT, "rr-welch/1": SPECTRAL_LEAKAGE}
+    warnings = list(body.get("cautions", []))
+    for node in [body, *body.get("nodes", [])]:
+        if isinstance(node, dict) and (message := messages.get(node.get("model_version"))):
+            if not any(message in caution for caution in warnings):
+                warnings.append(message)
+    return body if warnings == body.get("cautions", []) else body | dict(cautions=warnings)
+
+
 class LoadVelocity(Request):
     """The heaviest load each person could lift once, from the speed of lighter lifts. The speed of a true maximum, and how much it varies between persons, must come from you."""
     method: Literal["load_velocity"] = "load_velocity"
@@ -214,6 +232,7 @@ def _recovery_trials(s, r):
                   _table("Median absolute error", ["Individual (J)", "Unit speed (J)", "Later trials"],
                          [[*errors, r.later_trials]])], 0,
                  ["Exploratory single-rate model with independent Gaussian errors on log remaining deficit.",
+                  RECOVERY_SHIFT,
                   "Prediction limits condition on fixed CP and capacity. They exclude calibration uncertainty.",
                   "Only this power and tested duration range apply. Later errors do not establish superiority or readiness."],
                  model_version="conditional-recovery/1")
@@ -390,7 +409,7 @@ def heart_variability(s, r, **_):
         tables.extend(spectral)
         cautions.extend(["First 300 s from the first interval endpoint. Linear interpolation at 4 Hz. "
                          "Welch density with four mean-centered 120 s Hann segments, 60 s overlap.",
-                         "Segment ranges describe variation, not confidence limits. Time summaries use all beats."])
+                         "Segment ranges describe variation, not confidence limits. Time summaries use all beats.", SPECTRAL_LEAKAGE])
     return _done(reading, tables, lost, cautions, [dict(name="Largest jump kept, %", rows=[[r.largest_jump]])], recordings=len(rows), model_version="rr-welch/1" if spectral else "rr-time-domain/1")
 
 

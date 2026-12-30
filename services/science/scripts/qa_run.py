@@ -33,6 +33,7 @@ from dynamis_science.qa_cleanup import (  # noqa: E402
     allocate_run_root,
     finalize_purge,
     read_marker,
+    pid_is_alive,
     stale_run_roots,
     tree_bytes,
     validate_scratch_parent,
@@ -50,6 +51,24 @@ def _git(*args: str, cwd: Path | None = None) -> str:
     if completed.returncode:
         raise QaRunError(completed.stderr.strip() or f"git {' '.join(args)} failed")
     return completed.stdout.strip()
+
+
+def _tracked_bytes() -> str:
+    """Git filters can hide byte changes, including line-ending changes."""
+    tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=REPOSITORY_ROOT)
+    result = hashlib.sha256()
+    for name in tracked.split(b"\0"):
+        if not name:
+            continue
+        path = REPOSITORY_ROOT / os.fsdecode(name)
+        reject_links(path)
+        result.update(name + b"\0")
+        if path.exists():
+            with path.open("rb") as stream:
+                result.update(hashlib.file_digest(stream, "sha256").digest())
+        else:
+            result.update(b"absent")
+    return result.hexdigest()
 
 
 def _source_state() -> dict[str, Any]:
@@ -81,6 +100,8 @@ def _source_state() -> dict[str, Any]:
             changed[relative] = digest.hexdigest()
     return {
         "head": _git("rev-parse", "HEAD"),
+        "tree": _git("rev-parse", "HEAD^{tree}"),
+        "tracked_bytes": _tracked_bytes(),
         "status": status,
         "changed_file_sha256": changed,
     }
@@ -269,7 +290,9 @@ def _command_with_pytest_scratch(command: list[str], run_root: Path) -> list[str
 def _pytest_summary(log_path: Path) -> dict[str, int] | None:
     if not log_path.is_file():
         return None
-    text = log_path.read_text(encoding="utf-8", errors="replace")[-16_384:]
+    with log_path.open("rb") as stream:
+        stream.seek(max(0, log_path.stat().st_size - 16384))
+        text = stream.read().decode("utf-8", errors="replace")
     summary: dict[str, int] = {}
     for key in ("passed", "failed", "skipped", "errors", "xfailed", "xpassed", "deselected"):
         matches = re.findall(rf"\b(\d+)\s+{key}\b", text)
@@ -309,6 +332,20 @@ def preflight(args: argparse.Namespace) -> Path:
         args.min_free_mib = max(20 * 1024, args.min_free_mib)
         lease = LOCAL_SCRATCH
     check_disk(args, args.max_scratch_mib * MIB)
+    if args.processes > 128 or args.timeout_seconds > 14400:
+        raise QaRunError("Process count or timeout exceeds the QA ceiling")
+    import ctypes
+    # MEMORYSTATUSEX includes physical, commit and address-space counters.
+    class Memory(ctypes.Structure):
+        _fields_ = [("length", ctypes.c_uint32), ("load", ctypes.c_uint32),
+                    ("total", ctypes.c_uint64), ("available", ctypes.c_uint64),
+                    ("remaining", ctypes.c_uint64 * 5)]
+    state = Memory()
+    state.length = ctypes.sizeof(state)
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(state)):
+        raise QaRunError("Cannot establish available memory")
+    if state.available < (args.memory_mib + 1024) * MIB:
+        raise QaRunError("Not enough physical memory for the job and 1 GiB reserve")
     return lease
 
 
@@ -392,6 +429,10 @@ def _run_locked(args: argparse.Namespace) -> int:
         "OPENBLAS_NUM_THREADS": "1",
         "POLARS_MAX_THREADS": "1",
         "JULIA_NUM_THREADS": "1",
+        "MKL_NUM_THREADS": "1",
+        "NUMEXPR_NUM_THREADS": "1",
+        "UV_PYTHON_INSTALL_DIR": str(run_root / "python"),
+        "PYINSTALLER_CONFIG_DIR": str(run_root / "pyinstaller"),
         "TEMP": str(run_root),
         "TMP": str(run_root),
         "TMPDIR": str(run_root),
@@ -429,10 +470,12 @@ def _run_locked(args: argparse.Namespace) -> int:
             print(json.dumps(_summary(marker, run_root), indent=2))
             return 125
     else:
-        child_env.pop("DYNAMISSCIENCE_TEST_SOURCE_ROOT", None)
+        child_env["DYNAMISSCIENCE_TEST_SOURCE_ROOT"] = str(run_root / "no-private-fixture")
     if dataset_root.is_dir():
         try:
             count, size, digest = _hash_tree(dataset_root)
+            if args.copy_source and marker["source_copy"]["tree_sha256"] != digest:
+                raise QaRunError("Dataset changed while preparing the disposable copy")
             marker["protected_root_fingerprint_before"] = {
                 "file_count": count,
                 "bytes": size,
@@ -451,8 +494,6 @@ def _run_locked(args: argparse.Namespace) -> int:
             return 125
     child_env.setdefault("QT_QPA_PLATFORM", "offscreen")
     child_command = _command_with_pytest_scratch(command, run_root)
-    if args.copy_source:
-        marker["source_copy"] = marker.get("source_copy")
     write_marker(run_root, marker)
     return_code = 127
     peak = tree_bytes(run_root)
@@ -521,7 +562,8 @@ def _run_locked(args: argparse.Namespace) -> int:
             log.flush()
             os.fsync(log.fileno())
         peak = max(peak, tree_bytes(run_root))
-        log_hash = hashlib.sha256(log_path.read_bytes()).hexdigest() if log_path.exists() else None
+        with log_path.open("rb") as stream:
+            log_hash = hashlib.file_digest(stream, "sha256").hexdigest()
         worktree_actions = _cleanup_run_created_worktrees(
             worktrees_before, _worktree_snapshot(), run_root
         ) if args.hosted else []
@@ -629,13 +671,20 @@ def _summary(marker: dict[str, Any], run_root: Path) -> dict[str, Any]:
 
 
 def recover(args: argparse.Namespace) -> int:
+    reject_links(args.scratch_parent)
+    if Path(args.scratch_parent).resolve() != LOCAL_SCRATCH:
+        raise QaRunError("Recovery only inspects the local QA directory")
     roots = stale_run_roots(args.scratch_parent, older_than_seconds=args.older_than_minutes * 60)
     records = []
     for root in roots:
-        marker = read_marker(root)
-        marker["state"] = "ABANDONED"
-        marker["abandoned_detected_at"] = datetime.now(UTC).isoformat()
-        write_marker(root, marker)
+        with RunLock(root):
+            marker = read_marker(root)
+            if (Path(marker["repository"]) != REPOSITORY_ROOT or marker["state"] not in ("ALLOCATED", "RUNNING")
+                    or pid_is_alive(marker.get("child_pid", -1))):
+                continue
+            marker["state"] = "ABANDONED"
+            marker["abandoned_detected_at"] = datetime.now(UTC).isoformat()
+            write_marker(root, marker)
         records.append(
             {
                 "run_id": marker["run_id"],
@@ -688,6 +737,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def purge_command(args: argparse.Namespace) -> int:
+    marker = read_marker(args.run_root)
+    if (Path(args.run_root).resolve().parent != LOCAL_SCRATCH or Path(marker["repository"]) != REPOSITORY_ROOT
+            or pid_is_alive(marker.get("child_pid", -1))):
+        raise QaRunError("Unverified ownership or active child")
     result = finalize_purge(
         args.run_root,
         issue_id=args.issue,

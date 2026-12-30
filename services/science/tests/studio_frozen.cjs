@@ -5,7 +5,7 @@ const source = require('node:fs').readFileSync(require('node:path').join(__dirna
 
 test('frozen comparison uses the selected revision and preserves exact large numbers', async()=>{
   const active={identity:{version:2,entity_id:'s',content_hash:'abc'},report:{text:'Original',title:'Revised draft',
-    document:'{}',alternatives:[{version:1,entity_id:'s',content_hash:'def'}]}};
+    document:'{}',context:{Cohort:'<cohort>',Cutoff:null},alternatives:[{version:1,entity_id:'s',content_hash:'def'}]}};
   const context={archiveSelection:active, $:()=>({value:'0'}),work:f=>f(),reportShelf:()=>'',when:()=>'Today',
     many:n=>String(n),pick:()=>'options',esc:x=>String(x).replaceAll('<','&lt;'),
     post:async body=>{
@@ -25,7 +25,8 @@ test('frozen comparison uses the selected revision and preserves exact large num
   const view=handlers.reportView(active).say;
   for(const text of ['Initial draft&lt;img>','Revised draft','288230376151711746','288230376151711745','Not recorded','>null</pre>'])
     assert.ok(view.includes(text),text);
-  assert.doesNotMatch(view,/<img>/);
+  assert.match(view,/&lt;cohort>/);
+  assert.doesNotMatch(view,/<img>|<cohort>/);
 });
 
 test('the example library preserves historical status and escapes supplied definitions',()=>{

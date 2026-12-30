@@ -115,7 +115,9 @@ def execute(profile, study):
     from dynamis_science.lab import engines
 
     scratch = Path(os.environ["DYNAMISSCIENCE_QA_RUN_ROOT"])
-    if qa.read_marker(scratch)["run_id"] != os.environ["DYNAMISSCIENCE_QA_RUN_ID"]:
+    marker = qa.read_marker(scratch)
+    if (marker["run_id"] != os.environ["DYNAMISSCIENCE_QA_RUN_ID"] or marker["state"] != "RUNNING"
+            or Path(marker["repository"]) != ROOT or not qa.pid_is_alive(marker["owner_pid"])):
         raise qa.QaRunError("Wrong run root")
     out = scratch / "evidence"
     out.mkdir()
@@ -127,7 +129,9 @@ def execute(profile, study):
     os.environ["DYNAMISSCIENCE_FIXTURE_DIR"] = str(scratch/"fixtures")
     receipt = dict(source=identity(), issue=os.environ["DYNAMISSCIENCE_QA_ISSUE_ID"],
                    profile=profile, study=study, steps={}, status="incomplete",
-                   assurance="automated synthetic only", restrictions=[
+                   input_copy=marker.get("source_copy"),
+                   assurance="private regression" if marker.get("source_copy") else "automated synthetic only",
+                   restrictions=[
                        "No empirical, prospective or human acceptance inferred",
                        "Below-usual probability withdrawn. Preserve negative and stress arms",
                        "Historical learned model scores conditional on realized doses"])
@@ -140,10 +144,14 @@ def execute(profile, study):
             start = time.monotonic()
             log = out / (key + ".log")
             with log.open("xb") as f:
-                result = subprocess.run(command, stdout=f, stderr=subprocess.STDOUT)
+                with (out / (key + ".stderr")).open("xb") as errors:
+                    result = subprocess.run(command, stdout=f, stderr=errors)
             step = receipt["steps"][key] = dict(command=raw, code=result.returncode, seconds=time.monotonic()-start)
             if result.returncode:
-                print(log.read_text(encoding="utf8", errors="replace")[-2400:], flush=True)
+                for path in (log, out / (key + ".stderr")):
+                    with path.open("rb") as stream:
+                        stream.seek(max(0, path.stat().st_size - 2400))
+                        print(stream.read().decode("utf8", errors="replace"), flush=True)
                 if key.startswith("Q3-"):
                     continue
                 raise RuntimeError(f"{key} failed")
@@ -174,6 +182,10 @@ def execute(profile, study):
                 ext = "json" if target.stem == "joint" else "jsonl"
                 if not target.with_suffix(f".part{part}.{ext}").stat().st_size:
                     raise ValueError("Missing shard")
+            elif key.startswith("Q3-") and key.split("-")[1] in LEGACY:
+                target = next(Path(c) for c in command if c.endswith(".json"))
+                if not read_json(target):
+                    raise ValueError("Missing study report")
             elif key.startswith("Q3-") and not log.stat().st_size and not list((out/key[3:]).glob("*")):
                 raise ValueError("Missing study output")
             if key.startswith("Q4"):
@@ -197,12 +209,16 @@ def main():
     parser.add_argument("--study", choices=STUDIES)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--hosted", action="store_true")
+    parser.add_argument("--copy-source", action="store_true", help="Authorized local regression on a disposable copy")
     sources = parser.add_mutually_exclusive_group()
     sources.add_argument("--junit", type=Path)
     sources.add_argument("--studies", type=Path)
+    sources.add_argument("--evidence", type=Path, help="Directory of downloaded artifacts, one folder per artifact")
     args = parser.parse_args()
     if not re.fullmatch(r"RES-[1-9][0-9]*", args.issue):
         parser.error("Expected Linear issue")
+    if args.copy_source and (args.hosted or args.profile != "regression"):
+        parser.error("Only an authorized local regression may copy research sources")
     if args.profile == "report":
         if args.dry_run:
             print(json.dumps(dict(studies=STUDIES, requires=["Q1", "Q2", "Q3", "Q4", "Q5", "Q6"])))
@@ -211,18 +227,22 @@ def main():
             return shard(args.junit)
         if args.studies:
             return reconcile(args.issue, args.studies)
-        return report(args.issue)
+        return report(args.issue, args.evidence)
     steps = plan(args.profile, args.study)
     if args.dry_run:
         print(json.dumps(steps, indent=2))
         return 0
     if args.profile in ("studio", "candidate") and not args.hosted:
         parser.error("Installed rehearsal requires isolated hosted Windows")
-    options = ["run", "--issue", args.issue]
+    options = ["run", "--issue", args.issue, "--memory-mib",
+               "6144" if args.profile in ("studio", "candidate") else "4096"]
+    if args.copy_source:
+        options += ["--copy-source"]
     if args.hosted:
         options += ["--hosted", "--scratch-parent", str(Path(os.environ["RUNNER_TEMP"])/"ds-rehearsal"),
                     "--min-free-mib", "4096"]
-    options += ["--max-scratch-mib", "8192" if args.profile in ("studio", "candidate") else "2048",
+    budget = "16384" if args.copy_source else "8192" if args.profile in ("studio", "candidate") else "2048"
+    options += ["--max-scratch-mib", budget,
                 "--timeout-seconds", "8400", "--", sys.executable, "-B", "-c",
                 f"from scripts.qualify_product import execute; execute({args.profile!r}, {args.study!r})"]
     return qa.run_command(qa.build_parser().parse_args(options))
@@ -235,7 +255,7 @@ PRIVATE_CASES = {
 }
 
 
-def shard(path):
+def native_result(path, hosted):
     tests = ET.parse(path).findall(".//testcase")
     if not tests:
         raise ValueError("No regression evidence")
@@ -246,15 +266,25 @@ def shard(path):
             raise ValueError(name)
         skip = test.find("skipped")
         if skip is not None:
-            if (os.getenv("RUNNER_ENVIRONMENT") != "github-hosted" or name not in PRIVATE_CASES
+            if (not hosted or name not in PRIVATE_CASES
                     or not test.attrib["classname"].endswith("test_service")
                     or skip.attrib.get("message") != PRIVATE_CASES[name]):
                 raise ValueError("Unexpected skip: " + name)
             omissions.append(name)
     if len(omissions) >= len(tests):
         raise ValueError("Entire shard skipped")
-    print(json.dumps(dict(commit=qa._git("rev-parse", "HEAD"), tree=qa._git("rev-parse", "HEAD^{tree}"),
-                          sha256=digest(path), passed=len(tests)-len(omissions), private_pending=omissions)))
+    ids = [t.attrib["classname"] + "." + t.attrib["name"] for t in tests]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Duplicate JUnit cases")
+    return dict(commit=qa._git("rev-parse", "HEAD"), tree=qa._git("rev-parse", "HEAD^{tree}"),
+                lock=digest(SERVICE/"uv.lock"), tests=ids, sha256=digest(path),
+                passed=len(tests)-len(omissions), private_pending=omissions)
+
+
+def shard(path):
+    result = native_result(path, os.getenv("RUNNER_ENVIRONMENT") == "github-hosted")
+    path.with_suffix(".json").write_text(json.dumps(result), encoding="utf8")
+    print(json.dumps({k: v for k, v in result.items() if k != "tests"}))
     return 0
 
 
@@ -263,7 +293,7 @@ def check_receipt(folder, issue, selection, expected):
     budget = json.loads((folder/"resources.json").read_text(encoding="utf-8-sig"))
     if budget["exit_code"] != 0 or budget["stop_reason"] or not budget["job_peak_mib"]:
         raise ValueError("Resource failure")
-    if r["issue"] != issue or r["status"] != "executed":
+    if r["issue"] != issue or r["status"] != "executed" or r.get("input_copy"):
         raise ValueError("Incomplete evidence")
     for key in ("commit", "tree", "data", "stats", "lock", "protocols", "python"):
         if r["source"][key] != expected[key]:
@@ -281,8 +311,15 @@ def check_receipt(folder, issue, selection, expected):
         if (step["code"] != 0 or step["command"][1:] != command[1:]
                 or key + ".log" not in r["artifacts"] or ("pytest" in command and not step.get("tests"))):
             raise ValueError("Missing or failed step " + key)
-    if "results.xml" in r["artifacts"]:
-        test_ids(folder/"results.xml")
+        if "pytest" in command and ("results.xml" not in r["artifacts"] or
+                                    test_ids(folder/"results.xml") != step["tests"]):
+            raise ValueError("Test inventory differs from JUnit")
+    if study in FOLDERS and not any(k.startswith(study + "/") for k in r["artifacts"]):
+        raise ValueError("Study outputs missing")
+    if study in ARMS:
+        for key, command in required.items():
+            if key.startswith("Q3-") and r["steps"][key].get("n") != int(command[-1]):
+                raise ValueError("Missing denominator")
     for name, sha in r["artifacts"].items():
         path = (folder/name).resolve()
         if not path.is_relative_to(folder.resolve()) or digest(path) != sha:
@@ -304,19 +341,118 @@ def reconcile(issue, root):
             combine(root, group, source["commit"], source["tree"])
         except (KeyError, OSError, ValueError, TypeError, subprocess.CalledProcessError) as exc:
             failures["join-" + group] = str(exc)
-    summary = dict(source=source, verified=verified, failures=failures,
+    joined = {k: digest(root/(k+".json")) for k in GROUPS if (root/(k+".json")).is_file()}
+    summary = dict(source=source, verified=verified, failures=failures, joined=joined,
                    scientific_acceptance="pending protocol review", below_usual="withdrawn")
     (root/"reconciliation.json").write_text(json.dumps(summary, indent=2), encoding="utf8")
     print(json.dumps(failures))
     return int(bool(failures))
 
 
-def report(issue):
-    """Record missing acceptance separately from successful command execution."""
-    print(json.dumps(dict(issue=issue, source=identity(), decision="HOLD",
-                          requires=["Q1-Q5 exact receipts and review of failures", "Q6 independent review",
-                                    "RES-977 owner acceptance"]), indent=2))
+def report(issue, evidence):
+    """Verify downloaded artifacts. Automated receipts cannot grant human approval."""
+    source = identity()
+    gates = {}
+    missing = []
+    report = dict(issue=issue, source=source, decision="HOLD", gates=gates, blockers=missing)
+    if evidence is None:
+        missing.append("Provide --evidence with named workflow artifacts")
+        print(json.dumps(report, indent=2))
+        return 1
+    for gate, verify in [
+        ("Q1", lambda: verify_native(evidence)),
+        ("Q2", lambda: check_receipt(evidence/"synthetic-numerical", issue, "numerical", source)),
+        ("Q3", lambda: verify_studies(evidence, issue, source)),
+        ("Q4-Q5", lambda: verify_install(evidence/"windows-synthetic-receipt", issue, source)),
+    ]:
+        try:
+            gates[gate] = verify()
+        except (OSError, KeyError, TypeError, ValueError, ET.ParseError) as exc:
+            missing.append(f"{gate}: {exc}")
+    gates["Q0"] = dict(source=source["commit"], stats=source["stats"], expected_wheel=WHEEL,
+                       wheel_verified="Q2" in gates)
+    if gates.get("Q1", {}).get("private_pending"):
+        missing.append("Private snapshot cases require separate exact-source receipts")
+    if gates.get("Q4-Q5", {}).get("partial"):
+        missing.append("Installed journeys have open observations")
+    gates["Q6"] = "Independent human engineering and scientific review and owner walkthrough pending"
+    missing.extend(["Review all stress failures and register restrictions", gates["Q6"],
+                    "Confirm exact PR approvals and owner authority before integration"])
+    print(json.dumps(report, indent=2))
     return 1
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def verify_native(root):
+    seen, omitted, hashes = set(), [], []
+    for i in range(5):
+        xml = root/f"scientific-regression-results-{i}"/"scientific-results.xml"
+        result = native_result(xml, True)
+        if result != read_json(xml.with_suffix(".json")) or seen.intersection(result["tests"]):
+            raise ValueError("Stale or duplicated regression cases")
+        seen.update(result["tests"])
+        omitted.extend(result["private_pending"])
+        hashes.append(result["sha256"])
+    modules = {name.split(".")[1] for name in seen if name.startswith("tests.")}
+    absent = {p.stem for p in (SERVICE/"tests").glob("test_*.py")} - modules
+    if absent:
+        raise ValueError("Missing test modules " + str(sorted(absent)))
+    return dict(passed=len(seen)-len(omitted), private_pending=omitted, junit=hashes)
+
+
+def verify_studies(root, issue, source):
+    summary = read_json(root/"study-summary"/"reconciliation.json")
+    if summary["failures"] or summary["source"]["commit"] != source["commit"]:
+        raise ValueError("Incomplete study join")
+    verified = {name: check_receipt(root/("synthetic-" + name), issue, name, source)
+                for name in ["affected", "numerical", *STUDIES]}
+    if verified != summary["verified"]:
+        raise ValueError("Study manifest differs from receipts")
+    for name in ("joint", "models", "search", "independent"):
+        path = root/"study-summary"/(name + ".json")
+        if digest(path) != summary["joined"][name] or read_json(path)["commit"] != source["commit"]:
+            raise ValueError("Unverified joined study " + name)
+    return dict(verified=verified, restrictions="Review each protocol. Below-usual withdrawn")
+
+
+def verify_install(root, issue, source):
+    paths = list(root.rglob("rehearsal.json"))
+    if len(paths) != 1:
+        raise ValueError("Expected a single installed rehearsal")
+    folder = paths[0].parent
+    result = read_json(paths[0])
+    receipt = read_json(folder/"evidence"/"receipt.json")
+    if (receipt["status"] != "executed" or receipt["issue"] != issue
+            or receipt["profile"] != "candidate" or read_json(root/"resources.json")["exit_code"] != 0
+            or receipt["source"]["commit"] != source["commit"] or result["source"] != source["commit"]
+            or result["tree"] != source["tree"] or receipt["steps"]["Q0-wheel"]["sha256"] != WHEEL):
+        raise ValueError("Stale or failed install")
+    step = receipt["steps"]["Q4-Q5-installed"]
+    for name in ("rehearsal.json", "upgrade.json", "windows.cdx.json", "review-parity.json", "build-hashes.json"):
+        if step["code"] or step[name] != digest(folder/name):
+            raise ValueError("Invalid installed evidence " + name)
+    upgrade = read_json(folder/"upgrade.json")
+    phases = {s["step"] for s in upgrade["steps"]}
+    expected = {"clean-install", "cold", "warm", "research-recovery", "lab-recovery", "same-version-repair",
+                "restore-after-repair", "uninstall", "baseline", "upgrade", "rollback", "rollback-uninstall"}
+    hashes = upgrade["logical_hashes"]
+    if (not expected.issubset(phases) or len(hashes) != 3 or not hashes[0] or len(set(hashes)) != 1
+            or upgrade["source"] != source["commit"]):
+        raise ValueError("Missing phase or inconsistent restoration")
+    studio = result["studio"]
+    journeys = studio["journeys"]
+    if (len(journeys), len(studio["registry"]), len(studio["variants"])) != (8, 57, 13):
+        raise ValueError("Studio coverage mismatch")
+    cases = [*studio["registry"].values(), *studio["variants"].values()]
+    if not all(c["form_recalculation_matches"] and c["cli_review_matches"] and c["unknown_option_refused"]
+               and c["display"]["keyboard_return"] and c["result_file_sha256"] for c in cases):
+        raise ValueError("Incomplete installed parity")
+    return dict(installer=result["installer_sha256"], executable=result["executable_sha256"],
+                sbom=step["windows.cdx.json"], restored=hashes[0], limitations=result["limits"],
+                partial={k: v["remaining"] for k, v in journeys.items() if v["status"] != "complete"})
 
 
 if __name__ == "__main__":

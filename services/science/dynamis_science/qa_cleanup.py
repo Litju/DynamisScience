@@ -95,7 +95,7 @@ def read_marker(root: str | Path) -> dict[str, Any]:
 def write_marker(root: str | Path, marker: dict[str, Any]) -> None:
     run_root = Path(root)
     path = run_root / MARKER_NAME
-    temporary = run_root / f"{MARKER_NAME}.tmp"
+    temporary = run_root / f"{MARKER_NAME}.{uuid.uuid4().hex}.tmp"
     payload = json.dumps(marker, sort_keys=True, indent=2)
     with temporary.open("x", encoding="utf-8") as stream:
         stream.write(payload)

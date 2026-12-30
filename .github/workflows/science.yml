@@ -47,7 +47,7 @@ jobs:
           git show -s --format="%H %T"
           node --version
           python --version
-          Rscript --version
+          if ($LASTEXITCODE) { throw "Python unavailable" }
       - uses: julia-actions/setup-julia@v2
         with:
           version: '1.13.5'
@@ -61,6 +61,8 @@ jobs:
           julia --startup-file=no --history-file=no --threads=1 --project=dynamis_science/lab/workers -e ' @assert VERSION == v"1.13.5"; using DynamisWorkers'
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen
+      - name: Verify worker identities
+        run: uv run --frozen python -c "from dynamis_science.lab import engines; print(engines.find('r'), engines.find('julia'))"
       - run: uv run --frozen python -m dynamis_science.generate
       - run: uv run --frozen python -m compileall -q dynamis_science scripts tests
       - name: Changed-source whitespace hygiene
@@ -77,5 +79,7 @@ jobs:
         if: always()
         with:
           name: scientific-regression-results-${{ matrix.shard }}
-          path: services/science/scientific-results.xml
+          path: |
+            services/science/scientific-results.xml
+            services/science/scientific-results.json
           if-no-files-found: error
