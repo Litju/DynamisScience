@@ -279,10 +279,11 @@ let held = false; document.addEventListener('input', e => { const k = e.target.d
 let due; const later = () => { cancelAnimationFrame(due); due = requestAnimationFrame(() => draw(true)); };
 const cv = $('gl'); let grab = null;
 const near = e => { if (!pull || Desk.on) return -1; let best = -1, gap = 26; for (let d = 0; d < pull.load.length; d++) { const [x, y] = World.project([pull.at(d), pull.load[d] / pull.top * pull.tall, pull.z]), g = Math.abs(x - e.clientX); if (g < gap && e.clientY > y - 40 && e.clientY < World.project([0, -.3, pull.z])[1] + 20) { gap = g; best = d; } } return best; };
-cv.addEventListener('pointerdown', e => { const d = near(e); if (d < 0 || !World.ok) return; grab = {d, edited:false, top: pull.top, base: pull.load[d] / (now().mult[d] ?? 1)}; cv.setPointerCapture(e.pointerId); });
-cv.addEventListener('pointermove', e => { if (Desk.on || !grab || !pull) return; const y = World.unproject(e.clientX, e.clientY, pull.z)[1], want = Math.max(0, y / pull.tall * grab.top); if (grab.base > 1) { if (!adjustDay(grab.d, want / grab.base, !grab.edited)) return; grab.edited=true; tell(`${full(grab.d)}: load ${Math.round((now().mult[grab.d] ?? 1) * grab.base)}, ${Math.round((now().mult[grab.d] ?? 1) * 100)}% of the plan`); later(); } else tell(`${full(grab.d)} is a day off in this plan.`); });
-for (const event of ['pointerup','pointercancel','lostpointercapture']) cv.addEventListener(event, () => {
-  const changed = grab?.edited;
+cv.addEventListener('pointerdown', e => { const d = near(e); if (d < 0 || !World.ok) return; grab = {d, pointer:e.pointerId, startY:e.clientY, edited:false, top: pull.top, base: pull.load[d] / (now().mult[d] ?? 1)}; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => { if (Desk.on || !grab || !pull || e.pointerId !== grab.pointer || (!grab.edited && Math.abs(e.clientY - grab.startY) < 2)) return; const y = World.unproject(e.clientX, e.clientY, pull.z)[1], want = Math.max(0, y / pull.tall * grab.top); if (grab.base > 1) { if (!adjustDay(grab.d, want / grab.base, !grab.edited)) return; grab.edited=true; tell(`${full(grab.d)}: load ${Math.round((now().mult[grab.d] ?? 1) * grab.base)}, ${Math.round((now().mult[grab.d] ?? 1) * 100)}% of the plan`); later(); } else tell(`${full(grab.d)} is a day off in this plan.`); });
+for (const event of ['pointerup','pointercancel','lostpointercapture']) cv.addEventListener(event, e => {
+  if (e.pointerId !== grab?.pointer) return;
+  const changed = grab.edited;
   grab = null;
   if (changed) draw(true);
 });

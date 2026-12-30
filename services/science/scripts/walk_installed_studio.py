@@ -165,6 +165,53 @@ def workspace_controls(page, output):
     return dict(workspaces=expected, key_navigation=True, screenshots=images)
 
 
+def scenario_controls(page, address, twin):
+    """Reopen the persisted model, edit the reference and inspect actual engine requests."""
+    page.goto(address)
+    page.reload()
+    plan = page.locator('#rail [data-go="plan"]')
+    plan.wait_for()
+    def comparison(action):
+        with page.expect_response(lambda r: r.url.endswith("/look") and
+                                  r.request.post_data_json["kind"] == "squad") as reply:
+            action()
+        result = reply.value.json()
+        request = reply.value.request.post_data_json["request"]
+        assert request["twins"] == [twin] and "refused" not in result, result.get("refused")
+        page.locator("#say[aria-busy=true]").wait_for(state="detached")
+        return request["scenarios"], result["result"]["timeline"]
+
+    original, initial = comparison(plan.click)
+    assert len(original) == 2
+    reference = page.locator('[data-plan="0"]')
+    reference.press("Enter")
+    page.locator('[data-plan="0"][aria-pressed=true]:focus').wait_for()
+    headline = page.locator("#say").inner_text()
+    volume = page.locator('[data-dial="share"]')
+    width = volume.bounding_box()["width"]
+    # The track runs between the centres of the 20px thumbs at 40 and 160 percent.
+    changed, fitted = comparison(lambda: volume.click(position={"x":10+(width-20)/4, "y":11}))
+    assert changed[0]["plan"]["volume"] == .7 and changed[1] == original[1]
+    assert fitted[0]["load"] != initial[0]["load"] and fitted[1]["load"] == initial[1]["load"]
+    assert page.locator("#say").inner_text() != headline
+    page.locator("#back").click()
+    assert volume.input_value() == "100" and page.locator("#say").inner_text() == headline
+
+    day = next(i for i, v in enumerate(initial[0]["load"]) if i and v > 0)
+    page.locator("[data-day-picker]").select_option(str(day))
+    dial = page.locator('[data-dial="daily"]')
+    for percent in (95, 90):
+        edited, timeline = comparison(lambda: dial.press("ArrowDown"))
+        assert edited[1] == original[1] and list(edited[0]["plan"]["days"].values()) == [percent/100]
+        for i, (a,b) in enumerate(zip(initial[0]["load"], timeline[0]["load"], strict=True)):
+            expected = a*percent/100 if i == day else a
+            assert abs(b-expected) < 1e-6, (i,a,b,expected)
+    page.locator("[data-day-reset]").click()
+    assert dial.input_value() == "100"
+    return dict(twin=twin, selected=0, reference_volume=.7, comparison_unchanged=True,
+                undo=True, keyboard_day=day, day_percent=90, restored=True)
+
+
 def walk(folder, evidence, output):
     address = (folder / "studio-ready.txt").read_text("ascii")
     assert address.startswith("http://127.0.0.1:") and address.endswith("#pulse")
@@ -242,6 +289,7 @@ def walk(folder, evidence, output):
                 print("Reopened installed", tool, flush=True)
                 page.locator('#rail [data-go="canvas"]').click()
                 page.locator("[data-evidence-search]").wait_for(state="detached")
+            evidence["scenario_controls"] = scenario_controls(page, address, evidence["individual"]["twin"])
             assert not errors, errors
             return dict(browser=browser.version, viewport=page.viewport_size, reduced_motion=True,
                         webgl=False, sample_rows=4, saved_window=True, method_search=True, keyboard_routes=6,

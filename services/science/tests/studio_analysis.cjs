@@ -399,3 +399,34 @@ test('Late model renders keep the focused Experiments button attached',()=>{
   assert.equal(builds,2);
   assert.equal(items.find(x=>x.current==='true').dataset.go,'plan');
 });
+
+test('reference and comparison drags edit only their own day and ignore an unmoved pointer', () => {
+  const file=read('studio.js');
+  const listeners={}, loads=[[100,140],[50,70]];
+  const cv={addEventListener(k,f){listeners[k]=f;},setPointerCapture(){}};
+  const model=vm.runInNewContext([
+    file.slice(file.indexOf('const usual ='),file.indexOf('// chart kit')),
+    file.slice(file.indexOf('let editDay ='),file.indexOf('const loadAxis')),
+    file.slice(file.indexOf("const cv = $('gl')"),file.indexOf('const lamp =')),
+    '({S,past,render:()=>{const k=1,x0=0,wide=2,cols='+file.match(/cols = (loadColumns\(c, [^;]+\));/)[1]+';return pull.load;}})'
+  ].join('\n'),{sessionStorage:{},E:{plan:(name,o)=>({name,mult:{},...o}),METRICS:['height'],gameDays:()=>[]},
+    c:{load:k=>loads[k]},SOLID:[[0,0,0],[1,1,1]],Desk:{on:false},REC:{load:{}},has:()=>false,
+    $:()=>cv,World:{ok:true,project:([x,y])=>[100*x,-100*y],unproject:(x,y)=>[x/100,-y/100]},
+    draw(){},later(){},tell(){},full:String,esc:String});
+  for (const sel of [0,1]) {
+    model.S.sel=sel;
+    const active=model.render();
+    assert.equal(active,loads[sel]);
+    const before=model.past.length;
+    const start={clientX:50,clientY:-80,pointerId:4};
+    listeners.pointerdown(start);
+    listeners.pointermove(start);
+    listeners.pointermove({...start,pointerId:5,clientY:-50});
+    assert.equal(model.past.length,before);
+    for(const ratio of [.9,.8]) listeners.pointermove({...start,clientY:-200*active[0]*ratio/140});
+    listeners.pointerup(start);
+    assert.equal(model.past.length,before+1);
+    assert.equal(JSON.stringify(model.S.plans[sel].mult),'{"0":0.8}');
+    if(!sel) assert.equal(JSON.stringify(model.S.plans[1].mult),'{}');
+  }
+});
