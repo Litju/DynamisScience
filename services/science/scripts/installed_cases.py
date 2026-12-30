@@ -190,3 +190,41 @@ def check_experiment(call):
     for item in (registration, analysis):
         assert call(do="records", action="replay", digest=item["digest"])["matches"]
     return dict(registration=registration["digest"], result=analysis["digest"], deviations=1, exploratory=True)
+
+
+def check_model_plans(call, publish):
+    """Same synthetic cycling cohort and independently checked constraints as test_lab_search."""
+    import base64
+    from datetime import date, timedelta
+    import polars as pl
+    from test_lab_models import ASK, columns, riders
+
+    tests, exposures, _ = riders()
+    sheets = {}
+    for frame, name, field, unit in [(tests, "Cycling tests", "vo2", "mL/kg/min"),
+                                     (exposures, "Cycling minutes", "minutes", "min")]:
+        early = frame.filter(pl.col("day") <= date(2026, 1, 1) + timedelta(150))
+        sheets[field] = call(do="file", file=field+".csv", capability="add_sheet",
+            data=base64.b64encode(early.write_csv().encode()).decode(),
+            request=dict(name=name, origin="SYNTHETIC", columns=columns(field, unit)))["digest"]
+    print("Fitting synthetic riders", flush=True)
+    fit = call(do="ask", keep=True, capability="fit_model",
+               request=dict(sheet=sheets["vo2"], exposure_sheet=sheets["minutes"], **ASK))
+    model = fit["digest"]
+    assert fit["evaluation"]["done"] and fit["usable"]
+    assert call(do="ask", capability="check_model", request=dict(model=model))["current"]
+    assert call(do="result", digest=model, kind="fit_model")["tables"] == fit["tables"]
+    schedule = publish("search_plans", dict(model=model, phases=[10, 10, 8], no_short_tiredness=True,
+                       limits=[dict(lowest=70, highest=125, average_from=95, average_to=100, step=30)],
+                       worlds=.25, smallest=.05))
+    shares = np.array(schedule["plan"]["percent"]["minutes"])
+    assert shares.min() >= 70-1e-6 and shares.max() <= 125+1e-6
+    assert 95-1e-6 <= shares @ [10, 10, 8]/28 <= 100+1e-6
+    assert np.abs(np.diff(np.r_[100, shares])).max() <= 30+1e-6
+    comparison = publish("project_model", dict(model=model, days=28, plans=[
+        dict(name="As usual", phases=[dict(days=28)]),
+        dict(name="Alternative", phases=[dict(days=d, percent=float(p)) for d, p in zip([10, 10, 8], shares, strict=True)])]))
+    assert abs(comparison["tables"][0]["rows"][0][1]-schedule["gain"][0]) <= .02
+    return dict(model=model, sources=sheets, cutoff=fit["evaluation"]["until"],
+                later_tests=fit["evaluation"]["tests"], forecast=fit["evaluation"].get("verdict"),
+                search=schedule["digest"], comparison=comparison["digest"], constraints_checked=True)

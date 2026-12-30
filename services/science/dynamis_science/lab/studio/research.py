@@ -108,7 +108,7 @@ def records(lab, body: dict, tick=lambda _: None) -> dict:
         request = record.get("request") or {}
         if isinstance(request, dict):
             sources = [*record.get("parents", []), record.get("sheet"), record.get("model"),
-                       record.get("experiment"), request.get("sheet"), request.get("exposure_sheet")]
+                       record.get("experiment"), record.get("twin"), request.get("pool"), request.get("sheet"), request.get("exposure_sheet")]
             sources += [s.get("sheet") for s in request.get("steps") or [] if isinstance(s, dict)]
             sources += list(request.get("results") or [])
             by_digest = {e["digest"]: e for e in entries}

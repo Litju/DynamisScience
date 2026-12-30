@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from ..lab import Request
+from ..lab import Request, presentation
 from ..response import Refusal
 
 TOOLS = {"simulate": "simulation", "sweep": "sweep", "stress": "stress", "sensitivity": "sensitivity"}
@@ -57,7 +57,10 @@ def run(lab, body, tick):
         kind = body["kind"]
         if kind not in TOOLS.values():
             raise Refusal("Choose a stored twin experiment.")
-        return dict(digest=body["open"], **lab.store.get(body["open"], kind))
+        record = presentation(lab.store.get(body["open"], kind))
+        if record.get("withdrawn"):
+            raise Refusal("The output has been withdrawn. Inspect its status in Evidence.")
+        return dict(digest=body["open"], **record)
     design = body["design"]
     request = inputs(lab, design)
     kind = design["tool"]

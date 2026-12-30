@@ -107,9 +107,12 @@ assert abs(impulse - .345) < 1e-12
 assert call(do="result", digest=trace["digest"])["tables"] == trace["tables"]
 evidence.update(recording=plate, window=trace["digest"], impulse_Ns=impulse)
 if "--registry" in sys.argv:
-    from installed_cases import check_experiment, verify_registry
+    from installed_cases import check_experiment, check_model_plans, verify_registry
 
     evidence["studies"] = sheet["digest"]
     evidence["experiment"] = check_experiment(call)
     evidence["registry"] = verify_registry(call, publish, evidence)
+    unavailable = {name: case["refusal"] for name, case in evidence["registry"].items() if case.get("unavailable")}
+    assert not unavailable, unavailable
+    evidence["cycling"] = check_model_plans(call, publish)
 Path(sys.argv[2]).write_text(json.dumps(evidence,indent=2))

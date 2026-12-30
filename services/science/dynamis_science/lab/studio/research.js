@@ -745,7 +745,7 @@ hear('click', e=>{
     }
   });
 });
-let archivePage=null, archiveSelection=null;
+let archivePage=null, archiveSelection=null, savedTwin=null;
 function reportShelf() {
   if(!archivePage) return '<button class="quiet" data-archive-page="0">Browse local frozen reports</button>';
   const {items,offset,next}=archivePage;
@@ -806,7 +806,7 @@ function sheetRevision(d,other) {
       ${changes?'<ul>'+changes+'</ul>':'<p>Same variable names, types, roles and units. Values may differ.</p>'}`:''}`;
 }
 async function ledger(id) {
-  archiveSelection=archivePage=null;
+  archiveSelection=archivePage=savedTwin=null;
   entries = (await post({do:'records'})).entries;
   checked = comparison = null;
   record = id ? await post({do:'records', digest:id}) : null;
@@ -987,6 +987,8 @@ const SCREENS = {
       <button class="quiet" data-recompute="${e.digest}">Replay</button><button class="quiet" data-export=".zip" data-digest="${e.digest}">Export ZIP</button></div>
       ${checked ? `<p><b>${checked.matches?'Numbers match':'Numbers differ'}</b></p>` : ''}
       ${d.reading?`<p>${esc(d.reading)}</p>`:''}${(d.cautions || []).map(c=>`<p>${esc(c)}</p>`).join('')}
+      ${['simulation','stress','sensitivity','sweep'].includes(e.kind)&&!d.withdrawn?.length?`<button class="quiet" data-saved-twin="${e.digest}">Inspect simulation</button>`:''}
+      ${savedTwin?.digest===e.digest?twinReadout(e.kind==='simulation'?'simulate':e.kind,savedTwin):''}
       ${sheetRevision(d,compared)}${evidenceSources(d)}${versions}<h2>What went in</h2><dl class="facts">${facts({...d.status && {status:d.status}, ...d.origin && {origin:d.origin}, ...d.request?.run || d.request})}</dl>
       <details><summary>Evidence</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(d,null,2))}</pre></details>
       <div class="row"><button class="quiet" data-at="records">All of History</button></div>`
@@ -1176,6 +1178,9 @@ const look = async (part) => { file.seen = await post({do: 'file', capability: '
 
 // hands ------------------------------------------------------------------------------------------------
 hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt && cellAt.closest('#grid')) { cell = cellAt.dataset.at.split(',').map(Number); fill(); return; } const b = e.target.closest?.('button'); if (!b || b.disabled) return; const d = b.dataset;
+  if (d.savedTwin && record?.entry.digest===d.savedTwin) return work(async()=>{
+    savedTwin=await post({do:'twin_experiment',kind:record.entry.kind,open:d.savedTwin});
+  });
   if ('archivePage' in d) return work(async()=>{
     archivePage=await post({do:'frozen_reports',offset:Number(d.archivePage)});
     archiveSelection=null;
@@ -1185,7 +1190,7 @@ hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt 
     const report=await post({do:'frozen_reports',identity});
     archiveSelection={identity,report};
   });
-  if ('closeArchive' in d) { archiveSelection=archivePage=null; draw(); return; }
+  if ('closeArchive' in d) { archiveSelection=archivePage=savedTwin=null; draw(); return; }
   if (archiveSelection && ['html','document'].includes(d.reportDownload)) {
     const {identity,report}=archiveSelection, html=d.reportDownload==='html';
     if(!report[d.reportDownload]) return;
