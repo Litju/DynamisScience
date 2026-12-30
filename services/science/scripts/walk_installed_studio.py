@@ -6,6 +6,32 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
+def reopen_registry(page, registry):
+    """Use visible Studio controls and the immutable identities returned by this same install."""
+    reopened = []
+    for method, receipt in registry.items():
+        if receipt.get("unavailable"):
+            continue
+        digest = receipt["digest"]
+        print("Reopening", method, digest[:12], flush=True)
+        page.locator('#rail [data-go="records"]').click()
+        field = page.locator("[data-evidence-search]")
+        field.fill(digest)
+        page.locator(f'#evidence-index [data-record="{digest}"]').click()
+        page.locator(f'[data-open-record="{digest}"]').click()
+        page.locator("#method").wait_for()
+        page.locator("#panel").get_by_text("Saved as " + digest[:12] + ".", exact=True).wait_for()
+        numbers = page.locator("#numbers")
+        if numbers.get_attribute("aria-pressed") != "true":
+            numbers.click()
+        page.locator("#sheet [data-result-table]").first.wait_for()
+        count = page.locator("#sheet [data-result-table]").count()
+        assert count >= 1 and count == receipt.get("tables", count), (method, count)
+        page.keyboard.press("Escape")
+        reopened.append(method)
+    return reopened
+
+
 def walk(folder, evidence):
     address = (folder / "studio-ready.txt").read_text("ascii")
     assert address.startswith("http://127.0.0.1:") and address.endswith("#pulse")
@@ -52,9 +78,12 @@ def walk(folder, evidence):
                 page.keyboard.press("Enter")
                 page.locator(f'#rail [data-go="{key}"][aria-current="true"]').wait_for(state="attached")
                 assert "Statistics could not start" not in page.locator("#say").inner_text()
+            page.locator('[data-evidence-search]').wait_for()
+            reopened = reopen_registry(page, evidence["registry"])
             assert not errors, errors
             return dict(browser=browser.version, viewport=page.viewport_size, reduced_motion=True,
-                        webgl=False, sample_rows=4, saved_window=True, method_search=True, keyboard_routes=6)
+                        webgl=False, sample_rows=4, saved_window=True, method_search=True, keyboard_routes=6,
+                        reopened=reopened)
         except Exception:
             print("Studio page errors", errors)
             print("Studio screen", page.locator("body").inner_text()[:1800])
