@@ -68,3 +68,36 @@ jobs:
           compression-level: 0
           if-no-files-found: error
           retention-days: 7
+
+  prospective-check:
+    if: github.repository == 'Litju/DynamisScience' && github.ref == 'refs/heads/v2/qualification' && contains(github.event.head_commit.message, '[prospective]')
+    runs-on: windows-latest
+    timeout-minutes: 145
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: services/science
+    env:
+      OPENBLAS_NUM_THREADS: 1
+      POLARS_MAX_THREADS: 1
+      OMP_NUM_THREADS: 1
+      MKL_NUM_THREADS: 1
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - name: Evaluate the registered synthetic squads serially
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw "Wrong source" }
+          uv run --frozen python -B -m scripts.qualify_forecast_origins "$env:RUNNER_TEMP/prospective"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prospective-synthetic-results
+          path: ${{ runner.temp }}/prospective/
+          if-no-files-found: error
+          retention-days: 7
