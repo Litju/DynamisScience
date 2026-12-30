@@ -968,6 +968,7 @@ class Lab:
         before = {k: v for k, v in stored.items() if k not in ignore}
         after = {k: v for k, v in again.items() if k not in ignore}
         worst, path = _difference(before, after)
+        current = again.get("environment") or environment()
         exact = canonical(before) == canonical(after)
         return dict(replayed=r.digest, kind=kind, withdrawn=withdrawn, matches=exact if strict else worst <= 1e-6,
                     exact_payload=exact, largest_relative_difference=worst, where=path,
