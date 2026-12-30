@@ -10,6 +10,10 @@ const reload = async () => { START = await post({do: 'start'}); };
 
 // forms -----------------------------------------------------------------------------------------------
 const NAMES = {
+  confirmation_flag:"Optional risk check (0 selection, 1 confirmation, one flag per scenario)",
+  scenario_gain_floor:"Minimum total gain in every selection scenario",
+  maximum_shortfall_probability:"Maximum probability below that floor (0 to 1)",
+  independent_worlds_reviewed:"Scenarios are independent draws from the same distribution, split before choosing",
   log_ratio_reference:"Positive reference in outcome units (optional). Use natural log-ratio priors for this model",
   reference_partition:"Optional fine check (calibrate, confirm, target). Complete all following fields together",
   previous_refinement:"Previous refinement on paired runs",

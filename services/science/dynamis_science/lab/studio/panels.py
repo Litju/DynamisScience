@@ -45,7 +45,7 @@ def panels(lab, body: dict) -> list[Panel]:
         return []
     supported = {"growth", "learned_twin", "sensor_fusion", "interrupted", "registered_curves",
                  "missing_outcomes", "paired_curve", "functional", "device_drift"}
-    supported.update({"respond", "count", "relate", "place", "standardize", "aipw", "sequential"})
+    supported.update({"timetable", "respond", "count", "relate", "place", "standardize", "aipw", "sequential"})
     if method not in supported and method not in FORESTS:
         return []
     fields = lab.store.get(body["sheet"], "sheet")["columns"]
@@ -76,7 +76,15 @@ def panels(lab, body: dict) -> list[Panel]:
 
     try:
         first = tables[0]["rows"]
-        if method == "multifidelity" and version == "split-fidelity/1":
+        if method == "timetable" and version == "milp-cvar/2":
+            units = unit(run["gain"])
+            emit("Mean gain on independent confirmation", tables[5]["rows"], units, "Monte Carlo", bounds=3)
+            emit("Chosen minus comparator", tables[5]["rows"][1:], units, "Paired Monte Carlo", estimate=5, bounds=7)
+            emit("Empirical lower tail on confirmation", tables[1]["rows"], units, estimate=6)
+            emit("Confirmation worlds", [[w,g] for w,part,g,_ in tables[6]["rows"] if part=="Confirmation"], units)
+            emit("Shortfall risk", [["Upper bound (one-sided 95%)",tables[4]["rows"][0][3]],
+                                    ["Prespecified limit",run["maximum_shortfall_probability"]]],"probability")
+        elif method == "multifidelity" and version == "split-fidelity/1":
             units = unit(run["accurate"])
             axis = run["inputs"][0]
             emit("Held-out fine and calibrated coarse runs", first, units,
