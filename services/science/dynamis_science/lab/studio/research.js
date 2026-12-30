@@ -197,7 +197,68 @@ const SCREENS = {
   sql() { const names = Object.entries(START.sheets); if (!names.length) return SCREENS.stats(); const slug = n => n.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^[^a-z]+|_+$/g, '').slice(0, 30) || 't';
     return {say: `<h1 class="h1b">Ask in SQL</h1><p>Questions only read. A sheet is changed with steps, which are recorded.</p><form id="sql"><textarea name="q" rows="7" aria-label="SQL" spellcheck="false">${esc(SCREENS.text ?? `SELECT *\nFROM ${slug(name || names[0][0])}\nLIMIT 100`)}</textarea><div class="row"><button class="go"${busy ? ' disabled' : ''}>Ask</button></div></form>${sql ? `<p>${sql.more ? 'The first ' : ''}${many(sql.head.length, 'row')}.</p><form id="saveq" class="row"><input name="name" required maxlength="80" placeholder="Name of a new sheet" aria-label="Name of a new sheet" style="flex:1;min-width:120px;border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:none"><button class="quiet">Keep as a sheet</button></form>` : ''}`,
       panel: `<h2>Tables</h2>${names.map(([n]) => `<p class="fine"><b>${slug(n)}</b><br>${esc(n)}</p>`).join('')}`, tables: Object.fromEntries(names.map(([n, r]) => [slug(n), r[0].digest]))}; }};
-function admission() { const c = file.seen.columns, t = ['number', 'integer', 'category', 'date', 'datetime', 'boolean'], r = ['subject', 'time', 'group', 'condition', 'trial', 'outcome', 'exposure', 'covariate', 'protocol', 'note']; return {say: `<h1 class="h1b">Is this what it means?</h1><p>${esc(file.name)}: ${many(file.seen.rows, 'row')}. Types, roles and units are a proposal. Correct them here. Whatever does not fit becomes missing and is listed.</p>${file.seen.parts.length > 1 ? `<label class="scope">Part of the workbook <select data-part>${pick(file.seen.parts.map(p => [p, p]), file.part)}</select></label>` : ''}`,
+const forceChannels = {force_z_n:'Vertical', force_left_n:'Left', force_right_n:'Right', force_combined_n:'Combined'};
+function forceSpec(fields) {
+  const spec = {channels:{}, constants:{}, clock:fields.clock, clock_unit:fields.clock_unit,
+    instrument:fields.instrument.trim(), protocol:fields.protocol.trim(), calibration:fields.calibration.trim(),
+    orientation:fields.orientation.trim(), sampling_hz:fields.hz ? Number(fields.hz) : null};
+  for (const role of ['subject','session','trial']) {
+    if (fields[role]) spec[role] = fields[role];
+    if (fields[role+'_id'].trim()) spec.constants[role+'_id'] = fields[role+'_id'].trim();
+  }
+  for (const key of Object.keys(forceChannels)) {
+    if (fields[key]) spec.channels[key] = {source:fields[key],unit:fields[key+'_unit']};
+  }
+  return spec;
+}
+function forceSummary(q) {
+  return `<h2>Acquisition</h2><p>${many(q.samples,'sample')} · ${show(q.sampling_hz)} Hz (${esc(human(q.sampling_source))})</p>
+    <p>${esc(q.instrument_id)} · ${esc(q.protocol_id)}</p><p>Declared calibration · ${esc(q.mapping.calibration)}<br>Orientation and zero · ${esc(q.mapping.orientation)}</p>
+    <p>Declarations have not been independently verified. These are raw measurements.</p>
+    ${q.warnings.map(w=>`<p>${esc(w)}</p>`).join('')}`;
+}
+function forceAdmission() {
+  const values = file.fields || {}, review = file.review, names = Object.keys(file.seen.columns);
+  const option = (key, options, empty) => `<select name="${key}" aria-label="${esc(human(key))}">${pick(options.map(x=>[x,x]),values[key],empty)}</select>`;
+  const entry = (key,label,required=true) => `<label><span>${label}</span><input name="${key}" maxlength="${['orientation','calibration'].includes(key)?300:80}" value="${esc(values[key])}"${required?' required':''}></label>`;
+  const back = '<button type="button" class="quiet" data-force-back>Back to columns</button>';
+  if (review) return {
+    say:'<h1 class="h1b">Review recording</h1>'+forceSummary(review),
+    sheet:`<header><h2>Acquisition order</h2></header>
+      <p>${Object.entries(review.mapping.channels).map(([k,v])=>esc(v.source+' ('+v.unit+') → '+forceChannels[k]+' (N)')).join(' · ')}</p>
+      <table><thead><tr>${['Subject','Session','Trial','Samples','Start (s)','End (s)','Shortest gap (s)','Longest gap (s)','Min (N)','Max (N)'].map(t=>'<th scope="col">'+t+'</th>').join('')}</tr></thead>
+      <tbody>${review.trials.map(t=>'<tr>'+[t.subject,t.session,t.trial,t.n,t.t0,t.t1,t.dmin,t.dmax,t.fmin,t.fmax].map(v=>'<td>'+esc(show(v))+'</td>').join('')+'</tr>').join('')}</tbody></table>
+      <p>Range across selected channels. Source SHA-256</p><p style="overflow-wrap:anywhere">${esc(review.source_sha256)}</p>`,
+    panel:`<form id="force-save"><label>Name<input name="name" required maxlength="80" value="${esc(file.name.replace(/\.[^.]+$/, ''))}"></label>
+      <label>Origin<select name="origin" required><option value="">Choose origin</option><option value="EMPIRICAL">Measured</option><option value="SYNTHETIC">Synthetic</option></select></label>
+      <label>Permission or licence<input name="rights" maxlength="500" required></label>
+      <label><input type="checkbox" name="allow_export"> Permission includes export</label><button class="go">Admit reviewed recording</button><button type="button" class="quiet" data-force-edit>Edit mapping</button></form>`};
+  return {
+    say:`<h1 class="h1b">Force recording</h1><p>${esc(file.name)} · ${many(file.seen.rows,'sample')}</p>
+      <p>Choose a column or give one fixed identity for the recording. Use a unique trial ID for each acquisition. Select only channels present in the file.</p>${back}`,
+    sheet:`<header><h2>Map sample columns</h2></header><form id="force-review">
+      ${['subject','session','trial'].map(k=>`<div class="row"><label>${human(k)}${option(k,names,'Fixed value')}</label>${entry(k+'_id','Fixed '+k,false)}</div>`).join('')}
+      <div class="row"><label>Clock${option('clock',names,'Choose column')}</label><label>Clock unit${option('clock_unit',['s','ms','sample'],'Choose unit')}</label></div>
+      <label>Sampling rate (Hz) · required for sample index<input name="hz" type="number" step="any" min="0" value="${esc(values.hz)}"></label>
+      ${Object.entries(forceChannels).map(([k,label])=>`<div class="row"><label>${label} force${option(k,names,'Not recorded')}</label><label>Unit${option(k+'_unit',['N','kN','lbf'],'Choose unit')}</label></div>`).join('')}
+      ${entry('instrument','Instrument ID')}${entry('protocol','Protocol ID')}${entry('calibration','Calibration status and date')}${entry('orientation','Axis direction and zero reference')}
+      <button class="go">Check recording</button></form>`,
+    panel:'<h2>First values</h2>'+names.map((n,i)=>`<p><b>${esc(n)}</b><br>${esc(file.seen.head.slice(0,3).map(r=>r[i]??'missing').join(', '))}</p>`).join('')};
+}
+async function forceSubmit(t) {
+  const current = file, values = Object.fromEntries(new FormData(t));
+  if (t.id === 'force-review') current.fields = values;
+  const request = {force:forceSpec(current.fields), part:current.part || null};
+  const body = {do:'file', file:current.name, data:current.data, request};
+  if (t.id === 'force-review') {
+    current.review = (await post({...body,capability:'read_file'})).force;
+  } else {
+    Object.assign(request,{name:values.name.trim(),origin:values.origin,rights:values.rights.trim(),allow_export:values.allow_export==='on',force_review:current.review.review});
+    const saved = await post({...body,capability:'add_sheet'});
+    if (file === current) { file=null; await reload(); await open(saved.digest); }
+  }
+}
+function admission() { if (file.force) return forceAdmission(); const c = file.seen.columns, t = ['number', 'integer', 'category', 'date', 'datetime', 'boolean'], r = ['subject', 'time', 'group', 'condition', 'trial', 'outcome', 'exposure', 'covariate', 'protocol', 'note']; return {say: `<h1 class="h1b">Is this what it means?</h1><button type="button" class="quiet" data-force>Map a force recording</button><p>${esc(file.name)}: ${many(file.seen.rows, 'row')}. Types, roles and units are a proposal. Correct them here. Whatever does not fit becomes missing and is listed.</p>${file.seen.parts.length > 1 ? `<label class="scope">Part of the workbook <select data-part>${pick(file.seen.parts.map(p => [p, p]), file.part)}</select></label>` : ''}`,
   sheet: `<header><h2>Columns</h2></header><table id="admit"><thead><tr><th>Bring in</th><th>Column</th><th>Type</th><th>Role</th><th>Unit</th><th>First values</th></tr></thead><tbody>${Object.entries(c).map(([n, x], i) => `<tr data-c="${esc(n)}"><td><input type="checkbox" checked aria-label="Bring in ${esc(n)}"></td><td>${esc(n)}</td><td><select aria-label="Type of ${esc(n)}">${pick(t.map(v => [v, v]), x.type)}</select></td><td><select aria-label="Role of ${esc(n)}">${pick(r.map(v => [v, v]), x.role, 'none')}</select></td><td><input list="units" size="7" value="${esc(x.unit)}" aria-label="Unit of ${esc(n)}"></td><td>${esc(file.seen.head.slice(0, 4).map(h => h[i] ?? 'missing').join(', '))}</td></tr>`).join('')}</tbody></table>`,
   panel: `<form id="admission"><label><span>Name</span><input name="name" required maxlength="80" value="${esc(file.name.replace(/\.[^.]+$/, ''))}"></label><label><span>Where it comes from</span><select name="origin"><option value="EMPIRICAL">Measured</option><option value="SYNTHETIC">Synthetic</option><option value="UNSTATED" selected>Not stated</option></select></label><label><span>Who allows its use</span><input name="rights" maxlength="500" placeholder="Consent, agreement, licence"></label><label><input type="checkbox" name="allow_export"> Permission includes export</label><button class="go"${busy ? ' disabled' : ''}>Bring it in</button><button type="button" class="quiet" data-cancel>Leave it</button></form>`}; }
 function draw() { const s = SCREENS[at](); document.body.classList.toggle('stage', !!s.stage); $('say').innerHTML = s.say; $('panel').innerHTML = s.panel; $('source').textContent = at === 'models' && model && !making ? `${model.body.sheet_name}${model.body.origin === 'SYNTHETIC' ? ', synthetic data' : ''}` : V ? `${name}${V.origin === 'SYNTHETIC' ? ', synthetic data' : ''}` : '';
@@ -214,6 +275,9 @@ const look = async (part) => { file.seen = await post({do: 'file', capability: '
 
 // hands ------------------------------------------------------------------------------------------------
 document.addEventListener('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt && cellAt.closest('#grid')) { cell = cellAt.dataset.at.split(',').map(Number); fill(); return; } const b = e.target.closest?.('button'); if (!b || b.disabled) return; const d = b.dataset;
+  if (file && ('force' in d || 'forceBack' in d || 'forceEdit' in d)) {
+    file.force = !('forceBack' in d); file.review = null; draw(); return;
+  }
   if (b.id === 'lamp') { Kit.lamp(!document.documentElement.classList.contains('dark')); draw(); }
   else if (b.id === 'numbers' || 'numbers' in d) { numbers = !numbers; draw(); } else if (b.id === 'back') work(async () => { const p = V.parents[0]; await post({do: 'ask', keep: true, capability: 'restore_sheet', request: {sheet: p, name}}); await reload(); await open(p, true); });
   else if (d.at) { at = d.at; making = null; making = null; if (at !== 'sheet') file = null; if (at === 'sheet' && sql && digest) sql = null; const last = Object.values(START.models)[0]; if (at === 'models' && !model && last) work(() => show_model(last[0].digest)); else draw(); } else if (d.col !== undefined) { if (!sql) { col = d.col; draw(); } } else if (d.more) { b.parentElement.querySelector(':scope>.many').insertAdjacentHTML('beforeend', b.previousElementSibling.innerHTML); b.textContent = 'Add another'; }
@@ -271,6 +335,7 @@ document.addEventListener('submit', e => { e.preventDefault(); const t = e.targe
   else if (t.id === 'judge') { const request = {experiment: trial.digest, sheet: digest, ...read(t.querySelector('[data-group]'))}; work(async () => { found = await post({do: 'ask', keep: true, capability: 'analyse_experiment', request}); await reload(); }); }
   else if (t.id === 'fit') { making = read(t.querySelector('[data-group]')); work(() => fit({sheet: digest, ...making})); }
   else if (t.id === 'plan' || t.id === 'hunt') { const capability = t.id === 'hunt' ? 'search_plans' : 'project_model'; const request = {model: model.digest, ...read(t.querySelector('[data-group]'))}; work(async () => { told = null; planned = await post({do: 'ask', capability, request}); }); }
+  else if (t.id === 'force-review' || t.id === 'force-save') work(()=>forceSubmit(t));
   else if (t.id === 'admission') { const cols = Object.fromEntries([...document.querySelectorAll('#admit tbody tr')].filter(r => r.querySelector('input').checked).map(r => { const [ty, ro] = r.querySelectorAll('select'), u = r.querySelectorAll('input')[1].value.trim(); return [r.dataset.c, {type: ty.value, role: ro.value || null, unit: u || null}]; })); const f = t.elements; const request = {path: file.name, name: f.name.value.trim(), origin: f.origin.value, rights: f.rights.value.trim(), allow_export: f.allow_export.checked, columns: cols, ...file.seen.parts.length > 1 && {part: file.part}}; work(async () => { const o = await post({do: 'file', capability: 'add_sheet', file: file.name, data: file.data, request}); file = null; await reload(); await open(o.digest); }); }
   else if (t.id === 'sql') { const q = t.elements.q.value, tables = SCREENS.sql().tables, used = Object.fromEntries(Object.entries(tables).filter(([n]) => new RegExp(`\\b${n}\\b`, 'i').test(q))); SCREENS.text = q; work(async () => { sql = {...await post({do: 'ask', capability: 'query_sheets', request: {sheets: Object.keys(used).length ? used : tables, sql: q, limit: 1000}}), q, used}; cell = [0, 0]; }); }
   else if (t.id === 'saveq') { const n = t.elements.name.value.trim(); work(async () => { const o = await post({do: 'ask', keep: true, capability: 'save_query', request: {sheets: Object.keys(sql.used).length ? sql.used : SCREENS.sql().tables, sql: sql.q, name: n}}); await reload(); await open(o.digest); at = 'sheet'; }); } });
