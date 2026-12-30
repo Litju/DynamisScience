@@ -44,6 +44,7 @@ class SensorFusion(Request):
     drift_sd: Positive                    # SD of the true change over one unit of time
     every: Positive                       # time between estimates
     maximum_age: Positive                 # no estimate when the newest usable reading is older
+    fusion_cutoff: float | None = None  # only readings available by this time, including diagnostics
     channels_calibrated_to_one_scale: bool = False
     positive_filter_reviewed: bool = Field(default=False, strict=True)
 
@@ -333,7 +334,8 @@ def positive_fusion(rows, audit, r, unit, clock, lost, tick):
     output, checks, missing = [], [], 0
     if start+r.every <= start or not np.isfinite(last+r.every):
         raise Refusal("The time step is not resolved. Rebase time at the first reading.")
-    times = start + r.every*np.arange(int(np.floor((last-start)/r.every))+2)
+    times = (cutoff_grid(start, r, 60) if r.fusion_cutoff is not None else
+             start + r.every*np.arange(int(np.floor((last-start)/r.every))+2))
     if np.any(np.diff(times) <= 0):
         raise Refusal("The time step is not resolved. Rebase time at the first reading.")
     for i, at in enumerate(times):
@@ -372,7 +374,19 @@ def positive_fusion(rows, audit, r, unit, clock, lost, tick):
                  lost, ["Exploratory. Requires a positive ratio scale, lognormal starting state and independent multiplicative changes.",
                         "Conditional intervals assume fixed calibration and independent additive Gaussian errors. Informative delays can bias estimates.",
                         "The drift SD refers to one time unit at the starting mean. Hindsight and event order diagnostics use late readings."],
-                 unsupported=missing, model_version="as-of-positive/1")
+                 unsupported=missing, model_version="as-of-positive/2" if r.fusion_cutoff is not None else "as-of-positive/1")
+
+
+def cutoff_grid(first, r, maximum):
+    """Only times before the requested information boundary plus that exact endpoint."""
+    span = (r.fusion_cutoff-first)/r.every
+    if not np.isfinite(span) or not 0 <= span < maximum or first+r.every <= first:
+        raise Refusal("Cutoff grid is too long or the time step is not resolved.")
+    grid = first + np.arange(int(np.floor(span))+1)*r.every
+    grid = np.append(grid[grid < r.fusion_cutoff], r.fusion_cutoff)
+    if (np.diff(grid) <= 0).any():
+        raise Refusal("Rebase the time column before choosing a cutoff.")
+    return grid
 
 
 def sensor_fusion(s, r, tick=lambda f: None):
@@ -380,6 +394,16 @@ def sensor_fusion(s, r, tick=lambda f: None):
 
     if not r.channels_calibrated_to_one_scale:
         raise Refusal("Confirm that every channel was calibrated to one scale. Otherwise the channels cannot be combined.")
+    if r.fusion_cutoff is not None:
+        from .analyse import Sheet
+
+        known, who = s.number(r.known), s.person()
+        if not s.columns[known]["unit"] or not s.columns[s.number(r.value)]["unit"]:
+            raise Refusal("A cutoff requires declared time and outcome units.")
+        # Filter before channel counts, quality checks, diagnostics and support checks.
+        arrived = s.frame.filter((pl.col(who).cast(pl.String) == r.participant) &
+                                 (pl.col(known) <= r.fusion_cutoff) & pl.col(known).is_finite())
+        s = Sheet(arrived, s.columns)
     y, who, channel = s.number(r.value), s.person(), s.category(r.channel, 12)
     if not s.time or s.columns[s.time]["type"] not in ("number", "integer") or s.columns[s.number(r.known)]["unit"] != s.columns[s.time]["unit"]:
         raise Refusal("Give the time and the time known as numbers in the same unit.")
@@ -415,14 +439,21 @@ def sensor_fusion(s, r, tick=lambda f: None):
     rows.sort()
     if len(rows) < 3:
         raise Refusal("At least 3 usable readings are needed.")
+    if r.fusion_cutoff is not None and r.fusion_cutoff-rows[-1][0] > r.maximum_age:
+        raise Refusal("The newest available measurement is stale at the requested cutoff.")
     if r.positive_filter_reviewed:
-        return positive_fusion(rows, audit, r, s.columns[y]["unit"], s.columns[s.time]["unit"], len(s.frame)-len(mine), tick)
+        result = positive_fusion(rows, audit, r, s.columns[y]["unit"], s.columns[s.time]["unit"], len(s.frame)-len(mine), tick)
+        if r.fusion_cutoff is not None:
+            result["cautions"].append("Only finite availability times through the cutoff are included, even in hindsight.")
+        return result
     first, last = rows[0][0], max(q[1] for q in rows)
     if (last - first) / r.every > 500:
         raise Refusal("At most 500 estimates. Use a longer step.")
     out, open_, late = [], 0, 0
-    for i, at in enumerate(np.arange(first, last + r.every * (1 + 1e-9), r.every)):
-        tick(i * r.every / (last - first + r.every))
+    grid = (cutoff_grid(first, r, 500) if r.fusion_cutoff is not None else
+            np.arange(first, last + r.every * (1 + 1e-9), r.every))
+    for i, at in enumerate(grid):
+        tick(i / len(grid))
         past = [q for q in rows if q[0] <= at]
         then = [q for q in past if q[1] <= at]
         full = walk([(q[0], q[3], q[4]) for q in past], r.start_mean, r.start_sd ** 2, r.drift_sd, at)
@@ -452,11 +483,14 @@ def sensor_fusion(s, r, tick=lambda f: None):
     settled = [row for row in out if row[1] is not None]
     if not settled:
         raise Refusal("No time has a usable reading that is recent enough.")
+    if r.fusion_cutoff is not None:
+        cautions.append("Only this participant and finite availability times through the cutoff were included. "
+                        "Hindsight includes late arrivals through the cutoff only.")
     end = settled[-1]
     return _done(f"At {end[0]:.4g} {clock}: {end[1]:.4g} {unit}, 95% range {end[2]:.4g} to {end[3]:.4g}. {late} estimates were made before every reading had arrived.",
                  [_table(f"What was known at each time ({unit})", [f"Time ({clock})", "Estimate", "Low 95%", "High 95%", "Age of newest reading", "Readings known", "Readings still to come", "Estimate in hindsight"], out),
                   _table("Channels", ["Channel", "Readings", "Empty", "Rejected", "Used", "Longest delay", "Mean standardized error", "Size of standardized error", "p, fits the stated noise"], fit)],
-                 len(s.frame) - len(mine), cautions, unsupported=open_, compatible=not odd, model_version="as-of-walk/1")
+                 len(s.frame) - len(mine), cautions, unsupported=open_, compatible=not odd, model_version="as-of-walk/2" if r.fusion_cutoff is not None else "as-of-walk/1")
 
 
 # devices -----------------------------------------------------------------------------------------------

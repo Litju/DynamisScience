@@ -61,6 +61,7 @@ const NAMES = {
   oldest_refinement:"Oldest matched reference resolution (optional three-level check)",
   refinement_factor:"Spacing ratio between consecutive resolutions (greater than one)",
   minimum_order:"Minimum accepted convergence order", maximum_order:"Maximum accepted convergence order",
+  fusion_cutoff:"Include only readings available by this time (time column units, including diagnostics)",
   previous_refinement:"Previous refinement on paired runs",
   reference_uncertainty_bound:"Absolute fine uncertainty bound (output units)",
   discrepancy_limit:"Maximum discrepancy including uncertainty (output units)",
