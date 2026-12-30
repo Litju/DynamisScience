@@ -79,7 +79,7 @@ From [qualification-squad.json](qualification-squad.json), run through the produ
 | More than 2% under usual: stated / happened | **14% / 2%** |
 | More than 5% under usual (the app's setting): stated / happened | 0.9% / never in 240 athletes |
 
-**Chances of being under usual are too high.** At 2% they were less accurate than giving every athlete the same chance. At 5% it never happened, so the app's own setting is untested. Read the under-usual screens as exploratory until this is repaired.
+**Below-usual probabilities were withdrawn.** At 2% they were less accurate than giving every athlete the same chance. At 5% no events were observed. New exports omit these probabilities from historical results and identify the original record by its workspace digest.
 
 Non-responders are pulled toward the squad: a true effect of zero was estimated 0.14 cm above zero on average.
 

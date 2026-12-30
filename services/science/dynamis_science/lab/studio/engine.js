@@ -29,7 +29,13 @@ const ASK = {
 
 // asking: an answer that is not here yet stops the drawing, which starts again when it arrives. Only the newest question waits.
 const known = new Map(); let running = false, next = null;
-function get(kind, o) { const request = ASK[kind](o), key = kind + JSON.stringify(request); if (known.has(key)) return known.get(key); throw {wait: {kind, request, key}}; }
+function get(kind, o) {
+  const request = ASK[kind](o), key = kind + JSON.stringify(request);
+  if (!known.has(key)) throw {wait: {kind, request, key}};
+  const result = known.get(key);
+  if (!result.refused) o.onResult?.({capability: kind, request: structuredClone(request)});
+  return result;
+}
 async function load(wait, then) {
   next = {wait, then}; if (running) return; running = true;
   while (next) {
@@ -56,7 +62,8 @@ function compare(o) {
   return {ids, out: leftOut(a), limits: a.limits, one, unit, H, scatter: a.scatter,
     same: (k, contrast) => sameScenario(specs[0],specs[k],contrast),
     at: k => one ? {...interval(rows[0].scenarios[k].difference), ...up(rows[0].scenarios[k])} : {...interval(a.result.groups[0].scenarios[k].percent), ...up(a.result.groups[0].scenarios[k])},
-    line: k => T[k].difference.mean.map(v => v * k1), average: (k, d) => a.draws.average[k][d].map(v => v * k1), load: k => T[Math.min(k, T.length - 1)].load,
+    line: k => T[k].difference.mean.map(v => v * k1), bounds: (k, d) => [T[k].difference.low95[d] * k1, T[k].difference.high95[d] * k1],
+    average: (k, d) => a.draws.average[k][d].map(v => v * k1), load: k => T[Math.min(k, T.length - 1)].load,
     stat: (k, n) => ({...interval(rows[n].scenarios[k][one ? 'difference' : 'percent']), ...up(rows[n].scenarios[k])}), each: (k, n) => each(k, n, one ? 1 : 100 / models(o.metric)[ids[n]].usual),
     share: (k, n) => ({...interval(rows[n].scenarios[k].percent), ...up(rows[n].scenarios[k])}), shares: (k, n) => each(k, n, 100 / models(o.metric)[ids[n]].usual)};
 }

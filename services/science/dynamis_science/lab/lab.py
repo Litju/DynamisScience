@@ -915,8 +915,7 @@ class Lab:
         withdrawn = withdrawn_from(stored)
         if withdrawn:   # an older record holds numbers the lab no longer computes; the rest must still match
             ignore |= {"withheld"}
-            stored = {**stored, "outcomes": [{k: v if k != "athletes" else [{n: x for n, x in a.items() if n != "chance_below"} for a in v]
-                                              for k, v in o.items() if k != "below_count"} for o in stored["outcomes"]]}
+            stored = _without_withdrawn_probabilities(stored)
         strict = stored.get("precision") == "canonical-json/1"
         if not strict and kind in ("register_experiment", "analyse_experiment"):
             ignore.add("precision")
@@ -975,9 +974,21 @@ class Lab:
         temporary = path.with_suffix(".partial")
         with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as bundle:
             for digest, body in chain.items():
-                bundle.writestr(f"objects/{kinds[digest]}-{digest}.json", canonical(body))
+                name = f"{kinds[digest]}-{digest}.json"
+                withdrawn = withdrawn_from(body)
+                if withdrawn:
+                    view = _without_withdrawn_probabilities(body)
+                    bundle.writestr(f"views/{name}", canonical({
+                        "source_digest": digest,
+                        "withdrawn": withdrawn,
+                        "record": view,
+                    }))
+                else:
+                    bundle.writestr(f"objects/{name}", canonical(body))
             bundle.writestr("summary.md", summary_text(chain[r.digest], kinds[r.digest], r.digest))
-            bundle.writestr("README.txt", "Each object is named by the SHA-256 of its kind, a newline, and its JSON. "
+            bundle.writestr("README.txt", "Each file in objects/ is named using the SHA-256 of its kind, a newline, and its JSON. "
+                            "Files in views/ omit withdrawn probabilities and identify the original workspace record by source_digest. "
+                            "The source digest identifies the historical record, not the view bytes. "
                             "Twins contain the daily doses and test means they were fitted to, with athlete codes. "
                             "The original files are referenced by digest and are not included.\n")
         temporary.replace(path)
@@ -999,9 +1010,34 @@ class _ReadOnly:
         return hashlib.sha256(value).hexdigest()
 
 
+def presentation(body: dict) -> dict:
+    """Only the stored source and replay may see the original withdrawn fields."""
+    reasons = withdrawn_from(body)
+    return _without_withdrawn_probabilities(body) | {"withdrawn": reasons} if reasons else body
+
+
 def withdrawn_from(body: dict) -> list[str]:
     """Why numbers inside a saved record must no longer be used. The record itself is never changed."""
-    return [squad.BELOW_WITHDRAWN] if any("below_count" in o for o in body.get("outcomes", [])) else []
+    if body.get("withdrawn") == [squad.BELOW_WITHDRAWN]:
+        return [squad.BELOW_WITHDRAWN]
+    has_withdrawn = any(
+        "below_count" in outcome or any("chance_below" in row for row in outcome.get("athletes", []))
+        for outcome in body.get("outcomes", []) if isinstance(outcome, dict)
+    )
+    return [squad.BELOW_WITHDRAWN] if has_withdrawn else []
+
+
+def _without_withdrawn_probabilities(body: dict) -> dict:
+    outcomes = []
+    for source in body["outcomes"]:
+        outcome = {key: value for key, value in source.items() if key != "below_count"}
+        if "athletes" in outcome:
+            outcome["athletes"] = [
+                {key: value for key, value in row.items() if key != "chance_below"}
+                for row in outcome["athletes"]
+            ]
+        outcomes.append(outcome)
+    return {**body, "outcomes": outcomes}
 
 
 def _lead(twin: dict, days: int) -> int:
