@@ -55,6 +55,10 @@ class Multifidelity(Request):
     independent_runs: bool = False
     reference_partition: Ref | None = None
     previous_refinement: Ref | None = None
+    oldest_refinement: Ref | None = None
+    refinement_factor: float | None = Field(default=None, gt=1, le=100)
+    minimum_order: float | None = Field(default=None, gt=0, le=12)
+    maximum_order: float | None = Field(default=None, gt=0, le=12)
     physical_quantity: Label | None = None
     coordinate_frame: Label | None = None
     load_protocol: Label | None = None
