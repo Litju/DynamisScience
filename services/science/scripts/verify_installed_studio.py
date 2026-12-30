@@ -215,6 +215,7 @@ def qualify_variants():
             ("standardize", contrasts(), cf, dict(co, adjustment_graph=GRAPH)),
             ("bayesian_persons", ratio_sample()[0], ratio_fields, ratio_options),
             ("bayesian_persons", people_sample(), person_fields, person_options),
+            ("bayesian_persons", people_sample(), person_fields, dict(person_options, shared_level_probability=.5)),
             ("growth", growth, growth_fields,
              dict(common_time_origin=True, outcome="height", conditional_posterior=True)),
             ("sensor_fusion", sensor_data, {k: sensor_fields[k] for k in sensor_data.columns}, dict(positive, fusion_cutoff=8.5)),
@@ -223,6 +224,8 @@ def qualify_variants():
             ("change_point", observations(), {k: COLUMNS[k] for k in ("t","y")}, changes),
             ("work_balance", trials(1.35), FIELDS, recovery)):
         label = "bayesian_persons_log" if "log_ratio_reference" in options else method
+        if "shared_level_probability" in options:
+            label = "bayesian_persons_shared"
         data = base64.b64encode(source(columns, frame.rows())).decode()
         revision = call(do="file", file=label+".csv", capability="add_sheet", data=data,
                         request=dict(name="Variant "+label, origin="SYNTHETIC",
@@ -230,6 +233,11 @@ def qualify_variants():
         saved = publish("analyse", dict(sheet=revision, run=dict(method=method, **options)))
         opened = call(do="result", digest=saved["digest"])
         assert len(opened["panels"]["plots"]) >= 2
+        if label == "bayesian_persons_shared":
+            plots = opened["panels"]["plots"]
+            assert len(plots)==6 and "Model average" in plots[4]["title"]
+            for point,row in zip(plots[4]["points"],opened["tables"][-2]["rows"],strict=True):
+                assert [point[k] for k in ("observation","estimate","lower","upper")] == row[2:6]
         variants[label] = dict(sheet=revision, digest=saved["digest"], tables=len(opened["tables"]))
     qualify_routes(call, variants)
     return variants
