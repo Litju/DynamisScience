@@ -52,6 +52,27 @@ def test_power_is_what_simulation_finds():
     assert "too few" in ex.register(ex.RegisterExperiment(**ONE | dict(noise=9)))["reading"]
 
 
+def test_sign_flip_tail_matches_rational_oracle_even_at_tiny_scales():
+    from fractions import Fraction
+
+    # One small, strictly positive difference must not be counted as zero.
+    for d in (np.arange(1., 7.) * 2**-50, np.array([1., 2., 3., 4., 5., 2**-49]),
+              np.array([.125, -.5, 1., .625, -.75, 0.])):
+        exact = [Fraction(float(x)) for x in d]
+        # A subset between zero and the positive total reduces the absolute sum.
+        total = sum(exact)
+        extreme = sum(not 0 < sum(x for j, x in enumerate(exact) if bits >> j & 1) < total
+                      for bits in range(1 << len(d)))
+        for scale in (1., -1., 2**45):
+            assert ex.flip_p(d * scale, None) == extreme / 64
+
+
+def test_sign_flip_sampled_tail_invariant_to_binary_units():
+    d = np.arange(1., 21)
+    tails = [ex.flip_p(d * scale, np.random.default_rng(42)) for scale in (1., 2**-60)]
+    assert tails[0] == tails[1] and 0 < tails[0] < .001
+
+
 def test_the_exact_test_counts_every_order():
     d = np.array([3., 1., 2., 5., 4., 2.5])
     assert ex.flip_p(d, None) == 2 / 64 and ex.flip_p(d * [1, 1, 1, 1, 1, -1], None) > .05
