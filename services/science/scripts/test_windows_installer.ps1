@@ -188,6 +188,9 @@ try {
         throw "The installer omitted the Matplotlib Agg backend."
     }
     $benchmarks.runs += Invoke-StudioSmoke $installedExe "installed"
+    # No window creates this folder any more, and the probes below write into it.
+    $env:DYNAMISSCIENCE_DATA_ROOT = $installedDataRoot
+    New-Item -ItemType Directory -Path (Join-Path $installedDataRoot "tmp") -Force | Out-Null
     $labProvenancePath = Join-Path $installedDataRoot "tmp\packaged-lab-provenance.json"
     $labProcess = Start-Process -FilePath $installedExe `
         -ArgumentList @("--lab-provenance-smoke", ('"{0}"' -f $labProvenancePath)) -PassThru -Wait -WindowStyle Hidden
