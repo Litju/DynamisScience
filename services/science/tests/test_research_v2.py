@@ -50,3 +50,24 @@ def test_observation_cutoffs_and_impulse():
     assert impulse([0, .001, .003], [0, 1, 3]) == pytest.approx(.0045)
     with pytest.raises(ValueError):
         impulse([0, .011], [1, 2])
+
+
+def test_filter_against_batch_gaussian_conditioning():
+    import numpy as np
+    from dynamis_science.lab.observations import fixture
+    from dynamis_science.lab.dynamic import filter_twin
+    rows = fixture(44)
+    fit = filter_twin(rows, "P00", 2)
+    assert fit == filter_twin(rows[:3], "P00", 2)
+    t = np.array([0, .25, 1])
+    h = np.array([20, .1, 20])
+    covariance = np.outer(h,h)*np.exp(-abs(t[:,None]-t)/5) + np.diag([100,.0064,100])
+    cross = h*np.exp((t-2)/5)
+    weights = np.linalg.solve(covariance, cross)
+    delta = np.array([r.value for r in rows[:3]])-[600,1,600]
+    assert fit["latent"]["mean"] == pytest.approx(weights@delta)
+    assert fit["latent"]["variance"] == pytest.approx(1-weights@cross)
+    assert fit["forecast"]["force"]["variance"] > 100
+    for cutoff in (0, 7):
+        with pytest.raises(ValueError):
+            filter_twin(rows[:1], "P00", cutoff)
