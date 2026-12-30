@@ -12,6 +12,7 @@ from pydantic import TypeAdapter
 
 from .. import analyse, brief, engines, experiment, extensions, models, search, sheets
 from ..lab import presentation
+from .estimates import estimates
 from ..store import canonical
 from ..response import Refusal
 from ..sheets import rows
@@ -111,13 +112,15 @@ def ask(lab, body: dict, tick=lambda _: None) -> dict:
         out = lab.look(kind, request, tick)
         if kind in WRITES:
             out["preview"] = lab.preview_id(kind, out)
-    return out | dict(drawing=drawing(lab, out)) if kind == "analyse" else out
+    return out | dict(drawing=drawing(lab, out), estimates=estimates(lab, out)) if kind == "analyse" else out
 
 
 def result(lab, digest: str, kind: str = "analyse") -> dict:
     if kind not in KINDS:
         raise Refusal("The studio has no such action.")
     body = presentation(lab.store.get(digest, kind))
+    if kind == "analyse":
+        body = body | dict(estimates=estimates(lab, body))
     return dict(digest=digest, **body, drawing=drawing(lab, body))
 
 
