@@ -79,6 +79,25 @@ def cohort(lab, body: dict) -> dict:
     return dict(sheet=body["sheet"], persons=persons)
 
 
+def forecast_context(body):
+    """Restrict interpretation in the view without changing any stored payload."""
+    if body.get("method")!="learned_twin" or body.get("withdrawn"):
+        return body
+    if body.get("model_version")=="learned-state-space/1":
+        return body | dict(reading="Archived forecast. The historical check used later exposure information.",
+                           cautions=["The original support labels cannot establish prospective performance.",
+                                     *body.get("cautions",[])])
+    if body.get("model_version")=="learned-state-space/2":
+        first = body["tables"][0]["rows"]
+        supported = [row[0] for row in first if row[4] is True]
+        not_supported = [row[0] for row in first if row[4] is not True]
+        note = "Each outcome is checked separately. A better score cannot establish an effect of load."
+        if supported and not_supported:
+            note = "Only " + ", ".join(supported) + " passed. No forecast support for " + ", ".join(not_supported) + ". " + note
+        return body | dict(cautions=[note,*body.get("cautions",[])])
+    return body
+
+
 def records(lab, body: dict, tick=lambda _: None) -> dict:
     """Inspect the ledger through the same withdrawal filter as other Studio views."""
     if body.get("action") == "integrity":
@@ -94,7 +113,7 @@ def records(lab, body: dict, tick=lambda _: None) -> dict:
         raise Refusal("No saved record with that identity.")
     if body.get("action") == "replay":
         return lab.call("replay", dict(digest=digest), actor="studio", tick=tick)
-    record = presentation(lab.store.get(digest, entry["kind"]))
+    record = forecast_context(presentation(lab.store.get(digest, entry["kind"])))
     keys = ("status", "origin", "request", "limits", "withdrawn", "providers", "environment", "nodes", "handoff")
     if entry["kind"] in KINDS and not record.get("withdrawn") and isinstance(record.get("tables"), list):
         keys += ("tables", "checks", "cautions", "reading", "sheet", "left_out", "method")
@@ -166,6 +185,7 @@ def ask(lab, body: dict, tick=lambda _: None) -> dict:
 
 
 def _analysis_view(lab, body: dict) -> dict:
+    body = forecast_context(body)
     view = body | dict(drawing=drawing(lab, body)) | projections(lab, body)
     if figure := estimates(lab, body):
         view["estimates"] = figure

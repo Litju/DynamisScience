@@ -172,9 +172,19 @@ def panels(lab, body: dict) -> list[Panel]:
                 return []
             for j, name in enumerate(run["outcomes"]):
                 measured = [r[1:] for r in tables[5]["rows"] if r[0] == name]
-                emit(f"{name} · held-out forecasts", measured, unit(name), "Predictive", axis="Day",
+                old = version == "learned-state-space/1"
+                label = "archived comparison with later load information" if old else "held-out forecasts"
+                emit(f"{name} · {label}", measured, unit(name), "Predictive", axis="Day",
                      estimate=2, bounds=3, observation=1)
                 support = "passed baseline check" if first[j][4] is True else "unsupported forecast"
+                if old:
+                    support = "archived, prospective support unknown"
+                else:
+                    scores = [row[1:] for row in tables[2]["rows"] if row[0] == name]
+                    if scores and len({row[1] for row in scores}) == 1:
+                        emit(f"{name} · CRPS over {scores[0][1]} forecasts (lower is better)",
+                             scores, unit(name), estimate=2)
+                        emit(f"{name} · observed coverage of 95% intervals", scores, "%", estimate=4)
                 emit(f"{name} · day {run['forecast_day']} · {support}", first[j:j+1], unit(name), "Predictive", bounds=2)
                 emit(f"{name} · hypothetical load versus rest", tables[1]["rows"][j:j+1], unit(name),
                      "Conditional model", bounds=2)
