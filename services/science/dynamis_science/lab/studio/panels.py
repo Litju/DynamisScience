@@ -234,9 +234,12 @@ def panels(lab, body: dict) -> list[Panel]:
             title = "Exploratory positive state" if version == "as-of-positive/1" else "State"
             emit(title + " using readings available then", first, units, "Conditional model", axis=axis, bounds=2)
             emit("Retrospective estimate with delayed readings", first, units, axis=axis, estimate=7)
-        elif method == "registered_curves" and version == "landmark-supt/1":
+        elif method == "registered_curves" and version in {"landmark-supt/1","landmark-supt/2"}:
             emit("Aligned difference" if run.get("by") else "Aligned mean", first, unit(run["outcome"]),
                  "Simultaneous", axis="Aligned time " + unit(clock), bounds=2)
+            if version == "landmark-supt/2":
+                emit("Range width from bounded event shifts", [[t,hi-lo] for t,_,lo,hi in tables[3]["rows"]],
+                     unit(run["outcome"]), axis="Aligned time " + unit(clock))
         elif method == "interrupted" and version == "segmented-ar1-integrated/1":
             emit("Fitted segmented series", tables[2]["rows"], unit(run["outcome"]),
                  axis=run["time"] + " " + unit(run["time"]), estimate=2, observation=1)

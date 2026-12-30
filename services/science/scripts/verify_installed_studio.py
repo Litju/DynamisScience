@@ -180,7 +180,7 @@ def qualify_variants():
     from test_adjustment_graph import sample as contrasts, FIELDS as cf, OPTIONS as co, GRAPH
     from test_mi_delta import sample, OPTIONS as delta
     from test_positive_filter import sample as sensors, OPTIONS as positive
-    from scripts.qualify_multimodal import COLUMNS as sensor_fields
+    from scripts.qualify_multimodal import COLUMNS as sensor_fields, traces
     from test_reserved_people import sample as people_sample, FIELDS as person_fields, OPTIONS as person_options
     from test_nn_spectrum import series
     from test_partitions import observations, OPTIONS as changes
@@ -202,8 +202,11 @@ def qualify_variants():
                          day=dict(type="number", unit="day", role="time"),
                          height=dict(type="number", unit="cm"))
     sensor_data, _ = sensors()
+    curves = traces(np.random.default_rng(378100), [("A",1.)]*12+[("B",1.5)]*12)
     variants = {}
     for method, frame, columns, options in (
+            ("registered_curves", curves, {k:sensor_fields[k] for k in curves.columns},
+             dict(outcome="y", landmarks=["p1","p2"], by="g", maximum_gap=.02, draws=1000, landmark_error_bound=.01)),
             ("standardize", contrasts(), cf, dict(co, adjustment_graph=GRAPH)),
             ("bayesian_persons", people_sample(), person_fields, person_options),
             ("growth", growth, growth_fields,

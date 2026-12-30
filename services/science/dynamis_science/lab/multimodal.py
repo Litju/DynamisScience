@@ -22,6 +22,7 @@ class RegisteredCurves(Request):
     outcome: Ref
     landmarks: Annotated[list[Ref], Field(min_length=1, max_length=4)]        # time of each event, the same in every row of a person, in order
     by: Ref | None = None
+    landmark_error_bound: Positive | None = None
     maximum_gap: Positive                                                      # largest step between samples that may be bridged, in the unit of time
     draws: int = Field(default=4000, ge=1000, le=20000)
     seed: int = Field(default=1, ge=0, le=2147483647)
@@ -89,7 +90,27 @@ def band(groups, draws, rng):
     return centre, centre - limit * se, centre + limit * se, limit, df
 
 
-def registered_curves(s, r, **_):
+def timing_extrema(t, y, knots, target, u, bound):
+    """Sharp pointwise ranges with fixed target clock and independently bounded markers."""
+    radius = np.full(len(knots), bound, dtype=float)
+    radius[[0,-1]] = 0
+    early, late = knots-radius, knots+radius
+    if np.any(late[:-1] >= early[1:]) or np.any(np.diff(target) <= 0):
+        raise Refusal("The event error bound allows events to touch, cross or leave the trace.")
+    if np.any(early[1:-1] == late[1:-1]):
+        raise Refusal("The event error bound is below the clock resolution.")
+    a, b = np.interp(u, target, early), np.interp(u, target, late)
+    left, right = np.interp(a, t, y), np.interp(b, t, y)
+    lo, hi = np.minimum(left,right), np.maximum(left,right)
+    # A linear interpolant can also attain an extremum at any interior measured sample.
+    for j, (start,end) in enumerate(zip(t.searchsorted(a), t.searchsorted(b,side="right"))):
+        if end > start:
+            lo[j] = min(lo[j], y[start:end].min())
+            hi[j] = max(hi[j], y[start:end].max())
+    return np.stack([lo,hi])
+
+
+def registered_curves(s, r, tick=lambda _: None, **_):
     from .analyse import _done, holm
 
     y, who = s.number(r.outcome), s.person()
@@ -174,13 +195,39 @@ def registered_curves(s, r, **_):
         cautions.insert(0, "Lining up the events did not reduce the spread between persons. These events may not mark the same phase.")
     if limit * 1.5 > 6:
         cautions.append("Few persons: the band is wide.")
-    return _done(reading,
+    result = _done(reading,
                  [_table(f"{f'{levels[1]} minus {levels[0]}' if by else 'Average'} ({unit})", [f"Lined-up time ({clock})", "Difference" if by else "Mean", "Low, whole curve", "High, whole curve"],
                          [list(map(float, row)) for row in zip(u, centre, low, high)]),
                   _table(f"Event times ({clock})", ["Event", levels[0], levels[1], "Difference", "Low 95%", "High 95%", "p", "p, adjusted"] if by else ["Event", "Mean", "SD", "Earliest", "Latest"], timing),
                   _table("Spread between persons", ["Same start and end only", "Events lined up", "Share due to timing, %"], [[before, after, 100 * (1 - after / before) if before > 0 else None]])],
                  lost, cautions, [dict(name="Width of the band in standard errors, and degrees of freedom", rows=[[limit, df]])],
                  persons=len(people), model_version="landmark-supt/1")
+    if r.landmark_error_bound is not None:
+        if lost or not s.columns[s.time]["unit"] or not s.columns[y]["unit"]:
+            raise Refusal("Use complete traces with physical time and outcome units for timing sensitivity.")
+        bounds = []
+        for i, ((t,v), k) in enumerate(zip(traces,knots)):
+            if i % 16 == 0:
+                tick(i/len(traces))
+            bounds.append(timing_extrema(t,v,k,target,u,r.landmark_error_bound))
+        bounds = np.stack(bounds)
+        lower, upper = bounds[level == levels[-1]].mean(axis=0)
+        if by:
+            lo0, hi0 = bounds[level == levels[0]].mean(axis=0)
+            lower, upper = lower-hi0, upper-lo0
+        if not np.isfinite([lower,upper]).all():
+            raise Refusal("Timing sensitivity exceeds numerical range.")
+        result["tables"].append(_table(f"Event timing sensitivity ({unit})",
+            [f"Aligned time ({clock})","Nominal","Minimum","Maximum"],
+            [list(map(float,row)) for row in zip(u,centre,lower,upper)]))
+        result["reading"] = (f"At fixed target times, allowing each event to move by up to "
+                             f"{r.landmark_error_bound:g} {clock} gives a maximum pointwise range "
+                             f"of {max(upper-lower):.4g} {unit}.")
+        cautions[0] = "The approximate simultaneous 95% band covers the displayed grid conditional on the recorded events."
+        cautions.append("Timing ranges describe sample means or differences, not confidence limits. "
+                        "Each time can have different worst-case event shifts. The target clock and endpoints stay fixed.")
+        result["model_version"] = "landmark-supt/2"
+    return result
 
 
 # sensors -----------------------------------------------------------------------------------------------
