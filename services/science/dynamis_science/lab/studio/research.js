@@ -750,9 +750,9 @@ const portPanel = () => `<div class="rule"><h2>Use a result table of step ${port
   ${Object.entries(port.available).map(([c,x])=>!x.type ? `<p>${esc(c)} · unavailable. Check duplicate names, missing or mixed values and numeric precision.</p>` :
     `<fieldset><legend><label><input type="checkbox" data-port-use="${esc(c)}" ${Object.hasOwn(port.columns,c)?'checked':''}>${esc(c)} · ${esc(x.type)}</label></legend>
     <fieldset ${Object.hasOwn(port.columns,c)?'':'disabled'}>
-    <label>Role<select data-port-role="${esc(c)}">${pick(['subject', 'time', 'group', 'outcome'].map(v => [v, human(v)]), x.role, 'none')}</select></label>
+    <label>Role<select data-port-role="${esc(c)}">${pick((numeric([c, x]) ? ['outcome'] : ['group']).map(v => [v, human(v)]), x.role, 'none')}</select></label>
     ${numeric([c, x]) ? `<label>Unit<input list="units" autocomplete="off" data-port-unit="${esc(c)}" value="${esc(x.unit || '')}"></label>` : ''}</fieldset></fieldset>`).join('')}</details>
-  <p class="fine">Changing the selected columns resets the method fields. Select roles and units for this table. The chosen method reads its rows. All dependent steps must still run.</p>
+  <p class="fine">Use one measurement per description. Enter its original unit for each statistic. Leave counts without units or roles. Summary rows cannot establish independent subjects or a time axis. Other numerical columns need a verified unit in the heading.</p>
   <button class="quiet" data-wf="unport">Cancel</button></div>`;
 const resultPorts = {
   decimate: 'filtered_signal', drift_alignment: 'aligned_signal',
