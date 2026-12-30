@@ -6,6 +6,38 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
+def reviewed_question(page, original):
+    """Clarification cannot authorize a run. Compare a valid proposal with the manual result."""
+    def response(task):
+        return lambda r: (r.url.endswith("/research") and r.request.method == "POST"
+                          and r.request.post_data_json.get("do") == task)
+    def ask(question):
+        field = page.locator("#q")
+        field.fill(question)
+        with page.expect_response(response("ask")) as proposal:
+            field.press("Enter")
+        return proposal.value.json()
+
+    unknown = ask("Describe zzzqqq")
+    assert unknown["missing"] and not unknown.get("review")
+    page.locator("#say .answer", has_text="Still to choose").wait_for()
+    assert not page.locator("[data-execute]").count()
+    plan = ask("Describe grip")
+    review = plan["review"]
+    assert review["tool"] == "analyse" and review["inputs"] == original["request"]
+    page.locator("#say .answer details summary", has_text="Review analyse").press("Enter")
+    assert json.loads(page.locator("#say .answer details[open] pre").inner_text()) == original["request"]
+    with page.expect_response(response("execute_review")) as approved:
+        page.locator("[data-execute]").press("Enter")
+    result = approved.value.json()
+    for field in ("sheet", "method", "request", "tables", "checks", "cautions", "left_out"):
+        assert original[field] == result[field], field
+    page.locator("#method").wait_for()
+    page.locator("#panel", has_text="Saved as " + result["digest"][:12]).wait_for()
+    return dict(missing=unknown["missing"], approved=result["digest"], manual=original["digest"],
+                mean=result["tables"][0]["rows"][0][result["tables"][0]["head"].index("Mean")])
+
+
 def reopen_registry(page, registry):
     """Use visible Studio controls and the immutable identities returned by this same install."""
     reopened = []
@@ -43,6 +75,9 @@ def reopen_registry(page, registry):
             assert original.get(key) == fresh.get(key), (method, key)
         page.locator("[data-keep]").wait_for()
         receipt["form_recalculation_matches"] = True
+        if method == "describe":
+            receipt["agent_question"] = reviewed_question(page, original)
+            assert receipt["agent_question"]["mean"] == 20
         reopened.append(method)
     return reopened
 
