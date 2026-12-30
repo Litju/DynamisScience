@@ -128,7 +128,7 @@ function assignments(text) {
   }
   return Object.fromEntries(values);
 }
-document.addEventListener('submit', event => {
+hear('submit', event => {
   for (const input of event.target.querySelectorAll('[data-kind="pairs"] textarea')) {
     try { assignments(input.value); }
     catch (error) {
@@ -139,7 +139,7 @@ document.addEventListener('submit', event => {
       return;
     }
   }
-}, true);
+});
 function read(el) { const out = {}; for (const f of el.querySelectorAll(':scope > [data-f], :scope > details > [data-f]')) { const k = f.dataset.f, i = f.querySelector('input,select,textarea'), v = i?.value.trim(); switch (f.dataset.kind) {
   case 'bool': out[k] = i.checked; break; case 'number': if (v !== '') out[k] = +v; break; case 'ticks': { const t = [...f.querySelectorAll('input:checked')].map(x => x.value); if (t.length) out[k] = t; break; }
   case 'many': out[k] = [...f.querySelectorAll(':scope>.many>div>[data-group]')].map(read); break; case 'numbers': out[k] = v ? v.split(/[,;\s]+/).map(Number) : []; break; case 'words': if (v) out[k] = v.split(/\s*,\s*/).filter(Boolean); break; case 'pairs': if (v) out[k] = assignments(v); break;

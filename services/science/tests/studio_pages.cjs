@@ -108,7 +108,7 @@ test('Boolean filters send exact user entries for validation including unknown v
 });
 
 test('per-exposure phase edits preserve assignments and refuse duplicate or broken lines', () => {
-  const {assignments,assignmentText} = vm.runInNewContext(source.slice(source.indexOf('function assignmentText('),source.indexOf("document.addEventListener('submit', event =>"))+'({assignments,assignmentText})');
+  const {assignments,assignmentText} = vm.runInNewContext(source.slice(source.indexOf('function assignmentText('),source.indexOf("hear('submit', event =>"))+'({assignments,assignmentText})');
   const mapping={'running = 1':'110','Name "A"':'left=right',other:' x ',empty:''};
   assert.deepEqual({...assignments(assignmentText(mapping))},mapping);
   assert.deepEqual({...assignments('minutes = 120')},{minutes:'120'});
