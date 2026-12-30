@@ -10,6 +10,7 @@ const reload = async () => { START = await post({do: 'start'}); };
 
 // forms -----------------------------------------------------------------------------------------------
 const NAMES = {
+  log_ratio_reference:"Positive reference in outcome units (optional). Use natural log-ratio priors for this model",
   reference_partition:"Optional fine check (calibrate, confirm, target). Complete all following fields together",
   previous_refinement:"Previous refinement on paired runs",
   reference_uncertainty_bound:"Absolute fine uncertainty bound (output units)",

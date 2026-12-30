@@ -84,6 +84,17 @@ def panels(lab, body: dict) -> list[Panel]:
             emit("Fine minus calibrated coarse", first, units, axis=axis + " " + unit(axis), estimate=3)
             if body.get("reference_check_passed") is True:
                 emit("Fine-model mean", tables[5]["rows"], units, "Monte Carlo", bounds=4)
+        elif method == "bayesian_persons" and version == "lognormal-hierarchy-grid/1":
+            units = unit(run["outcome"])
+            emit("Individual log ratios", tables[1]["rows"], "log ratio", "Posterior credible",
+                 estimate=3, bounds=4, observation=2)
+            reserved = run.get("held_out_person_flag") is not None
+            physical = tables[6 if reserved else 4]["rows"]
+            emit("New person · prior and posterior medians", physical, units, "Central", bounds=2)
+            if reserved:
+                emit("Held-out geometric means", tables[7]["rows"], units, "Posterior predictive",
+                     estimate=3, bounds=4, observation=2)
+                emit("Held-out predictive CDF", tables[7]["rows"], "probability", estimate=7)
         elif method in FORESTS:
             revision, title, key, interval = FORESTS[method]
             if version != revision:
