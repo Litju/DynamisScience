@@ -111,6 +111,37 @@ def canvas_review(page, digest):
     return dict(parent=digest, fork=body["digest"], invalidated=True, reviewed=True, replayed=True)
 
 
+def aligned_mean(page, digest):
+    """Consume a frozen registered curve through the same control a researcher uses."""
+    from math import fsum, isclose
+
+    page.locator('#rail [data-go="records"]').click()
+    page.locator("[data-evidence-search]").fill(digest)
+    page.locator(f'#evidence-index [data-record="{digest}"]').click()
+    page.locator('[data-wf="fork"]').click()
+    page.locator('[data-wf="summary"][data-index="0"]').click()
+    dependency = page.locator('[data-wf-link="1"][value="1"]')
+    dependency.wait_for()
+    assert dependency.is_checked() and dependency.is_disabled()
+    page.locator('[data-wf="review"]').click()
+    with page.expect_response(lambda r: r.url.endswith("/research") and r.request.method == "POST"
+                              and r.request.post_data_json.get("do") == "execute_workflow_review") as result:
+        page.get_by_role("button", name="Approve reviewed workflow").click()
+    saved = result.value.json()
+    first, child = saved["evidence_graph"]["analyses"]
+    assert child["input"] == dict(port="aligned_time_mean", source=1, receipt=first["receipt"])
+    rows = saved["tables"][0]["rows"]
+    start, end, *values = saved["tables"][-1]["rows"][0]
+    times = [start, *(r[0] for r in rows), end]
+    assert start == rows[0][0] and end == rows[-1][0] and len(values) == 3
+    for col, got in enumerate(values, 1):
+        check = fsum(row[col]*(times[j+2]-times[j])/2 for j, row in enumerate(rows))/(end-start)
+        assert isclose(got, check, abs_tol=1e-12, rel_tol=1e-12)
+    page.locator(f'[data-recompute="{saved["digest"]}"]').click()
+    page.get_by_text("Scientific payload matches exactly", exact=True).wait_for()
+    return dict(parent=digest, fork=saved["digest"], points=len(rows), values=values, replayed=True)
+
+
 def edit_table_step(page, digest):
     page.locator('#rail [data-go="records"]').click()
     page.locator("[data-evidence-search]").fill(digest)
@@ -399,6 +430,7 @@ def walk(folder, evidence, output):
             linked = reopen_studies(page, evidence)
             evidence["canvas_review"] = canvas_review(page, evidence["workflow"])
             evidence["table_edit"] = edit_table_step(page, evidence["table_workflow"])
+            evidence["aligned_mean"] = aligned_mean(page, evidence["variants"]["registered_curves"]["workflow"])
             from installed_twins import twin_checks
 
             evidence["individual"] = twin_checks(folder, address)
