@@ -1,0 +1,176 @@
+{
+  "target": [
+    0.93,
+    0.97
+  ],
+  "cases": {
+    "descriptive.mean_interval, n=8": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9487,
+      "standard_error": 0.0035,
+      "within_target": true
+    },
+    "trend.ols, n=10": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9515,
+      "standard_error": 0.0034,
+      "within_target": true
+    },
+    "association.pearson_interval, n=12, rho=0.6": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9495,
+      "standard_error": 0.0035,
+      "within_target": true
+    },
+    "association.spearman_interval, n=12, rho=0.6": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9623,
+      "standard_error": 0.003,
+      "within_target": true
+    },
+    "association.spearman_interval, n=40, rho=0.6": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9585,
+      "standard_error": 0.0032,
+      "within_target": true
+    },
+    "reliability.icc.one_way, 20x3": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.95,
+      "standard_error": 0.0034,
+      "within_target": true
+    },
+    "reliability.icc.consistency, 20x3": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9527,
+      "standard_error": 0.0034,
+      "within_target": true
+    },
+    "reliability.icc.agreement, 20x3": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9493,
+      "standard_error": 0.0035,
+      "within_target": true
+    },
+    "reliability.icc.agreement, 20x2, occasion SD equal to error SD": {
+      "replicates": 4000,
+      "withheld": 4000,
+      "coverage": null,
+      "standard_error": null,
+      "within_target": null
+    },
+    "reliability.icc.agreement, 20x2, occasion SD twice error SD": {
+      "replicates": 4000,
+      "withheld": 4000,
+      "coverage": null,
+      "standard_error": null,
+      "within_target": null
+    },
+    "reliability.repeatability error SD, 20x2": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9477,
+      "standard_error": 0.0035,
+      "within_target": true
+    },
+    "agreement.passing_bablok, n=40": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9495,
+      "standard_error": 0.0035,
+      "within_target": true
+    },
+    "contrast.paired mean, n=15": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9525,
+      "standard_error": 0.0034,
+      "within_target": true
+    },
+    "contrast.paired g_difference, n=15": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9467,
+      "standard_error": 0.0036,
+      "within_target": true
+    },
+    "contrast.paired g_difference, n=5, d=2": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9473,
+      "standard_error": 0.0035,
+      "within_target": true
+    },
+    "contrast.paired g_rms, n=5, rho=0.5, d=0.5": {
+      "replicates": 4000,
+      "withheld": 4000,
+      "coverage": null,
+      "standard_error": null,
+      "within_target": null
+    },
+    "contrast.paired g_rms, n=5, rho=0.9, d=1": {
+      "replicates": 4000,
+      "withheld": 4000,
+      "coverage": null,
+      "standard_error": null,
+      "within_target": null
+    },
+    "contrast.paired g_rms, n=15, rho=0.9, d=1": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9397,
+      "standard_error": 0.0038,
+      "within_target": true
+    },
+    "contrast.repeated pairs, n=12": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9503,
+      "standard_error": 0.0034,
+      "within_target": true
+    },
+    "contrast.independent g_pooled, 8 v 12": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9595,
+      "standard_error": 0.0031,
+      "within_target": true
+    },
+    "contrast.independent Welch, 8 v 12": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.954,
+      "standard_error": 0.0033,
+      "within_target": true
+    },
+    "contrast.independent Games-Howell family, 8/12/10": {
+      "replicates": 1000,
+      "withheld": 0,
+      "coverage": 0.938,
+      "standard_error": 0.0076,
+      "within_target": true
+    },
+    "simulation.paired_designs, n=10": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9465,
+      "standard_error": 0.0036,
+      "within_target": true
+    },
+    "simulation.ensemble, n=10": {
+      "replicates": 4000,
+      "withheld": 0,
+      "coverage": 0.9385,
+      "standard_error": 0.0038,
+      "within_target": true
+    }
+  }
+}

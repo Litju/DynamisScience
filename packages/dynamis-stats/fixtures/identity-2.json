@@ -1,0 +1,346 @@
+{
+  "about": "Shared RFC 8785 canonical JSON cases. TypeScript and Python consumers must produce the same result for every entry.",
+  "accepted": [
+    {
+      "name": "rfc8785-order-strings-euro",
+      "value": {
+        "b": [
+          1e+21,
+          1e-06,
+          4.5,
+          1e-07
+        ],
+        "a": "€\n",
+        "é": null
+      },
+      "canonical": "{\"a\":\"€\\n\",\"b\":[1e+21,0.000001,4.5,1e-7],\"é\":null}",
+      "sha256": "0655cb3edfab5dda279b698859a624e5c5b7b9e8a2befefda9f72fe3bd4fd31d"
+    },
+    {
+      "name": "rfc8785-nested-data",
+      "value": {
+        "z": [
+          {
+            "q": -12.5,
+            "p": true,
+            "o": false
+          }
+        ],
+        "a": {
+          "name": "Synthetic athlete",
+          "count": 6
+        }
+      },
+      "canonical": "{\"a\":{\"count\":6,\"name\":\"Synthetic athlete\"},\"z\":[{\"o\":false,\"p\":true,\"q\":-12.5}]}",
+      "sha256": "cc36a50c1bf58f5020d17bc61a5aaed5bef3750557800e9e8fbcbb8c58a27a2a"
+    },
+    {
+      "name": "utf16-zero-thresholds",
+      "value": {
+        "": 1.0,
+        "😀": [
+          5e-324,
+          -0.0,
+          1e+20,
+          1e-05,
+          1.7976931348623157e+308
+        ]
+      },
+      "canonical": "{\"😀\":[5e-324,0,100000000000000000000,0.00001,1.7976931348623157e+308],\"\":1}",
+      "sha256": "73a1470755945842d3c9b728eafa0ec82d997377da8ecc94251b2dc75a8b5e31"
+    }
+  ],
+  "refusedDocuments": [
+    {
+      "name": "repeated-member",
+      "document": "{\"a\":1,\"a\":2}"
+    },
+    {
+      "name": "proto-member",
+      "document": "{\"__proto__\":1}"
+    },
+    {
+      "name": "lone-surrogate",
+      "document": "\"\\ud800\""
+    },
+    {
+      "name": "non-finite-number",
+      "document": "{\"value\":1e999}"
+    },
+    {
+      "name": "not-a-number",
+      "document": "{\"value\":NaN}"
+    },
+    {
+      "name": "trailing-brace",
+      "document": "{\"a\":1}}"
+    },
+    {
+      "name": "rounded integer",
+      "document": "9007199254740993"
+    }
+  ],
+  "profile": "dynamis-stats/jcs-2",
+  "peer": {
+    "head": "12e0432486a1fdf932b6bcb32c56ea6869b26ea0",
+    "contract": "Performance Evidence Exchange 1.1.0 draft",
+    "catalogue_sha256": "b3408643d4effb66ea4dfe04a4315ffdf616a1e350c95f72451ecea4ae8495af",
+    "source": {
+      "repository": "https://github.com/Litju/DynamisScience",
+      "pullRequest": 19,
+      "commit": "3daa888103b4d3b275195d26a9bf1b211801c040",
+      "path": "packages/dynamis-stats/src/dynamis_stats/registry.py",
+      "package": "dynamis-stats",
+      "packageRevision": "0.1.0",
+      "registrySchemaVersion": "dynamis-stats/local-1"
+    },
+    "binding": "historical metadata only"
+  },
+  "evidence": [
+    {
+      "request": {
+        "schema_version": "dynamis-stats/request-1",
+        "reference": {
+          "schema_version": "dynamis-stats/local-1",
+          "method": "descriptive.sample",
+          "method_version": "1.0.0",
+          "policy": "default/v1",
+          "units": [
+            "kg"
+          ]
+        },
+        "inputs": {
+          "values": [
+            1,
+            2,
+            2,
+            5
+          ]
+        }
+      },
+      "result": {
+        "schema_version": "dynamis-stats/result-2",
+        "status": "ok",
+        "value": {
+          "n": 4,
+          "excluded": 0,
+          "total": null,
+          "minimum": 1.0,
+          "maximum": 5.0,
+          "mean": 2.5,
+          "median": 2.0,
+          "variance": 3.0,
+          "sd": 1.7320508075688772,
+          "quartiles": [
+            1.75,
+            2.75
+          ],
+          "iqr": 1.0,
+          "mad": 0.5
+        },
+        "refusal": null,
+        "provenance": {
+          "package": "dynamis-stats",
+          "revision": "0.3.0",
+          "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
+          "method": "descriptive.sample",
+          "method_version": "1.0.0",
+          "policy": "default/v1",
+          "units": [
+            "kg"
+          ],
+          "request_sha256": "b28248b28ce6e0264ac6b80f11ce080de4ceda49a710b7a3c2b9f5b7a17a2ec0",
+          "python": "3.12.10",
+          "inference": null,
+          "canonicalization": "dynamis-stats/jcs-2"
+        },
+        "result_sha256": "16729db4ef15b56417d76dec5cebfe8a59eb07877ac5526d3da8e4a4af309d57",
+        "qualification": {
+          "execution": "succeeded",
+          "scientific": "candidate",
+          "inference": "not_validated",
+          "empirical": "not_established",
+          "intervals": {}
+        },
+        "evidence_sha256": "b69f3588e0eb4c5639c8f5431f64af92dd4285c73c63a42f03e7fc2b527d139d"
+      }
+    },
+    {
+      "request": {
+        "schema_version": "dynamis-stats/request-1",
+        "reference": {
+          "schema_version": "dynamis-stats/local-1",
+          "method": "descriptive.sample",
+          "method_version": "1.0.0",
+          "policy": "default/v1",
+          "units": [
+            "kg"
+          ]
+        },
+        "inputs": {
+          "values": [
+            1,
+            null
+          ]
+        }
+      },
+      "result": {
+        "schema_version": "dynamis-stats/result-2",
+        "status": "refused",
+        "value": null,
+        "refusal": {
+          "code": "INVALID_INPUT",
+          "message": "Measurement must be a real number."
+        },
+        "provenance": {
+          "package": "dynamis-stats",
+          "revision": "0.3.0",
+          "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
+          "method": "descriptive.sample",
+          "method_version": "1.0.0",
+          "policy": "default/v1",
+          "units": [
+            "kg"
+          ],
+          "request_sha256": "d56630d3f77219e443e4c6ab00e85630a15455b2db4794c9677c0339b4133325",
+          "python": "3.12.10",
+          "inference": null,
+          "canonicalization": "dynamis-stats/jcs-2"
+        },
+        "result_sha256": null,
+        "qualification": {
+          "execution": "refused",
+          "scientific": "refused",
+          "inference": "not_validated",
+          "empirical": "not_established",
+          "intervals": {}
+        },
+        "evidence_sha256": "d72ceeb4cec8cc289250eaac37a83a9b18087675831f654ca099dddb4af16d54"
+      }
+    },
+    {
+      "request": {
+        "schema_version": "dynamis-stats/request-1",
+        "reference": {
+          "schema_version": "dynamis-stats/local-1",
+          "method": "reliability.icc.agreement.point",
+          "method_version": "1.0.0",
+          "policy": "agreement",
+          "units": [
+            "kg"
+          ]
+        },
+        "inputs": {
+          "values": [
+            [
+              50,
+              52
+            ],
+            [
+              60,
+              59
+            ],
+            [
+              71,
+              73
+            ],
+            [
+              80,
+              82
+            ]
+          ]
+        }
+      },
+      "result": {
+        "schema_version": "dynamis-stats/result-2",
+        "status": "ok",
+        "value": {
+          "version": "1.0.0",
+          "model": "agreement",
+          "n": 4,
+          "k": 2,
+          "icc": 0.9908256880733946,
+          "interval": null,
+          "df": null,
+          "confidence": null,
+          "ms_subject": 352.125,
+          "ms_occasion": 3.125,
+          "ms_error": 1.125,
+          "sem": 1.0606601717798212,
+          "typical_error": 1.0606601717798212,
+          "error_interval": null,
+          "error_interval_measure": "typical_error"
+        },
+        "refusal": null,
+        "provenance": {
+          "package": "dynamis-stats",
+          "revision": "0.3.0",
+          "catalogue_sha256": "a177ee7ac0d552474580e4cf3503b05eed52e28b0aa545648ef0cf43463ea37e",
+          "method": "reliability.icc.agreement.point",
+          "method_version": "1.0.0",
+          "policy": "agreement",
+          "units": [
+            "kg"
+          ],
+          "request_sha256": "d9d50668990646bb49f7d9abd656bedae0e050af94f2666d40edad7b379184f1",
+          "python": "3.12.10",
+          "inference": null,
+          "canonicalization": "dynamis-stats/jcs-2"
+        },
+        "result_sha256": "271eb6b9eb50623d7cf5ab2b6f4f2bd8c6a3e27b1cf155353cbb86ad50a7d572",
+        "qualification": {
+          "execution": "succeeded",
+          "scientific": "restricted",
+          "inference": "not_validated",
+          "empirical": "not_established",
+          "intervals": {
+            "interval": "withheld",
+            "error_interval": "withheld"
+          }
+        },
+        "evidence_sha256": "3a9534b71d54638660fe4fb04ebdad1a9d2dbb07ed8d5d097c79c83b63d08c53"
+      }
+    },
+    {
+      "request": {
+        "schema_version": "dynamis-stats/request-1",
+        "reference": {
+          "schema_version": "dynamis-stats/local-1",
+          "method": "descriptive.mode",
+          "method_version": "1.0.0",
+          "policy": "default/v1",
+          "units": [
+            "kg"
+          ]
+        },
+        "inputs": {
+          "values": [
+            1,
+            2,
+            2,
+            5
+          ]
+        }
+      },
+      "result": {
+        "schema_version": "dynamis-stats/result-2",
+        "status": "refused",
+        "value": null,
+        "refusal": {
+          "code": "UNKNOWN_METHOD",
+          "message": "Unknown statistical method."
+        },
+        "provenance": null,
+        "result_sha256": null,
+        "qualification": {
+          "execution": "refused",
+          "scientific": "refused",
+          "inference": "not_validated",
+          "empirical": "not_established",
+          "intervals": {}
+        },
+        "evidence_sha256": "a4df44680ecae9bae58654ac5a3a2822b790b43b9b58630b32e43e21c45f5136"
+      }
+    }
+  ]
+}
