@@ -1,3 +1,9 @@
+> **RES-1079 correction.** The version 1 study below is preserved as historical evidence conditional on realized doses. It used doses available by the final cutoff even for earlier predictions. Its scores cannot establish prospective performance. Version 2 has no inherited qualification.
+
+## Version 2 prospective check
+
+Fix the daily plan before evaluation. At each target minus horizon, use only readings and doses then known, including a known dose exactly at that origin. Refuse missing earlier doses. Apply the constant plan to unavailable doses from the origin onward and zero to those same days in the rest contrast. Count substitutions by target. If more than 300 targets are available, sample evenly within outcome in participant and time order with equal caps. The descriptive screen needs 20 paired targets per outcome, at least 85% coverage and strictly better mean CRPS than persistence, personal mean and no-load. It does not qualify an individual. Test future-dose perturbation at fixed origin and compare the exposure vector to a hand calculation before repeating the historical simulation design. Report the repeat separately.
+
 # Learned twin protocol 1
 
 Written before any confirmation seed is evaluated. Development seeds start at 2700000 and confirmation seeds at 2800000. No threshold, prior or method choice may use a confirmation seed.
