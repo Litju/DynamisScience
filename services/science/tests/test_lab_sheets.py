@@ -7,7 +7,7 @@ import polars as pl
 import pytest
 
 from dynamis_science.lab import sheets
-from dynamis_science.lab.lab import Lab
+from dynamis_science.lab.lab import CAPABILITIES, Lab
 from dynamis_science.lab.response import Refusal
 
 
@@ -149,6 +149,26 @@ def test_endless_sql_is_stopped(lab, grip, monkeypatch):
     a = lab.call("add_sheet", dict(path=str(grip), name="Grip"))
     with pytest.raises(Refusal, match="longer than 1 seconds|SQL"):
         lab.call("query_sheets", dict(sheets=dict(t=a["digest"]), sql="SELECT count(*) FROM range(1000000000) a, range(1000000000) b WHERE a.range*b.range%7=3"))
+
+
+@pytest.mark.parametrize("capability,suffix", [("export", ".zip"), ("export_sheet", ".csv")])
+def test_previews_cannot_export_files_but_calls_can(lab, grip, tmp_path, capability, suffix):
+    sheet = lab.call("add_sheet", dict(path=str(grip), name="Grip"))["digest"]
+    path = tmp_path / ("out" + suffix)
+    request = {("digest" if capability == "export" else "sheet"): sheet, "path": str(path)}
+    before = lab.store.events(), lab.store.history()
+    with pytest.raises(Refusal, match="Exports write files"):
+        lab.look(capability, request)
+    with pytest.raises(Refusal, match="Exports write files"):
+        lab.preview(capability, CAPABILITIES[capability][0].model_validate(request))
+    assert not path.exists() and not path.with_name(path.name + ".about.json").exists()
+    assert (lab.store.events(), lab.store.history()) == before
+    assert lab.look("view_sheet", dict(sheet=sheet))["rows"]
+    assert (lab.store.events(), lab.store.history()) == before
+    lab.call(capability, request)
+    assert path.is_file()
+    assert capability == "export" or path.with_name(path.name + ".about.json").is_file()
+    assert lab.store.events()[0]["action"] == capability
 
 
 @pytest.mark.parametrize("kind", ["csv", "xlsx", "parquet"])
