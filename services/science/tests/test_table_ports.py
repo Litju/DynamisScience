@@ -42,3 +42,14 @@ def test_a_result_table_feeds_a_later_method(tmp_path):
     with pytest.raises(Refusal, match="two rows"):
         lab.look("workflow", request | dict(steps=[first, second, third], links=[*links, dict(role="critic", requires=[2], note="")]))
     assert sd != mean
+
+
+@pytest.mark.parametrize("values", [[None,None], [1.,float("inf")], [float("nan"),0], [2**53,3]])
+def test_port_rejects_empty_or_inexact_values(values):
+    from types import SimpleNamespace as Record
+    from dynamis_science.lab.lab import table_port
+
+    port = Record(table=1, source=1, columns={"Value":Record(type="number")})
+    table = dict(title="Summary",head=["Value"],rows=[[x] for x in values])
+    with pytest.raises(Refusal,match="no observed|non-finite|precision"):
+        table_port(Record(sheet="s",input=port), Record(sheet="s"), {"tables":[table]}, lambda _:None)

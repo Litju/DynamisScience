@@ -616,14 +616,37 @@ const workflowMethods = new Set(Object.keys(TITLES));
 let editing = null;
 let planDraft = {question:'',steps:[],handoff:''}, planPreview = null;
 function emptyLink() { return {requires:[], role:'methodologist', note:''}; }
-const kindOf = values => { const known = values.filter(v => v !== null); return known.every(v => typeof v === 'number') ? known.every(Number.isInteger) ? 'integer' : 'number' : known.every(v => typeof v === 'boolean') ? 'boolean' : 'category'; };
-function takeTable(k) { const t = port.tables[k]; port.table = k; port.columns = Object.fromEntries(t.head.map((h, i) => { const unit = /\(([^()]*)\)$/.exec(h)?.[1]; return [h, {type: kindOf(t.rows.map(r => r[i])), role: null, unit: START.units.includes(unit) ? unit : null}]; })); }
+const kindOf = values => {
+  const known=values.filter(v=>v!==null);
+  if (!known.length) return null;
+  if (known.every(Number.isFinite))
+    return known.every(Number.isSafeInteger)?'integer':known.some(v=>Number.isInteger(v)&&!Number.isSafeInteger(v))?null:'number';
+  return known.every(v=>typeof v==='boolean')?'boolean':known.every(v=>typeof v==='string')?'category':null;
+};
+function takeTable(k) {
+  const t=port.tables[k];
+  port.table=k;
+  port.available=Object.fromEntries(t.head.map((h,i)=>{
+    const unit=/\(([^()]*)\)$/.exec(h)?.[1];
+    const type=t.head.indexOf(h)===t.head.lastIndexOf(h)?kindOf(t.rows.map(r=>r[i])):null;
+    return [h,{type,role:null,unit:START.units.includes(unit)?unit:null}];
+  }));
+  port.columns=Object.fromEntries(Object.entries(port.available).filter(([,v])=>v.type));
+}
+function toggleColumn(key,enabled) {
+  if (!Object.hasOwn(port.available,key) || !port.available[key].type) return;
+  if (enabled) port.columns={...port.columns,[key]:port.available[key]};
+  else delete port.columns[key];
+}
 const portPanel = () => `<div class="rule"><h2>Use a result table of step ${port.source}</h2>
   <label>Table<select data-port-table>${pick(port.tables.map((t, i) => [i, t.title]), port.table)}</select></label>
-  <details><summary>Roles and units of ${many(Object.keys(port.columns).length, 'column')}</summary>${Object.entries(port.columns).map(([c, x]) => `<fieldset><legend>${esc(c)}, ${esc(x.type)}</legend>
+  <details data-port-fields><summary>Columns, roles and units · ${Object.keys(port.columns).length} selected</summary>
+  ${Object.entries(port.available).map(([c,x])=>!x.type ? `<p>${esc(c)} · unavailable. Check duplicate names, missing or mixed values and numeric precision.</p>` :
+    `<fieldset><legend><label><input type="checkbox" data-port-use="${esc(c)}" ${Object.hasOwn(port.columns,c)?'checked':''}>${esc(c)} · ${esc(x.type)}</label></legend>
+    <fieldset ${Object.hasOwn(port.columns,c)?'':'disabled'}>
     <label>Role<select data-port-role="${esc(c)}">${pick(['subject', 'time', 'group', 'outcome'].map(v => [v, human(v)]), x.role, 'none')}</select></label>
-    ${numeric([c, x]) ? `<label>Unit<input list="units" autocomplete="off" data-port-unit="${esc(c)}" value="${esc(x.unit || '')}"></label>` : ''}</fieldset>`).join('')}</details>
-  <p class="fine">Select roles and units for this table. The chosen method reads its rows. All dependent steps must still run.</p>
+    ${numeric([c, x]) ? `<label>Unit<input list="units" autocomplete="off" data-port-unit="${esc(c)}" value="${esc(x.unit || '')}"></label>` : ''}</fieldset></fieldset>`).join('')}</details>
+  <p class="fine">Changing the selected columns resets the method fields. Select roles and units for this table. The chosen method reads its rows. All dependent steps must still run.</p>
   <button class="quiet" data-wf="unport">Cancel</button></div>`;
 const resultPorts = {
   decimate: 'filtered_signal', drift_alignment: 'aligned_signal',
@@ -631,6 +654,7 @@ const resultPorts = {
 };
 async function reviseTable(draft, from, run, preview) {
   if (JSON.stringify(draft)!==from.snapshot) throw Error('The workflow changed. Choose the table again.');
+  if (!Object.keys(from.columns).length) throw Error('Select at least one table column.');
   const source=from.source, index=from.replace;
   const step={sheet:draft.steps[source-1].sheet,input:{source,table:from.numbers[from.table],columns:structuredClone(from.columns)},run};
   let next=structuredClone(draft);
@@ -779,6 +803,15 @@ hear('input', e=>{
   const p = e.target.dataset;
   if (p.portMethod !== undefined) { method=e.target.value; given={}; answer=null; return draw(); }
   if (p.portTable !== undefined) { takeTable(+e.target.value); given = {}; return draw(); }
+  if (p.portUse !== undefined) {
+    toggleColumn(p.portUse,e.target.checked); given={}; draw();
+    const fields=document.querySelector('[data-port-fields]');
+    if (fields) {
+      fields.open=true;
+      [...fields.querySelectorAll('[data-port-use]')].find(n=>n.dataset.portUse===p.portUse)?.focus();
+    }
+    return;
+  }
   if (p.portRole !== undefined) { port.columns[p.portRole].role = e.target.value || null; return; }
   if (p.portUnit !== undefined) { port.columns[p.portUnit].unit = e.target.value.trim() || null; return; }
   if (e.target.closest('#method')) {
@@ -854,6 +887,11 @@ hear('click', e=>{
       takeTable(selected); given={}; answer=null;
       if (replace!==undefined) {
         port.columns=structuredClone(original.input.columns);
+        for (const [key,spec] of Object.entries(port.columns)) {
+          if (!Object.hasOwn(port.available,key) || !port.available[key].type)
+            throw Error('An original input is no longer a usable column. Reconnect the source table.');
+          port.available[key]=spec;
+        }
         method=original.run.method; given={...original.run}; delete given.method;
       }
       mapping=false;
