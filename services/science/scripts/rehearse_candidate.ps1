@@ -159,3 +159,8 @@ if ((Test-Path -LiteralPath $exe) -or !(Test-Path -LiteralPath "$legacy/research
     prior_installer_sha256=(Get-FileHash -LiteralPath $old[0].installer).Hash; source=$env:GITHUB_SHA;
     steps=$steps; logical_hashes=$logical; records=$test.verification.record_counts} |
     ConvertTo-Json -Depth 10 | Set-Content -LiteralPath "$root/upgrade.json" -Encoding utf8
+
+if ($env:GITHUB_REF -eq "refs/heads/v2/qualification") {
+    & $python -B "$PSScriptRoot/seal_candidate.py" $root $env:GITHUB_SHA
+    if ($LASTEXITCODE) { throw "Private candidate retention failed" }
+}
