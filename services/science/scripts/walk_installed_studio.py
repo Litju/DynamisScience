@@ -32,6 +32,32 @@ def reopen_registry(page, registry):
     return reopened
 
 
+def reopen_studies(page, evidence):
+    experiment, cycling = evidence["experiment"], evidence["cycling"]
+    studies = {**{key: experiment[key] for key in ("registration", "result")},
+               **{key: cycling[key] for key in ("model", "search", "comparison")}}
+    for name, digest in studies.items():
+        print("Opening installed study", name, flush=True)
+        page.locator('#rail [data-go="records"]').click()
+        page.locator("[data-evidence-search]").fill(digest)
+        page.locator(f'#evidence-index [data-record="{digest}"]').click()
+        page.locator(f'[data-open-record="{digest}"]').click()
+        page.locator(f'#panel [data-export][data-digest="{digest}"]').first.wait_for(state="attached")
+        if name in {"registration", "result"}:
+            page.locator("[data-fork-design]").wait_for()
+            if name == "result":
+                page.locator('[data-trial="'+experiment["registration"]+'"]').first.wait_for(state="attached")
+        else:
+            page.get_by_text("Validation · "+cycling["model"][:12], exact=True).wait_for(state="attached")
+            if name != "model":
+                page.get_by_text("Scenario assumptions · "+cycling["model"][:12], exact=True).wait_for(state="attached")
+        if page.locator("#numbers").get_attribute("aria-pressed") != "true":
+            page.locator("#numbers").click()
+        page.locator("#sheet [data-result-table]").first.wait_for()
+        page.keyboard.press("Escape")
+    return list(studies)
+
+
 def walk(folder, evidence):
     address = (folder / "studio-ready.txt").read_text("ascii")
     assert address.startswith("http://127.0.0.1:") and address.endswith("#pulse")
@@ -80,10 +106,27 @@ def walk(folder, evidence):
                 assert "Statistics could not start" not in page.locator("#say").inner_text()
             page.locator('[data-evidence-search]').wait_for()
             reopened = reopen_registry(page, evidence["registry"])
+            linked = reopen_studies(page, evidence)
+            from installed_twins import twin_checks
+
+            evidence["individual"] = twin_checks(folder, address)
+            for tool, digest in evidence["individual"]["results"].items():
+                page.locator('#rail [data-go="records"]').click()
+                field = page.locator("[data-evidence-search]")
+                field.fill(digest)
+                page.locator(f'#evidence-index [data-record="{digest}"]').click()
+                page.locator(f'[data-saved-twin="{digest}"]').click()
+                page.get_by_text("Conditional simulations only. No causal effect or training prescription follows.",
+                                 exact=True).wait_for()
+                page.get_by_text("Engine inputs and full output", exact=True).click()
+                page.locator("details[open] pre").filter(has_text=digest).first.wait_for()
+                print("Reopened installed", tool, flush=True)
+                page.locator('#rail [data-go="canvas"]').click()
+                page.locator("[data-evidence-search]").wait_for(state="detached")
             assert not errors, errors
             return dict(browser=browser.version, viewport=page.viewport_size, reduced_motion=True,
                         webgl=False, sample_rows=4, saved_window=True, method_search=True, keyboard_routes=6,
-                        reopened=reopened)
+                        reopened=reopened, linked=linked)
         except Exception:
             print("Studio page errors", errors)
             print("Studio screen", page.locator("body").inner_text()[:1800])

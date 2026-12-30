@@ -143,7 +143,18 @@ function scientificPanels(r) {
   const data=r?.panels;
   if (!data || data.schema!=='scientific-panels/1' || data.method!==r.method || r.withdrawn?.length || r.estimates_withheld ||
       !Array.isArray(data.plots)) return '';
-  return data.plots.map(scientificPlot).join('');
+  const plots=data.plots.map(scientificPlot).join('');
+  return plots && ['aipw','standardize','sequential'].includes(r.method) ? plots+sensitivityBounds(r) : plots;
+}
+function sensitivityBounds(r) {
+  const d=r.diagnostics, b=d?.sensitivity;
+  if (d?.schema!=='validation-summary/1' || d.method!==r.method || !b ||
+      !Number.isFinite(b.lower) || !Number.isFinite(b.upper) || b.lower>b.upper ||
+      r.estimates_withheld || r.withdrawn?.length) return '';
+  return card({name:'Sensitivity range', value:show(b.lower)+' to '+show(b.upper),
+    unit:esc(r.panels.plots[0].unit||''),
+    note:Object.entries(b.assumptions).map(([name,value])=>esc(name)+' '+show(value)).join(' · '),
+    foot:'Depends on the stated bounds. Unmeasured bias can invalidate the contrast.'});
 }
 function scientificPlot(p) {
   if (!p || !['forest','series'].includes(p.kind) || !Array.isArray(p.points) || !p.points.length) return '';
