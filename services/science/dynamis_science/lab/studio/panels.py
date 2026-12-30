@@ -112,6 +112,9 @@ def panels(lab, body: dict) -> list[Panel]:
             axis = "Total load " + unit(run["load"])
             emit("Average gain at each load", tables[2]["rows"], units, axis=axis, estimate=2)
             emit(tail + " at each load", tables[2]["rows"], units, axis=axis, estimate=3)
+        elif method == "change_point" and version == "gaussian-partitions/1":
+            emit("Boundary probability", tables[1]["rows"], "probability", axis=run["time"]+" "+unit(run["time"]))
+            emit("Posterior change count", first, "probability", axis="Changes")
         elif method == "change_point" and version == "sup-ar1-one-change/1" and len(tables) == 4:
             emit("Fitted level at the selected change", tables[3]["rows"], unit(run["outcome"]),
                  axis=run["time"] + " " + unit(run["time"]), estimate=2, observation=1)

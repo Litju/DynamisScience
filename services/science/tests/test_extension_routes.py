@@ -159,7 +159,7 @@ def check_interfaces(tmp_path, method, fields, rows, options):
                   "device_drift", "learned_twin", "multifidelity", "input_shares", "information_value",
                   "timetable", "response_spread", "negative_control", "weighted", "imputed", "hidden_cause",
                   "work_balance", "heart_variability", "load_velocity"} or (
-            method == "change_point" and len(manual["tables"]) == 4):
+            method == "change_point" and (len(manual["tables"]) == 4 or options.get("bayesian_partitions"))):
         charts = preview["panels"]
         assert charts["plots"] and charts["method"] == method
         assert charts == saved["panels"] == research.result(lab, saved["digest"])["panels"]

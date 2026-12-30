@@ -33,11 +33,19 @@ class Imputed(Request):
 
 
 class ChangePoint(Request):
-    """Look for one change of level in one series when nobody knows the moment. Tests first whether there is a change at all."""
+    """Test one unknown level change, or opt into exact Bayesian partitions with 2–4 possible changes. Set the Gaussian level prior and independently known IID noise SD in outcome units. Bayesian forecasts hold the last level fixed. Draws, seed and trend apply to the single-change test only."""
     method: Literal["change_point"] = "change_point"
     outcome: Ref
     time: Ref
     steady_trend: bool = False
+    bayesian_partitions: bool = Field(default=False, strict=True)
+    maximum_changes: int = Field(default=2, ge=2, le=4)
+    minimum_segment: int = Field(default=8, ge=5, le=100)
+    held_out_tail: int = Field(default=5, ge=1, le=50)
+    level_prior_mean: float | None = None
+    level_prior_sd: float | None = Field(default=None, gt=0)
+    known_noise_sd: float | None = Field(default=None, gt=0)
+    iid_noise_reviewed: bool = Field(default=False, strict=True)
     draws: int = Field(default=1999, ge=999, le=9999)
     seed: int = Field(default=1, ge=0, le=2147483647)
 
@@ -219,6 +227,68 @@ def _gain(Y, base, step, steps):
     return best.max(0) - null, np.exp(logs - m).sum(0)
 
 
+def _partitions(t, y, r, tick):
+    from math import comb, log
+    from scipy.special import logsumexp
+    from .analyse import _done
+
+    mu, sigma = r.level_prior_mean, r.known_noise_sd
+    if r.steady_trend or not r.iid_noise_reviewed or None in (mu, sigma, r.level_prior_sd):
+        raise Refusal("Specify level priors and reviewed independent Gaussian noise without a trend.")
+    n, m, k = len(y)-r.held_out_tail, r.minimum_segment, r.maximum_changes
+    if n < m*(k+1):
+        raise Refusal("Too few training observations for the requested number and length of segments.")
+    if not np.isfinite(np.diff(t)).all() or not np.allclose(np.diff(t), t[1]-t[0], rtol=1e-8, atol=0):
+        raise Refusal("Use a complete equally spaced series for Bayesian partitions.")
+    z = (y-mu)/sigma
+    scale = r.level_prior_sd/sigma
+    if not 1e-5 <= scale <= 1e5 or not np.isfinite(z).all() or np.max(abs(z)) > 1e4:
+        raise Refusal("Check prior and noise scales against the measurements.")
+    # Marginal log density of every [i,j), relative to a common zero-mean likelihood.
+    length = np.arange(n+1)[None,:] - np.arange(n+1)[:,None]
+    sums = np.r_[0., np.cumsum(z[:n])]
+    total = sums[None,:] - sums[:,None]
+    size = length.clip(min=0)
+    variance = 1/(size+scale**-2)
+    segment = .5*(total**2*variance-np.log1p(size*scale**2))
+    segment[length<m] = -np.inf
+    prefix = np.full((k+2,n+1), -np.inf)
+    suffix = prefix.copy()
+    prefix[0,0] = suffix[0,n] = 0
+    for j in range(1,k+2):
+        prefix[j] = logsumexp(prefix[j-1,:,None]+segment, axis=0)
+        suffix[j] = logsumexp(segment+suffix[j-1,None,:], axis=1)
+        tick(.6*j/(k+1))
+    prior = np.array([-log(comb(n-(j+1)*m+j, j)) for j in range(k+1)])
+    logmass = prefix[1:,n]+prior
+    norm = logsumexp(logmass)
+    counts = np.exp(logmass-norm)
+    boundary = np.zeros(n+1)
+    for changes in range(1,k+1):
+        for left in range(1,changes+1):
+            boundary += np.exp(prefix[left]+suffix[changes+1-left]+prior[changes]-norm)
+    if not np.isclose(counts.sum(), 1) or not np.isclose(boundary.sum(), counts @ np.arange(k+1)):
+        raise Refusal("Unresolved posterior partition probabilities.")
+    # Marginalize over the start of the last segment, without fitting to future values.
+    weights = logsumexp(prefix[:k+1]+prior[:,None],axis=0)+segment[:,n]-norm
+    mean = total[:,n]*variance[:,n]
+    sd = np.sqrt(1+variance[:,n])
+    future = []
+    for j in range(n,len(y)):
+        scores = stats.norm.logpdf(z[j],mean,sd)-log(sigma)
+        future.append([float(t[j]), float(logsumexp(weights+scores)), float(scores[0]), float(y[j])])
+    tick(1.)
+    return _done("Posterior change counts and locations, averaged over all eligible partitions.",
+                 [_table("Change count", ["Changes", "Probability"], [[i,float(p)] for i,p in enumerate(counts)]),
+                  _table("Boundary before observation", ["Time", "Probability"],
+                         [[float(t[i]),float(boundary[i])] for i in range(1,n)]),
+                  _table("Held-out log predictive density", ["Time", "Partition average", "No changes", "Observed"], future)],
+                 0, ["Equal prior weight per count, uniform eligible locations within count.",
+                     "Marginal boundaries are dependent. Independent Gaussian noise and fixed prior scales are assumed.",
+                     "Each future score assumes continuation of the final level without updating. No causal interpretation."],
+                 model_version="gaussian-partitions/1")
+
+
 def change_point(s, r, tick=lambda f: None):
     from .analyse import _done
 
@@ -237,6 +307,12 @@ def change_point(s, r, tick=lambda f: None):
     n = len(t)
     if not 30 <= n <= 500:
         raise Refusal(f"Give 30 to 500 values; there are {n}.")
+    if r.bayesian_partitions:
+        if lost or not s.columns[r.outcome].get("unit") or not s.columns[r.time].get("unit"):
+            raise Refusal("Use complete measurements with outcome and clock units.")
+        return _partitions(t, y, r, tick)
+    if r.iid_noise_reviewed or any(v is not None for v in (r.level_prior_mean,r.level_prior_sd,r.known_noise_sd)):
+        raise Refusal("Enable Bayesian partitions to use priors and known noise.")
     steps = (t - t[0]) / np.diff(t).min()
     if np.abs(steps - np.round(steps)).max() > 1e-6:
         raise Refusal("Times must lie on one regular grid. Gaps are fine.")
