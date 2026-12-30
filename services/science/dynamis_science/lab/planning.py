@@ -40,6 +40,10 @@ class Timetable(Request):
     load_limit: Annotated[float, Field(gt=0)] | None = None        # per person, over all days
     load_limit_7_days: Annotated[float, Field(gt=0)] | None = None
     gains_come_from_a_supported_model: bool = False
+    confirmation_flag: Ref | None = None
+    scenario_gain_floor: float | None = None
+    maximum_shortfall_probability: float | None = Field(default=None, gt=0, lt=1)
+    independent_worlds_reviewed: bool = Field(default=False, strict=True)
 
 
 class Multifidelity(Request):
@@ -175,6 +179,11 @@ def kept(x, keep):
     return all(low - 1e-6 <= row @ x <= high + 1e-6 for part in keep.values() for row, low, high in part)
 
 
+def risk_upper(failures, count):
+    """Exact upper 95% one-sided binomial confidence bound."""
+    return 1. if failures == count else float(stats.beta.ppf(.95,failures+1,count-failures))
+
+
 def timetable(s, r, tick=lambda f: None):
     from .analyse import _done
 
@@ -186,6 +195,16 @@ def timetable(s, r, tick=lambda f: None):
         raise Refusal("Say which number column holds the day first, and use each column once.")
     if r.fewest_per_person > r.most_per_person or len(set(r.apart)) == 1:
         raise Refusal("The fewest sessions cannot be more than the most, and two different sessions are needed to keep apart.")
+    confirm = None
+    flag = r.confirmation_flag
+    if any(v is not None for v in (flag,r.scenario_gain_floor,r.maximum_shortfall_probability)) or r.independent_worlds_reviewed:
+        if (not r.independent_worlds_reviewed or flag in names or s.columns.get(flag,{}).get("type")!="integer"
+                or r.scenario_gain_floor is None or r.maximum_shortfall_probability is None):
+            raise Refusal("Use an integer whole-scenario flag, total gain floor, probability limit and reviewed iid worlds together.")
+        partition = s.frame.select(pl.col(r.scenario).cast(pl.String),flag).unique()
+        if set(partition[flag].to_list())!={0,1} or len(partition)!=partition[r.scenario].n_unique():
+            raise Refusal("Assign every whole scenario once to selection (0) or independent confirmation (1).")
+        confirm = dict(partition.iter_rows())
     used = s.frame.select(names)
     if used.null_count().sum_horizontal()[0]:
         raise Refusal("Every option needs a person, day, session, scenario, gain and load.")
@@ -204,6 +223,8 @@ def timetable(s, r, tick=lambda f: None):
     if missing := sorted({*r.hard_sessions, *r.apart, *r.everyone_needs} - known):
         raise Refusal(f"No option is called {missing[0]!r}.")
     key = [who, s.time, r.session]
+    if set(used[r.scenario].unique()) & set([*key,r.load]):
+        raise Refusal("Scenario labels cannot duplicate the person, day, session or load column names.")
     wide = used.pivot(r.scenario, index=[*key, r.load], values=r.gain, aggregate_function="len" if used.select(*key, r.scenario).is_duplicated().any() else None).sort(key)
     worlds = sorted(used[r.scenario].unique())
     if used.select(*key, r.scenario).is_duplicated().any() or wide.select(key).is_duplicated().any() or wide.null_count().sum_horizontal()[0]:
@@ -217,12 +238,20 @@ def timetable(s, r, tick=lambda f: None):
     order = np.random.Generator(np.random.PCG64(0)).permutation(len(worlds))
     choose, judge = G[order[::2]], G[order[1::2]]
     keep, n = rules(options, r)
+    if confirm is not None:
+        mask = np.array([bool(confirm[w]) for w in worlds])
+        choose, judge = G[~mask],G[mask]
+        if min(len(choose),len(judge)) < 10 or min(len(choose),len(judge))*r.bad_share < 1:
+            raise Refusal("Each partition needs ten or more scenarios and at least one full tail observation.")
+        keep["selection gain floor"] = [(world,r.scenario_gain_floor,np.inf) for world in choose]
     best = solve(choose, keep, r)
     if best is None:
         guilty = [name for name in keep if solve(choose, {k: v for k, v in keep.items() if k != name}, r, seconds=5.) is not None]
         raise Refusal("No plan keeps every rule. " + (f"Dropping any one of these would allow one: {', '.join(guilty)}." if guilty else "At least two rules must be relaxed together."))
     tick(.3)
     x, proven = best
+    if confirm is not None and (choose @ x < r.scenario_gain_floor).any():
+        raise Refusal("The selected schedule fails the strict gain floor at working precision.")
     load = np.array([o[3] for o in options])
 
     def value(x, worlds):
@@ -263,6 +292,9 @@ def timetable(s, r, tick=lambda f: None):
     gap = judge @ x - judge @ simple if len(plans) > 1 and plans[1][0] == "Best average first" else None
     cautions = ["The plan is only as good as the predicted gains. It is a suggestion to discuss, not a prescription.",
                 "Gains of sessions are added up. If one session changes the gain of another, give that as separate options."]
+    if confirm is not None:
+        cautions[0] = ("The risk check covers one frozen choice under the assumed independent scenario distribution. "
+                       "Reusing confirmation for selection invalidates it. Alternatives and load curves are exploratory.")
     if not proven:
         cautions.insert(0, "The search stopped before it could prove that this plan is the best one. It keeps every rule.")
     if fresh[0] < seen[0] - 2 * np.std(judge @ x, ddof=1) / np.sqrt(len(judge)):
@@ -271,13 +303,41 @@ def timetable(s, r, tick=lambda f: None):
         cautions.append("On fresh scenarios the chosen plan is not clearly better on average than simply taking the best average gains.")
     picked = [[*o, float(judge[:, i].mean()), tail(judge[:, i], r.bad_share)] for i, o in enumerate(options) if x[i]]
     worst = f"worst {100 * r.bad_share:.0f}%"
-    return _done(f"{int(x.sum())} sessions keep every rule. On fresh scenarios they give {fresh[0]:.4g} {unit} on average and {fresh[1]:.4g} {unit} in the {worst}.",
+    result = _done(f"{int(x.sum())} sessions keep every rule. On fresh scenarios they give {fresh[0]:.4g} {unit} on average and {fresh[1]:.4g} {unit} in the {worst}.",
                  [_table("Plan", ["Person", "Day", "Session", "Load", f"Average gain ({unit})", f"Gain in its {worst}"], picked),
                   _table("Plans compared", ["Plan", "Sessions", "Load", "Average, choosing", f"{worst.capitalize()}, choosing", "Average, fresh", f"{worst.capitalize()}, fresh"], rows),
                   _table("Load against gain, on fresh scenarios", ["Load", "Sessions", "Average", worst.capitalize()], front),
                   _table("Worth of knowing the scenario first", ["Average", "Low 95%", "High 95%"], [[float(each.mean()), *_span(each)]])],
                  0, cautions, [dict(name="Goal reached while choosing, and on fresh scenarios", rows=[[aim(seen), aim(fresh)]])],
                  proven_optimal=proven, options=n, scenarios=len(worlds), model_version="milp-cvar/1")
+    if confirm is not None:
+        fresh_totals = judge @ x
+        failures = int((fresh_totals < r.scenario_gain_floor).sum())
+        upper = risk_upper(failures,len(judge))
+        passed = upper <= r.maximum_shortfall_probability
+        result.update(model_version="milp-cvar/2",risk_check_passed=passed)
+        result["reading"] = (("Confirmation meets the prespecified risk limit. " if passed else
+                             "Risk limit not established. Do not use this schedule as a recommendation. ")
+                             + f"{failures} of {len(judge)} independent scenarios fell below the gain floor. "
+                             + f"One-sided 95% upper probability bound {upper:.3g}.")
+        if not x.any():
+            result["reading"] = "No sessions selected. The risk check is for doing nothing. " + result["reading"]
+        comparisons = []
+        for label, plan in plans:
+            values = judge @ plan
+            delta = fresh_totals-values
+            comparisons.append([label,float(values.mean()),float(values.std(ddof=1)/np.sqrt(len(values))),
+                                *_span(values),float(delta.mean()),float(delta.std(ddof=1)/np.sqrt(len(delta))),*_span(delta)])
+        result["tables"] += [
+            _table("Independent confirmation",["Gain floor","Below","Scenarios","Upper probability 95%","Limit"],
+                   [[r.scenario_gain_floor,failures,len(judge),upper,r.maximum_shortfall_probability]]),
+            _table(f"Confirmation sampling uncertainty ({unit})",
+                   ["Plan","Mean","MCSE","Low 95%","High 95%","Chosen minus plan","Paired MCSE","Low paired","High paired"],comparisons),
+            _table("Scenario assignments",["Scenario","Partition","Chosen gain","Below floor"],
+                   [[w,"Confirmation" if confirm[w] else "Selection",float(v),bool(v<r.scenario_gain_floor)]
+                    for w,v in zip(worlds,G @ x)])]
+        cautions.append("Mean and paired ranges use approximate t intervals. Tail averages are empirical, without a coverage guarantee.")
+    return result
 
 
 def _table(title, head, rows):
