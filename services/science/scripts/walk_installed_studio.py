@@ -217,6 +217,8 @@ def walk(folder, evidence, output):
                 button.focus()
                 page.keyboard.press("Enter")
                 page.locator(f'#rail [data-go="{key}"][aria-current="true"]').wait_for(state="attached")
+                page.locator("#stop-review").wait_for(state="hidden")
+                assert button.evaluate("(element) => element === document.activeElement"), key
                 assert "Statistics could not start" not in page.locator("#say").inner_text()
             page.locator('[data-evidence-search]').wait_for()
             reopened = reopen_registry(page, evidence["registry"])

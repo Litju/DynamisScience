@@ -158,7 +158,7 @@ test('Experimental contrasts keep their own limits, factorial cells and conduct 
 });
 
 test('The rail exposes research without a squad and preserves saved squad destinations',()=>{
-  const kit=read('kit.js'), bar={querySelector:()=>null};
+  const kit=read('kit.js'), bar={querySelector:()=>null,querySelectorAll:()=>[]};
   const rail=vm.runInNewContext(kit.slice(kit.indexOf('const PLACES'),kit.indexOf("bar.addEventListener('keydown'"))+'\nrail',
     {document:{getElementById:()=>bar}});
   rail('sheet',false,true);
@@ -377,4 +377,25 @@ test('Edit a table consumer in place, keeping handoffs and rejecting stale or in
   await assert.rejects(apply(added,edit,run,async()=>{throw Error('Missing column');}),/Missing column/);
   assert.equal(JSON.stringify(added),edit.snapshot);
   await assert.rejects(apply(updated,edit,run,async()=>{}),/workflow changed/);
+});
+
+test('Late model renders keep the focused Experiments button attached',()=>{
+  const kit=read('kit.js');
+  let items=[], builds=0;
+  const bar={querySelector:()=>null,querySelectorAll:()=>items,set innerHTML(html){
+    builds++;
+    items=Array.from(html.matchAll(/data-go="([^"]+)" aria-current="([^"]+)">([^<]+)</g),
+      m=>({dataset:{go:m[1]},textContent:m[3],current:m[2],setAttribute(k,v){this.current=v;}}));
+  }};
+  const rail=vm.runInNewContext(kit.slice(kit.indexOf('const PLACES'),kit.indexOf("bar.addEventListener('keydown'"))+'\nrail',
+    {document:{getElementById:()=>bar}});
+  rail('models',false,true);
+  const focused=items.find(x=>x.dataset.go==='trials');
+  rail('models',false,true);
+  rail('trials',false,true);
+  assert.equal(builds,1);
+  assert.equal(items.find(x=>x.current==='true'),focused);
+  rail('plan',true,true);
+  assert.equal(builds,2);
+  assert.equal(items.find(x=>x.current==='true').dataset.go,'plan');
 });

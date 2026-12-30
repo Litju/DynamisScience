@@ -29,7 +29,17 @@ let was = 0; const bar = document.getElementById('rail');
 function marker() { const b = bar.querySelector('[aria-current=true]'), i = bar.firstChild; if (!b) return; const to = `translateX(${b.offsetLeft}px)`; i.style.width = b.offsetWidth + 'px'; i.style.transform = was === 0 ? to : `translateX(${was}px)`; if (was !== b.offsetLeft) requestAnimationFrame(() => { i.style.transform = to; }); was = b.offsetLeft; b.scrollIntoView({inline: 'center', block: 'nearest'}); }
 const rail = (at, squad, engine) => { const places = engine ? PLACES.map(([k,t])=>[squad?k:({plan:'localPlan',sim:'localSim'})[k]||k,t]) : [['home','Questions'],['twin','Digital twins'],['plan','Scenario Lab'],['sim','Simulation Lab'],['link','Connect']];
   at = ({localPlan:squad?'plan':at,localSim:squad?'sim':at,match:'plan',season:'sim',twin:engine ? 'models' : 'twin'})[at] || at;
-  bar.innerHTML = '<i></i>' + places.filter(([k]) => k === 'home' || (ENGINE.includes(k) ? engine : squad)).map(([k, t]) => `<button data-go="${k}" aria-current="${k === at}">${t}</button>`).join(''); marker(); };
+  const visible = places.filter(([k]) => k === 'home' || (ENGINE.includes(k) ? engine : squad));
+  const items = [...bar.querySelectorAll('button')];
+  // A late model or ledger response must not detach the next focused destination.
+  if (items.length === visible.length && items.every((button,i) =>
+      button.dataset.go === visible[i][0] && button.textContent === visible[i][1])) {
+    for (const button of items) button.setAttribute('aria-current', String(button.dataset.go === at));
+  } else {
+    bar.innerHTML = '<i></i>' + visible.map(([k,t]) => '<button data-go="'+k+'" aria-current="'+(k === at)+'">'+t+'</button>').join('');
+  }
+  marker();
+};
 bar.addEventListener('keydown', event => { if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return; const items = [...bar.querySelectorAll('button')], step = event.key === 'ArrowRight' ? 1 : -1; event.preventDefault(); items[event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (items.indexOf(document.activeElement) + step + items.length) % items.length]?.focus(); });
 /** Stand far enough back for `span` world units to fit between the words and the controls. `read`: a long lens from straight ahead, so rules stay parallel and values can be read off. */
 const view = (eye, at, {span = 12, high = 7, read = false, home = false, upper = false, ...more} = {}) => { if (narrow()) { span *= 1.22; upper = false; } const fov = read ? .13 : .42, half = Math.tan(fov / 2), [a, b] = sides(home), way = eye.map((v, i) => v - at[i]), len = Math.hypot(...way), D = Math.max(span / ((b - a) * 2 * half * innerWidth / innerHeight), high / ((narrow() ? .5 : upper ? Math.min(.36, .55 - 175 / innerHeight) : .68) * 2 * half)); return {eye: at.map((v, i) => v + way[i] / len * D), at, fov, shift: [a + b - 1, narrow() ? .44 : upper ? .4 : -.05], focus: D, blur: read ? .1 : .4, ...more}; };
