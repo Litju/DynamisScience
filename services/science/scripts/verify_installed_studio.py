@@ -177,6 +177,7 @@ def table_workflow():
 def qualify_variants():
     from installed_cases import source
     from scripts.qualify_gaps import COLUMNS
+    from test_split_reference import sample as split_sample, FIELDS as split_fields, OPTIONS as split_options
     from test_adjustment_graph import sample as contrasts, FIELDS as cf, OPTIONS as co, GRAPH
     from test_mi_delta import sample, OPTIONS as delta
     from test_positive_filter import sample as sensors, OPTIONS as positive
@@ -205,6 +206,7 @@ def qualify_variants():
     curves = traces(np.random.default_rng(378100), [("A",1.)]*12+[("B",1.5)]*12)
     variants = {}
     for method, frame, columns, options in (
+            ("multifidelity", split_sample(), split_fields, split_options),
             ("registered_curves", curves, {k:sensor_fields[k] for k in curves.columns},
              dict(outcome="y", landmarks=["p1","p2"], by="g", maximum_gap=.02, draws=1000, landmark_error_bound=.01)),
             ("standardize", contrasts(), cf, dict(co, adjustment_graph=GRAPH)),

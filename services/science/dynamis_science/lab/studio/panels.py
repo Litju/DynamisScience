@@ -79,7 +79,15 @@ def panels(lab, body: dict) -> list[Panel]:
 
     try:
         first = tables[0]["rows"]
-        if method in FORESTS:
+        if method == "multifidelity" and version == "split-fidelity/1":
+            units = unit(run["accurate"])
+            axis = run["inputs"][0]
+            emit("Held-out fine and calibrated coarse runs", first, units,
+                 axis=axis + " " + unit(axis), estimate=2, observation=1)
+            emit("Fine minus calibrated coarse", first, units, axis=axis + " " + unit(axis), estimate=3)
+            if body.get("reference_check_passed") is True:
+                emit("Fine-model mean", tables[5]["rows"], units, "Monte Carlo", bounds=4)
+        elif method in FORESTS:
             revision, title, key, interval = FORESTS[method]
             if version != revision:
                 return []
