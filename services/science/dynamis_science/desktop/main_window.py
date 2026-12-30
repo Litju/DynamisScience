@@ -593,7 +593,7 @@ class MainWindow(QMainWindow):
             self,
             "Choose a verified database backup",
             str(self.service.root / "backups"),
-            "SQLite backups (*.sqlite3 *.db)",
+            "Workspace backups (*.dsbackup *.sqlite3 *.db)",
         )
         if not target:
             return

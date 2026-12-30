@@ -16,3 +16,5 @@ data/real/
 !data/parquet/.gitkeep
 !data/artifacts/.gitkeep
 *.tsbuildinfo
+# Setuptools metadata produced by the locked local dependency build
+/packages/dynamis-stats/src/dynamis_stats.egg-info/

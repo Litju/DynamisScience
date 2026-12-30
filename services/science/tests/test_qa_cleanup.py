@@ -24,6 +24,38 @@ def _load_qa_run_module():
     return module
 
 
+def test_package_source_receipt_binds_untracked_contents_and_rejects_legacy(monkeypatch, tmp_path, capsys):
+    import json
+
+    qa_run = _load_qa_run_module()
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repository, check=True)
+    (repository / "tracked.py").write_text("value = 1\n", encoding="utf-8")
+    subprocess.run(["git", "add", "tracked.py"], cwd=repository, check=True)
+    subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                    "commit", "-qm", "fixture"], cwd=repository, check=True)
+    monkeypatch.setattr(qa_run, "REPOSITORY_ROOT", repository)
+    untracked = repository / "untracked é.py"
+    untracked.write_text("value = 2\n", encoding="utf-8")
+    receipt = qa_run._source_receipt(qa_run._source_state())
+    package = tmp_path / "package.json"
+    package.write_text(json.dumps({"source_commit": receipt["state"]["head"], "source_state_receipt": receipt}), encoding="utf-8")
+    assert qa_run.source_state_command(SimpleNamespace(receipt=package)) == 0
+    capsys.readouterr()
+
+    untracked.write_text("value = 3\n", encoding="utf-8")
+    with pytest.raises(qa_run.QaRunError, match="differs"):
+        qa_run.source_state_command(SimpleNamespace(receipt=package))
+    package.write_text(json.dumps({"source_commit": receipt["state"]["head"]}), encoding="utf-8")
+    with pytest.raises(qa_run.QaRunError, match="historical"):
+        qa_run.source_state_command(SimpleNamespace(receipt=package))
+    receipt["state"]["head"] = "0" * 40
+    package.write_text(json.dumps({"source_commit": receipt["state"]["head"], "source_state_receipt": receipt}), encoding="utf-8")
+    with pytest.raises(qa_run.QaRunError, match="fingerprint"):
+        qa_run.source_state_command(SimpleNamespace(receipt=package))
+
+
 def _allocate(tmp_path: Path) -> tuple[Path, dict[str, object]]:
     repository = tmp_path / "repo"
     dataset = tmp_path / "dataset"

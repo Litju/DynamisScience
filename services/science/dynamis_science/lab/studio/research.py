@@ -89,5 +89,9 @@ def export(lab, body: dict) -> dict:
         raise Refusal("Choose CSV, Excel, Parquet or a complete record.")
     path = folder / f"{digest[:12]}{kind}"
     if path.exists():
+        lab._lineage([digest], {o["digest"]: o["kind"] for o in lab.store.history()}, exporting=True)
+        request = {"digest" if kind == ".zip" else "sheet": digest, "path": str(path)}
+        if lab.store.export_receipt(request) != lab.export_receipt(path):
+            raise Refusal("Damaged or obsolete export. Move it aside before exporting again.")
         return dict(path=str(path), already=True)
     return lab.call(*(("export", dict(digest=digest, path=str(path))) if kind == ".zip" else ("export_sheet", dict(sheet=digest, path=str(path)))), actor="studio")

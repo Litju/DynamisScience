@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import platform
+import tempfile
 import zipfile
 from dataclasses import asdict
 from datetime import date
@@ -30,7 +31,7 @@ from .comeback import Comeback
 from .monitor import AfterMatch, Loads, Programme, RealChange
 from .response import LOAD_FREE, Limit, Priors, Refusal
 from .squad import Forecast, Rank, Request, SessionValue, SquadSimulate, SquadSweep
-from .store import Workspace, canonical, rounded
+from .store import IntegrityError, Workspace, _files, canonical, references, rounded
 
 RANGE_MARGIN = 0.15   # tolerated departure from the athlete's observed 7- and 28-day dose range
 MAX_HORIZON = 84
@@ -52,6 +53,7 @@ class ImportData(Request):
     injury_columns: dict[str, str] | None = None
     origin: Literal["SYNTHETIC", "EMPIRICAL", "UNSTATED"] = "UNSTATED"
     rights: Annotated[str, Field(max_length=500)] = ""
+    allow_export: bool = Field(default=False, strict=True)
     exposure_columns: dict[str, str] | None = None
     test_columns: dict[str, str] | None = None
 
@@ -241,12 +243,16 @@ class Lab:
         except Cancelled:
             self.store.log(actor, capability, "cancelled", dict(request=asked))
             raise
-        self.store.log(actor, capability, "done", dict(request=asked, result=result.get("digest")))
+        detail = dict(request=asked, result=result.get("digest"))
+        if capability in ("export", "export_sheet"):
+            detail["receipt"] = self.export_receipt(Path(asked["path"]))
+        self.store.log(actor, capability, "done", detail)
         return result
 
     # data -------------------------------------------------------------------------------------
 
     def _import_data(self, r: ImportData, tick) -> dict:
+        rights = _source_rights(r.origin, r.rights)
         tables, sources, aside = {}, {}, {}
         for role, path, columns in (("exposures", r.exposures, r.exposure_columns), ("tests", r.tests, r.test_columns)):
             frame, raw = data.read(path)
@@ -273,21 +279,26 @@ class Lab:
             table.write_parquet(buffer)
             tables["injuries"], aside["injuries"] = self.store.put_blob(buffer.getvalue()), problems[:1000]
             sources["injuries"] = dict(file=Path(r.injuries).name, sha256=self.store.put_blob(raw), columns=mapping, rows=len(frame), used=len(table), set_aside=len(problems))
-        body = dict(name=r.name, origin=r.origin, rights=r.rights or "Not stated", tables=tables, sources=sources, set_aside=aside)
+        body = dict(name=r.name, origin=r.origin, rights=rights, allow_export=r.allow_export, tables=tables, sources=sources, set_aside=aside)
         digest = self.store.put("dataset", body, f"dataset/{r.name}")
         return dict(digest=digest, **body)
 
-    def tables(self, dataset: str) -> tuple[pl.DataFrame, pl.DataFrame]:
+    def _dataset(self, dataset: str) -> dict:
         body = self.store.get(dataset, "dataset")
+        self._check_source(body)
+        return body
+
+    def tables(self, dataset: str) -> tuple[pl.DataFrame, pl.DataFrame]:
+        body = self._dataset(dataset)
         read = [pl.read_parquet(io.BytesIO(self.store.get_blob(body["tables"][role]))) for role in ("tests", "exposures")]
         return read[0], read[1]
 
     def roster(self, dataset: str) -> pl.DataFrame:
-        found = self.store.get(dataset, "dataset")["tables"].get("roster")
+        found = self._dataset(dataset)["tables"].get("roster")
         return pl.read_parquet(io.BytesIO(self.store.get_blob(found))) if found else pl.DataFrame({"athlete": sorted(set(self.tables(dataset)[1]["athlete"]))})
 
     def injuries(self, dataset: str) -> pl.DataFrame:
-        found = self.store.get(dataset, "dataset")["tables"].get("injuries")
+        found = self._dataset(dataset)["tables"].get("injuries")
         return pl.read_parquet(io.BytesIO(self.store.get_blob(found))) if found else data.NO_INJURIES
 
     def _people(self, dataset: str, who: squad.Who, known: list[str]) -> list[str]:
@@ -303,8 +314,24 @@ class Lab:
 
     # general research tables ------------------------------------------------------------------------
 
+    def _check_source(self, body: dict, *, exporting=False):
+        pending, seen = [body], set()
+        while pending:
+            current = pending.pop()
+            if parents := current.get("parents"):
+                for digest in parents:
+                    if digest not in seen:
+                        seen.add(digest)
+                        pending.append(self.store.get(digest, "sheet"))
+                continue
+            origin = current.get("origin")
+            _source_rights(origin, current.get("rights") or "")
+            if exporting and origin == "EMPIRICAL" and current.get("allow_export") is not True:
+                raise Refusal("This source has no recorded export permission. Re-admit it only if permission covers export.")
+
     def sheet(self, digest: str) -> tuple[pl.DataFrame, dict[str, dict]]:
         body = self.store.get(digest, "sheet")
+        self._check_source(body)
         frame = pl.read_parquet(io.BytesIO(self.store.get_blob(body["tables"]["data"])))
         return frame, {c: body["columns"][c] for c in frame.columns if c in body["columns"]}     # the store sorts names; the table knows their order
 
@@ -329,6 +356,7 @@ class Lab:
         return dict(rows=len(frame), columns=proposal, parts=parts, head=[[None if v is None else str(v) for v in row] for row in frame.head(20).iter_rows()])
 
     def _add_sheet(self, r: sheets.AddSheet, tick) -> dict:
+        rights = _source_rights(r.origin, r.rights)
         frame, raw = data.read(r.path, r.part, preserve_text=r.force is not None)
         detail = {}
         if r.force:
@@ -346,7 +374,7 @@ class Lab:
                 raise Refusal("The reviewed recording needs its force mapping.")
             columns = r.columns or {k: sheets.Column(**v) for k, v in sheets.propose(frame).items()}
             table, aside = sheets.admit(frame, columns)
-        return self._put_sheet(r.name, table, {k: v.model_dump() for k, v in columns.items()}, parents=[], origin=r.origin, rights=r.rights or "Not stated", set_aside=aside,
+        return self._put_sheet(r.name, table, {k: v.model_dump() for k, v in columns.items()}, parents=[], origin=r.origin, rights=rights, allow_export=r.allow_export, set_aside=aside,
                                made=dict(how="file", file=Path(r.path).name, part=r.part, sha256=self.store.put_blob(raw), rows=len(frame), preserve_time=True, **detail))
 
     def _view_sheet(self, r: sheets.ViewSheet, tick) -> dict:
@@ -375,7 +403,7 @@ class Lab:
             return self.sheet(digest)
         frame, columns, report = sheets.apply(*self.sheet(r.sheet), r.steps, fetch)
         origins = {old["origin"], *(self.store.get(d, "sheet")["origin"] for d in others)}
-        return self._put_sheet(r.name or old["name"], frame, columns, parents=[r.sheet, *others], origin=origins.pop() if len(origins) == 1 else "UNSTATED", rights=self._rights([r.sheet, *others]), set_aside=[],
+        return self._put_sheet(r.name or old["name"], frame, columns, parents=[r.sheet, *others], origin=origins.pop() if len(origins) == 1 else "MIXED", rights=self._rights([r.sheet, *others]), set_aside=[],
                                made=dict(how="steps", steps=[s.model_dump(mode="json") for s in r.steps], report=report))
 
     def _rights(self, digests: list[str]) -> str:
@@ -404,18 +432,40 @@ class Lab:
         frame, columns = sheets.typed(found, sources)
         parents = list(dict.fromkeys(r.sheets.values()))
         origins = {self.store.get(d, "sheet")["origin"] for d in parents}
-        return self._put_sheet(r.name, frame, columns, parents=parents, origin=origins.pop() if len(origins) == 1 else "UNSTATED", rights=self._rights(parents), set_aside=[], made=dict(how="sql", sql=r.sql, sheets=r.sheets, time_zone="UTC"))
+        return self._put_sheet(r.name, frame, columns, parents=parents, origin=origins.pop() if len(origins) == 1 else "MIXED", rights=self._rights(parents), set_aside=[], made=dict(how="sql", sql=r.sql, sheets=r.sheets, time_zone="UTC"))
+
+    @staticmethod
+    def export_receipt(path: Path) -> dict:
+        files = [path] if path.suffix == ".zip" else [path, path.with_name(path.name + ".about.json")]
+        hashes = {}
+        for item in files:
+            if not item.is_file() or item.is_symlink():
+                raise Refusal("Missing or linked export file.")
+            with item.open("rb") as stream:
+                hashes[item.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+        return dict(format=2, files=hashes)
 
     def _export_sheet(self, r: sheets.ExportSheet, tick) -> dict:
         path, body = Path(r.path), self.store.get(r.sheet, "sheet")
+        self._check_source(body, exporting=True)
         if path.suffix.lower() not in (".csv", ".xlsx", ".parquet") or not path.parent.is_dir():
             raise Refusal("Export to a .csv, .xlsx or .parquet file in an existing folder.")
         about = path.with_name(path.name + ".about.json")
         if path.exists() or about.exists():
             raise Refusal(f"{path.name} already exists; choose another name.")
         raw = sheets.write(*self.sheet(r.sheet), path.suffix.lower())
-        path.write_bytes(raw)
-        about.write_text(json.dumps(dict(digest=r.sheet, file=path.name, sha256=hashlib.sha256(raw).hexdigest(), **body), indent=2, ensure_ascii=False), "utf-8")
+        metadata = json.dumps(dict(digest=r.sheet, file=path.name, sha256=hashlib.sha256(raw).hexdigest(), **body), indent=2, ensure_ascii=False)
+        with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+            data = Path(folder) / path.name
+            info = Path(folder) / about.name
+            data.write_bytes(raw)
+            info.write_text(metadata, "utf-8")
+            about.hardlink_to(info)
+            try:
+                path.hardlink_to(data)
+            except OSError:
+                about.unlink()
+                raise
         return dict(path=str(path), about=str(about), sha256=hashlib.sha256(raw).hexdigest(), rows=body["rows"])
 
     def _analyse(self, r: analyse.Analyse, tick) -> dict:
@@ -440,7 +490,10 @@ class Lab:
         r = type(r).model_validate(r.model_dump(mode="json"))
         source, tests = self.store.get(r.sheet, "sheet"), self.sheet(r.sheet)
         out, arrays = models.run(tests, self.sheet(r.exposure_sheet) if r.exposure_sheet else tests, r, tick)
-        body = dict(name=r.name, sheet=r.sheet, sheet_name=source["name"], origin=source["origin"], method="model", version=models.VERSION, request=r.model_dump(mode="json"), **out, draws_file=self.store.put_blob(models.pack(arrays)),
+        origin = source["origin"]
+        if r.exposure_sheet and self.store.get(r.exposure_sheet, "sheet")["origin"] != origin:
+            origin = "MIXED"
+        body = dict(name=r.name, sheet=r.sheet, sheet_name=source["name"], origin=origin, method="model", version=models.VERSION, request=r.model_dump(mode="json"), **out, draws_file=self.store.put_blob(models.pack(arrays)),
                     parents=[d for d in (r.exposure_sheet,) if d], environment=environment())
         body["precision"] = "canonical-json/1"
         return dict(digest=self.store.put("fit_model", body, f"model/{r.name}"), **json.loads(canonical(body)))
@@ -456,7 +509,9 @@ class Lab:
         r = type(r).model_validate(r.model_dump(mode="json"))
         fitted, panel, body = self.fitted(r.model)
         guards = [(g, *self.fitted(g.model)) for g in r.guards]
-        out = dict(model=r.model, name=body["name"], origin=body["origin"], method="search", version=search.VERSION, request=r.model_dump(mode="json"), **search.search(fitted, panel, body, r, guards, tick), parents=[g.model for g in r.guards], environment=environment())
+        origins = {body["origin"], *(other["origin"] for _, _, _, other in guards)}
+        origin = body["origin"] if len(origins) == 1 else "MIXED"
+        out = dict(model=r.model, name=body["name"], origin=origin, method="search", version=search.VERSION, request=r.model_dump(mode="json"), **search.search(fitted, panel, body, r, guards, tick), parents=[g.model for g in r.guards], environment=environment())
         out["precision"] = "canonical-json/1"
         return dict(digest=self.store.put("search_plans", out, f"search/{body['name']}"), **json.loads(canonical(out)))
 
@@ -510,6 +565,7 @@ class Lab:
         kinds = {o["digest"]: o["kind"] for o in self.store.history()}
         if lost := [d for d in r.results if d not in kinds]:
             raise Refusal(f"No result {lost[0][:12]} in this workspace.")
+        self._lineage(r.results, kinds)
         body = dict(title=r.title, parents=r.results, method="brief", version=brief.VERSION, request=r.model_dump(mode="json"), **brief.write(r, [(d, kinds[d], self.store.get(d)) for d in r.results]), environment=environment())
         # what had already changed when the brief was written; a later replay may find more, so it is not compared
         sources = [b if "sheet_name" in b else self.store.get(b["model"], "fit_model") for b in map(self.store.get, r.results) if "sheet_name" in b or kinds.get(b.get("model")) == "fit_model"]
@@ -696,8 +752,9 @@ class Lab:
         t = self.store.get(twin, "twin")
         if not pooled:
             return t, self.draws(t)
+        self._dataset(t["dataset"])
         p = self.store.get(pooled, "pool")
-        if twin not in p["twins"]:
+        if twin not in p["twins"] or p["dataset"] != t["dataset"]:
             raise Refusal(f"{t['athlete']} is not part of that squad model.")
         if p["status"] != "SUPPORTED":
             raise Refusal("Across the squad, training does not improve forecasts of unseen tests, so the squad model cannot be used.")
@@ -706,6 +763,7 @@ class Lab:
             return {**t, "status": "SUPPORTED"}, simulate.Draws(len(t["series"]["dose"]), **{k: stored[k][row].astype(float) for k in stored.files})
 
     def draws(self, twin: dict) -> simulate.Draws:
+        self._dataset(twin["dataset"])
         with np.load(io.BytesIO(self.store.get_blob(twin["draws_file"]))) as stored:
             return simulate.Draws(len(twin["series"]["dose"]), **{k: stored[k] for k in stored.files})
 
@@ -823,6 +881,7 @@ class Lab:
         twins = {d: self.store.get(d, "twin") for d in dict.fromkeys(digests)}
         if len({t["dataset"] for t in twins.values()}) != 1 or len({t["dose"] for t in twins.values()}) != 1:
             raise Refusal("Compare models built from one dataset and one training measure.")
+        self._dataset(next(iter(twins.values()))["dataset"])
         if len({(t["athlete"], t["metric"]) for t in twins.values()}) != len(twins):
             raise Refusal("Choose one model for each athlete and outcome.")
         informed = {d: p for p in pools for d in self.store.get(p, "pool")["twins"]}
@@ -1060,14 +1119,9 @@ class Lab:
         reader.store = _ReadOnly(self.store)
         return getattr(reader, method)(request, tick)
 
-    def _export(self, r: Export, tick) -> dict:
-        path = Path(r.path)
-        if path.suffix != ".zip" or not path.parent.is_dir():
-            raise Refusal("Export to a .zip file in an existing folder.")
-        if path.exists():
-            raise Refusal(f"{path.name} already exists; choose another name.")
-        chain, queue = {}, [r.digest]
-        kinds = {o["digest"]: o["kind"] for o in self.store.history()}
+    def _lineage(self, roots, kinds, *, exporting=False):
+        """Recheck source permissions even for frozen, pre-policy computations."""
+        chain, queue = {}, list(roots)
         while queue:
             digest = queue.pop()
             if digest in chain:
@@ -1075,30 +1129,56 @@ class Lab:
             if digest not in kinds:
                 raise Refusal(f"No object {digest[:12]} in this workspace.")
             chain[digest] = self.store.get(digest)
-            queue += [chain[digest][k] for k in ("twin", "dataset", "sheet", "model", "experiment") if k in chain[digest]] + chain[digest].get("twins", []) + chain[digest].get("parents", [])
-            asked = chain[digest].get("request", {})
-            queue += [asked["pool"]] if asked.get("pool") else asked.get("pools", [])
-        temporary = path.with_suffix(".partial")
-        with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as bundle:
-            for digest, body in chain.items():
-                name = f"{kinds[digest]}-{digest}.json"
-                withdrawn = withdrawn_from(body)
-                if withdrawn:
-                    view = _without_withdrawn_probabilities(body)
-                    bundle.writestr(f"views/{name}", canonical({
-                        "source_digest": digest,
-                        "withdrawn": withdrawn,
-                        "record": view,
-                    }))
-                else:
-                    bundle.writestr(f"objects/{name}", canonical(body))
-            bundle.writestr("summary.md", summary_text(chain[r.digest], kinds[r.digest], r.digest))
-            bundle.writestr("README.txt", "Each file in objects/ is named using the SHA-256 of its kind, a newline, and its JSON. "
-                            "Files in views/ omit withdrawn probabilities and identify the original workspace record by source_digest. "
-                            "The source digest identifies the historical record, not the view bytes. "
-                            "Twins contain the daily doses and test means they were fitted to, with athlete codes. "
-                            "The original files are referenced by digest and are not included.\n")
-        temporary.replace(path)
+            if chain[digest].get("origin") == "UNSTATED":
+                raise Refusal("Unstated origin is quarantined. Re-admit with permission.")
+            if kinds[digest] in ("sheet", "dataset"):
+                self._check_source(chain[digest], exporting=exporting)
+            try:
+                queue.extend(references(kinds[digest], chain[digest], kinds))
+            except IntegrityError as error:
+                raise Refusal(str(error)) from error
+        return chain
+
+    def _export(self, r: Export, tick) -> dict:
+        path = Path(r.path)
+        if path.suffix != ".zip" or not path.parent.is_dir():
+            raise Refusal("Export to a .zip file in an existing folder.")
+        if path.exists():
+            raise Refusal(f"{path.name} already exists; choose another name.")
+        kinds = {o["digest"]: o["kind"] for o in self.store.history()}
+        chain = self._lineage([r.digest], kinds, exporting=True)
+        with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+            temporary = Path(folder) / "evidence.zip"
+            with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as bundle:
+                hashes = {}
+
+                def add(name, value):
+                    raw = value.encode() if isinstance(value, str) else value
+                    hashes[name] = hashlib.sha256(raw).hexdigest()
+                    bundle.writestr(name, raw)
+
+                blobs = set()
+                for digest, body in chain.items():
+                    name = f"{kinds[digest]}-{digest}.json"
+                    if withdrawn := withdrawn_from(body):
+                        add(f"views/{name}", canonical(dict(source_digest=digest, withdrawn=withdrawn,
+                                                          record=_without_withdrawn_probabilities(body))))
+                    else:
+                        add(f"objects/{name}", canonical(body))
+                    blobs.update(_files(body))
+                synthetic = all(body.get("origin") == "SYNTHETIC" for body in chain.values())
+                for blob in sorted(blobs):
+                    data = self.store.get_blob(blob)
+                    if synthetic:
+                        add(f"blobs/{blob}", data)
+                add("summary.md", summary_text(chain[r.digest], kinds[r.digest], r.digest))
+                add("README.txt", "Objects are identified by SHA-256 of kind, newline and canonical JSON. "
+                    "Views omit withdrawn probabilities and retain only the historical source identity. "
+                    "Only wholly synthetic chains include source bytes. Other inputs require separate authorized access. "
+                    "Records may contain athlete codes and measurements. Keep private.\n")
+                bundle.writestr("manifest.json", canonical(dict(format=2, root=r.digest, sha256=hashes,
+                                                               external_blobs=[] if synthetic else sorted(blobs))))
+            path.hardlink_to(temporary)
         return dict(path=str(path), objects=len(chain))
 
 
@@ -1115,6 +1195,15 @@ class _ReadOnly:
 
     def put_blob(self, value):
         return hashlib.sha256(value).hexdigest()
+
+
+def _source_rights(origin: str, supplied: str) -> str:
+    if origin not in ("SYNTHETIC", "EMPIRICAL"):
+        raise Refusal("Declare the source as measured or synthetic before admission. Unstated origin is quarantined.")
+    rights = supplied.strip()
+    if origin == "EMPIRICAL" and (not rights or rights.casefold() in {"not stated", "unknown", "none", "null", "n/a", "unspecified"}):
+        raise Refusal("Describe the permission, agreement, or licence for using this measured data.")
+    return rights or "Not stated"
 
 
 def presentation(body: dict) -> dict:

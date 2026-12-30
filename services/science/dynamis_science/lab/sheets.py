@@ -211,6 +211,7 @@ class AddSheet(Request):
     force_review: str | None = None
     origin: Literal["SYNTHETIC", "EMPIRICAL", "UNSTATED"] = "UNSTATED"
     rights: Annotated[str, Field(max_length=500)] = ""
+    allow_export: bool = Field(default=False, strict=True)
 
 
 class Acquisition(Request):
