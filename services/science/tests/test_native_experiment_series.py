@@ -12,7 +12,7 @@ from test_randomized_onset import service, prospective, conduct, run
 
 def test_native_series_complete_journey(qtbot, service, prospective, tmp_path, monkeypatch):
     s = prospective
-    revision = conduct(service, s)
+    revision = conduct(service, s, monkeypatch)
     runs = [run(service, s, inv, revision) for inv in s['athletes']]
     service.export_workspace_report(s['id'], runs[0]['id'], str(tmp_path/'report.html'))
     reports = store.report_versions(s['id'])

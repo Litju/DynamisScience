@@ -3,7 +3,7 @@ import os
 
 from dynamis_science import randomized_onset as onset, researchstore as store
 from dynamis_science.desktop.individual_research import IndividualResearchPanel
-from test_randomized_onset import service, prospective, plan, conduct
+from test_randomized_onset import service, prospective, plan, conduct, advance_clock
 
 
 def font():
@@ -15,12 +15,20 @@ def font():
 
 
 def test_native_future_allocation_and_explicit_condition(qtbot,service,prospective,monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    from dynamis_science.desktop.main_window import MainWindow
     font()
     s=prospective
     inv=service.create_individual_investigation(s['id'],'P01','Native prospective allocation')
-    panel=IndividualResearchPanel(service,lambda op,done,label:done(op()))
+    window=MainWindow(service)
+    qtbot.addWidget(window)
+    def idle():
+        qtbot.waitUntil(lambda: not window.runner.active, timeout=30000)
+    idle()
+    panel=IndividualResearchPanel(service,window.run_task)
     qtbot.addWidget(panel)
     panel.set_investigation(s['id'],inv['id'])
+    idle()
     p=plan()
     panel.design_picker.setCurrentIndex(panel.design_picker.findData(onset.DESIGN))
     panel.protocol_question.setText(p['question'])
@@ -35,6 +43,7 @@ def test_native_future_allocation_and_explicit_condition(qtbot,service,prospecti
     with monkeypatch.context() as patch:
         patch.setattr(onset.secrets,'choice',lambda values:15)
         panel.save_protocol_button.click()
+        idle()
     assert panel.protocol_history.count()==1 and panel.timeline_table.rowCount()==31
     assert not panel.period_table.isEnabled()
     assert panel.period_actions.isHidden()
@@ -52,15 +61,26 @@ def test_native_future_allocation_and_explicit_condition(qtbot,service,prospecti
     revision=service.attach_workspace_data(s['id'],s['later'](),append=True,confirm_participant_ids=True,
         base_revision=s['rev1'])['active_data_revision_id']
     panel.reload()
+    idle()
     panel.visit_schedule.setCurrentIndex(panel.visit_schedule.findData(4))
     panel.visit_time.setText(p['testing_dates'][0])
     panel.visit_exposure.setText('Actual usual training, no additional intervention')
     panel.visit_condition.setCurrentIndex(panel.visit_condition.findData('BASELINE'))
     panel.visit_adherence.setText('100')
+    warnings=[]
+    monkeypatch.setattr(QMessageBox,'warning',lambda parent,title,message:warnings.append(message))
     panel.save_visit_button.click()
+    idle()
+    assert warnings and 'before it occurs' in warnings[-1]
+    assert not store.get_investigation(inv['id']).get('experiment_visits')
+    # Now simulate the scheduled conduct having occurred.
+    advance_clock({'athletes':[store.get_investigation(inv['id'])]},monkeypatch)
+    panel.save_visit_button.click()
+    idle()
     saved=store.get_investigation(inv['id'])['experiment_visits'][0]
     assert saved['actual_condition']=='BASELINE' and saved['data_revision_id']==revision
     panel.set_investigation(s['id'],s['athletes'][1]['id'])
+    idle()
     assert panel.visit_condition.currentData() is None
     assert panel.visit_exposure.text()==''
 
@@ -70,7 +90,7 @@ def test_native_two_athletes_exact_results_and_report(qtbot,service,prospective,
     from dynamis_science.desktop.main_window import MainWindow
     font()
     s=prospective
-    revision=conduct(service,s)
+    revision=conduct(service,s,monkeypatch)
     window=MainWindow(service)
     qtbot.addWidget(window)
     window.resize(1400,950)

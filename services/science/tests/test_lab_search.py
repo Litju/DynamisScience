@@ -11,6 +11,54 @@ from test_lab_models import kept, pytestmark  # noqa: F401
 FREE = dict(accept_exploratory=True)
 
 
+@pytest.mark.parametrize("share,expected", [(0.2, 0), (1 / 3, 0), (0.5, 10 / 3), (1, 10)])
+def test_expected_shortfall_integrates_fractional_draw_mass(share, expected):
+    assert search.shortfall(np.array([20.0, 0.0, 10.0]), share) == pytest.approx(expected)
+
+
+def test_fractional_tail_floor_and_empty_constraints():
+    # At x=1 the worst half has mass 1.5 and mean (-10 + 0/2)/1.5.
+    A = np.array([[-10.], [0.], [100.]])
+    bounds = [(0., 1.)]
+    assert search._solve(A, .5, [], bounds) == pytest.approx([0])
+    solve = search._range_problem(A, .5, [], bounds, -1.)
+    assert solve(np.array([-1.])) == pytest.approx([0])
+    assert solve(np.array([1.])) == pytest.approx([.15])
+    assert search._solve(np.c_[A, A], .5, [], bounds * 2, np.array([[1., -1.]])) == pytest.approx([0, 0])
+
+
+@pytest.mark.parametrize('worlds', [.1, 1.0])
+def test_plan_ranges_preserve_the_selected_objective(monkeypatch, worlds):
+    from types import SimpleNamespace as N
+
+    # A unit increase loses 10 in bad worlds and gains 100 in good ones.
+    # The worst tenth therefore permits only a 0.1 increase for a loss of 1.
+    A = np.array([[-10.], [100.], [100.]] * 4)
+    monkeypatch.setattr(search, 'coefficients', lambda *args: A)
+    monkeypatch.setattr(search, 'project', lambda *args: dict(tables=[], cautions=[]))
+    fitted = N(exposures=[N(column='load')], cut=dict(persons=['P']))
+    panel = N(r=N(outcome='test'), end=0)
+    request = search.SearchPlans(model='synthetic', phases=[1], worlds=worlds, smallest=1,
+        limits=[dict(lowest=100, highest=200)], accept_exploratory=True)
+    ticks = []
+    result = search.search(fitted, panel, dict(usable=True, unit='u'), request, tick=ticks.append)
+    assert ticks == sorted(ticks) and .5 in ticks
+    row = result['tables'][0]['rows'][0]
+    selected = A[np.random.default_rng(request.seed).permutation(len(A))[:len(A)//2], 0]
+    if worlds < 1:
+        assert selected.min() == -10 and np.sum(selected == -10) >= worlds * len(selected)
+        assert row[4:] == pytest.approx([100, 110])
+    else:
+        assert row[4:] == pytest.approx([200 - 100 / selected.mean(), 200])
+
+    def cancel(progress):
+        if progress > .3:
+            raise InterruptedError
+
+    with pytest.raises(InterruptedError):
+        search.search(fitted, panel, dict(usable=True, unit='u'), request, tick=cancel)
+
+
 def test_weights_are_the_sum_over_days():
     tau, lengths = np.array([4., 30.]), [3, 5, 2]
     for at in (2, 8, 10):
@@ -91,3 +139,36 @@ def test_no_plan_unless_the_model_was_asked_about_short_tiredness(kept):      # 
         with pytest.raises(Limit, match="never asked whether minutes"):
             search.search(f, panel, body, search.SearchPlans(**ask, **more))
     assert "rests on your statement" in search.search(f, panel, body, search.SearchPlans(**ask, no_short_tiredness=True))["cautions"][0]
+
+
+def test_pareto_sweep_honours_average_limits_and_joint_slopes(monkeypatch):
+    from types import SimpleNamespace as N
+
+    monkeypatch.setattr(search, "coefficients", lambda *args: np.full((20, 1), 4.))
+    monkeypatch.setattr(search, "project", lambda *args: dict(tables=[], cautions=[]))
+    model = N(exposures=[N(column="load")], cut=dict(persons=["P"]))
+    request = search.SearchPlans(model="synthetic", phases=[1], limits=[dict(average_from=90, average_to=110)], **FREE)
+    result = search.search(model, N(r=N(outcome="test"), end=0), dict(usable=True, unit="u"), request)
+    assert result["status"] == "EXPLORATORY"
+    assert any("Coverage failed" in c for c in result["cautions"])
+    front = next(t for t in result["tables"] if t["title"].startswith("Sampled Pareto"))
+    assert len(front["rows"]) == 7
+    for total, mean, low, high, tail, dose in front["rows"]:
+        assert 89.99999 <= dose <= 110.00001
+        assert dose == pytest.approx(total)
+        assert [mean, low, high, tail] == pytest.approx([4 * (dose / 100 - 1)] * 4, abs=1e-8)
+    slopes = next(t for t in result["tables"] if t["title"].startswith("Model sensitivity"))
+    assert slopes["rows"][0][2:] == pytest.approx([.04] * 3)
+
+
+def test_study_oracle_is_independent_and_bounds_sampled_plans(monkeypatch):
+    from dynamis_science.lab import qualify_search as q
+
+    monkeypatch.setattr(search, "weights", lambda *a: pytest.fail("oracle used candidate"))
+    assert q.oracle_plan(np.array([-1., 3., 4., 2.])) == pytest.approx([-.4, .3, .3, -.2])
+    assert q.oracle_plan(np.array([-1., -3., 4., -2.])) == pytest.approx([-.4, -.4, .3, -.4])
+    plans = np.random.default_rng(1).uniform(-.4, .3, size=(50, 4))
+    for case in q.CASES.values():
+        _, _, gain, best = q.study(1, case)
+        assert best >= -1e-12
+        assert all(gain(plan) <= best + 1e-10 for plan in plans if plan.sum() <= 0)

@@ -4,7 +4,7 @@ from __future__ import annotations
 import copy
 import html
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime
 from fractions import Fraction
 
 from . import researchstore as store
@@ -67,11 +67,12 @@ def prepare(plan: dict, previous: list[dict]) -> dict:
         if old['design'] != DESIGN or allocation.get('configuration') != config:
             raise store.ResearchValidation('An existing investigation cannot be converted, redrawn or change its frozen allocation contract')
     else:
-        if times[0] <= datetime.now(timezone.utc):
+        allocated_at = store._now()
+        if times[0] <= _date(allocated_at):
             raise store.ResearchValidation('All scheduled measurements must be future at allocation; never reconstruct historical randomization')
         allocation = dict(schema_version=1, mechanism='APP_SECRETS_UNIFORM_ONSET',
                           configuration=copy.deepcopy(config), assigned_start=secrets.choice(starts),
-                          probability=1/len(starts), allocated_at=store._now(), id=f'ALLOC-{secrets.token_hex(8)}')
+                          probability=1/len(starts), allocated_at=allocated_at, id=f'ALLOC-{secrets.token_hex(8)}')
     start = allocation['assigned_start']
     return {**plan, 'allocation': copy.deepcopy(allocation), 'periods': [
         dict(kind='BASELINE', label=config['baseline_condition'], start=schedule[0], end=start-1),
@@ -117,10 +118,13 @@ def evaluate(context: dict) -> dict:
         if not math.isfinite(row['mean']) or qc.get('empty_values') or qc.get('quality_flags'):
             return dict(status='NOT_ESTIMABLE', issues=['Finite complete QC-eligible session measurements required; exclusions need scientific review.'], p_value=None, limitations=LIMITS)
         try:
-            actual = _date(v['occurred_at'])
+            actual = _date(v.get('occurred_at'))
+            recorded = _date(v.get('created_at'))
         except store.ResearchValidation as error:
             issues.append(str(error))
             continue
+        if recorded < actual:
+            issues.append('A visit was recorded before its actual occurrence; prospective conduct is not qualified.')
         if (row['scheduled_occasion'] != at or v['occasion'] != at or actual != _date(date)
                 or actual <= allocated or v.get('actual_condition') != condition
                 or v.get('deviations') or (condition == 'INTERVENTION' and v.get('adherence_percent') != 100)):

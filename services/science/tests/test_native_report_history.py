@@ -8,7 +8,7 @@ from test_randomized_onset import service, prospective, conduct, run
 
 def test_preview_and_export_frozen_report_without_changing_active_revision(qtbot, service, prospective, tmp_path, monkeypatch):
     s = prospective
-    revision = conduct(service, s)
+    revision = conduct(service, s, monkeypatch)
     saved = run(service, s, s['athletes'][0], revision)
     original = service.export_workspace_report(s['id'], saved['id'], str(tmp_path/'original.html')).read_bytes()
     reports = store.report_versions(s['id'])

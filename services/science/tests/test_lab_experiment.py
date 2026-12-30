@@ -11,7 +11,7 @@ from dynamis_science.lab.lab import Lab
 from dynamis_science.lab.response import Refusal
 
 ONE = dict(name="Heat", question="Does heat training raise power?", design="one person", conditions=["Cool", "Heat"], persons=["R1"], pairs=8, outcome="power", unit="W", smallest=5, noise=4)
-CROSS = ONE | dict(name="Cross", design="crossover", persons=[f"P{i}" for i in range(12)], pairs=1, between=2.)
+CROSS = ONE | dict(name="Cross", masking="assessor", washout_days=1, rest="Allow overnight recovery", design="crossover", persons=[f"P{i}" for i in range(12)], pairs=1, between=2.)
 GROUPS = ONE | dict(name="Groups", design="groups", persons=[f"P{i}" for i in range(21)], pairs=1, between=10.)
 
 
@@ -22,7 +22,7 @@ def fill(plan, effect, rng, noise=4., between=0.):
 
 
 COLUMNS = dict(who=dict(type="category", role="subject", unit=None), session=dict(type="integer", role="trial", unit=None), given=dict(type="category", role="condition", unit=None), power=dict(type="number", role="outcome", unit="W"))
-ASK = ex.AnalyseExperiment(experiment="x", sheet="y", outcome="power", session="session", received="given")
+ASK = ex.AnalyseExperiment(experiment="x", sheet="y", outcome="power", session="session", received="given", masking_confirmed=True)
 FUTURE = "2020-01-01T00:00:00+00:00"
 
 
@@ -92,13 +92,19 @@ def test_false_alarms_and_coverage_hold():
 def test_a_clear_effect_may_be_called_one_only_if_the_draw_was_followed():
     rng, plan = np.random.default_rng(5), dict(request=CROSS) | ex.register(ex.RegisterExperiment(**CROSS))
     data = fill(plan, 12, rng)
-    good = ex.analyse(plan, data, COLUMNS, ASK, FUTURE)
+    unverified = ex.analyse(plan, data, COLUMNS, ASK, FUTURE)
+    assert not unverified["kept"] and "may not be read as an effect" in unverified["reading"]
+    dated = data.with_columns(day=pl.lit(date(2020, 1, 1)) + pl.duration(days="session")), COLUMNS | dict(day=dict(type="date", role="time", unit=None))
+    good = ex.analyse(plan, *dated, ASK, FUTURE)
+    assert not ex.analyse(plan, *dated, ASK.model_copy(update=dict(masking_confirmed=False)), FUTURE)["kept"]
+    reverse = dated[0].with_columns(day=pl.lit(date(2020, 2, 1)) - pl.duration(days="session"))
+    assert not ex.analyse(plan, reverse, dated[1], ASK, FUTURE)["kept"]
     assert good["reading"].startswith("Heat gives") and good["kept"] and "All of that range is larger" in good["reading"]
     other = data.with_columns(given=pl.when(pl.int_range(0, len(data)) < 4).then(pl.lit("Heat")).otherwise("given"), power=pl.when(pl.int_range(0, len(data)) == 23).then(None).otherwise("power"))
     bad = ex.analyse(plan, other, COLUMNS, ASK, FUTURE)
     assert not bad["kept"] and "may not be read as an effect" in bad["reading"] and bad["tables"][2]["rows"][0][:3] == [24, 1, 2]
     dated = data.with_columns(day=pl.lit(date(2020, 1, 1)) + pl.duration(days="session")), COLUMNS | dict(day=dict(type="date", role="time", unit=None))
-    assert ex.analyse(plan, *dated, ASK, "2020-01-02T12:00:00+00:00")["kept"]
+    assert not ex.analyse(plan, *dated, ASK, "2020-01-02T12:00:00+00:00")["kept"]
     assert "exploration" in ex.analyse(plan, *dated, ASK, "2020-02-02T00:00:00+00:00")["cautions"][0]
 
 
@@ -114,10 +120,10 @@ def test_a_registration_cannot_be_changed_and_everything_replays(tmp_path):
     assert lab.call("register_experiment", CROSS)["digest"] == plan["digest"]
     with pytest.raises(Refusal, match="not changed"):
         lab.call("register_experiment", CROSS | dict(smallest=1))
-    data = fill(plan, 12, np.random.default_rng(6)).with_columns(day=pl.lit(date.today() + timedelta(2)))
+    data = fill(plan, 12, np.random.default_rng(6)).with_columns(day=pl.lit(date.today() + timedelta(2)) + pl.duration(days="session"))
     data.write_csv(tmp_path / "a.csv")
     sheet = lab.call("add_sheet", dict(path=str(tmp_path / "a.csv"), name="Rides", origin="SYNTHETIC", columns={k: {x: y for x, y in v.items() if y} for k, v in COLUMNS.items()} | dict(day=dict(type="date", role="time"))))["digest"]
-    ask = dict(experiment=plan["digest"], sheet=sheet, outcome="power", session="session", received="given")
+    ask = dict(experiment=plan["digest"], sheet=sheet, outcome="power", session="session", received="given", masking_confirmed=True)
     out = lab.call("analyse_experiment", ask)
     assert out["kept"] and out["earlier_looks"] == 0 and lab.call("replay", dict(digest=out["digest"]))["matches"] and lab.call("replay", dict(digest=plan["digest"]))["matches"]
     again = lab.call("change_sheet", dict(sheet=sheet, steps=[dict(do="exclude", where=[dict(column="who", op="is", value="P0")], reason="ill")]))["digest"]
@@ -125,6 +131,33 @@ def test_a_registration_cannot_be_changed_and_everything_replays(tmp_path):
     assert lab.call("export", dict(digest=out["digest"], path=str(tmp_path / "e.zip")))["objects"] == 3
     with pytest.raises(Refusal, match="registration is in W"):
         lab.call("analyse_experiment", ask | dict(sheet=lab.call("change_sheet", dict(sheet=sheet, steps=[dict(do="convert", column="power", to="kW")]))["digest"]))
+
+
+def test_calendar_adherence_and_unidentified_rows():
+    dates = ["2020-01-02", "2020-01-04"]
+    request = CROSS | dict(measurement_dates=dates, washout_days=2)
+    plan = dict(request=request) | ex.register(ex.RegisterExperiment(**request))
+    frame = fill(plan, 12, np.random.default_rng(59)).with_columns(
+        day=pl.lit(date(2019, 12, 31)) + pl.duration(days=2 * pl.col("session")))
+    columns = COLUMNS | dict(day=dict(type="date", role="time", unit=None))
+    def check(data):
+        return ex.analyse(plan, data, columns, ASK, FUTURE)
+
+    assert check(frame)["kept"]
+    late = check(frame.with_columns(day=pl.col("day") + pl.duration(days=1)))
+    assert not late["kept"] and "24 sessions" in late["cautions"][0]
+    unidentified = check(pl.concat([frame, frame.head(1).with_columns(who=pl.lit(None, pl.String))]))
+    assert not unidentified["kept"] and unidentified["tables"][2]["rows"][0][-1] == 1
+    with pytest.raises(Refusal, match="finite"):
+        check(frame.with_columns(power=pl.lit(float("inf"))))
+    for wrong in (dates[:1], dates[::-1], ["2020-01-02", "2020-01-03"]):
+        with pytest.raises(ValueError, match="measurement date"):
+            ex.RegisterExperiment(**request | dict(measurement_dates=wrong))
+
+
+def test_sampling_is_identified_in_the_registered_analysis():
+    assert "Monte Carlo" in ex.register(ex.RegisterExperiment(**ONE | dict(pairs=15)))["analysis"]
+    assert "exact test" in ex.register(ex.RegisterExperiment(**ONE))["analysis"]
 
 
 def test_registered_parallel_contrast_uses_frozen_order_and_provider():

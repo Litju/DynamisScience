@@ -40,7 +40,8 @@ def context(values, support=(4,5,6), assigned=5):
                      testing_dates=dates, permissible_starts=list(support), assumptions_confirmed=True,
                      statistic='ABS_POST_MINUS_PRE', alternative='TWO_SIDED', lag=0, persistence='THROUGH_FINAL_VISIT')))
     rows = [dict(scheduled_occasion=t, status='MEASURED', mean=y, visit=dict(occasion=t,
-                occurred_at=d, actual_condition='BASELINE' if t<assigned else 'INTERVENTION',
+                occurred_at=d, created_at=(datetime.fromisoformat(d)+timedelta(seconds=1)).isoformat(),
+                actual_condition='BASELINE' if t<assigned else 'INTERVENTION',
                 adherence_percent=100, deviations='', qc={})) for t,y,d in zip(schedule,values,dates)]
     return dict(issues=[], timeline=dict(protocol=p, rows=rows))
 
@@ -70,6 +71,7 @@ def test_irregular_prespecified_dates_and_delayed_response_keep_fixed_statistic(
     c['timeline']['protocol']['allocation']['configuration']['testing_dates']=dates
     for row,date in zip(c['timeline']['rows'],dates):
         row['visit']['occurred_at']=date
+        row['visit']['created_at']=(datetime.fromisoformat(date)+timedelta(seconds=1)).isoformat()
     receipt=onset.evaluate(c)
     tail,_=reference([0]*5+[10]*3,list(range(1,9)),[4,5,6],5)
     assert receipt['p_value']==tail/3 and receipt['descriptive_difference']==7.5
@@ -103,6 +105,8 @@ def test_two_sided_absolute_tail_is_not_doubled_one_sided_and_includes_ties():
     (lambda c: c['timeline']['protocol']['allocation']['configuration'].update(permissible_starts=[4,4,5]), 'NOT_QUALIFIED'),
     (lambda c: c['timeline']['protocol']['allocation'].update(allocated_at='2099-01-01T00:00:00+00:00'), 'NOT_QUALIFIED'),
     (lambda c: c['timeline']['rows'][0]['visit'].update(occurred_at='bad date'), 'NOT_QUALIFIED'),
+    (lambda c: c['timeline']['rows'][0]['visit'].update(created_at='2089-01-01T00:00:00+00:00'), 'NOT_QUALIFIED'),
+    (lambda c: c['timeline']['rows'][0]['visit'].pop('created_at'), 'NOT_QUALIFIED'),
 ])
 def test_precise_insufficient_states(mutation,status):
     c = context([0]*4+[10]*4)
@@ -136,7 +140,15 @@ def prospective(service,tmp_path,monkeypatch):
     return dict(id=identity, rev1=rev1, athletes=athletes, later=lambda:data(range(4,35),'later.csv'))
 
 
-def conduct(service,s):
+def advance_clock(s, monkeypatch):
+    # The synthetic schedule has elapsed. The fixture remains active through corrections.
+    final = max(datetime.fromisoformat(inv['protocol']['allocation']['configuration']['testing_dates'][-1])
+                for inv in s['athletes'])
+    monkeypatch.setattr(store, '_now', lambda: (final+timedelta(seconds=1)).isoformat())
+
+
+def conduct(service,s,monkeypatch):
+    advance_clock(s, monkeypatch)
     revision=service.attach_workspace_data(s['id'],s['later'](),append=True,confirm_participant_ids=True,
         base_revision=s['rev1'])['active_data_revision_id']
     for inv in s['athletes']:
@@ -155,11 +167,22 @@ def run(service,s,inv,revision,**params):
         scope={'kind':'INDIVIDUAL','investigation_id':inv['id']}))
 
 
-def test_prospective_persistence_references_corrections_and_reports(service,prospective,tmp_path):
+def test_randomized_visit_cannot_be_recorded_before_it_occurs(service,prospective):
+    inv = prospective['athletes'][0]
+    config = inv['protocol']['allocation']['configuration']
+    visit = dict(protocol_version=1, scheduled_occasion=config['testing_occasions'][0],
+                 occasion=config['testing_occasions'][0], data_revision_id=prospective['rev1'],
+                 occurred_at=config['testing_dates'][0], measurement_status='MEASURED', exposure='Synthetic')
+    with pytest.raises(store.ResearchValidation, match='before it occurs'):
+        service.record_experimental_visit(inv['id'],visit,inv['version'])
+    assert not store.get_investigation(inv['id']).get('experiment_visits')
+
+
+def test_prospective_persistence_references_corrections_and_reports(service,prospective,tmp_path,monkeypatch):
     s=prospective
     with pytest.raises(store.ResearchValidation,match='Complete prespecified schedule'):
         run(service,s,s['athletes'][0],s['rev1'])
-    revision=conduct(service,s)
+    revision=conduct(service,s,monkeypatch)
     runs=[run(service,s,inv,revision) for inv in s['athletes']]
     assert runs[0]['result']['inference']['p_value'] == 1/26
     assert runs[1]['result']['inference']['p_value'] == 1

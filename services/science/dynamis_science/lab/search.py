@@ -14,6 +14,7 @@ from typing import Annotated, Literal
 import numpy as np
 import polars as pl
 from pydantic import Field, model_validator
+from scipy import sparse
 from scipy.optimize import linprog
 
 from .analyse import _fmt, table
@@ -23,7 +24,7 @@ from .sheets import Ref
 from .squad import Request
 
 SHORT = 5       # days: the longest start of a fading range that still counts as short tiredness
-VERSION = "search@1.1.0"
+VERSION = "search@1.3.0"
 
 
 class Bound(Request):
@@ -84,19 +85,23 @@ def coefficients(f: Fitted, who: list[int], columns: list[str], lengths: list[in
     return out.reshape(len(f.sigma), -1)
 
 
-def _solve(A: np.ndarray, share: float, rows: list, bounds: list, equal: np.ndarray | None = None) -> np.ndarray | None:
-    """Plan (as change from usual) with the highest mean of A x over the worst ``share`` of draws. rows: (coefficients, upper limit)."""
-    n, m = A.shape[1], len(A)
-    G, h = (np.array([r[0] for r in rows]).reshape(-1, n), np.array([r[1] for r in rows])) if rows else (np.zeros((0, n)), np.zeros(0))
-    if share >= 1:
-        c, ub, lim, box = -A.mean(0), G, h, bounds
-        eq = equal
-    else:
-        c = np.r_[np.zeros(n), -1, np.full(m, 1 / (share * m))]
-        ub = np.vstack([np.hstack([-A, np.ones((m, 1)), -np.eye(m)]), np.hstack([G, np.zeros((len(G), m + 1))])])
-        lim, box = np.r_[np.zeros(m), h], [*bounds, (None, None), *[(0, None)] * m]
-        eq = None if equal is None else np.hstack([equal, np.zeros((len(equal), m + 1))])
-    out = linprog(c, ub if len(ub) else None, lim if len(ub) else None, eq, None if eq is None else np.zeros(len(eq)), box, method="highs")
+def _linear_rows(rows: list, n: int):
+    return (sparse.csr_matrix(np.array([r[0] for r in rows]).reshape(-1, n)),
+            np.array([r[1] for r in rows]))
+
+
+def _tail_constraints(A: np.ndarray, share: float, rows: list):
+    """Shared LP constraints for x, threshold eta and shortfalls u."""
+    m, n = A.shape
+    G, h = _linear_rows(rows, n)
+    ub = sparse.vstack([
+        sparse.hstack([-sparse.csr_matrix(A), np.ones((m, 1)), -sparse.eye(m)]),
+        sparse.hstack([G, sparse.csr_matrix((len(h), m + 1))]),
+    ], format="csr")
+    return ub, np.r_[np.zeros(m), h], np.r_[np.zeros(n), -1., np.full(m, 1 / (share * m))]
+
+
+def _solution(out, n):
     if out.status == 2:
         return None
     if out.status != 0:
@@ -104,9 +109,52 @@ def _solve(A: np.ndarray, share: float, rows: list, bounds: list, equal: np.ndar
     return out.x[:n]
 
 
+def _solve(A: np.ndarray, share: float, rows: list, bounds: list, equal: np.ndarray | None = None) -> np.ndarray | None:
+    """Plan (as change from usual) with the highest mean of A x over the worst ``share`` of draws. rows: (coefficients, upper limit)."""
+    n, m = A.shape[1], len(A)
+    if share >= 1:
+        ub, lim = _linear_rows(rows, n)
+        c, box = -A.mean(0), bounds
+        eq = equal
+    else:
+        ub, lim, c = _tail_constraints(A, share, rows)
+        box = [*bounds, (None, None), *[(0, None)] * m]
+        eq = None if equal is None else sparse.hstack([sparse.csr_matrix(equal), sparse.csr_matrix((len(equal), m + 1))])
+    out = linprog(c, ub if ub.shape[0] else None, lim if ub.shape[0] else None,
+                  eq, None if eq is None else np.zeros(len(equal)), box, method="highs")
+    return _solution(out, n)
+
+
 def shortfall(gain: np.ndarray, share: float) -> float:
-    """Mean of the worst share of draws."""
-    return float(np.sort(gain)[:max(1, int(np.ceil(share * len(gain))))].mean())
+    """Mean over exactly the requested lower-tail mass, as in the optimiser."""
+    ordered = np.sort(gain)
+    mass = min(share, 1) * len(ordered)
+    whole = int(mass)
+    boundary = (mass - whole) * ordered[whole] if whole < len(ordered) else 0.0
+    return float((ordered[:whole].sum() + boundary) / mass)
+
+
+def _range_problem(A: np.ndarray, share: float, rows: list, bounds: list, floor: float):
+    """Prepare both coordinate directions with one objective-floor constraint.
+
+    ``floor`` is in outcome units. The robust branch uses the same empirical
+    lower-tail mass as ``_solve`` and ``shortfall``.
+    """
+    m, n = A.shape
+    if share >= 1:
+        ub, lim = _linear_rows([*rows, (-A.mean(0), -floor)], n)
+        box = bounds
+    else:
+        ub, lim, cost = _tail_constraints(A, share, rows)
+        ub = sparse.vstack([ub, sparse.csr_matrix(cost[None, :])], format="csr")
+        lim = np.r_[lim, -floor]
+        box = [*bounds, (None, None), *[(0, None)] * m]
+
+    def solve(direction):
+        cost = -direction if share >= 1 else np.r_[-direction, 0., np.zeros(m)]
+        return _solution(linprog(cost, ub, lim, bounds=box, method="highs"), n)
+
+    return solve
 
 
 def search(f: Fitted, panel: Panel, body: dict, r: SearchPlans, guards: list = (), tick=lambda s: None) -> dict:
@@ -196,24 +244,30 @@ def search(f: Fitted, panel: Panel, body: dict, r: SearchPlans, guards: list = (
 
     # how far each phase may move, with the others adapting, before the plan loses something that matters
     loss = r.smallest or max(.1 * abs(best), 1e-9)
-    keep = [*rows, (-choose.mean(0), -(float((choose @ x).mean()) - loss))]
+    range_solve = _range_problem(choose, r.worlds, rows, bounds, best - loss)
     room = []
     for q in range(P * C):
-        c = np.zeros((1, P * C))
-        c[0, q] = 1
-        room.append([100 + 100 * float(v[q]) for v in (_solve(-c, 1, keep, bounds), _solve(c, 1, keep, bounds)) if v is not None])
-    tick(.5)
+        c = np.zeros(P * C)
+        c[q] = 1
+        room.append([100 + 100 * float(v[q]) if v is not None else None for v in (range_solve(-c), range_solve(c))])
+        tick(.3 + .2 * (q + 1) / (P * C))
 
     # what more or less exposure in total would give
     front, spread = [], np.zeros(P * C)
     for j in range(C):
         spread[[at(p, j) for p in range(P)]] = size / C
-    free = [q for name, g in groups.items() if "average" not in name for q in g]
+    free = rows  # the sweep has the same average, guard, step and support limits as the selected plan
     few, most = (_solve(v * spread[None], 1, free, bounds) for v in (-1, 1))
-    for total in np.linspace(few @ spread, most @ spread, 7) if few is not None and (most - few) @ spread > 1e-6 else []:
+    frontier, best_tail = [], -np.inf
+    for total in np.linspace(few @ spread, most @ spread, 7) if few is not None and most is not None and (most - few) @ spread > 1e-6 else []:
         y = _solve(choose, r.worlds, [*free, (spread, total + 1e-9), (-spread, -total + 1e-9)], bounds)
         if y is not None:
             front.append([100 + 100 * float(total), *_interval(sign * check @ y), sign * shortfall(check @ y, r.worlds)])
+            # Increasing exposure costs more. Keep only improvements on selection draws.
+            tail = shortfall(choose @ y, r.worlds)
+            if tail > best_tail + 1e-9:
+                frontier.append([*front[-1], *[100 + 100 * float(v) for v in y]])
+                best_tail = tail
     tick(.6)
 
     plan = lambda name, v: ModelPlan(name=name, phases=[Phase(days=d, each={c: float(np.clip(100 + 100 * v[at(p, j)], 0, 300)) for j, c in enumerate(columns)}) for p, d in enumerate(r.phases)])      # noqa: E731
@@ -228,9 +282,9 @@ def search(f: Fitted, panel: Panel, body: dict, r: SearchPlans, guards: list = (
     middle, low, high = _interval(sign * gain)
     sure = low > 0 or high < 0
     said = lambda v: ", then ".join(" and ".join(f"{v[at(p, j)] * 100 + 100:.0f}% {c if C > 1 else ''}".strip() for j, c in enumerate(columns)) + f" for {d} days" for p, d in enumerate(r.phases))        # noqa: E731
-    lead = "Nothing beats going on as usual within these limits." if np.abs(x).max() <= .005 else f"The plan found gives {name} {_fmt(abs(middle))}{unit} {'higher' if middle > 0 else 'lower'} than as usual on day {days}, 95% range {_fmt(low)} to {_fmt(high)}. It is {said(x)}."
+    lead = "The fitted linear model selected exposure close to usual within these limits." if np.abs(x).max() <= .005 else f"Under the linear model, the selected plan projects {name} {_fmt(abs(middle))}{unit} {'higher' if middle > 0 else 'lower'} than as usual on day {days}, central 95% of model draws {_fmt(low)} to {_fmt(high)}. It is {said(x)}."
     if np.abs(x).max() > .005 and not sure:
-        lead = "No plan within these limits is clearly better than going on as usual. " + lead
+        lead = "The selected contrast spans zero in the held-out model draws. " + lead
     timing = None
     if steady is not None and P > 1:
         if np.abs(x - steady).max() > 1e-6:
@@ -245,13 +299,24 @@ def search(f: Fitted, panel: Panel, body: dict, r: SearchPlans, guards: list = (
         cautions.append(f"The plan goes to the limit you set for {' and '.join(edge)}. The model is a straight line and cannot know where more, or less, becomes too much, so your limit decided this, not the data.")
     if one := [c for j, c in enumerate(columns) if P > 1 and percent[c][-1] > percent[c][0] + 5 and np.ptp(np.sign(np.median(A, 0)[[at(p, j) for p in range(P)]])) == 0]:
         cautions.append(f"This model holds no short tiredness after {' and '.join(one)}, so it always puts most of it last. To let the data show tiredness, add the same exposure again with a short fading time and fit again.")
-    cautions += ["Half of the draws chose the plan and the other half judged it.", *shown["cautions"]]
+    cautions += ["Each exposure range varies one phase while the other phases can adapt.",
+                 "Half of the draws chose the plan and the other half judged it.", *shown["cautions"]]
     found = [[p + 1, d, c, 100 + 100 * float(x[at(p, j)]), *room[at(p, j)]] for p, d in enumerate(r.phases) for j, c in enumerate(columns)]
     result = [["Against as usual", middle, low, high, _chance(sign * gain > 0)]] + ([["Against the best steady plan", *timing, _chance(sign * check @ (x - steady) > 0)]] if timing else [])
     result += [[f"Mean of the worst {100 * r.worlds:.0f}% of worlds, against as usual", sign * shortfall(gain, r.worlds), None, None, None]] if r.worlds < 1 else []
-    tables = [table("The plan found, percent of usual", ["Phase", "Days", "Exposure", "Percent", "Could go down to", "Could go up to"], found), table(f"What it gives on day {days}, {name}{f' ({body["unit"]})' if body['unit'] else ''}", ["Comparison", "Difference", "Low 95%", "High 95%", "Chance it is higher, %"], result)]
+    tables = [table("The plan found, percent of usual", ["Phase", "Days", "Exposure", "Percent", "Could go down to", "Could go up to"], found), table(f"What it gives on day {days}, {name}{f' ({body["unit"]})' if body['unit'] else ''}", ["Comparison", "Difference", "Low 95%", "High 95%", "Model draws above zero, %"], result)]
     if front:
         tables.append(table("What more or less in total would give", ["Average exposure, % of usual", "Difference", "Low 95%", "High 95%", f"Worst {100 * r.worlds:.0f}% of worlds"], front))
     if others:
         tables.append(table("The other models under this plan", ["Model", "Change", "Low 95%", "High 95%", "Allowed from", "Allowed to"], [[seen["name"], *_interval(B @ x), g.least, g.most] for g, seen, B in others]))
-    return shown | dict(reading=lead, tables=tables + shown["tables"], cautions=cautions, plan=dict(phases=r.phases, percent={c: v.tolist() for c, v in percent.items()}), gain=[middle, low, high])
+    if frontier:
+        tags = [f"Phase {p + 1} {c} (%)" for p in range(P) for c in columns]
+        tables.append(table("Sampled Pareto plans by exposure and lower-tail utility",
+                            ["Average exposure, %", "Held-out difference", "Low 95%", "High 95%", "Held-out tail", *tags], frontier))
+    # No resampling of marginal coefficients. A row is one joint posterior draw.
+    sensitivity = [[p + 1, c, *_interval(.01 * sign * check[:, at(p, j)])] for p in range(P) for j, c in enumerate(columns)]
+    tables.append(table("Model sensitivity per percentage point, holding other phases fixed",
+                        ["Phase", "Exposure", "Change", "Low 95%", "High 95%"], sensitivity))
+    cautions.append("These are hypothetical linear model contrasts. Saturation and unmodelled fatigue can reverse the result. The holdout contains model draws, not new observations.")
+    cautions.append("Coverage failed with saturation or omitted fatigue. No recommendation, guaranteed gain or calibrated probability follows from this search.")
+    return shown | dict(status="EXPLORATORY", reading="Exploratory linear search. " + lead, tables=tables + shown["tables"], cautions=cautions, plan=dict(phases=r.phases, percent={c: v.tolist() for c, v in percent.items()}), gain=[middle, low, high])
