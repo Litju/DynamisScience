@@ -447,6 +447,18 @@ class Lab:
             alerts.append("Multiple analyses. Review multiplicity and shared observations before interpretation.")
         if any(m["omitted"] for m in methods):
             alerts.append("Review exclusions and their effect on representativeness.")
+        graph = preview.get("evidence_graph")
+        if graph:
+            for method, node in zip(methods, graph["analyses"], strict=True):
+                method["handoff"] = node
+                if "input" in node:
+                    # Display the result the user is about to approve, without duplicating
+                    # large numerical tables in every review and approval record.
+                    prefix = str(node["step"]) + ". "
+                    method["result_tables"] = [
+                        dict(title=t["title"], columns=t["head"], rows=len(t["rows"]),
+                             sample=t["rows"][:3])
+                        for t in preview["tables"] if t["title"].startswith(prefix)]
         return dict(tool="workflow", inputs=preview["request"], preview=self.preview_id("workflow", preview),
                     data_review=revisions, methods_review=methods, cautions=alerts, reading=preview["reading"])
 

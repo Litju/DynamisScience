@@ -500,6 +500,24 @@ async function reviseSource(draft, index, request, preview) {
   }
   return next;
 }
+function handoffReview(review) {
+  return (review.methods_review || []).map(method => {
+    const node = method.handoff;
+    if (!node) return '';
+    const {role,note,requires} = node.handoff;
+    const input = node.input, prior = requires.filter(i => i!==input?.source);
+    const scope = review.data_review[node.revision];
+    return `<details data-reviewed-step="${node.step}"><summary>${node.step}. ${esc(human(method.method))} &middot; ${esc(role)}</summary>
+      <p>${esc(scope.name)} (${esc(scope.origin)}) &middot; revision ${esc(node.revision.slice(0,12))}</p>
+      ${note ? '<p>'+esc(note)+'</p>' : ''}
+      ${prior.length ? '<p>Evidence only from steps '+prior.join(', ')+'</p>' : ''}
+      ${input ? '<p>Numbers from step '+input.source+' via '+esc(input.port)+' &middot; receipt '+esc(input.receipt.slice(0,12))+'</p>' : ''}
+      ${(method.result_tables || []).map(t=>`<p>${esc(t.title)} &middot; showing ${t.sample.length} of ${t.rows} rows</p>
+        <div style="overflow:auto"><table><thead><tr>${t.columns.map(c=>'<th>'+esc(c)+'</th>').join('')}</tr></thead>
+        <tbody>${t.sample.map(row=>'<tr>'+row.map(x=>'<td>'+esc(x??'Missing')+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`).join('')}
+      <p>Result receipt ${esc(node.receipt.slice(0,12))}. Handoff roles record the plan and do not grant approval.</p></details>`;
+  }).join('');
+}
 function workflowControls() {
   const eligible = workflowMethods.has(answer?.method);
   if (!planDraft.steps.length && !eligible) return '';
@@ -521,7 +539,7 @@ function workflowControls() {
     ${steps ? `<label>Question<textarea data-wf-text="question" maxlength="500">${esc(planDraft.question)}</textarea></label>
       ${steps}<label>Handoff notes<textarea data-wf-text="handoff" maxlength="1500">${esc(planDraft.handoff)}</textarea></label>
       ${editing===null ? '<button class="quiet" data-wf="preview">Run preview</button><button class="quiet" data-wf="review">Local data and methods review</button>':''}
-      ${planPreview?`<p>${esc(planPreview.reading)}</p><details><summary>Review inputs and assumptions</summary>
+      ${planPreview?`<p>${esc(planPreview.reading)}</p>${handoffReview(planPreview)}<details><summary>Review inputs and assumptions</summary>
       <pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(planPreview.inputs ? planPreview : planPreview.request,null,2))}</pre>
       ${planPreview.cautions.map(text=>`<p>${esc(text)}</p>`).join('')}</details>
       <button class="go" data-wf="freeze">${planPreview.inputs?'Approve reviewed workflow':'Freeze workflow'}</button>`:''}`:''}</div>`;
