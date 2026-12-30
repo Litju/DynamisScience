@@ -89,6 +89,47 @@ def test_pulse_tail_against_exact_normal_law():
         compare(twin, 0, 2)
 
 
+def test_shared_study_replay_and_export(tmp_path):
+    import json
+    import zipfile
+    from dynamis_science.lab.lab import Lab
+    from dynamis_science.lab.response import Refusal
+    lab = Lab(tmp_path/"study")
+    preview = lab.look("research", {})
+    assert not lab.store.history()
+    saved = lab.call("research", {}, actor="local-agent")
+    assert preview["result"] == saved["result"]
+    assert lab.call("replay", {"digest": saved["digest"]})["matches"]
+    package = tmp_path/"study.zip"
+    lab.call("export", dict(digest=saved["digest"], path=str(package)))
+    with zipfile.ZipFile(package) as z:
+        assert json.loads(z.read(f"objects/research-{saved['digest']}.json"))["result"] == saved["result"]
+        assert any("pulse_protocol" in name for name in z.namelist())
+    with pytest.raises(Refusal):
+        lab.call("research", {"cutoff": 50})
+
+
+def test_existing_lab_navigation_with_saved_research(qtbot, tmp_path):
+    from dynamis_science.lab.lab import Lab
+    from dynamis_science.lab.ui.window import Window
+
+    folder = tmp_path / "ui"
+    lab = Lab(folder)
+    saved = lab.call("research", {})
+    window = Window(str(folder))
+    qtbot.addWidget(window)
+    window.resize(1024, 720)
+    window.show()
+    assert window.here == "data"
+    assert list(window.navigation) == ["data", "questions", "twin", "scenario", "sim", "evidence"]
+    assert [button.text() for button in window.navigation.values()] == [
+        "Data", "Questions", "Twin lab", "Scenario lab", "Simulation lab", "Evidence"
+    ]
+    window.go("evidence")
+    assert window.book.currentWidget() is window.pages["evidence"].view
+    assert lab.store.get(saved["digest"])["result"] == saved["result"]
+
+
 def test_tail_sensitivity_fixed_design_and_independent_quadrature():
     from scipy.integrate import quad
     from scipy.stats import norm
