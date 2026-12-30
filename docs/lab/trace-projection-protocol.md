@@ -1,0 +1,5 @@
+# RES-1078 · Physical-grid reconstruction study
+
+Freeze the training and evaluation assignment by person before fitting. Use a categorical column with exactly train and test labels. Fit the first mode on training people alone with DynamisStats 0.3.1 research.fpca trapezoid/v1. For each evaluation trace, compute its weighted inner product with the training mode after subtracting the training mean. Compare integrated squared reconstruction error against the training mean alone. This evaluates compression given the full held-out trace. It does not predict future samples.
+
+Before execution, require absolute errors below 1e-9 against independently integrated analytical linear traces on an irregular 0, 100, 300, 400 ms grid. Use eight training slopes 0 through 7, two held-out slopes 9 and 10, common intercept 100 N. Perturb only held-out readings and require unchanged training profile. Require refusal for participant overlap, unknown split, incomplete or duplicated grid and unsupported gap. Retain failures. This synthetic check establishes neither empirical generalization nor superiority on unseen sports data.
