@@ -35,7 +35,7 @@ from .store import IntegrityError, Workspace, _files, canonical, references, rou
 
 RANGE_MARGIN = 0.15   # tolerated departure from the athlete's observed 7- and 28-day dose range
 MAX_HORIZON = 84
-SOURCES = ("estimation.py", "sport.py", "recordings.py", "planning.py", "multimodal.py", "inference.py", "domains.py", "advanced.py", "sequential.py", "slopes.py", "data.py", "response.py", "simulate.py", "pool.py", "squad.py", "sheets.py", "analyse.py", "models.py", "joint.py", "search.py", "experiment.py", "question.py", "brief.py", "methods.py", "engines.py", "monitor.py", "availability.py", "comeback.py", "lab.py", "observations.py", "dynamic.py", "saturation.py", "mechanics.py", "trial.py")
+SOURCES = ("estimation.py", "sport.py", "recordings.py", "learned.py", "planning.py", "multimodal.py", "inference.py", "domains.py", "advanced.py", "sequential.py", "slopes.py", "data.py", "response.py", "simulate.py", "pool.py", "squad.py", "sheets.py", "analyse.py", "models.py", "joint.py", "search.py", "experiment.py", "question.py", "brief.py", "methods.py", "engines.py", "monitor.py", "availability.py", "comeback.py", "lab.py", "observations.py", "dynamic.py", "saturation.py", "mechanics.py", "trial.py")
 
 
 class Cancelled(Exception):

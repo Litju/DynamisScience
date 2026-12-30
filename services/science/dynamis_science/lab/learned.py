@@ -302,19 +302,34 @@ def read(s, r):
     return people, readings, doses
 
 
-def history(people, doses, until, known_by, plan=None):
-    """Dose of every person on days 0 to until-1. Days that were not known yet are filled with the plan, or refused."""
+def history(people, doses, until, known_by):
+    """Dose of every person on days 0 to until-1. Refuse incomplete training histories."""
     out = np.zeros((len(people), max(1, until)))
     for i in range(len(people)):
         for d in range(until):
             dose = doses.get((i, d))
             if dose and dose[1] <= known_by:
                 out[i, d] = dose[0]
-            elif plan is not None and d >= known_by - 1:
-                out[i, d] = plan
             else:
                 raise Refusal(f"{people[i]} has no dose for day {d} that was known by day {known_by:g}. Record rest as zero.")
     return out
+
+
+def forecast_doses(person, doses, target, ahead, planned):
+    """Only exposures available at the forecast origin can enter the conditional forecast."""
+    origin = target-ahead
+    series = np.empty(int(np.ceil(target)))
+    replacements = 0
+    for day in range(len(series)):
+        dose = doses.get((person, day))
+        if dose and dose[1] <= origin:
+            series[day] = dose[0]
+        elif day >= origin:
+            series[day] = planned
+            replacements += 1
+        else:
+            raise Refusal(f"No dose for day {day} was known at forecast origin {origin:g}.")
+    return series, replacements
 
 
 def training(readings, channels, by):
@@ -357,8 +372,14 @@ def learned_twin(s, r, tick=lambda f: None):
     tests = [(i, t, c, y) for (i, t, c), (y, known) in sorted(readings.items()) if r.check_from_day + ahead <= t and known <= r.cutoff_day]
     if len(tests) < 20:
         raise Refusal(f"Only {len(tests)} readings lie in the days of the check; 20 are needed.")
-    tests = tests[::-(-len(tests) // 300)]                  # evenly thinned to at most 300
-    actual = history(people, doses, int(max(t for _, t, _, _ in tests)) + 1, r.cutoff_day) / dose_scale
+    # A fixed stride through interleaved sensors can remove an entire outcome.
+    if len(tests) > 300:
+        selected = []
+        for channel in range(C):
+            group = [row for row in tests if row[2] == channel]
+            selected.extend(group[j] for j in np.linspace(0, len(group)-1, min(len(group), 300//C), dtype=int))
+        tests = sorted(selected)
+    origins = []
     table, mine = {}, []
     for n, (i, t, c, y) in enumerate(tests):
         tick(.5 + .2 * n / len(tests))
@@ -366,11 +387,14 @@ def learned_twin(s, r, tick=lambda f: None):
         past = [(a, k, (v - early_scale[k][0]) / early_scale[k][1]) for (p, a, k), (v, known) in sorted(readings.items()) if p == i and known <= t - ahead]
         own = [v for a, k, v in past if k == c]
         z = (y - m) / sd
-        found = {"Learned twin": twin.predict(i, *zip(*past), actual[i], t, c)}
-        found["No load"] = rivals["No load"].predict(i, *zip(*past), actual[i], t, c)
+        available, replaced = forecast_doses(i, doses, t, ahead, r.planned_daily_dose)
+        exposure = available / dose_scale
+        origins.append([people[i], float(t-ahead), float(t), r.outcomes[c], replaced])
+        found = {"Learned twin": twin.predict(i, *zip(*past), exposure, t, c)}
+        found["No load"] = rivals["No load"].predict(i, *zip(*past), exposure, t, c)
         if c == 0 and C > 1 and own:
             only = [q for q in past if q[1] == 0]
-            found["First sensor only"] = rivals["First sensor only"].predict(i, *zip(*only), actual[i], t, 0)
+            found["First sensor only"] = rivals["First sensor only"].predict(i, *zip(*only), exposure, t, 0)
         train = [[q[3] for q in early if q[0] == p and q[2] == c] for p in range(len(people))]
         train = [v for v in train if len(v) > 1]
         if own and train:
@@ -390,15 +414,18 @@ def learned_twin(s, r, tick=lambda f: None):
         v = np.array(v, float)
         check.append([r.outcomes[c], name, len(v), *map(float, (v[:, 0].mean(), v[:, 1].mean(), 100 * v[:, 2].mean(), v[:, 3].mean()))])
     for c in range(C):
-        best = min(np.mean([x[0] for x in table[c, n]]) for n in ("Same as last time", "Own average") if (c, n) in table)
+        if (c, "Learned twin") not in table:
+            raise Refusal(f"No later forecasts for {r.outcomes[c]}.")
         ours = np.array(table[c, "Learned twin"], float)
-        useful[c] = bool(ours[:, 0].mean() < best and ours[:, 2].mean() >= .85)
+        rivals = [table.get((c, label), []) for label in ("Same as last time", "Own average", "No load")]
+        paired = all(len(rows) == len(ours) for rows in rivals)
+        useful[c] = bool(len(ours) >= 20 and paired and ours[:, 2].mean() >= .85 and
+                         all(ours[:, 0].mean() < np.mean([row[0] for row in rows]) for rows in rivals))
 
     # The forecast: learn again from everything known by the cutoff.
     twin = Twin(late, whole / dose_scale, C, r.seed, tick=lambda f: tick(.7 + .25 * f))
-    plan = history(people, doses, r.forecast_day, r.cutoff_day, r.planned_daily_dose)[me] / dose_scale
-    rest = plan.copy()
-    rest[r.cutoff_day:] = 0
+    plan = forecast_doses(me, doses, r.forecast_day, ahead, r.planned_daily_dose)[0] / dose_scale
+    rest = forecast_doses(me, doses, r.forecast_day, ahead, 0.)[0] / dose_scale
     past = [(t, c, y) for i, t, c, y in late if i == me]
     forecast, change = [], []
     for c, name in enumerate(r.outcomes):
@@ -434,10 +461,12 @@ def learned_twin(s, r, tick=lambda f: None):
     head = forecast[0]
     text = f"{r.participant} on day {r.forecast_day}: {head[1]:.4g} {unit}, 95% range {head[2]:.4g} to {head[3]:.4g}."
     text += f" On later days it had not seen, the twin beat simple rules for {', '.join(good)}." if good else " On later days it had not seen, the twin did not beat simple rules, so this forecast is not supported."
-    cautions = ["The effect of load is what the model reads from these data. Load was not given by chance, so it is not proof of cause.",
+    cautions = ["Each historical forecast uses the stated plan for doses unavailable from its origin onward. "
+                "These conditional scores require a plan specified independently of later results.",
+                "The effect of load is what the model reads from these data. Load was not given by chance, so it is not proof of cause.",
                 "Assumes normal errors, one shared memory, and readings that are not missing because of the state itself."]
     if len(good) < C:
-        cautions.insert(0, f"Not supported: {', '.join(n for n in r.outcomes if n not in good)}. Simple rules did at least as well, or the ranges missed too often.")
+        cautions.insert(0, f"Not supported: {', '.join(n for n in r.outcomes if n not in good)}. Requires 20 paired forecasts per outcome, lower CRPS than all three baselines and at least 85% coverage.")
     if twin.effective < 50:
         cautions.append("The learned quantities are poorly pinned down. Few independent draws support them.")
     high = max(whole.max(), 1e-12)
@@ -445,11 +474,12 @@ def learned_twin(s, r, tick=lambda f: None):
         cautions.insert(0, "The planned dose is higher than any dose in the data. The model has not seen this.")
     return report(text, [("Forecast", ["Outcome", "Estimate", "Low 95%", "High 95%", "Beat simple rules"], forecast),
                          ("Planned load against rest, by the model", ["Outcome", "Difference", "Low 95%", "High 95%"], change),
-                         ("Check on later days", ["Outcome", "Method", "Forecasts", "CRPS", "Log score", "Inside 95% range, %", "Average error"], check),
+                         ("Check on later days", ["Outcome", "Method", "Forecasts", "CRPS", "Log score", "Inside 95% range, %", "Mean absolute error"], check),
                          ("What was learned", ["Quantity", "Unit", "Middle", "Low 95%", "High 95%"], learned),
                          ("Load models", ["Model", "Weight, %"], [[n, float(100 * twin.weights[k])] for n, k in MODELS.items()]),
-                         (f"{r.participant} in the check", ["Outcome", "Day", "Measured", "Forecast", "Low 95%", "High 95%"], mine)],
-                  cautions, supported=bool(good), effective_draws=twin.effective, horizon_days=ahead, model_version="learned-state-space/1")
+                         (f"{r.participant} in the check", ["Outcome", "Day", "Measured", "Forecast", "Low 95%", "High 95%"], mine),
+                         ("Forecast exposure audit", ["Person", "Origin", "Target", "Outcome", "Planned days"], origins)],
+                  cautions, supported=bool(good), effective_draws=twin.effective, horizon_days=ahead, model_version="learned-state-space/2")
 
 
 REQUESTS = LearnedTwin

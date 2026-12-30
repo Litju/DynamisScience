@@ -195,7 +195,7 @@ def panels(lab, body: dict) -> list[Panel]:
             if tables[0]["head"] == head + ["Low 95%", "High 95%"] and len(first) == 1:
                 emit(title + " under stated assumptions", [[run["outcome"], *first[0]]],
                      unit(run["outcome"]), kind, bounds=len(head)+1)
-        elif method == "learned_twin" and version == "learned-state-space/1":
+        elif method == "learned_twin" and version in {"learned-state-space/1", "learned-state-space/2"}:
             if len(first) != len(run["outcomes"]):
                 return []
             for j, name in enumerate(run["outcomes"]):

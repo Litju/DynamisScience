@@ -102,6 +102,27 @@ def test_the_twin_learns_noise_and_never_looks_ahead(frame):
     assert sum(q[1] for q in out["tables"][4]["rows"]) == pytest.approx(100)
 
 
+def test_doses_are_bound_to_each_forecast_origin():
+    doses = {(0, d): (float(d), d) for d in range(6)}
+    values, replaced = learned.forecast_doses(0, doses, 5.5, 2, 100)
+    assert values.tolist() == [0, 1, 2, 3, 100, 100] and replaced == 2
+    doses[0, 4] = 999, 4
+    assert learned.forecast_doses(0, doses, 5.5, 2, 100)[0].tolist() == values.tolist()
+    doses[0, 1] = 1, 4
+    with pytest.raises(Refusal, match="forecast origin"):
+        learned.forecast_doses(0, doses, 5.5, 2, 100)
+
+
+def test_later_exposure_cannot_change_an_earlier_prediction(frame):
+    out = ask(frame, **RUN)
+    first = out["tables"][5]["rows"][0]
+    hidden = (pl.col("known") > first[1]-2) & (pl.col("known") < first[1])
+    changed = frame.with_columns(dose=pl.when(hidden & pl.col("dose").is_not_null())
+                                 .then(450.).otherwise(pl.col("dose")))
+    assert not frame.equals(changed)
+    assert ask(changed, **RUN)["tables"][5]["rows"][0] == first
+
+
 def test_unsupported_data_are_refused(frame):
     with pytest.raises(Refusal, match="no dose for day 3"):
         ask(frame.filter(~((pl.col("who") == "P02") & (pl.col("day") == 3) & pl.col("dose").is_not_null())), **RUN)
