@@ -21,7 +21,9 @@ def test_integer_oracle_every_allocation():
         assert list(row)==expected
     scores = [person_permutation(ys*scale,masks[0],1999,18)[0] for scale in (1.,2**-53,2.**49)]
     assert scores[0][1:]==scores[1][1:]==scores[2][1:]
-    tied = person_permutation(np.ones((8,3)),masks[0],1000,18)[0]
+    with pytest.raises(Refusal, match="Duplicate aligned profiles"):
+        person_permutation(np.ones((8,3)),masks[0],1000,18)
+    tied = person_permutation(np.eye(8),masks[0],1000,18)[0]
     assert tied[1:4] == [1000,1000,1.]
 
 
@@ -45,7 +47,7 @@ def test_registered_paths_and_refusals():
 
 def test_cancel_and_work_bound():
     membership = np.arange(64)<32
-    values = np.ones((64,101))
+    values = np.arange(64*101).reshape(64,101)
     with pytest.raises(Refusal, match="million"):
         person_permutation(values,membership,20000,0)
     def stop(_):

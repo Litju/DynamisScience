@@ -144,6 +144,8 @@ def person_permutation(curves, membership, draws, seed, tick=lambda _:None):
     count = int(membership.sum())
     if not 0<count<n or n*width*draws > 120_000_000:
         raise Refusal("Use two groups and at most 120 million person-time draws.")
+    if len(np.unique(curves,axis=0)) != n:
+        raise Refusal("Duplicate aligned profiles require an independent source check before permutation.")
     limit = float(np.abs(curves).max())
     if not 1e-140 < limit < 1e140 or not np.isfinite(curves).all():
         raise Refusal("Use finite, nonzero measurements in supported units for permutation.")
@@ -272,8 +274,10 @@ def registered_curves(s, r, tick=lambda _: None, **_):
     reading = f"{target_name} at {len(u)} aligned times."
     if r.gaussian_grid:
         reading += " Simultaneous 95% Bonferroni t limits on this grid."
+        scope = ("Draws and seed affect only the permutation test." if r.exchangeable_people_reviewed
+                 else "Draws and seed are unused.")
         caution = ("Assumes independent people and Gaussian measurements within groups at each time. "
-                   "Group intervals are subtracted conservatively. Draws and seed do not affect these limits.")
+                   "Group intervals are subtracted conservatively. " + scope)
     else:
         reading += " Exploratory multiplier band only."
         caution = ("The multiplier band covered only 213 of 256 small independent-grid Gaussian panels. "
