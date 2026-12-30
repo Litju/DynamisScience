@@ -230,6 +230,13 @@ def panels(lab, body: dict) -> list[Panel]:
             if version.endswith("/2"):
                 emit("Range width from bounded event shifts", [[t,hi-lo] for t,_,lo,hi in tables[3]["rows"]],
                      unit(run["outcome"]), axis="Aligned time " + unit(clock))
+            if body.get("global_test")=="person-label-maximum/1":
+                summary, distribution = tables[-2:]
+                if summary["title"]!="Global person permutation" or distribution["title"]!="Permutation maximum distribution":
+                    return []
+                seen = summary["rows"][0][0]
+                emit("Permutation maxima and observed maximum", [[q,x,seen] for q,x in distribution["rows"]],
+                     units, axis="Null quantile", observation=2)
         elif method == "interrupted" and version == "segmented-ar1-integrated/1":
             emit("Fitted segmented series", tables[2]["rows"], unit(run["outcome"]),
                  axis=run["time"] + " " + unit(run["time"]), estimate=2, observation=1)
