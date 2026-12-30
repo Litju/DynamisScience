@@ -101,6 +101,21 @@ def test_supported_model_simulates_and_replays_exactly(ready):
     assert len(lab.store.history()) == before
 
 
+
+
+def test_simulation_requests_keep_their_exact_difference(ready):
+    lab, _, twin = ready
+    request = compare(twin, plan(twin, "Taper", taper_days=10, taper_cut=0.4))
+    first, second = [lab.call("simulate", dict(request, difference=x))
+                     for x in (1.00000000001, 1.00000000002)]
+    assert first["digest"] != second["digest"]
+    assert lab.store.get(first["digest"])["request"]["difference"] == 1.00000000001
+    assert lab.call("replay", dict(digest=second["digest"]))["matches"]
+    legacy = {k: v for k, v in lab.store.get(first["digest"]).items() if k != "precision"}
+    old = lab.store.put("simulation", legacy, "simulation/legacy")
+    assert lab.call("replay", dict(digest=old))["matches"]
+
+
 def test_other_analyses_replay_too(ready):
     lab, _, twin = ready
     requests = dict(sensitivity=dict(weeks=4, ranges=dict(volume=(0.95, 1.05), adherence=(0.95, 1.0))),
