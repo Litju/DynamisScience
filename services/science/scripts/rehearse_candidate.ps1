@@ -5,6 +5,10 @@ if ($env:GITHUB_ACTIONS -ne "true" -or $env:RUNNER_ENVIRONMENT -ne "github-hoste
     throw "Use the isolated candidate job on the hosted Windows runner."
 }
 $root = $env:DYNAMISSCIENCE_QA_RUN_ROOT
+# This hosted process uses the QA-owned project environment throughout both builds.
+# The parent uv launcher also exported its unrelated checkout environment.
+if (-not $env:UV_PROJECT_ENVIRONMENT) { throw "Missing isolated project environment" }
+$env:VIRTUAL_ENV = $null
 # Set before either the packaged process or the independent CLI imports NumPy.
 $env:OPENBLAS_NUM_THREADS = "1"
 $env:OMP_NUM_THREADS = "1"
@@ -20,6 +24,7 @@ if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
 $receipt = @(Get-ChildItem -LiteralPath "$root/build" -Filter "packaging-measurements.json" -Recurse -File)
 if ($receipt.Count -ne 1) { throw "Missing or ambiguous packaging receipt." }
 $package = Get-Content -LiteralPath $receipt[0].FullName -Raw | ConvertFrom-Json
+Copy-Item -LiteralPath $receipt[0].FullName -Destination "$root/packaging-measurements.json"
 if ($package.source_commit -ne $env:GITHUB_SHA -or $package.source_status.Count -or
     (Get-FileHash -LiteralPath $package.installer).Hash -ne $package.installer_sha256 -or
     (Get-FileHash -LiteralPath $package.executable).Hash -ne $package.executable_sha256) {

@@ -12,6 +12,13 @@ def checksum(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def match_build_versions(receipt, python_version, pyinstaller_version):
+    expected = {"python_version": "Python " + python_version, "pyinstaller_version": pyinstaller_version}
+    for name, version in expected.items():
+        if receipt.get(name) != version:
+            raise ValueError(f"Build receipt {name} differs from the isolated inventory environment")
+
+
 def inventory(receipt, installation, distributions):
     bundle = Path(receipt["executable"]).parent
     installer = Path(receipt["installer"])
@@ -54,6 +61,11 @@ if __name__ == "__main__":
     runtime = _runtime_distributions(Path(__file__).resolve().parents[1] / "pyproject.toml")
     if not any(canonicalize_name(d.metadata["Name"]) == "dynamis-stats" and d.version == "0.3.1" for d in runtime):
         raise ValueError("Expected DynamisStats 0.3.1")
-    result = inventory(json.loads(report.read_text(encoding="utf-8-sig")), installation, runtime)
+    import platform
+    from importlib.metadata import version
+
+    receipt = json.loads(report.read_text(encoding="utf-8-sig"))
+    match_build_versions(receipt, platform.python_version(), version("pyinstaller"))
+    result = inventory(receipt, installation, runtime)
     target.write_text(json.dumps(result, ensure_ascii=True, sort_keys=True, indent=2), encoding="utf8", newline="\n")
     print("Installed inventory verified", len(result["components"]), checksum(target))

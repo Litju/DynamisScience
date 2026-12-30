@@ -15,7 +15,12 @@ def seal(root, commit):
     exe = Path(hashes["executable_path"])
     source = root / "source.zip"
     subprocess.run(["git", "-C", "../..", "archive", "--format=zip", "-o", source, commit], check=True)
-    paths = {"source.zip": source, "installer/" + installer.name: installer}
+    measurements = root / "packaging-measurements.json"
+    version = json.loads(measurements.read_text(encoding="utf-8-sig"))["app_version"]
+    if not version or any(c not in "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.-" for c in version):
+        raise ValueError("Invalid installer version")
+    setup = f"installer/DynamisScience-{version}-{commit[:12]}-Setup-x64.exe"
+    paths = {"source.zip": source, setup: installer, "evidence/packaging-measurements.json": measurements}
     for item in exe.parent.rglob("*"):
         if item.is_file():
             paths["portable/" + item.relative_to(exe.parent).as_posix()] = item
@@ -30,7 +35,7 @@ def seal(root, commit):
             with item.open("rb") as stream:
                 manifest[name] = hashlib.file_digest(stream, "sha256").hexdigest()
             bundle.write(item, name)
-        for key, name in (("installer", "installer/" + installer.name), ("executable", "portable/" + exe.name)):
+        for key, name in (("installer", setup), ("executable", "portable/" + exe.name)):
             if manifest[name] != hashes[key + "_sha256"].lower():
                 raise ValueError("Changed binary")
         bundle.writestr("sha256.json", json.dumps(manifest, indent=2))

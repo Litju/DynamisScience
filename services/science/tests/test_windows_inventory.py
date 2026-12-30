@@ -24,3 +24,14 @@ def test_installed_payload_binding(tmp_path):
     (installed / "_internal" / "page.js").write_bytes(b"gone")
     with pytest.raises(ValueError, match="changed installed payload"):
         inventory(receipt, installed, [dist])
+
+
+def test_build_versions_are_bound_to_the_inventory_interpreter():
+    from scripts.windows_inventory import match_build_versions
+
+    receipt = dict(python_version="Python 3.12.10", pyinstaller_version="6.22.3")
+    match_build_versions(receipt, "3.12.10", "6.22.3")
+    for key, bad in (("python_version", "warning: different environment Python 3.12.10"),
+                     ("pyinstaller_version", "6.22.4")):
+        with pytest.raises(ValueError, match=key):
+            match_build_versions(receipt | {key: bad}, "3.12.10", "6.22.3")
