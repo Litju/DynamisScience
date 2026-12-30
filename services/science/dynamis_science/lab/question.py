@@ -174,9 +174,6 @@ def plan(r: PlanQuestion, sheets: list[dict], models: list[dict]) -> dict:
                     missing=["distinct column names"], say="Several columns have the same spoken name. Choose them manually.")
     number = [x for x in named if c[x]["type"] in ("number", "integer") and c[x]["role"] not in ("subject", "time")]
     group = [x for x in named if c[x]["type"] in ("category", "boolean") and c[x]["role"] != "subject"]
-    if not group:
-        choices = [x for x in c if c[x]["role"] in ("group", "condition")]
-        group = choices if len(choices)==1 else []
     who, when = role(c, "subject"), role(c, "time")
     request: dict = dict(method=intent)
     if intent == "fit":
@@ -216,9 +213,11 @@ def plan(r: PlanQuestion, sheets: list[dict], models: list[dict]) -> dict:
             say = "Summarize the observed trace within each trial"
     elif intent == "describe":
         request["columns"] = number
-        if group and group[0] in named:
-            request["by"] = group[0]
         missing = [] if request["columns"] else ["which column"]
+        if len(group) == 1:
+            request["by"] = group[0]
+        elif group or re.search(r"\b(by|for each|in each|per|within)\b", r.question.lower()):
+            missing.append("one grouping column")
         say = f"Describe {', '.join(request['columns']) or 'a column'}{f' for each {group[0]}' if 'by' in request else ''}"
     elif intent == "relate":
         request["columns"] = number
@@ -226,6 +225,8 @@ def plan(r: PlanQuestion, sheets: list[dict], models: list[dict]) -> dict:
         say = f"Relate {' and '.join(number) or 'two columns'}"
     elif intent in ("compare", "adjust"):
         out = number[0] if number and (len(number)==1 or intent=="adjust") else None
+        if intent == "compare" and len(group) > 1:
+            group = []
         request |= dict(outcome=out, by=group[0] if group else None) | (dict(equal=number[1:] + [g for g in group[1:]]) if intent == "adjust" else {})
         missing = [w for w, v in (("what to compare", out), ("which groups or conditions", group), *([("what to hold equal", request["equal"])] if intent == "adjust" else [])) if not v]
         say = f"Compare {out or 'a measurement'} between the values of {group[0] if group else 'a group column'}" + (f", with {', '.join(request['equal'])} held equal" if request.get("equal") else "")
