@@ -45,3 +45,13 @@ def test_review_never_substitutes_an_outcome_for_unknown_text(tmp_path):
     approved = lab.execute_review(direct)
     assert approved["tables"] == manual["tables"]
     assert approved["sheet"] == source["digest"]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_only_requested_groups_may_enter_a_proposal(reverse):
+    single = {"condition": ("category", None, None)}
+    for text in ("Compare peak between clubs", "Compare peak between team and condition",
+                 "Describe peak by team and condition", "Describe peak by club"):
+        assert ask(text, reverse, **single)["missing"], text
+    assert ask("Compare peak between teams", reverse, **single)["request"]["by"] == "team"
+    assert not ask("Describe peak", reverse, **single)["missing"]
