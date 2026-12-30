@@ -1068,8 +1068,19 @@ function replayReceipt(check) {
     ${check.where?`<p>Largest difference at ${esc(check.where)}${Number.isFinite(delta)?' · relative difference '+esc(String(delta)):''}</p>`:''}
     ${check.recorded?`<details><summary>Replay environments</summary><pre>${esc(JSON.stringify({recorded:check.recorded,current:check.current},null,2))}</pre></details>`:''}`;
 }
+function libraryView(library) {
+  const groups=Object.entries(library).map(([name,rows])=>`
+    <section aria-label="${esc(name)}"><h2>${esc(name)} · ${rows.length}</h2>
+      ${rows.map(row=>`<details><summary>${esc(row.id)} · ${esc(row.name || '')} · ${esc(row.status || 'Status unrecorded')}</summary>
+        <pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(row,null,2))}</pre></details>`).join('')}
+    </section>`).join('');
+  return {say:`<h1>Historical scientific library</h1>
+    <p>Read-only synthetic example DS-SYNTH-001. Status, usage and limitations refer to that example only. Current analyses have separate eligibility checks.</p>
+    ${Object.values(library).some(rows=>rows.length)?groups:'<p role="status">No synthetic definitions installed.</p>'}`,
+    panel:'<button class="quiet" data-close-archive>Back to evidence</button>'};
+}
 function reportShelf() {
-  if(!archivePage) return '<button class="quiet" data-archive-page="0">Browse local frozen reports</button>';
+  if(!archivePage) return '<button class="quiet" data-archive-page="0">Browse local frozen reports</button><button class="quiet" data-science-library>Historical scientific library</button>';
   const {items,offset,next}=archivePage;
   return `<div class="rule"><h2>Frozen reports</h2><p>Read-only · configured local research archive</p>
     <div class="shelf">${items.map((x,i)=>`<button data-archive-index="${i}">${esc(x.entity_id)} · v${x.version}<small>${when(x.created_at)} · ${esc(x.content_hash.slice(0,12))}</small></button>`).join('')||'<p>No frozen reports here.</p>'}</div>
@@ -1344,6 +1355,7 @@ function conductPanel(q) {
 const SCREENS = {
   localPlan:()=>studyLab(false), localSim:()=>studyLab(true),
   records() {
+    if(archiveSelection?.library) return libraryView(archiveSelection.library);
     if(archiveSelection) return reportView(archiveSelection);
     const e=record?.entry, p=record?.programme, effect=p?.effect, d=record?.details;
     const previous = entries.filter(a=>e && d.tables && a.kind===e.kind && a.name===e.name && a.digest!==e.digest);
@@ -1570,6 +1582,9 @@ hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt 
   });
   if (d.savedTwin && record?.entry.digest===d.savedTwin) return work(async()=>{
     savedTwin=await post({do:'twin_experiment',kind:record.entry.kind,open:d.savedTwin});
+  });
+  if ('scienceLibrary' in d) return work(async()=>{
+    archiveSelection={library:await post({do:'historical_library'})};
   });
   if ('archivePage' in d) return work(async()=>{
     archivePage=await post({do:'frozen_reports',offset:Number(d.archivePage)});

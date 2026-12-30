@@ -27,3 +27,14 @@ test('frozen comparison uses the selected revision and preserves exact large num
     assert.ok(view.includes(text),text);
   assert.doesNotMatch(view,/<img>/);
 });
+
+test('the example library preserves historical status and escapes supplied definitions',()=>{
+  const libraryView=vm.runInNewContext(source.slice(source.indexOf('function libraryView('),
+    source.indexOf('function reportShelf('))+'\nlibraryView',{esc:x=>String(x).replaceAll('<','&lt;')});
+  const {say,panel}=libraryView({models:[{id:'example',status:'UNAVAILABLE',name:'<img>',known_limitations:['<script>']}]});
+  assert.match(say,/UNAVAILABLE/);
+  assert.match(say,/known_limitations/);
+  assert.doesNotMatch(say,/<img>|<script>/);
+  assert.match(panel,/data-close-archive/);
+  assert.match(libraryView({metrics:[]}).say,/No synthetic definitions/);
+});

@@ -194,6 +194,17 @@ class Studio:
                 return research.pulse(self.lab, body, tick, reviewed=reviewed)
             if task == "distribution":
                 return research.distribution(self.lab, body, tick)
+            if task == "historical_library":
+                from ...scientific_library import get_scientific_library
+                try:
+                    library = get_scientific_library()
+                    result = {k: library.get(k, []) for k in ("metrics", "methods", "models", "protocols", "algorithms")}
+                    if not all(isinstance(rows, list) and all(isinstance(row, dict) and
+                               isinstance(row.get("id"), str) for row in rows) for rows in result.values()):
+                        raise ValueError
+                    return result
+                except (OSError, ValueError, AttributeError, KeyError, TypeError) as exc:
+                    raise Refusal("Cannot read the synthetic definition library.") from exc
             if task == "frozen_reports":
                 from .archive import reports
                 return reports(body)

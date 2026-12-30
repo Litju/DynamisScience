@@ -500,6 +500,19 @@ def historical_versions(page, output):
         db.commit()
     before = sha256(archive.read_bytes()).hexdigest()
     page.locator('#rail [data-go="records"]').click()
+    page.locator("[data-science-library]").press("Enter")
+    library = page.locator("#say")
+    library.get_by_role("heading",name="Historical scientific library").wait_for()
+    for key in ("MET-CMJ-IMPULSE", "METH-LONG", "MODEL-FITNESS-FATIGUE", "MODEL-BAYES"):
+        item = library.locator("details").filter(has=page.locator("summary",has_text=key))
+        item.locator("summary").press("Enter")
+        detail = item.locator("pre").inner_text()
+        assert key in detail
+        if key=="MODEL-BAYES":
+            assert "UNAVAILABLE" in detail
+        elif key=="MODEL-FITNESS-FATIGUE":
+            assert "PROTOTYPE" in detail and "known_limitations" in detail
+    page.locator("[data-close-archive]").press("Enter")
     page.locator('[data-archive-page="0"]').press("Enter")
     page.locator('[data-archive-index="0"]').press("Enter")
     page.locator("#say h1",has_text="Revised draft").wait_for()
@@ -514,7 +527,7 @@ def historical_versions(page, output):
     assert data == document.encode()
     page.locator("[data-close-archive]").press("Enter")
     assert sha256(archive.read_bytes()).hexdigest()==before
-    return dict(archive=before,selected=2,compared=1,document_sha256=sha256(data).hexdigest())
+    return dict(archive=before,library_checked=4,selected=2,compared=1,document_sha256=sha256(data).hexdigest())
 
 
 def walk(folder, evidence, output):
