@@ -1,0 +1,3 @@
+# RES-1080 · Shared resources and recovery windows
+
+Use independent enumeration of all 4,096 subsets of two people, three days and two sessions. Require agreement to 1e-6 in the robust objective or shared infeasibility across 16 PCG64 seeds from 108000 to 108015. Compare shared daily places, no sessions on a closed day, per-person hard-to-hard spacing and optional total rest after hard days. Test independent scenario scoring via the existing fixed training and evaluation split. Keep the original timetable qualification evidence unchanged. Only additive gain models with previously supported predictions are eligible. This is a finite optimization check, not empirical evidence of effectiveness.
