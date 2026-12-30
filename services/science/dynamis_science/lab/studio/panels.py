@@ -138,6 +138,11 @@ def panels(lab, body: dict) -> list[Panel]:
             emit("Variation explained by displayed loadings", tables[1]["rows"], "%", estimate=-1)
         elif method == "load_velocity" and version == "load-velocity-fieller/1":
             emit("Estimated maximum single lift", first, unit(run["load"]), "Fieller", estimate=2, bounds=3)
+        elif method == "work_balance" and version == "conditional-recovery/1":
+            emit("Later recovered work", tables[1]["rows"], "J", "Conditional prediction",
+                 axis="Trial time " + unit(run["time"]), bounds=2, observation=4)
+            emit("Unit speed reference", tables[1]["rows"], "J",
+                 axis="Trial time " + unit(run["time"]), estimate=5, observation=4)
         elif method == "work_balance" and version == "differential-balance/1":
             units = {"W": "J", "W/kg": "J/kg", "m/s": "m", "km/h": "m"}[unit(run["intensity"])]
             emit("Remaining capacity", tables[2]["rows"], units, "Input uncertainty only",

@@ -23,7 +23,7 @@ class LoadVelocity(Request):
 
 
 class WorkBalance(Request):
-    """How much work above the critical power or speed is left during an intermittent session, and how fast it comes back (differential W′ balance)."""
+    """How much work above the critical power or speed is left during an intermittent session, and how fast it comes back (differential W′ balance). For individual recovery, use one row per independent trial. Set time to trial chronology, intensity to recovery W, duration in s and recovered work in J. Use separately calibrated fixed CP and W′ with SEs set to zero. Session gap and simulation settings apply only to continuous sessions."""
     method: Literal["work_balance"] = "work_balance"
     intensity: Ref
     time: Ref
@@ -32,6 +32,10 @@ class WorkBalance(Request):
     capacity: float = Field(gt=0)                           # J for W, J/kg for W/kg, m for speeds
     capacity_se: float = Field(ge=0)
     correlation: float = Field(default=0., ge=-.99, le=.99)   # of the two errors; usually negative when both come from one fit
+    recovery_duration: Ref | None = None
+    recovered_work: Ref | None = None
+    independent_depletion_trials_reviewed: bool = Field(default=False, strict=True)
+    later_trials: int = Field(default=2, ge=2, le=30)
     maximum_gap: float = Field(default=5., gt=0, le=60)      # s
     draws: int = Field(default=2000, ge=1000, le=10000)
     seed: int = Field(default=1, ge=0, le=2147483647)
@@ -142,9 +146,84 @@ def balance(step, work, critical, capacity, speed=1.):
     return np.array(out)
 
 
+def _recovery_trials(s, r):
+    from .analyse import _done
+
+    if not r.independent_depletion_trials_reviewed or not r.recovery_duration or not r.recovered_work:
+        raise Refusal("Confirm independent complete-depletion trials and select duration and recovered work.")
+    if r.critical_se or r.capacity_se or r.correlation:
+        raise Refusal("This conditional model requires fixed, independently calibrated CP and W′.")
+    person = s.person()
+    names = [r.time, r.intensity, r.recovery_duration, r.recovered_work]
+    if len(set([person, *names])) != 5:
+        raise Refusal("Choose separate columns for trial chronology, power, duration and work.")
+    units = [s.columns[s.number(k)]["unit"] for k in names]
+    if QUANTITY.get(units[0]) != "time" or units[1:] != ["W", "s", "J"]:
+        raise Refusal("Use a trial clock with units, recovery power in W, duration in s and work in J.")
+    frame = s.frame
+    n = len(frame) - r.later_trials
+    if n < 6 or len(frame) > 100:
+        raise Refusal("Use at least six earlier trials plus later trials, up to 100 in total.")
+    protocols = [k for k, v in s.columns.items() if v.get("role") == "protocol"]
+    if not protocols or set(protocols).intersection(names) or any(
+            frame[k].null_count() or frame[k].n_unique() != 1 or not str(frame[k][0]).strip()
+            for k in [person, *protocols]):
+        raise Refusal("Choose one person and one complete depletion and recovery protocol.")
+    clock, power, duration, work = frame.select(names).to_numpy().astype(float).T
+    if not np.isfinite([clock, power, duration, work]).all() or np.any(np.diff(clock) <= 0):
+        raise Refusal("Supply complete trials in strictly increasing chronological order.")
+    if np.ptp(power) or not 0 <= power[0] < r.critical or np.any(duration <= 0):
+        raise Refusal("Use one constant subcritical recovery power and positive durations.")
+    earlier = duration[:n]
+    if len(np.unique(earlier)) < 3 or earlier.max() < 2*earlier.min():
+        raise Refusal("Require three training durations spanning at least a factor of two.")
+    if duration.min() < earlier.min() or duration.max() > earlier.max():
+        raise Refusal("Do not extrapolate beyond the earlier recovery durations.")
+    if np.any(work <= 0) or np.any(work >= r.capacity):
+        raise Refusal("Observed work must lie strictly between zero and calibrated capacity.")
+    x = duration*(r.critical-power)/r.capacity
+    y = -np.log1p(-work[:n]/r.capacity)
+    info = x[:n] @ x[:n]
+    if not np.isfinite(info) or info <= 0:
+        raise Refusal("No usable recovery exposure.")
+    rate = (x[:n] @ y)/info
+    residual = y-rate*x[:n]
+    sd = np.sqrt(residual @ residual/(n-1))
+    width = stats.t.ppf(.975, n-1)*sd
+    half = width/np.sqrt(info)
+    if not np.isfinite(rate+half) or rate <= half or sd <= np.finfo(float).eps:
+        raise Refusal("Recovery speed or residual uncertainty is unresolved.")
+    center = rate*x[n:]
+    radius = width*np.sqrt(1+x[n:]**2/info)
+    if np.any(center <= radius):
+        raise Refusal("Prediction limits extend outside positive recovery.")
+    def recovered(z):
+        return -r.capacity*np.expm1(-z)
+    prediction, baseline = recovered(center), recovered(x[n:])
+    actual = work[n:]
+    limits = recovered(center+np.array([[-1], [1]])*radius)
+    if np.any(limits >= r.capacity):
+        raise Refusal("Prediction saturates at capacity.")
+    rows = np.column_stack((clock[n:], prediction, *limits, actual, baseline, duration[n:])).tolist()
+    errors = [float(np.median(np.abs(actual-v))) for v in (prediction, baseline)]
+    return _done(f"Conditional recovery speed for {frame[person][0]} at {power[0]:g} W, {rate:.3g} times the reference.",
+                 [_table("Individual recovery", ["Speed", "Low 95%", "High 95%", "Residual SD (log deficit)", "Earlier trials"],
+                         [[float(rate), float(rate-half), float(rate+half), float(sd), n]]),
+                  _table("Later trials", [f"Clock ({units[0]})", "Median (J)", "Low 95%", "High 95%", "Observed (J)",
+                                          "Unit speed (J)", "Duration (s)"], rows),
+                  _table("Median absolute error", ["Individual (J)", "Unit speed (J)", "Later trials"],
+                         [[*errors, r.later_trials]])], 0,
+                 ["Exploratory single-rate model with independent Gaussian errors on log remaining deficit.",
+                  "Prediction limits condition on fixed CP and capacity. They exclude calibration uncertainty.",
+                  "Only this power and tested duration range apply. Later errors do not establish superiority or readiness."],
+                 model_version="conditional-recovery/1")
+
+
 def work_balance(s, r, tick=lambda f: None):
     from .analyse import _done, _fmt
 
+    if r.recovery_duration or r.recovered_work or r.independent_depletion_trials_reviewed or r.later_trials != 2:
+        return _recovery_trials(s, r)
     s.number(r.intensity), s.number(r.time)
     pu, tu = s.columns[r.intensity]["unit"], s.columns[r.time]["unit"]
     kinds = {"W": (1, "W′", "J"), "W/kg": (1, "W′", "J/kg"), "m/s": (1, "D′", "m"), "km/h": (1 / 3.6, "D′", "m")}
