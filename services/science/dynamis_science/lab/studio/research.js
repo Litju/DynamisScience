@@ -189,6 +189,7 @@ function scientificPlot(p) {
     </g></svg><p class="fine">${esc(legend)}</p></div>`;
 }
 function observed(r) {
+  if (r?.withdrawn?.length || r?.estimates_withheld) return '';
   if (ADVANCED[r?.method]) {
     const t = r.tables[0], last = r.tables.at(-1);
     if (r.method==='measurement_value') {
@@ -199,32 +200,30 @@ function observed(r) {
           value:show(row[3]),note:'Net value after cost',
           foot:'Gross '+show(row[1])+' · cost '+show(row[2])+' · simulation SE '+show(row[5])})).join('');
     }
+    const summary=r.diagnostics;
+    if (['random_slopes','trace_projection','drift_alignment'].includes(r.method) &&
+        (summary?.schema!=='validation-summary/1' || summary.method!==r.method)) return '';
     if (r.method==='random_slopes') {
-      const population = t.rows[0], predictions = r.tables[1].rows;
-      return card({name:'Population slope',note:esc(t.title),value:show(population[3]),
-        foot:'Conditional 95% interval '+range(population[5],population[6])}) +
-        ['returning','unseen'].map(group => {
-          const rows = predictions.filter(row => row[0]===group);
-          if (!rows.length) return '';
-          const gain = rows.reduce((total,row)=>total+(row[7]-row[11])/rows.length,0);
-          return card({name:group==='returning'?'Returning participants':'Unseen participants',value:show(gain),
-            note:'Mean log score gain · '+rows.length+' evaluated',
-            foot:'Positive favors individual slopes over the shared trend on these observations.'});
-        }).join('') + card({name:'Predictive checks',note:'Prior tail '+show(last.rows[0][0]),
-          foot:'Replicated residual tail '+show(last.rows[0][1])+'. Check calibration before interpretation.'});
+      return card({name:'Population slope',note:esc(t.title),value:show(summary.slope),
+        foot:'Conditional 95% interval '+range(summary.low,summary.high)}) +
+        summary.gains.map(({group,count,gain})=>card({
+          name:group==='returning'?'Returning participants':'Unseen participants',value:show(gain),
+          note:'Mean log score gain · '+count+' evaluated',
+          foot:'Positive favors individual slopes over the shared trend on these observations.'
+        })).join('') + card({name:'Predictive checks',note:'Prior tail '+show(summary.prior),
+          foot:'Replicated residual tail '+show(summary.residual)+'. Check calibration before interpretation.'});
     }
     if (r.method==='trace_projection') {
-      const average = i => last.rows.reduce((total,row)=>total+row[i]/last.rows.length,0);
-      return [2,3].map(i=>card({name:esc(last.head[i]),value:show(average(i)),note:esc(last.title),
-        foot:'Average over '+last.rows.length+' held-out traces. Each score uses the whole trace.'})).join('');
+      return summary.errors.map(({label,value})=>card({name:esc(label),value:show(value),note:esc(last.title),
+        foot:'Average over '+summary.count+' held-out traces. Each score uses the whole trace.'})).join('');
     }
     if (r.method==='decimate') return card({name:'Filtered samples',value:show(t.rows.length),note:esc(t.head[2]),
         foot:'Offline only. Look-ahead '+show(last.rows[0][2])+' seconds.'}) +
       card({name:'Masked times',value:show(r.tables[1].rows.length),
         foot:'Open Numbers for gaps, edges, original indices and availability times.'});
-    if (r.method==='drift_alignment') return card({name:'Aligned samples',value:show(r.tables[1].rows.length),
-        foot:show(t.rows[0][0])+' synchronization markers. Only stable brackets are included.'}) +
-      card({name:'Maximum timing span',value:show(Math.max(...r.tables[2].rows.map(row=>row[4]-row[2]))*1000),side:'ms',
+    if (r.method==='drift_alignment') return card({name:'Aligned samples',value:show(summary.aligned),
+        foot:show(summary.markers)+' synchronization markers. Only stable brackets are included.'}) +
+      card({name:'Maximum timing span',value:show(summary.span_ms),side:'ms',
         foot:'Full feasible clock range. Open Numbers for physical times and source rows.'});
     if (r.method==='sequential') return card({name:esc(t.title),value:show(t.rows[0][0]),
         foot:'Conditional 95% interval '+range(t.rows[0][2],t.rows[0][3])}) +

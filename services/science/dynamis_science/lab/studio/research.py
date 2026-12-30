@@ -12,6 +12,7 @@ from pydantic import TypeAdapter
 
 from .. import analyse, brief, engines, experiment, extensions, models, search, sheets
 from ..lab import presentation
+from .diagnostics import diagnostics
 from .estimates import estimates
 from .panels import panels
 from ..store import canonical
@@ -26,7 +27,7 @@ MOST_POINTS = 1500
 
 def requirements() -> dict:
     """Necessary role and worker checks only. The registered provider decides eligibility."""
-    timed = {"trace", "visits", "learned_twin", "registered_curves", "sensor_fusion", "growth",
+    timed = {"random_slopes", "trace", "visits", "learned_twin", "registered_curves", "sensor_fusion", "growth",
              "trend", "paired_curve", "functional", "trace_projection", "exposure_twin",
              "checked_exposure", "cohort_forecast", "new_participant", "alignment", "drift_alignment"}
     subjects = timed | {"load_velocity", "heart_variability", "paired_agreement", "standardize", "aipw", "sequential"}
@@ -132,6 +133,8 @@ def _analysis_view(lab, body: dict) -> dict:
     view = body | dict(drawing=drawing(lab, body))
     if figure := estimates(lab, body):
         view["estimates"] = figure
+    if summary := diagnostics(body):
+        view["diagnostics"] = summary
     if charts := panels(lab, body):
         view["panels"] = dict(schema="scientific-panels/1", method=body["method"], plots=charts)
     return view
