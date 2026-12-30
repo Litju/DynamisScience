@@ -32,6 +32,43 @@ class ReportText(HTMLParser):
             self.parts.append(data.strip() + " ")
 
 
+def _verified(connection, identity, store):
+    if (not isinstance(identity,dict) or not isinstance(identity.get("entity_id"),str)
+            or type(identity.get("version")) is not int or not 0 < identity["version"] < 2**63
+            or not isinstance(identity.get("content_hash"),str)):
+        raise Refusal("Choose a complete frozen report identity.")
+    row = connection.execute(
+        "SELECT document, content_hash FROM report_versions WHERE entity_id=? AND version=? "
+        "AND status='FROZEN' AND content_hash=?",
+        (identity["entity_id"], identity["version"], identity["content_hash"])).fetchone()
+    if not row:
+        raise Refusal("Frozen report unavailable. Refresh the archive.")
+    try:
+        document = json.loads(row["document"])
+    except (TypeError, ValueError) as exc:
+        raise Refusal("Unreadable frozen document.") from exc
+    if not isinstance(document,dict) or any(document.get(k,v)!=v for k,v in (
+            ("version", identity["version"]), ("content_hash", identity["content_hash"]),
+            ("entity_id", identity["entity_id"]), ("status","FROZEN"))):
+        raise Refusal("Frozen document metadata differs from its archive row.")
+    frozen = document.get("frozen_content")
+    if not isinstance(frozen, dict) or store._digest(frozen) != row["content_hash"]:
+        raise Refusal("This version cannot be verified against its frozen content.")
+    if frozen.get("study_id", identity["entity_id"]) != identity["entity_id"]:
+        raise Refusal("The archived study identity differs from the selection.")
+    return row["document"], frozen
+
+
+def _changes(current, other, store):
+    # Compare canonical JSON in Python before the browser can coerce large integers.
+    changes = []
+    for key in sorted(current.keys() | other.keys()):
+        values = [store._canonical(doc[key]) if key in doc else None for doc in (current,other)]
+        if values[0]!=values[1]:
+            changes.append(dict(field=key, selected=values[0], compared=values[1]))
+    return dict(changes=changes)
+
+
 def reports(body: dict) -> dict:
     from ...data_root import data_root, DataRootConfigurationError
     from ... import researchstore as store
@@ -50,7 +87,9 @@ def reports(body: dict) -> dict:
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA query_only=ON")
             connection.execute("BEGIN")
-            if not body.get("identity"):
+            if "identity" not in body:
+                if "compare" in body:
+                    raise Refusal("Choose the first frozen version.")
                 offset = max(0, int(body.get("offset", 0)))
                 rows = connection.execute(
                     "SELECT entity_id, version, content_hash, created_at FROM report_versions "
@@ -59,19 +98,20 @@ def reports(body: dict) -> dict:
                 return dict(items=[dict(row) for row in rows[:50]], offset=offset,
                             next=offset+50 if len(rows)>50 else None)
             identity = body["identity"]
-            row = connection.execute(
-                "SELECT document, content_hash FROM report_versions WHERE entity_id=? AND version=? "
-                "AND status='FROZEN' AND content_hash=?",
-                (identity["entity_id"], identity["version"], identity["content_hash"])).fetchone()
-            if not row:
-                raise Refusal("Frozen report unavailable. Refresh the archive.")
-            document = json.loads(row["document"])
-            frozen = document.get("frozen_content")
-            if not isinstance(frozen, dict) or store._digest(frozen) != row["content_hash"]:
-                raise Refusal("This version cannot be verified against its frozen content.")
-            if frozen.get("study_id", identity["entity_id"]) != identity["entity_id"]:
-                raise Refusal("The archived study identity differs from the selection.")
-            result = dict(document=row["document"], title=frozen.get("title") or identity["entity_id"])
+            raw, frozen = _verified(connection, identity, store)
+            if "compare" in body:
+                other = body["compare"]
+                if (not isinstance(other,dict) or other.get("entity_id")!=identity["entity_id"]
+                        or other.get("version")==identity["version"]):
+                    raise Refusal("Choose another frozen version from this study.")
+                _, second = _verified(connection, other, store)
+                return _changes(frozen, second, store)
+            versions = connection.execute(
+                "SELECT entity_id, version, content_hash FROM report_versions "
+                "WHERE status='FROZEN' AND entity_id=? AND version<>? ORDER BY version DESC",
+                (identity["entity_id"],identity["version"])).fetchall()
+            result = dict(document=raw, title=frozen.get("title") or identity["entity_id"],
+                          alternatives=[dict(v) for v in versions])
             required = {"study", "project", "question", "hypotheses", "snapshot", "plan", "cohort"}
             if not required.issubset(frozen):
                 return dict(result, text="Incomplete historical context. Only the recorded document is available.")

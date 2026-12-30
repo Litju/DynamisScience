@@ -1077,13 +1077,28 @@ function reportShelf() {
     ${next?`<button class="quiet" data-archive-page="${next}">Next</button>`:''}
     <button class="quiet" data-close-archive>Back to evidence</button></div></div>`;
 }
-function reportView({identity,report}) {
+function reportView({identity,report,difference}) {
+  const alternatives=report.alternatives || [];
+  const value=x=>x===null?'<em>Not recorded</em>':`<pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(x)}</pre>`;
+  const changes=difference?`<section aria-label="Frozen version comparison">
+    <h2>v${identity.version} compared with v${difference.other.version}</h2>
+    <p class="fine" style="overflow-wrap:anywhere">Comparison content · ${esc(difference.other.content_hash)}</p>
+    <p role="status">${many(difference.changes.length,'changed field')} in the frozen content.</p>
+    ${difference.changes.map(c=>`<details${['title','summary','conclusion','data_revision'].includes(c.field)?' open':''}>
+      <summary>${esc(c.field.replaceAll('_',' '))}</summary>
+      <strong>Selected · v${identity.version}</strong>${value(c.selected)}
+      <strong>Compared · v${difference.other.version}</strong>${value(c.compared)}
+    </details>`).join('')}</section>`:'';
   return {say:`<div class="scope">Historical report · v${identity.version}</div><h1 class="h1b">${esc(report.title)}</h1>
     <p>Frozen ${when(identity.created_at)}. Historical claims retain their original scope. No analysis was rerun.</p>
     <p class="fine" style="overflow-wrap:anywhere">Frozen content · ${esc(identity.content_hash)}</p>
     <div class="row">${report.html?`<button class="quiet" data-report-download="html">Export HTML</button>`:''}
     <button class="quiet" data-report-download="document">Export stored JSON</button></div>
     ${report.sha256?`<p class="fine" style="overflow-wrap:anywhere">Rendered HTML SHA-256 · ${esc(report.sha256)}</p>`:''}
+    ${alternatives.length?`<label>Another frozen version<select id="archive-alternative">
+      ${pick(alternatives.map((v,i)=>[i,'v'+v.version+' · '+v.content_hash.slice(0,12)]),difference?.index ?? 0)}
+    </select></label><button class="quiet" data-compare-archive>Compare frozen versions</button>`:''}
+    ${changes}
     <div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(report.text)}</div>
     <details><summary>Stored document</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(report.document)}</pre></details>`,
     panel:reportShelf()};
@@ -1564,6 +1579,13 @@ hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt 
     const identity=archivePage.items[Number(d.archiveIndex)];
     const report=await post({do:'frozen_reports',identity});
     archiveSelection={identity,report};
+  });
+  if ('compareArchive' in d && archiveSelection) return work(async()=>{
+    const active=archiveSelection, index=Number($('archive-alternative').value);
+    const other=active.report.alternatives[index];
+    active.difference=null;
+    const result=await post({do:'frozen_reports',identity:active.identity,compare:other});
+    if (archiveSelection===active) active.difference={index,other,changes:result.changes};
   });
   if ('closeArchive' in d) { archiveSelection=archivePage=savedTwin=null; draw(); return; }
   if (archiveSelection && ['html','document'].includes(d.reportDownload)) {
