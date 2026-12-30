@@ -49,3 +49,15 @@ test('late pages cannot replace new pages or discard them on failure and loaded 
   const wrong=want(15); deliver(pending.length-1,'A'); await wrong;
   assert.equal(state().pages.has(15),false);assert.match(errors[0],/open sheet/);
 });
+
+test('equal plan explanation requires identical applied rules and exact zero contrast', () => {
+  const engine = require('node:fs').readFileSync(require('node:path').join(__dirname,'../dynamis_science/lab/studio/engine.js'),'utf8');
+  const same = vm.runInNewContext(engine.slice(engine.indexOf('function sameScenario('),engine.indexOf('function compare(o)'))+'sameScenario');
+  const a = {name:'A',plan:{volume:1,days:{}}}, b = {...a,name:'B'};
+  const zero = {mean:0,low:0,high:0};
+  assert.ok(same(a,b,zero));
+  assert.equal(same(a,{...b,plan:{volume:1,days:{1:.7}}},zero),false);
+  assert.equal(same(a,{rules:[{who:{athletes:['A']},plan:b.plan}]},zero),false);
+  assert.equal(same(a,b,{...zero,high:Number.EPSILON}),false);
+  assert.equal(same(a,b,{mean:0,low:-1,high:1}),false);
+});
