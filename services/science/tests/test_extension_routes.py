@@ -10,7 +10,7 @@ import pytest
 from dynamis_science.lab import extensions
 from dynamis_science.lab.lab import Lab
 from dynamis_science.lab.studio import research
-from scripts import qualify_learned, qualify_multimodal, qualify_planning
+from scripts import qualify_gaps, qualify_learned, qualify_multimodal, qualify_planning
 
 rng = np.random.default_rng(11)
 WHO, N, CAT = dict(type="category", role="subject"), dict(type="number", unit="N"), dict(type="category")
@@ -95,6 +95,34 @@ def input_shares():
 
 def information_value():
     return dict(stay=N, go=N, q=N), [(0, .3 + q + rng.normal(), q) for q in rng.normal(size=600)], dict(options=["stay", "go"], quantities=["q"])
+
+
+def load_velocity():
+    return *of(qualify_gaps.lifts(rng)[0], qualify_gaps.COLUMNS), {k: v for k, v in qualify_gaps.LIFT.items() if k != "method"}
+
+
+def work_balance():
+    return *of(qualify_gaps.session(rng, 300), qualify_gaps.COLUMNS), dict(intensity="p", time="s", critical=260, critical_se=5, capacity=20000, capacity_se=1000, draws=1000)
+
+
+def heart_variability():
+    return dict(who=WHO, day=dict(type="integer"), beat=dict(type="integer"), rr=dict(type="number", unit="ms")), [("P", 1, i, v) for i, v in enumerate(qualify_gaps.recording(rng, 200))], dict(interval="rr", recording="day", beat="beat")
+
+
+def weighted():
+    return dict(who=WHO, x=N, y=N, se=N), [(f"P{i}", x, x + rng.normal(), rng.uniform(.2, 2)) for i, x in enumerate(rng.normal(size=40))], dict(outcome="y", standard_error="se", terms=["x"])
+
+
+def imputed():
+    return dict(who=WHO, x=N, y=N), [(f"P{i}", None if i % 7 == 3 else x, x + rng.normal()) for i, x in enumerate(rng.normal(size=60))], dict(outcome="y", terms=["x"], copies=20)
+
+
+def change_point():
+    return dict(t=dict(type="number", role="time", unit="day"), y=N), [(i, rng.normal() + 3 * (i >= 20)) for i in range(40)], dict(outcome="y", time="t", draws=999)
+
+
+def negative_control():
+    return dict(who=WHO, x=N, y=N, c=N), [(f"P{i}", x, x + rng.normal(), rng.normal()) for i, x in enumerate(rng.normal(size=40))], dict(outcome="y", control_outcome="c", exposure="x", control_cannot_be_affected=True)
 
 
 @pytest.mark.parametrize("method", list(extensions.METHODS))
