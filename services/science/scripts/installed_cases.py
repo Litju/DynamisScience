@@ -204,7 +204,7 @@ def check_experiment(call):
     assert analysis["tables"][-1]["rows"][0][2] == 1 and not analysis["kept"]
     for item in (registration, analysis):
         assert call(do="records", action="replay", digest=item["digest"])["matches"]
-    return dict(registration=registration["digest"], result=analysis["digest"], deviations=1, exploratory=True)
+    return dict(registration=registration["digest"], result=analysis["digest"], sheet=digest, deviations=1, exploratory=True)
 
 
 def check_model_plans(call, publish):

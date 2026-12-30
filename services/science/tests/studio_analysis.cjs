@@ -129,7 +129,7 @@ test('Optional choices fold away, required ones stay, and folded values are stil
 test('Experimental contrasts keep their own limits, factorial cells and conduct counts',()=>{
   const plots=[];
   const cards=vm.runInNewContext(source.slice(source.indexOf('function contrastMark('),source.indexOf('function resting('))+'\nconductCards',{
-    card:x=>JSON.stringify(x), micro:{spans:x=>plots.push(x)}, signs:()=>'', brief:String,
+    card:x=>JSON.stringify(x), micro:{spans:x=>plots.push(x),dots:x=>plots.push(x)}, signs:()=>'', brief:String,
     esc:String,show:String,many:n=>n+' persons',range:(a,b)=>a+' to '+b
   });
   const found={kept:false,tables:[{rows:[['B minus A',4,2,7,.01,1,10]]},
@@ -145,6 +145,16 @@ test('Experimental contrasts keep their own limits, factorial cells and conduct 
   found.tables[0].rows[0][2]=null;
   assert.match(render(),/No interval reported/);
   assert.equal(plots[1].high[0],null);
+  found.tables.splice(2,1);
+  const q={design:'one person',second:[],blocks:[],smallest:1};
+  found.tables[1].rows=[[1,4]];
+  assert.match(cards(found,q,'N'),/1 of 10 without a value/);
+  found.tables[1].rows=[['B',10,6,15,7]];
+  const ordinary=cards(found,{...q,design:'groups'},'N');
+  assert.match(ordinary,/7 persons.*6 to 15/);
+  assert.doesNotMatch(ordinary,/Observed mean across/);
+  found.tables.splice(2,1);
+  assert.match(cards(found,q,'N'),/No verified conduct counts/);
 });
 
 test('The rail exposes research without a squad and preserves saved squad destinations',()=>{

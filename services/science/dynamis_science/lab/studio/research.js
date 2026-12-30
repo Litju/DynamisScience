@@ -412,14 +412,16 @@ function conductCards(found,q,u) {
   if (q.design !== 'groups') {
     groups = card({name:q.design === 'one person' ? 'Each pair' : 'Each person',value:detail.length,
       plot:micro.dots({v:detail.map(x=>x[1]),zero:0,tint:signs,label:'Differences'}),foot:esc(x.name)});
-  } else if (q.blocks || q.second) {
+  } else if (q.blocks?.length || q.second?.length) {
     groups = detail.map(row => card({name:esc(row.slice(0,-2).join(' · ')),value:show(row.at(-2)),unit:u,
       foot:'Observed mean across '+many(row.at(-1),'person')})).join('');
   } else {
     groups = detail.map(([name,mean,low,high,n]) => card({name:esc(name),value:show(mean),unit:u,
       foot:many(n,'person')+(Number.isFinite(low) && Number.isFinite(high) ? ' · 95%: '+range(low,high) : '')})).join('');
   }
-  const conduct = found.tables[q.second ? 3 : 2].rows[0];
+  const conduct = found.tables[q.second?.length ? 3 : 2]?.rows?.[0];
+  if (conduct?.length !== 5 || !conduct.every(Number.isFinite))
+    return primary+groups+card({name:'Conduct',foot:'No verified conduct counts in this record.'});
   return primary+groups+card({name:'Kept to the plan',value:found.kept ? 'Yes' : 'No',
     foot:`${conduct[1]} of ${conduct[0]} without a value, ${conduct[2]} with another condition, ${conduct[3]} dated too early, ${conduct[4]} not registered`});
 }
@@ -981,12 +983,23 @@ function registrationPanel() {
     ${group(START.register,START.register,designDraft)}
     <button class="go"${busy?' disabled':''}>Check power and precision</button></form>`;
 }
+async function openConduct(id) {
+  const result=await post({do:'result',kind:'analyse_experiment',digest:id});
+  const registration=await post({do:'result',kind:'register_experiment',digest:result.experiment});
+  if (result.sheet!==digest) await open(result.sheet,true);
+  trial=registration;
+  found=result;
+  making=null;
+  at='trials';
+}
 function conductPanel(q) {
   const fields=Object.entries(V.columns), subject=fields.find(([,c])=>c.role==='subject');
   const outcome=V.columns[q.outcome], trialField=fields.find(([,c])=>c.type==='integer' && c.role==='trial');
-  const defaults={outcome:outcome?q.outcome:undefined,session:q.design!=='groups'?trialField?.[0]:undefined};
+  const defaults=found?.sheet===digest ? {...found.request,masking_confirmed:false} :
+    {outcome:outcome?q.outcome:undefined,session:q.design!=='groups'?trialField?.[0]:undefined};
   return `<form id="judge"><h2>Actual conduct</h2><p class="fine">${esc(trial.analysis)}</p>
     <p>Registration ${trial.digest.slice(0,12)} · ${esc(q.outcome)} ${esc(q.unit||'')}</p>
+    ${found?.sheet===digest?'<p>Saved conduct mapping restored. Confirm masking again for a new analysis.</p>':''}
     <label>Recorded observations<select data-open>${pick(Object.entries(START.sheets).flatMap(([n,versions])=>versions.map(v=>[v.digest,n+' · '+v.digest.slice(0,12)])),digest)}</select></label>
     ${subject?`<p>Participant identity · ${esc(subject[0])}</p>`:'<p role="alert">Assign the subject role in Data Studio.</p>'}
     ${!outcome?'<p>The registered outcome name is absent. A substitute will be recorded as a departure.</p>':''}
@@ -1291,11 +1304,7 @@ hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt 
       }
       case 'fit_model': await show_model(id); at='models'; break;
       case 'register_experiment': trial=await post({do:'result',kind:'register_experiment',digest:id}); found=making=null; at='trials'; break;
-      case 'analyse_experiment': {
-        const result=await post({do:'result',kind:'analyse_experiment',digest:id});
-        trial=await post({do:'result',kind:'register_experiment',digest:result.experiment});
-        found=result; making=null; at='trials'; break;
-      }
+      case 'analyse_experiment': await openConduct(id); break;
       case 'write_brief': await showPaper(await post({do:'result',kind:'write_brief',digest:id})); at='briefs'; break;
     }
   });
@@ -1310,7 +1319,7 @@ hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt 
   else if ('less' in d) { const i = b.parentElement; if (i.parentElement.children.length > +i.parentElement.dataset.least) i.remove(); else tell('One has to stay.'); }
   else if (d.model) { at='models'; work(async()=>{ await show_model(d.model); hunt=d.mode==='search'; }); } else if ('new' in d) { making = {name}; other = null; draw(); } else if ('findings' in d) { planned = told = null; draw(); } else if (d.changed) work(async () => { told = await post({do: 'ask', capability: 'compare_models', request: {older: d.changed, newer: model.digest}}); });
   else if ('refit' in d) work(() => { const now = x => x && Object.values(START.sheets).find(r => r.some(q => q.digest === x))?.[0].digest || x, q = model.body.request; return fit({...q, sheet: now(q.sheet), exposure_sheet: now(q.exposure_sheet)}); });
-  else if (d.trial) work(async () => { trial = await post({do: 'result', kind: 'register_experiment', digest: d.trial}); found = null; }); else if ('untrial' in d) { designCheck=null; designDraft=freshDesign(); trial = found = making = null; draw(); } else if (d.found) work(async () => { found = await post({do: 'result', kind: 'analyse_experiment', digest: d.found}); trial = await post({do: 'result', kind: 'register_experiment', digest: found.experiment}); });
+  else if (d.trial) work(async () => { trial = await post({do: 'result', kind: 'register_experiment', digest: d.trial}); found = null; }); else if ('untrial' in d) { designCheck=null; designDraft=freshDesign(); trial = found = making = null; draw(); } else if (d.found) work(()=>openConduct(d.found));
   else if (d.paper) work(async () => { await showPaper(await post({do: 'result', kind: 'write_brief', digest: d.paper})); }); else if ('unpaper' in d) { paper = null; draw(); }
   else if (d.inspect) work(async () => {
     if (d.newer) {
@@ -1349,7 +1358,7 @@ const askQuestion = (q, selected) => work(async () => {
   }
   asked = {q, ...await post({do: 'ask', capability: 'plan_question', request: {question: q, ...digest && {sheet: digest}, ...selected && {model: selected}}})};
 });
-hear('change', e => { const t = e.target, d = t.dataset; if ('askModel' in d) { if (t.value) askQuestion(asked.q, t.value); } else if ('open' in d) work(async () => { await open(t.value); if (at === 'models') { making = {name}; other = null; } }); else if ('step' in d) { step = t.value; draw(); } else if ('model' in d) work(() => show_model(t.value)); else if (t.closest('[data-f=exposure_sheet]')) work(async () => { making = read(t.closest('form').querySelector('[data-group]')); other = t.value ? (await post({do: 'ask', capability: 'view_sheet', request: {sheet: t.value, limit: 1}})).columns : null; }, true); else if ('method' in d) { method = t.value; given = {}; answer = null; draw(); } else if ('part' in d) work(() => look(t.value)); else if (t.type === 'file' && t.files[0]) work(async () => { const f = t.files[0]; file = {name: f.name, data: await base64(f)}; at = 'sheet'; try { await look(); } catch (x) { file = null; throw x; } }); });
+hear('change', e => { const t = e.target, d = t.dataset; if ('askModel' in d) { if (t.value) askQuestion(asked.q, t.value); } else if ('open' in d) work(async () => { await open(t.value); if (at==='trials' && found?.sheet!==digest) found=null; if (at === 'models') { making = {name}; other = null; } }); else if ('step' in d) { step = t.value; draw(); } else if ('model' in d) work(() => show_model(t.value)); else if (t.closest('[data-f=exposure_sheet]')) work(async () => { making = read(t.closest('form').querySelector('[data-group]')); other = t.value ? (await post({do: 'ask', capability: 'view_sheet', request: {sheet: t.value, limit: 1}})).columns : null; }, true); else if ('method' in d) { method = t.value; given = {}; answer = null; draw(); } else if ('part' in d) work(() => look(t.value)); else if (t.type === 'file' && t.files[0]) work(async () => { const f = t.files[0]; file = {name: f.name, data: await base64(f)}; at = 'sheet'; try { await look(); } catch (x) { file = null; throw x; } }); });
 hear('submit', e => { e.preventDefault(); const t = e.target; if (t.id === 'ask') { const q = $('q').value.trim(); if (q) { at = 'ask'; $('q').value = ''; askQuestion(q); } } else if (t.id === 'programme') {
     const r=Object.fromEntries(new FormData(t)), ids=s=>s.split(',').map(v=>v.trim()).filter(Boolean);
     const athletes=ids(r.who);

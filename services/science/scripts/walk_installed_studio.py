@@ -61,6 +61,10 @@ def reopen_studies(page, evidence):
         if name in {"registration", "result"}:
             page.locator("[data-fork-design]").wait_for()
             if name == "result":
+                assert page.locator("#judge [data-open]").input_value() == experiment["sheet"]
+                for key, value in {"session": "session", "outcome": "power", "received": "given"}.items():
+                    assert page.locator(f'#judge [data-f="{key}"] select').input_value() == value
+                assert not page.locator('#judge [data-f="masking_confirmed"] input').is_checked()
                 page.locator('[data-trial="'+experiment["registration"]+'"]').first.wait_for(state="attached")
         else:
             page.get_by_text("Validation · "+cycling["model"][:12], exact=True).wait_for(state="attached")
@@ -143,8 +147,8 @@ def walk(folder, evidence):
                         webgl=False, sample_rows=4, saved_window=True, method_search=True, keyboard_routes=6,
                         reopened=reopened, linked=linked)
         except Exception:
-            print("Studio page errors", errors)
-            print("Studio screen", page.locator("body").inner_text()[:1800])
+            print("Studio page errors", ascii(errors))
+            print("Studio screen", ascii(page.locator("body").inner_text()[:1800]))
             raise
         finally:
             browser.close()
