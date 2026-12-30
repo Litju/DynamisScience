@@ -8,6 +8,117 @@ from .sheets import Ref
 from .squad import Request
 
 
+class RandomSlopes(Request):
+    """One future observation per test person. Calibrate scales independently before reviewing outcomes."""
+    method: Literal["random_slopes"] = "random_slopes"
+    outcome: Ref
+    measurement_sd: Ref
+    known_day: Ref
+    cutoff_day: float = Field(ge=0, le=36500)
+    intercept_mean: float
+    slope_mean: float
+    intercept_prior_sd: float = Field(gt=0, le=1e8)
+    slope_prior_sd: float = Field(gt=0, le=1e8)
+    person_intercept_sd: float = Field(gt=0, le=1e8)
+    person_slope_sd: float = Field(gt=0, le=1e8)
+    intercept_slope_correlation: float = Field(gt=-1, lt=1)
+    residual_sd: float = Field(gt=0, le=1e8)
+    decay_days: float = Field(gt=0, le=36500)
+    calibration_record: str = Field(min_length=8, max_length=400)
+    design_and_missingness_reviewed: bool = False
+    measurement_calibration_verified: bool = False
+
+
+def random_slopes(s, r, tick):
+    from collections import Counter
+    from math import isfinite
+    from .slopes import fit
+
+    if not r.measurement_calibration_verified:
+        raise Refusal("Verify measurement SDs independently for training and future visits. "
+                      "Underestimated noise caused severe undercoverage in simulation.")
+    if not r.design_and_missingness_reviewed or not r.calibration_record.strip():
+        raise Refusal("Review acquisition timing, ignorable missingness and independent calibration.")
+    if not s.time or any(s.columns[s.number(c)]["unit"] != "day" for c in (s.time, r.known_day)):
+        raise Refusal("Use event and availability days from one common origin.")
+    data, unit = inputs(s, [s.person(), s.time, r.known_day], [r.outcome, r.measurement_sd], 256)
+    train, test, seen = [], [], set()
+    for person, t, known, y, sd in data.iter_rows():
+        who = str(person).strip()
+        if not who or (who, t) in seen or not all(map(isfinite, (t, known, y, sd))):
+            raise Refusal("Require one finite reading per person and time.")
+        if not 0 <= t <= 36500 or known < t or not 0 < sd <= 1e8 or abs(y) > 1e12:
+            raise Refusal("Check elapsed days, measurement scale and availability.")
+        seen.add((who, t))
+        if t <= r.cutoff_day < known:
+            raise Refusal("Remove delayed training readings unavailable at cutoff.")
+        (train if t <= r.cutoff_day else test).append((who, t, y, sd))
+    counts = Counter(row[0] for row in train)
+    if len(counts) < 8 or min(counts.values()) < 3:
+        raise Refusal("Require at least eight training participants with three distinct visits each.")
+    if not test or len({row[0] for row in test}) != len(test):
+        raise Refusal("Supply one future observation per evaluation participant.")
+    tick(.2)
+    estimates, scores, tails = fit(sorted(train), sorted(test), [r.intercept_mean, r.slope_mean],
+        [r.intercept_prior_sd, r.slope_prior_sd], [r.person_intercept_sd, r.person_slope_sd],
+        r.intercept_slope_correlation, r.residual_sd, r.decay_days)
+    tick(.95)
+    warnings = ["Conditional Gaussian intervals assume externally fixed covariance and independent measurement errors.",
+                "Test timing and measurement uncertainty must be known in advance. Higher log score is better.",
+                "No causal or treatment-response interpretation. Individual intervals are marginal."]
+    if any(not .005 <= p <= .995 for p in tails):
+        raise Refusal(f"Predictive diagnostic outside [.005, .995]. Prior tail {tails[0]:.6g}, "
+                      f"replicated residual tail {tails[1]:.6g}. Predictions withheld. "
+                      "Review independent calibration and model assumptions.")
+    warnings.append("Diagnostic checks miss some calibration errors. Triple measurement noise reduced "
+                    "returning-participant coverage to 74.95% in the registered stress test.")
+    if estimates[0][-1] < .05:
+        warnings.append("Less than 5% slope variance reduction. The prior dominates this fit.")
+    return report(f"{len(counts)} training participants and {len(test)} future readings. Conditional random slopes.",
+        [(f"Coefficients ({unit}, slopes per day)", ["Level", "Person", "Intercept", "Slope", "Slope SD",
+          "Low 95%", "High 95%", "Slope contraction"], estimates),
+         (f"Future observations ({unit})", ["Group", "Person", "Day", "Actual", "Mean", "Low 95%", "High 95%",
+          "Log score", "Shared mean", "Shared low", "Shared high", "Shared log score"], scores),
+         ("Predictive checks", ["Prior tail", "Replicated residual tail"], [tails])], warnings)
+
+
+class Growth(Request):
+    """Estimate a shared smooth over study days with random participant intercepts using R and mgcv."""
+    method: Literal["growth"] = "growth"
+    outcome: Ref
+    common_time_origin: bool = False
+
+
+def growth(s, r, tick):
+    import numpy as np
+    from . import methods
+    if not r.common_time_origin or not s.time or s.columns[s.number(s.time)]["unit"]!="day":
+        raise Refusal("Declare study days from a common time origin.")
+    who = s.person()
+    data, unit = inputs(s, [who,s.time], [r.outcome], 10000)
+    _, groups = np.unique(data[who].to_numpy(), return_inverse=True)
+    out, proof = methods.call("growth", {}, dict(group=groups.astype(float),
+        time=data[s.time].to_numpy().astype(float),outcome=data[r.outcome].to_numpy().astype(float)), tick=tick)
+    if out["curve"].shape != (41,4) or out["diagnostics"].shape != (4,) or np.any(out["curve"][:,2] <= 0):
+        raise Refusal("The growth worker returned an invalid grid or uncertainty.")
+    proof["mgcv"] = ".".join(str(int(x)) for x in out["mgcv"])
+    edf, residual, lag, shift = out["diagnostics"].tolist()
+    rows = [[day, mean, mean-1.959964*se, mean+1.959964*se, alternate]
+            for day,mean,se,alternate in out["curve"].tolist()]
+    cautions = ["Gaussian random intercepts and independent equal-variance errors conditional on person.",
+                "Pointwise approximate 95% intervals for the population mean within shared time support.",
+                "No individual prediction or causal inference. Inspect spacing, residuals and basis sensitivity."]
+    if abs(lag)>.3 or shift>.25:
+        cautions.insert(0,"Residual dependence or basis sensitivity flagged. Withhold interval interpretation.")
+        for row in rows:
+            row[2:4] = [None,None]
+    return report(f"Shared trajectory over {len(set(groups))} people. Residual SD {residual:.4g} {unit}.",
+        [("Growth diagnostics",["Smooth EDF","Residual SD","Adjacent residual correlation","Basis shift in SD"],
+          [[edf,residual,lag,shift]]),
+         (f"Shared mean ({unit})",["Day","Mean (k=6)","Low","High","Mean (k=10)"],rows)],
+        cautions,worker=proof)
+
+
 class Agreement(Request):
     """Compare two readings taken together at each visit. Differences are second minus first."""
     method: Literal["paired_agreement"] = "paired_agreement"
@@ -74,4 +185,126 @@ def synthesis(s, r, **_):
                    "The prediction interval excludes sampling error in a new study. Assess study bias separately."])
 
 
-METHODS = dict(paired_agreement=agreement, synthesis=synthesis)
+class Standardize(Request):
+    """Fixed-population standardization. Use one row per person, exposure 0 or 1 and baseline strata."""
+    method: Literal["standardize"] = "standardize"
+    question: str = Field(min_length=5, max_length=500)
+    eligibility: str = Field(min_length=3, max_length=500)
+    time_zero: str = Field(min_length=3, max_length=200)
+    follow_up: str = Field(min_length=3, max_length=200)
+    adjustment_rationale: str = Field(min_length=10, max_length=500)
+    baseline_stratum: Ref
+    treatment: Ref
+    outcome: Ref
+    bias_bound: float = Field(ge=0)
+    baseline_precedes_treatment: bool = False
+
+
+class Augmented(Standardize):
+    """Two-fold population contrast under a fixed baseline adjustment set."""
+    method: Literal["aipw"] = "aipw"
+    assignment_mechanism: str = Field(min_length=8, max_length=500)
+    bias_rationale: str = Field(min_length=8, max_length=500)
+    split_seed: int = Field(ge=1, le=1000000, strict=True)
+
+
+def standardize(s, r, **_):
+    if not r.baseline_precedes_treatment:
+        raise Refusal("Confirm the adjustment stratum was measured before treatment.")
+    if s.columns.get(r.treatment, {}).get("type") != "integer":
+        raise Refusal("Code treatment as an integer, 0 or 1.")
+    data, unit = inputs(s, [s.person(), r.baseline_stratum, r.treatment], [r.outcome], 50000)
+    rows = [(str(p), str(g), a, y) for p,g,a,y in data.iter_rows()]
+    if isinstance(r, Augmented):
+        fit = s.statistic("research.aipw", [unit], rows, policy="two-fold-strata/v1",
+                          bias_bound=r.bias_bound, seed=r.split_seed)
+        return report(f"Adjusted association, 1 minus 0: {fit['estimate']:.4g} {unit}.",
+                      [(f"Population contrast ({unit})", ["Difference","SE","Low 95%","High 95%"],
+                        [[fit["estimate"],fit["se"],*fit["interval"]]]),
+                       ("Training overlap", ["Held-out fold","Stratum","Controls","Treated","Propensity"],fit["overlap"]),
+                       ("Weighted effective sample sizes", ["Control","Treated"],[fit["ess"]]),
+                       ("Absolute additive bias sensitivity", ["Bound","Lower","Upper"],[[r.bias_bound,*fit["sensitivity"]]])],
+                      ["Two-fold AIPW with stratum means and frequencies. Approximate large-sample interval.",
+                       "A causal reading requires consistency, no interference, positivity and exchangeability.",
+                       "Hidden confounding remains possible. The supplied bound is an assumption."])
+    fit = s.statistic("research.standardize", [unit], rows, policy="fixed-strata/v1", bias_bound=r.bias_bound)
+    return report(f"Standardized difference for 1 versus 0 is {fit['estimate']:.4g} {unit}.",
+                  [(f"Fixed stratum weights ({unit})", ["Difference","SE","Welch df","Low 95%","High 95%"],
+                    [[fit["estimate"],fit["se"],fit["df"],*fit["interval"]]]),
+                   ("Overlap", ["Stratum","Controls","Treated","Treated fraction","Weight","Difference"],fit["strata"]),
+                   ("Absolute additive bias sensitivity", ["Bound","Lower","Upper"], [[r.bias_bound,*fit["sensitivity"]]])],
+                  ["A causal reading requires consistency, no interference, positivity and no unmeasured confounding.",
+                   "The interval conditions on observed stratum sizes. The bias bound is supplied by the researcher.",
+                   "Verify eligibility, temporal ordering and the adjustment rationale independently."])
+
+
+class Sequential(Standardize):
+    """Always versus never over two decisions. One row per person, with numeric times in a common unit.
+    Treatment is the first decision. Retention equals one when the final outcome is observed."""
+    method: Literal["sequential"] = "sequential"
+    intermediate_stratum: Ref
+    second_treatment: Ref
+    retention: Ref
+    first_time: Ref
+    intermediate_time: Ref
+    second_time: Ref
+    follow_up_time: Ref
+    intervention_definition: str = Field(min_length=5, max_length=500)
+    causal_graph: str = Field(min_length=5, max_length=1000)
+    missing_outcome_bound: float = Field(ge=0, le=1e12)
+    sequential_assumptions_reviewed: bool = False
+
+
+def sequential(s, r, tick):
+    from math import isfinite
+    from .sequential import estimate
+
+    if not r.baseline_precedes_treatment or not r.sequential_assumptions_reviewed:
+        raise Refusal("Confirm baseline ordering and review treatment and censoring assumptions.")
+    if any(not text.strip() for text in (r.question, r.eligibility, r.time_zero, r.follow_up,
+                                         r.intervention_definition, r.adjustment_rationale, r.causal_graph)):
+        raise Refusal("Describe the target trial, causal graph and adjustment rationale.")
+    times = [r.first_time, r.intermediate_time, r.second_time, r.follow_up_time]
+    names = [s.person(), r.baseline_stratum, r.treatment, r.intermediate_stratum,
+             r.second_treatment, r.retention, r.outcome, *times]
+    if len(set(names)) != len(names) or not set(names) <= s.columns.keys():
+        raise Refusal("Choose distinct existing columns for the longitudinal design.")
+    if len(s.frame) > 50000:
+        raise Refusal("Use at most 50000 participants.")
+    if any(s.columns[c]["type"] != "integer" for c in (r.treatment, r.second_treatment, r.retention)):
+        raise Refusal("Both decisions and retention must use integer columns.")
+    s.category(r.baseline_stratum)
+    s.category(r.intermediate_stratum)
+    units = {s.columns[s.number(t)]["unit"] for t in times}
+    if len(units) != 1 or not units <= {"day", "s", "ms", "h", "min"}:
+        raise Refusal("Use one declared time unit across all four times.")
+    unit = s.columns[s.number(r.outcome)]["unit"]
+    if not unit or not unit.strip():
+        raise Refusal("Declare a physical unit for the outcome.")
+    rows = []
+    for person, x, a, l, b, retained, y, t0, t1, t2, t3 in s.frame.select(names).iter_rows():
+        if any(t is None or not isfinite(t) for t in (t0, t1, t2, t3)) or not t0 < t1 < t2 < t3:
+            raise Refusal("Require ordered decision, intermediate, second decision and follow-up times.")
+        if person is None or x is None or l is None:
+            raise Refusal("Missing identifier or confounder. Do not impute a history implicitly.")
+        rows.append((str(person), str(x), a, str(l), b, retained, y))
+    fit = estimate(rows, r.missing_outcome_bound, r.bias_bound, tick)
+    return report(f"Always versus never, adjusted difference {fit['estimate']:.4g} {unit} "
+                  f"across {fit['n']} people. {fit['missing']} final outcomes missing.",
+                  [(f"Two-decision difference ({unit})", ["Estimate", "SE", "Low 95%", "High 95%"],
+                    [[fit["estimate"], fit["se"], *fit["interval"]]]),
+                   ("Static regimes", ["Both decisions", "G-formula", "Inverse weighted", "Missing fraction",
+                                       "Retained on regime", "Effective sample size", "Largest weight"], fit["regimes"]),
+                   ("Overlap by history", ["Baseline", "First", "Intermediate", "Second", "People", "Retained",
+                                           "P(first)", "P(second)", "P(retained)", "Weight"], fit["overlap"]),
+                   (f"Sensitivity envelope ({unit})", ["Missing mean shift", "Contrast bias", "Lower", "Upper"],
+                    [[r.missing_outcome_bound, r.bias_bound, *fit["sensitivity"]]])],
+                  ["A causal interpretation requires consistency, no interference and sequential exchangeability.",
+                   "Assumes independent people and conditionally independent censoring in measured histories.",
+                   "Participant jackknife intervals are exploratory. Sparse histories can impair coverage.",
+                   "Saturated inverse weighting and g-computation agree algebraically. Neither tests hidden bias.",
+                   "Each sensitivity endpoint includes uncertainty from the estimated missing fractions."],
+                  model_version="sequential-gformula/2")
+
+
+METHODS = dict(random_slopes=random_slopes, sequential=sequential, aipw=standardize, growth=growth, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
