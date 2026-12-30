@@ -106,6 +106,20 @@ impulse = trace["tables"][0]["rows"][0][-1]
 assert abs(impulse - .345) < 1e-12
 assert call(do="result", digest=trace["digest"])["tables"] == trace["tables"]
 evidence.update(recording=plate, window=trace["digest"], impulse_Ns=impulse)
+
+# Repeat the trial across people and sessions. The second page has a known 0.345 N s integral.
+repeated = samples + "".join(f"008,01,003,{i},0.23,160\n" for i in range(4))
+repeated += "".join(f"007,02,003,{i},{.1+max(0,i-500)/100},170\n" for i in range(504))
+raw = dict(do="file", file="sessions.csv", data=base64.b64encode(repeated.encode()).decode())
+seen = call(**raw, capability="read_file", request=dict(force=mapping))
+repeat = call(**raw, capability="add_sheet", request=dict(
+    admission, force_review=seen["force"]["review"], name="Repeated sessions"))["digest"]
+refusal = call(do="ask", capability="view_sheet", request=dict(sheet=repeat, waveform_trial="003"),
+               expect_refusal=True)
+assert "ambiguous" in refusal["refused"]
+evidence["repeated"] = repeat
+
+
 def qualify_routes(call, report):
     """Cross the installed HTTP surface and source CLI entry point on the same synthetic workspace."""
     import hashlib

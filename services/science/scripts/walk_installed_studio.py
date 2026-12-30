@@ -90,10 +90,16 @@ def walk(folder, evidence):
             page.goto(address.removesuffix("#pulse") + "#sheet")
             page.locator("#grid").wait_for()
             picker = page.locator("#say select[data-open]").first
-            if picker.input_value() != evidence["recording"]:
-                picker.select_option(value=evidence["recording"])
+            if picker.input_value() != evidence["repeated"]:
+                picker.select_option(value=evidence["repeated"])
+            selector = page.locator("#waveform select")
+            selector.select_option(label="007 · 02 · 003")
             page.locator("#waveform button").click()
             page.locator("#wave-range").wait_for()
+            page.locator('[data-window-start="500"]').click()
+            page.locator("#wave-range", has_text="501–504 of 504").wait_for()
+            assert selector.locator("option:checked").inner_text() == "007 · 02 · 003"
+            assert page.locator("#wave-scope").input_value() == "page"
             page.locator("#sheet summary", has_text="Sample values").click()
             assert page.locator("#sheet tbody tr").count() == 4
             page.locator('[data-wave-analysis="force_left_n"]').click()
