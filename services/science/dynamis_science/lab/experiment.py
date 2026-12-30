@@ -6,7 +6,7 @@ sheet follows the registration, so every departure is counted and, when there ar
 from __future__ import annotations
 
 import itertools
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 import numpy as np
@@ -19,7 +19,7 @@ from .response import Refusal
 from .sheets import Name, Ref, one_protocol, role
 from .squad import Request
 
-VERSION = "experiment@1.0.0"
+VERSION = "experiment@1.2.0"
 EXACT = 14       # up to this many pairs every possible draw is counted; above it 20,000 are drawn
 
 
@@ -36,6 +36,9 @@ class RegisterExperiment(Request):
     smallest: Annotated[float, Field(gt=0)]        # the smallest difference that matters
     noise: Annotated[float, Field(gt=0)]        # SD of one test of the same person on another day (typical error)
     between: Annotated[float, Field(gt=0)] | None = None        # SD between persons, for groups; or SD of persons' own responses, for a crossover
+    measurement_dates: Annotated[list[date], Field(max_length=120)] = Field(default_factory=list)
+    masking: Literal["unspecified", "open", "assessor", "double"] = "unspecified"
+    washout_days: Annotated[int, Field(ge=0, le=365)] | None = None
     rest: Annotated[str, Field(max_length=300)] = ""        # what separates the sessions, so that one condition does not run into the next
     seed: Annotated[int, Field(ge=0, le=2**31)] = 1
 
@@ -49,6 +52,15 @@ class RegisterExperiment(Request):
             raise ValueError("a crossover needs at least 6 persons")
         if self.design == "groups" and (len(self.persons) < 8 or self.pairs != 1 or self.between is None):
             raise ValueError("groups need at least 8 persons, one session each, and the SD between persons")
+        if self.design == "groups" and self.washout_days is not None:
+            raise ValueError("a parallel group has no crossover washout")
+        if self.measurement_dates:
+            expected = 1 if self.design == "groups" else 2 * self.pairs
+            if len(self.measurement_dates) != expected:
+                raise ValueError("supply one measurement date per session in order")
+            if any((b - a).days < max(1, self.washout_days or 0)
+                   for a, b in zip(self.measurement_dates, self.measurement_dates[1:])):
+                raise ValueError("measurement dates must increase and respect washout")
         return self
 
 
@@ -58,6 +70,7 @@ class AnalyseExperiment(Request):
     sheet: str
     outcome: Ref
     session: Ref | None = None        # the column with the session number of the registration; not needed for groups
+    masking_confirmed: bool = False
     received: Ref | None = None        # the condition that was really given, if it was recorded
 
 
@@ -96,7 +109,7 @@ def register(r: RegisterExperiment) -> dict:
     word, options = next((w, o) for d, w, o in sizes if d == r.design)
     need = next((m for m in options if power(r.smallest, *(lambda s, f, v: (s * f, v))(*_with(r, m))) >= .8), None)
     curve = [[float(e), 100 * power(e, sd * factor, df)] for e in r.smallest * np.linspace(.25, 3, 12)]
-    reading = f"If the true difference is {_fmt(r.smallest)}{unit}, this experiment will see it in {100 * chance:.0f} of 100 tries."
+    reading = f"Under the planning t approximation, if the true difference is {_fmt(r.smallest)}{unit}, this experiment will see it in {100 * chance:.0f} of 100 tries."
     cautions = []
     if chance < .8:
         reading += f" That is too few. {need} {word} would give 80." if need else f" That is too few, and even {options[-1]} {word} would not give 80."
@@ -105,8 +118,19 @@ def register(r: RegisterExperiment) -> dict:
         cautions.append(f"One condition must not run into the next. {r.rest or 'Nothing is written about rest between sessions.'}")
     if r.design == "one person":
         cautions.append("The answer will be about this person only.")
+    if r.design != "groups" and (r.washout_days is None or not r.rest.strip()):
+        cautions.append("Register a minimum gap in days and explain carry-over control before interpreting an effect.")
+    if not r.measurement_dates:
+        cautions.append("Only session order was specified. Calendar adherence cannot be checked.")
+    if r.design == "one person":
+        cautions.append("Planning power uses a paired t approximation. The randomization test can have different power, especially with few pairs.")
+    if r.masking == "unspecified":
+        cautions.append("Masking was not specified. The analysis will be exploratory.")
+    analysis = ANALYSIS[r.design]
+    if r.design == "one person" and r.pairs > EXACT:
+        analysis = analysis.replace("exact test of all orders that chance could have drawn", "Monte Carlo test of 20,000 orders with a plus-one correction")
     return dict(reading=reading, tables=[table("Who gets what", ["Person", "Session", "Condition"], rows), table("Chance of seeing a true difference", [f"True difference{f' ({r.unit})' if r.unit else ''}", "Chance, %"], curve)],
-                analysis=ANALYSIS[r.design], power=100 * chance, needed=need, half_width=half, cautions=cautions, checks=[], left_out=0, figure=None)
+                analysis=analysis, power=100 * chance, needed=need, half_width=half, cautions=cautions, checks=[], left_out=0, figure=None)
 
 
 ANALYSIS = {"one person": "Mean of the differences within pairs, with a t interval over pairs, and the exact test of all orders that chance could have drawn. Two-sided, 5%.",
@@ -152,7 +176,9 @@ def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment
         raise Refusal("Some sessions have several rows. An experiment has one value for each person and session.")
     drawn = pl.DataFrame(plan["tables"][0]["rows"], schema={"_who": pl.String, "_n": pl.Int64, "_given": pl.String}, orient="row")
     both = drawn.join(data, on=["_who", "_n"], how="left")
-    extra = len(data.join(drawn, on=["_who", "_n"], how="anti"))
+    extra = frame.height - data.height + len(data.join(drawn, on=["_who", "_n"], how="anti"))
+    if not both["_y"].drop_nulls().is_finite().all():
+        raise Refusal("Experiment outcomes must be finite.")
     lost = int(both["_y"].is_null().sum())
     swapped = int(both.filter(pl.col("_y").is_not_null() & pl.col("_got").is_not_null() & (pl.col("_got") != pl.col("_given"))).height) if r.received else 0
     early = int((both["_day"].drop_nulls() < datetime.fromisoformat(registered).date()).sum()) if "_day" in both.columns else 0
@@ -208,13 +234,34 @@ def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment
     if q.design != "groups":
         low, high = mean - half, mean + half
     unit, planned = f" {q.unit}" if q.unit else "", len(drawn)
-    bad = (lost + swapped) / planned
-    broken = early > 0 or bad > .1
+    departures = []
+    if q.measurement_dates and "_day" in both.columns:
+        missed = sum(day != q.measurement_dates[n - 1] for n, day in both.select("_n", "_day").iter_rows())
+        if missed:
+            departures.append(f"{missed} sessions lack the registered measurement date or took place on another day.")
+    if "_day" not in both.columns or both["_day"].null_count():
+        departures.append("Session dates are incomplete.")
+    else:
+        if (both["_day"] == datetime.fromisoformat(registered).date()).any():
+            departures.append("Dates alone cannot establish order on the registration day.")
+        if q.design != "groups":
+            gaps = both.sort("_who", "_n").select(pl.col("_day").diff().over("_who").dt.total_days()).to_series().drop_nulls()
+            if (gaps < max(1, q.washout_days or 0)).any():
+                departures.append("Sessions are out of order or violate the minimum gap.")
+    if q.design != "groups" and (q.washout_days is None or not q.rest.strip()):
+        departures.append("Carry-over control was not registered.")
+    if q.masking == "unspecified" or (q.masking != "open" and not r.masking_confirmed):
+        departures.append("Masking was unspecified or not confirmed.")
+    if not r.received or both["_got"].null_count():
+        departures.append("Actual allocation is incomplete.")
+    if q.outcome != r.outcome:
+        departures.append("The outcome column differs from the registration.")
+    broken = bool(early or lost or swapped or extra or departures)
     sure = p < .05 and (low > 0 or high < 0)
     size = f"{_fmt(abs(mean))}{unit} {'more' if mean > 0 else 'less'}"
     span = f"95% range {_fmt(low)} to {_fmt(high)}"
     place = f" in {q.persons[0]}" if q.design == "one person" else " in these persons"
-    if not sure:
+    if not sure and not broken:
         reading = f"No clear difference: {b} against {a} is {_fmt(mean)}{unit}, {span}. " + ("Differences that matter are ruled out." if -q.smallest < low and high < q.smallest else "A difference that matters is still possible.")
     elif broken:
         reading = f"With {b}, {q.outcome} was {size} than with {a}{place}, {span}. It may not be read as an effect, because the experiment was not carried out as registered."
@@ -223,6 +270,9 @@ def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment
     cautions = []
     if early:
         cautions.append(f"{early} tests are dated before the registration. This is an exploration, not a registered experiment.")
+    cautions.extend(departures)
+    if q.masking == "open":
+        cautions.append("An open design cannot rule out expectation or assessor bias.")
     if lost:
         cautions.append(f"{lost} of {planned} planned sessions have no value. If they are missing for a reason linked to the condition, the result is off.")
     if swapped:
@@ -235,6 +285,9 @@ def analyse(plan: dict, frame: pl.DataFrame, columns: dict, r: AnalyseExperiment
     found = [[f"{b} minus {a}", mean, low, high, p, q.smallest, units]]
     out = _done(reading, [table(f"{q.outcome}{f' ({q.unit})' if q.unit else ''}", ["Comparison", "Difference", "Low 95%", "High 95%", "p", "Smallest that matters", "Pairs" if q.design == "one person" else "Persons"], found), detail,
                           table("Kept to the registration?", ["Planned sessions", "Without a value", "Another condition given", "Dated before registration", "Not registered"], [[planned, lost, swapped, early, extra]])], lost, cautions, checks)
+    analysis = plan["analysis"]
+    if q.design == "one person" and q.pairs > EXACT and units <= EXACT:
+        analysis = ANALYSIS[q.design]
     if q.design == "groups":
         out["providers"] = sheet.providers
-    return out | dict(kept=not broken, analysis=plan["analysis"], registered=registered, question=q.question, persons=units)
+    return out | dict(kept=not broken, analysis=analysis, registered=registered, question=q.question, persons=units)

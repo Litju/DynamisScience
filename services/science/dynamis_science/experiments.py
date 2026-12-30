@@ -119,6 +119,13 @@ def record_visit(investigation_id: str, visit: dict, base_version: int) -> dict:
             raise ValueError
     except (ValueError, TypeError) as error:
         raise store.ResearchValidation('Actual visit time needs an ISO date/time with timezone') from error
+    recorded_at = store._now()
+    if plan.get('design') == 'RANDOMIZED_ONSET':
+        from . import randomized_onset as onset
+        if occurred > datetime.fromisoformat(recorded_at):
+            raise store.ResearchValidation('A randomized-onset visit cannot be recorded before it occurs')
+        if occurred <= onset._date((plan.get('allocation') or {}).get('allocated_at')):
+            raise store.ResearchValidation('A randomized-onset visit must occur after allocation')
     status = visit.get('measurement_status')
     if status not in {'MEASURED', 'MISSING'}:
         raise store.ResearchValidation('Measurement status must be MEASURED or MISSING')
@@ -155,7 +162,7 @@ def record_visit(investigation_id: str, visit: dict, base_version: int) -> dict:
                   scheduled_occasion=scheduled, occasion=at, occurred_at=occurred.isoformat(),
                   data_revision_id=revision['id'], snapshot_id=snapshot, outcome_metric_id=metric['id'], unit=metric['unit'],
                   measurement_status=status, missing_reason=missing_reason, exposure=exposure, adherence_percent=percent,
-                  deviations=deviations, supersedes=supersedes, created_at=store._now(),
+                  deviations=deviations, supersedes=supersedes, created_at=recorded_at,
                   actual_condition=visit.get('actual_condition'),
                   qc={key: point[key] for key in ('n_trials', 'empty_values', 'quality_flags')} if point else {},
                   measurement=point if status == 'MEASURED' else None)
