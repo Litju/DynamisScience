@@ -83,10 +83,12 @@ def random_slopes(s, r, tick):
 
 
 class Growth(Request):
-    """Estimate a shared smooth over study days with random participant intercepts using R and mgcv."""
+    """Estimate a shared smooth over study days with random participant intercepts using R and mgcv. Optional posterior sampling conditions on fitted REML scales and masks one central visit per person for interpolation."""
     method: Literal["growth"] = "growth"
     outcome: Ref
     common_time_origin: bool = False
+    conditional_posterior: bool = Field(default=False, strict=True)
+    chain_seed: int = Field(default=70217, ge=1, le=2147483646)
 
 
 def growth(s, r, tick):
@@ -96,12 +98,17 @@ def growth(s, r, tick):
         raise Refusal("Declare study days from a common time origin.")
     who = s.person()
     data, unit = inputs(s, [who,s.time], [r.outcome], 10000)
-    _, groups = np.unique(data[who].to_numpy(), return_inverse=True)
-    out, proof = methods.call("growth", {}, dict(group=groups.astype(float),
-        time=data[s.time].to_numpy().astype(float),outcome=data[r.outcome].to_numpy().astype(float)), tick=tick)
+    people, groups = np.unique(data[who].to_numpy(), return_inverse=True)
+    job = "growth_posterior" if r.conditional_posterior else "growth"
+    out, proof = methods.call(job, {}, dict(group=groups.astype(float),
+        time=data[s.time].to_numpy().astype(float),outcome=data[r.outcome].to_numpy().astype(float)),
+        seed=r.chain_seed if r.conditional_posterior else 1, tick=tick)
     if out["curve"].shape != (41,4) or out["diagnostics"].shape != (4,) or np.any(out["curve"][:,2] <= 0):
         raise Refusal("The growth worker returned an invalid grid or uncertainty.")
     proof["mgcv"] = ".".join(str(int(x)) for x in out["mgcv"])
+    if r.conditional_posterior:
+        from .inference import growth_summary
+        return growth_summary(out, proof, people, unit)
     edf, residual, lag, shift = out["diagnostics"].tolist()
     rows = [[day, mean, mean-1.959964*se, mean+1.959964*se, alternate]
             for day,mean,se,alternate in out["curve"].tolist()]
