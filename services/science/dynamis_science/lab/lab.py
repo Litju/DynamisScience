@@ -890,7 +890,8 @@ class Lab:
         if (old := self.store.latest(f"experiment/{r.name}")) and experiment.RegisterExperiment(**self.store.get(old)["request"]) != r:
             raise Refusal(f"An experiment called {r.name} is already registered. A registration is not changed. Register a changed one under another name.")
         body = dict(name=r.name, origin="DESIGN", method="experiment", version=experiment.VERSION, request=r.model_dump(mode="json"), **experiment.register(r), environment=environment())
-        return dict(digest=self.store.put("register_experiment", body, f"experiment/{r.name}"), **rounded(body))
+        body["precision"] = "canonical-json/1"
+        return dict(digest=self.store.put("register_experiment", body, f"experiment/{r.name}"), **json.loads(canonical(body)))
 
     def _analyse_experiment(self, r: experiment.AnalyseExperiment, tick) -> dict:
         plan, source = self.store.get(r.experiment, "register_experiment"), self.store.get(r.sheet, "sheet")
@@ -899,7 +900,8 @@ class Lab:
         body = dict(experiment=r.experiment, name=plan["name"], sheet=r.sheet, sheet_name=source["name"], origin=source["origin"], method="outcome", version=experiment.VERSION, request=r.model_dump(mode="json"),
                     **experiment.analyse(plan, *self.sheet(r.sheet), r, at), environment=environment())
         body["earlier_looks"] = sum(self.store.get(e["digest"])["sheet"] != r.sheet for e in earlier)
-        return dict(digest=self.store.put("analyse_experiment", body, f"outcome/{plan['name']}"), **rounded(body))
+        body["precision"] = "canonical-json/1"
+        return dict(digest=self.store.put("analyse_experiment", body, f"outcome/{plan['name']}"), **json.loads(canonical(body)))
 
     def _compare_models(self, r: models.CompareModels, tick) -> dict:
         old, new = self.store.get(r.older, "fit_model"), self.store.get(r.newer, "fit_model")
@@ -1474,12 +1476,14 @@ class Lab:
         if withdrawn:   # an older record holds numbers the lab no longer computes; the rest must still match
             ignore |= {"withheld"}
             stored = _without_withdrawn_probabilities(stored)
+        if "precision" not in stored and kind in ("register_experiment", "analyse_experiment"):
+            ignore.add("precision")
         before = {k: v for k, v in stored.items() if k not in ignore}
         after = {k: v for k, v in again.items() if k not in ignore}
         worst, path = _difference(before, after)
         current = again.get("environment") or environment()
         exact = canonical(before) == canonical(after)
-        strict = kind in ("analyse", "workflow")
+        strict = kind in ("analyse", "workflow") or stored.get("precision") == "canonical-json/1"
         return dict(replayed=r.digest, kind=kind, withdrawn=withdrawn,
                     comparison="exact-scientific-payload" if strict else "legacy-relative",
                     exact_payload=exact, same_environment=stored["environment"] == current,
