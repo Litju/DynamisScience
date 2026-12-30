@@ -17,11 +17,12 @@ GRID = 101
 
 
 class RegisteredCurves(Request):
-    """One trace per person, lined up at events such as take-off or peak force. Separates differences in timing from differences in size, with a band that holds for the whole curve at once."""
+    """One trace per person, lined up at events such as take-off or peak force. Separates differences in timing from differences in size, on the displayed grid. The default band is exploratory. Choose Gaussian grid only for independent people with Gaussian values at each aligned time within group."""
     method: Literal["registered_curves"] = "registered_curves"
     outcome: Ref
     landmarks: Annotated[list[Ref], Field(min_length=1, max_length=4)]        # time of each event, the same in every row of a person, in order
     by: Ref | None = None
+    gaussian_grid: bool = False  # Bonferroni t intervals conditional on independent persons and Gaussian margins
     landmark_error_bound: Positive | None = None
     maximum_gap: Positive                                                      # largest step between samples that may be bridged, in the unit of time
     draws: int = Field(default=4000, ge=1000, le=20000)
@@ -87,6 +88,24 @@ def band(groups, draws, rng):
     top = np.abs(noise).max(1) / np.sqrt(rng.chisquare(df, draws) / df)
     limit = float(np.quantile(top, .95, method="higher"))
     return centre, centre - limit * se, centre + limit * se, limit, df
+
+
+def gaussian_band(groups):
+    """Union bound over all group means and times, with separate variance estimates."""
+    alpha = .05 / (len(groups) * groups[0].shape[1])
+    means, widths, diagnostics = [], [], []
+    for group in groups:
+        mean = group.mean(axis=0)
+        se = group.std(axis=0, ddof=1) / np.sqrt(len(group))
+        if not np.isfinite([mean, se]).all() or (se <= 1e-12 * max(1., np.abs(mean).max())).any():
+            raise Refusal("Require finite, resolvable variation at every aligned time in each group.")
+        critical = float(stats.t.isf(alpha / 2, len(group) - 1))
+        means.append(mean)
+        widths.append(critical * se)
+        diagnostics.append([len(group), len(group)-1, alpha, critical])
+    centre = means[-1] - (means[0] if len(groups) == 2 else 0)
+    half = sum(widths)
+    return centre, centre-half, centre+half, diagnostics
 
 
 def timing_extrema(t, y, knots, target, u, bound):
@@ -167,7 +186,16 @@ def registered_curves(s, r, tick=lambda _: None, **_):
         return float(np.trapezoid(sum(((curves[level == v] - curves[level == v].mean(0)) ** 2).sum(0) for v in levels) / (len(curves) - len(levels)), u))
     before, after = spread(plain), spread(lined)
     rng = np.random.Generator(np.random.PCG64(r.seed))
-    centre, low, high, limit, df = band([lined[level == v] for v in levels], r.draws, rng)
+    groups = [lined[level == v] for v in levels]
+    if r.gaussian_grid:
+        if lost or not s.columns[y]["unit"] or not s.columns[s.time]["unit"]:
+            raise Refusal("Use complete traces with stated time and outcome units for Gaussian grid inference.")
+        centre, low, high, diagnostics = gaussian_band(groups)
+        checks = [dict(name="Group size, degrees of freedom, two-tail error per mean and critical t",
+                       rows=diagnostics)]
+    else:
+        centre, low, high, limit, df = band(groups, r.draws, rng)
+        checks = [dict(name="Multiplier width in standard errors and degrees of freedom", rows=[[limit, df]])]
     unit, clock = s.columns[y]["unit"] or "units", s.columns[s.time]["unit"] or "units"
     timing = []
     for j, name in enumerate(marks, 1):
@@ -181,26 +209,28 @@ def registered_curves(s, r, tick=lambda _: None, **_):
         timing = [[*row, v] for row, v in zip(timing, holm(s, [row[-1] for row in timing]))]
     elif by:
         timing = [[*row, None] for row in timing]
-    if by:
-        apart = u[(low > 0) | (high < 0)]
-        reading = (f"{levels[1]} and {levels[0]} differ in size somewhere between {apart[0]:.3g} and {apart[-1]:.3g} {clock} of the lined-up curve."
-                   if len(apart) else f"No clear difference in size between {levels[1]} and {levels[0]} anywhere on the lined-up curve.")
+    target_name = f"{levels[1]} minus {levels[0]}" if by else f"Mean across {len(people)} people"
+    reading = f"{target_name} at {len(u)} aligned times."
+    if r.gaussian_grid:
+        reading += " Simultaneous 95% Bonferroni t limits on this grid."
+        caution = ("Assumes independent people and Gaussian measurements within groups at each time. "
+                   "Group intervals are subtracted conservatively. Draws and seed are unused.")
     else:
-        reading = f"Average curve of {len(people)} persons with a band that holds for the whole curve."
-    reading += f" Timing explains {100 * max(0., 1 - after / before):.0f}% of the spread between persons." if before > 0 else ""
-    cautions = ["The band holds for the whole curve at once, for the event times as given. Errors in the event times are not in it.",
-                "Between events, time is stretched evenly. A shape that is only visible after stretching is not evidence of its own."]
+        reading += " Exploratory multiplier band only."
+        caution = ("The multiplier band covered only 213 of 256 small independent-grid Gaussian panels. "
+                   "Do not interpret exclusions of zero as confirmed differences.")
+    cautions = [caution, "Strong skew invalidated both bands in stress testing. Condition on recorded events. "
+                "No coverage between grid points or for unknown event errors.",
+                "Time is stretched evenly between events. Reduced spread does not establish causation."]
     if after >= before:
-        cautions.insert(0, "Lining up the events did not reduce the spread between persons. These events may not mark the same phase.")
-    if limit * 1.5 > 6:
-        cautions.append("Few persons: the band is wide.")
+        cautions.append("Lining up the events did not reduce spread. The events may mark different phases.")
     result = _done(reading,
-                 [_table(f"{f'{levels[1]} minus {levels[0]}' if by else 'Average'} ({unit})", [f"Lined-up time ({clock})", "Difference" if by else "Mean", "Low, whole curve", "High, whole curve"],
+                 [_table(f"{f'{levels[1]} minus {levels[0]}' if by else 'Average'} ({unit})", [f"Lined-up time ({clock})", "Difference" if by else "Mean", "Low, grid", "High, grid"],
                          [list(map(float, row)) for row in zip(u, centre, low, high)]),
                   _table(f"Event times ({clock})", ["Event", levels[0], levels[1], "Difference", "Low 95%", "High 95%", "p", "p, adjusted"] if by else ["Event", "Mean", "SD", "Earliest", "Latest"], timing),
-                  _table("Spread between persons", ["Same start and end only", "Events lined up", "Share due to timing, %"], [[before, after, 100 * (1 - after / before) if before > 0 else None]])],
-                 lost, cautions, [dict(name="Width of the band in standard errors, and degrees of freedom", rows=[[limit, df]])],
-                 persons=len(people), model_version="landmark-supt/1")
+                  _table("Spread between persons", ["Same start and end only", "Events lined up", "Change from alignment, % reduction"], [[before, after, 100 * (1 - after / before) if before > 0 else None]])],
+                 lost, cautions, checks,
+                 persons=len(people), model_version="landmark-grid/1" if r.gaussian_grid else "landmark-supt/1")
     if r.landmark_error_bound is not None:
         if lost or not s.columns[s.time]["unit"] or not s.columns[y]["unit"]:
             raise Refusal("Use complete traces with physical time and outcome units for timing sensitivity.")
@@ -219,13 +249,12 @@ def registered_curves(s, r, tick=lambda _: None, **_):
         result["tables"].append(_table(f"Event timing sensitivity ({unit})",
             [f"Aligned time ({clock})","Nominal","Minimum","Maximum"],
             [list(map(float,row)) for row in zip(u,centre,lower,upper)]))
-        result["reading"] = (f"At fixed target times, allowing each event to move by up to "
+        result["reading"] += (f" At fixed target times, allowing each event to move by up to "
                              f"{r.landmark_error_bound:g} {clock} gives a maximum pointwise range "
                              f"of {max(upper-lower):.4g} {unit}.")
-        cautions[0] = "The approximate simultaneous 95% band covers the displayed grid conditional on the recorded events."
         cautions.append("Timing ranges describe sample means or differences, not confidence limits. "
                         "Each time can have different worst-case event shifts. The target clock and endpoints stay fixed.")
-        result["model_version"] = "landmark-supt/2"
+        result["model_version"] = "landmark-grid/2" if r.gaussian_grid else "landmark-supt/2"
     return result
 
 
