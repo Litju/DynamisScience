@@ -128,6 +128,10 @@ def records(lab, body: dict, tick=lambda _: None) -> dict:
         keys += ("tables", "checks", "cautions", "reading", "sheet", "left_out", "method")
     details = {k: record[k] for k in keys if k in record}
     if not record.get("withdrawn"):
+        from .plan_history import comparison_tables
+        if tables := comparison_tables(entry["kind"],record):
+            details.update(tables=tables,left_out=record.get("left_out",[]),
+                           cautions=["Stored simulation intervals apply to the plans and models at this revision."])
         if entry["kind"] == "sheet":
             lab._check_source(record)
             quality = record.get("quality", {})
@@ -143,6 +147,8 @@ def records(lab, body: dict, tick=lambda _: None) -> dict:
                        record.get("experiment"), record.get("twin"), request.get("pool"), request.get("sheet"), request.get("exposure_sheet")]
             sources += [s.get("sheet") for s in request.get("steps") or [] if isinstance(s, dict)]
             sources += list(request.get("results") or [])
+            if entry["kind"] in {"squad","rank"}:
+                sources += list(record.get("twins") or []) + list(request.get("pools") or [])
             by_digest = {e["digest"]: e for e in entries}
             details["sources"] = [by_digest[d] for d in dict.fromkeys(x for x in sources if isinstance(x, str))
                                   if d in by_digest and d != digest]

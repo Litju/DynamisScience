@@ -261,6 +261,13 @@ def scenario_controls(page, address, individual):
     page.locator("[data-evidence-search]").fill(digest)
     page.locator(f'#evidence-index [data-record="{digest}"]').click()
     page.locator("#say .scope",has_text="Plan comparison").wait_for()
+    numbers = page.locator("#numbers")
+    if numbers.get_attribute("aria-pressed") != "true":
+        numbers.click()
+    page.locator("#sheet [data-result-table]").first.wait_for()
+    assert page.locator("#sheet [data-result-table]").count() == 2
+    assert all(who["athlete"] in page.locator("#sheet").inner_text() for who in saved["result"]["athletes"])
+    page.keyboard.press("Escape")
     def ledger_action(action):
         return lambda r:(r.url.endswith("/research") and r.request.method=="POST"
                          and r.request.post_data_json.get("action")==action)
