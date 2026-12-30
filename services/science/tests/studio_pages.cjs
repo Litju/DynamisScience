@@ -49,3 +49,11 @@ test('late pages cannot replace new pages or discard them on failure and loaded 
   const wrong=want(15); deliver(pending.length-1,'A'); await wrong;
   assert.equal(state().pages.has(15),false);assert.match(errors[0],/open sheet/);
 });
+
+test('complete Studio scripts parse together in the shared page scope', () => {
+  const root = require('node:path').join(__dirname,'../dynamis_science/lab/studio');
+  const read = name => require('node:fs').readFileSync(require('node:path').join(root,name),'utf8');
+  const files = [...read('index.html').matchAll(/<script src="([\w.-]+\.js)"/g)].map(m=>m[1]);
+  assert.ok(files.includes('research.js') && files.includes('studio.js'));
+  new vm.Script(files.map(file=>file==='data.js' ? 'const DATA=null, START={};' : read(file)).join('\n;\n'));
+});

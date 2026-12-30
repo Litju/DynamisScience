@@ -92,11 +92,11 @@ const STEPS = variants(START.steps), METHODS = variants(START.methods, 'run');
 // the sheet -------------------------------------------------------------------------------------------
 const RH = 30, PAGE = 200, MOST = 12e6; let HEAD = 92, pages = new Map(), cell = [0, 0];
 const total = () => (sql ? sql.head.length : V?.found ?? 0), rowsHigh = () => Math.min(total() * RH, MOST);
-let opening = 0;
+let sheetRequestNumber = 0;
 async function open(d, keep) {
-  const ticket = ++opening;
+  const ticket = ++sheetRequestNumber;
   const next = await post({do:'ask', capability:'view_sheet', request:{sheet:d, limit:PAGE}});
-  if (ticket !== opening) throw Error('Another sheet was requested.');
+  if (ticket !== sheetRequestNumber) throw Error('Another sheet was requested.');
   if (next.sheet !== d || !next.columns || !Array.isArray(next.head)) throw Error('The requested revision was not returned.');
   const selected = keep && Object.hasOwn(next.columns,col) ? col : Object.keys(next.columns)[0];
   recordingView=null; port = null; if (digest !== d) answer=null; digest = d; sql = null; pages = new Map([[0,next]]);
