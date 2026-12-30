@@ -6,6 +6,47 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
+def admission_review(page, folder):
+    import hashlib
+
+    def action(name):
+        return lambda r: (r.url.endswith("/research") and r.request.method == "POST"
+                          and r.request.post_data_json.get("capability") == name)
+
+    raw = b"force\r\n12\r\nbroken\r\n24\r\n"
+    sha = hashlib.sha256(raw).hexdigest()
+    original = folder / "blobs" / sha
+    assert not original.exists()
+    with page.expect_response(action("read_file")):
+        page.locator("#bring input").set_input_files(
+            dict(name="SyntheticCellCheck.csv", mimeType="text/csv", buffer=raw))
+    page.locator("#admission button.go").wait_for()
+    assert not original.exists()
+    with page.expect_response(action("add_sheet")) as refusal:
+        page.locator("#admission button.go").press("Enter")
+    message = refusal.value.json()["refused"]
+    assert "quarantined" in message and not original.exists()
+    page.locator("#tip", has_text=message).wait_for()
+    page.locator("#stop-review").wait_for(state="hidden")
+    page.get_by_label("Type of force", exact=True).select_option("number")
+    page.get_by_label("Role of force", exact=True).select_option("outcome")
+    page.get_by_label("Unit of force", exact=True).fill("N")
+    page.locator("#admission [name=origin]").select_option("SYNTHETIC")
+    page.locator("#admission [name=rights]").fill("Synthetic browser rehearsal")
+    with page.expect_response(action("add_sheet")) as admitted, page.expect_response(action("view_sheet")) as opened:
+        page.locator("#admission button.go").press("Enter")
+    sheet = admitted.value.json()["digest"]
+    view = opened.value.json()
+    assert original.read_bytes() == raw and view["made"]["sha256"] == sha
+    assert view["sheet"] == sheet and view["origin"] == "SYNTHETIC"
+    assert view["numbers"] == [2, 3, 4] and view["head"] == [[12], [None], [24]]
+    assert view["columns"]["force"]["unit"] == "N"
+    assert view["set_aside"] == [dict(row=3, column="force", value="broken", reason="not a number")]
+    page.locator("summary", has_text="could not be read").press("Enter")
+    page.locator("li", has_text="Row 3, force").filter(has_text="broken").wait_for()
+    return dict(sheet=sheet, original_sha256=sha, refusal=message, set_aside=view["set_aside"])
+
+
 def reviewed_question(page, original):
     """Clarification cannot authorize a run. Compare a valid proposal with the manual result."""
     def response(task):
@@ -445,6 +486,7 @@ def walk(folder, evidence, output):
             page.goto(address.removesuffix("#pulse") + "#sheet")
             page.locator("#grid").wait_for()
             evidence["shell"] = workspace_controls(page, output)
+            evidence["admission_review"] = admission_review(page, folder)
             picker = page.locator("#say select[data-open]").first
             if picker.input_value() != evidence["repeated"]:
                 picker.select_option(value=evidence["repeated"])
