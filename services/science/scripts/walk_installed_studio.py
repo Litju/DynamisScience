@@ -224,6 +224,19 @@ def scenario_controls(page, address, individual):
             assert abs(b-expected) < 1e-6, (i,a,b,expected)
     page.locator("[data-day-reset]").click()
     assert dial.input_value() == "100"
+    for _ in range(5):
+        page.locator("[data-day-reset]").press("Enter")
+    page.locator("#back").click()
+    assert dial.input_value() == "90"
+    page.locator("[data-day-reset]").click()
+    page.locator('[data-plan="1"]').press("Enter")
+    equal, paired = comparison(lambda: page.locator('[data-dial="td"]').press("Home"))
+    assert equal[0]["plan"] == equal[1]["plan"] and paired[0]["load"] == paired[1]["load"]
+    summary = page.locator("#say").inner_text()
+    assert "same result" in summary and "below zero" not in summary
+    page.locator("#back").click()
+    assert page.locator('[data-dial="td"]').input_value() == "7"
+    reference.press("Enter")
     match = page.locator('#say [data-go="match"]')
     with page.expect_response(lambda r: r.url.endswith("/look") and
                               r.request.post_data_json["kind"] == "rank") as reply:
@@ -239,7 +252,7 @@ def scenario_controls(page, address, individual):
     page.locator("#say[aria-busy=true]").wait_for(state="detached")
     assert page.locator('[data-scope="who"]').input_value() == "one:"+order[1]
     return dict(twin=twin, ranked=order, opened=order[1], selected=0, reference_volume=.7, comparison_unchanged=True,
-                undo=True, keyboard_day=day, day_percent=90, restored=True)
+                undo=True, repeat_reset=True, equal_plans=True, keyboard_day=day, day_percent=90, restored=True)
 
 
 def walk(folder, evidence, output):

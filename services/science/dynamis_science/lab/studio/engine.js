@@ -49,11 +49,18 @@ const leftOut = a => (a.left_out || []).map(x => [index[x.athlete], x.reason, x.
 
 const trained = metric => DATA.squads[metric].status === 'SUPPORTED' || models(metric).some(m => m.basis !== 'tests');
 /** Compare plans for some athletes. `at` and `stat` are the engine's numbers; `average` and `each` are draws to look at. */
+function sameScenario(a,b,contrast) {
+  if (!a || !b || contrast.mean !== 0 || contrast.low !== 0 || contrast.high !== 0) return false;
+  const inputs = ({name, ...spec}) => JSON.stringify(spec);
+  return inputs(a) === inputs(b);
+}
 function compare(o) {
   const a = get('squad', o), one = o.ids.length === 1, unit = one ? DATA.squads[o.metric].unit : '%', H = o.H;
   if (typeof a.refused === 'string') return {ids: [], out: [], refused: a.refused, acceptable: a.acceptable, one, unit, H, limits: []};
   const rows = a.result.athletes, T = a.result.timeline, ids = rows.map(r => index[r.athlete]), k1 = one ? models(o.metric)[ids[0]].usual / 100 : 1, each = (k, n, u) => a.draws.each[k][n].map(v => v * u), up = q => ({up: q.chance_higher ?? 0});
+  const specs = ASK.squad(o).scenarios;
   return {ids, out: leftOut(a), limits: a.limits, one, unit, H, scatter: a.scatter,
+    same: (k, contrast) => sameScenario(specs[0],specs[k],contrast),
     at: k => one ? {...interval(rows[0].scenarios[k].difference), ...up(rows[0].scenarios[k])} : {...interval(a.result.groups[0].scenarios[k].percent), ...up(a.result.groups[0].scenarios[k])},
     line: k => T[k].difference.mean.map(v => v * k1), bounds: (k, d) => [T[k].difference.low95[d] * k1, T[k].difference.high95[d] * k1],
     average: (k, d) => a.draws.average[k][d].map(v => v * k1), load: k => T[Math.min(k, T.length - 1)].load,
