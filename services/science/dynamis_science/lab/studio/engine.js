@@ -70,7 +70,7 @@ function compare(o) {
 /** Where the chosen athletes are expected to be on every day of a plan, percent from own usual. */
 function forecast(o) { const a = get('forecast', o); return typeof a.refused === 'string' ? {refused: a.refused, acceptable: a.acceptable} : {days: a.result.days.map(interval), draws: a.draws, ids: a.result.athletes.map(r => index[r.athlete]), out: leftOut(a), limits: a.limits}; }
 /** Athletes against each other on one day. */
-function rank(o) { const a = get('rank', o); return typeof a.refused === 'string' ? {refused: a.refused, acceptable: a.acceptable} : {ids: a.outcomes[0].athletes.map(r => index[r.athlete]), draws: a.draws, out: leftOut(a), rows: a.outcomes[0].athletes.map(r => ({...interval(r), top: r.chance_top, from: r.rank_low95, to: r.rank_high95, place: r.expected_rank}))}; }
+function rank(o) { const a = get('rank', o); return typeof a.refused === 'string' ? {refused: a.refused, acceptable: a.acceptable} : {unit: a.outcomes[0].unit + (a.request.scale === 'mass' ? ' / kg^' + a.request.exponent : ''), ids: a.outcomes[0].athletes.map(r => index[r.athlete]), draws: a.draws, out: leftOut(a), rows: a.outcomes[0].athletes.map(r => ({...interval(r), top: r.chance_top, from: r.rank_low95, to: r.rank_high95, place: r.expected_rank}))}; }
 const sessions = o => { const a = get('session_value', o); return typeof a.refused === 'string' ? a : a.result.days; };
 const taper = o => { const a = get('squad_sweep', o); return typeof a.refused === 'string' ? a : a.result; };
 return {R, METRICS, mean, qs, at, iso, models, index, plan, gameDays, ASK, load, trained, compare, forecast, rank, sessions, taper, nothing};
