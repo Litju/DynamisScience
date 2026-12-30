@@ -98,7 +98,12 @@ def records(lab, body: dict, tick=lambda _: None) -> dict:
     keys = ("status", "origin", "request", "limits", "withdrawn", "providers", "environment", "nodes", "handoff")
     if entry["kind"] in KINDS and not record.get("withdrawn") and isinstance(record.get("tables"), list):
         keys += ("tables", "checks", "cautions", "reading", "sheet", "left_out", "method")
-    return {"entry": entry, "details": {k: record[k] for k in keys if k in record},
+    from .plan_history import comparison_tables
+    details = {k: record[k] for k in keys if k in record}
+    if tables := comparison_tables(entry["kind"],record):
+        details.update(tables=tables,left_out=record.get("left_out",[]),
+                       cautions=["Stored simulation intervals apply to the plans and models at this revision."])
+    return {"entry": entry, "details": details,
             "programme": record.get("result") if entry["kind"] == "programme" else None}
 
 
