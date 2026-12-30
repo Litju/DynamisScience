@@ -668,14 +668,18 @@ function wavePlot(w, channel, i, fields) {
     <text x="80" y="148">${esc(a+' '+clockUnit)}</text><text x="575" y="148" text-anchor="end">${esc(b+' '+clockUnit)}</text></g>${dots}</svg>
     <p class="fine">${samples.length} measured · ${w.rows.length-samples.length} missing</p>`;
 }
+function acquisitionValue({subject,session,trial,sheet=digest}) {
+  return JSON.stringify({sheet,subject,session,trial});
+}
 function waveformChoice() {
   const force=V.made.force;
   if (!force && !columns().some(([,v])=>v.role==='trial')) return '';
-  const trial=force ? '<select name="trial">'+pick(force.trials.map(t=>[t.trial,[t.subject,t.session,t.trial].join(' · ')]),recordingView?.trial)+'</select>' : '<input name="trial" required maxlength="80">';
+  const trial=force ? '<select name="trial">'+pick(force.trials.map(t=>[acquisitionValue(t),[t.subject,t.session,t.trial].join(' · ')]),recordingView?.acquisition && acquisitionValue(recordingView.acquisition))+'</select>' : '<input name="trial" required maxlength="80">';
   return `<form id="waveform"><label>Inspect trial${trial}</label><button class="quiet">Show samples</button></form>`;
 }
 async function inspectTrial(trial, offset) {
-  const result=await post({do:'ask',capability:'view_sheet',request:{sheet:digest,waveform_trial:trial,offset}});
+  const selection=typeof trial==='string' ? {waveform_trial:trial} : {acquisition:trial};
+  const result=await post({do:'ask',capability:'view_sheet',request:{sheet:digest,...selection,offset}});
   if (result.sheet===digest) recordingView=result.waveform;
 }
 function signalScreen(w) {
@@ -683,14 +687,17 @@ function signalScreen(w) {
   const channels=w.channels.map((c,i)=>wavePlot(w,c,i,V.columns)).join('');
   const table=`<table><thead><tr>${[w.clock,...w.channels].map(c=>`<th scope="col">${esc(c)} (${esc(V.columns[c].unit)})</th>`).join('')}</tr></thead>
     <tbody>${w.rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v??'Missing')+'</td>').join('')+'</tr>').join('')}</tbody></table>`;
-  return {say:`<h1 class="h1b">Trial ${esc(w.trial)}</h1><p>${esc(name)} · ${digest.slice(0,12)}</p>
+  return {say:`<h1 class="h1b">Trial ${esc(w.trial)}</h1>${w.acquisition ? `<p>Subject ${esc(w.acquisition.subject)} · Session ${esc(w.acquisition.session)}</p>` : ''}<p>${esc(name)} · ${digest.slice(0,12)}</p>
     ${waveformChoice()}${V.made.force ? forceSummary(V.made.force) : ''}`,
     sheet:`<header><h2 tabindex="-1" id="wave-range">Samples ${w.offset+1}–${stop} of ${w.count}</h2>
       ${w.offset?page(Math.max(0,w.offset-500),'Previous'):''}${stop<w.count?page(stop,'Next'):''}</header>
       <p>Each dot is a measured sample. Channels share the recorded clock. Each vertical scale is independent.</p>${channels}
       <details><summary>Sample values</summary>${table}</details>`,
     panel:`<button class="quiet" data-wave-close>Back to data</button><h2>Window analysis</h2>
-      <p>Use only processed, aligned windows. The analysis includes every trial in this revision. Filter the sheet first to restrict it. No zero or baseline correction is applied.</p>
+      <p>Use only processed, aligned windows. No zero or baseline correction is applied.</p>
+      ${w.window_filter ? `<label>Analysis scope<select id="wave-scope">
+        <option value="page" ${w.rows.length<2?'disabled':''}>Shown samples ${w.offset+1}–${stop} (save a filtered revision)</option>
+        <option value="revision">All trials in this revision</option></select></label>` : '<p>All trials in this revision. Filter the sheet first to restrict it.</p>'}
       ${w.channels.filter(c=>['N','m/s'].includes(V.columns[c].unit)).map(c=>`<button class="quiet" data-wave-analysis="${esc(c)}">Configure ${esc(c)}</button>`).join('')}`};
 }
 const forceChannels = {force_z_n:'Vertical', force_left_n:'Left', force_right_n:'Right', force_combined_n:'Combined'};
@@ -731,7 +738,7 @@ function forceAdmission() {
       <label><input type="checkbox" name="allow_export"> Permission includes export</label><button class="go">Admit reviewed recording</button><button type="button" class="quiet" data-force-edit>Edit mapping</button></form>`};
   return {
     say:`<h1 class="h1b">Force recording</h1><p>${esc(file.name)} · ${many(file.seen.rows,'sample')}</p>
-      <p>Choose a column or give one fixed identity for the recording. Use a unique trial ID for each acquisition. Select only channels present in the file.</p>${back}`,
+      <p>Choose a column or give one fixed identity for the recording. Use a unique trial ID within each subject and session. Select only channels present in the file.</p>${back}`,
     sheet:`<header><h2>Map sample columns</h2></header><form id="force-review">
       ${['subject','session','trial'].map(k=>`<div class="row"><label>${human(k)}${option(k,names,'Fixed value')}</label>${entry(k+'_id','Fixed '+k,false)}</div>`).join('')}
       <div class="row"><label>Clock${option('clock',names,'Choose column')}</label><label>Clock unit${option('clock_unit',['s','ms','sample'],'Choose unit')}</label></div>
@@ -807,9 +814,21 @@ document.addEventListener('click', e => { const cellAt = e.target.closest?.('[da
   }
   if (d.studyMethod) { chooseStudyMethod(d.studyMethod); draw(); return; }
   if ('waveClose' in d) { recordingView=null; draw(); return; }
-  if ('windowStart' in d) { work(()=>inspectTrial(recordingView.trial,+d.windowStart)).then(()=>$('wave-range')?.focus()); return; }
+  if ('windowStart' in d) { work(()=>inspectTrial(recordingView.acquisition ?? recordingView.trial,+d.windowStart)).then(()=>$('wave-range')?.focus()); return; }
   if ('waveAnalysis' in d) {
-    at='stats'; method='trace'; given={outcome:d.waveAnalysis}; answer=null; port=null; recordingView=null; draw(); return;
+    const view=recordingView, page=$('wave-scope')?.value==='page';
+    work(async ()=>{
+      if (page) {
+        if (view.acquisition.sheet!==digest) throw Error('Reopen the acquisition in this revision.');
+        const child=await post({do:'ask',keep:true,capability:'change_sheet',
+          request:{sheet:digest,steps:[view.window_filter]}});
+        if (child.rows!==view.rows.length) throw Error('The filtered revision does not match the displayed window.');
+        await reload();
+        await open(child.digest,true);
+      }
+      at='stats'; method='trace'; given={outcome:d.waveAnalysis}; answer=null; port=null; recordingView=null;
+    });
+    return;
   }
   if (file && ('force' in d || 'forceBack' in d || 'forceEdit' in d)) {
     file.force = !('forceBack' in d); file.review = null; draw(); return;
@@ -899,7 +918,7 @@ document.addEventListener('submit', e => { e.preventDefault(); const t = e.targe
   else if (t.id === 'judge') { const request = {experiment: trial.digest, sheet: digest, ...read(t.querySelector('[data-group]'))}; work(async () => { found = await post({do: 'ask', keep: true, capability: 'analyse_experiment', request}); await reload(); }); }
   else if (t.id === 'fit') { making = read(t.querySelector('[data-group]')); work(() => fit({sheet: digest, ...making})); }
   else if (t.id === 'plan' || t.id === 'hunt') { const capability = t.id === 'hunt' ? 'search_plans' : 'project_model'; const request = {model: model.digest, ...read(t.querySelector('[data-group]'))}; work(async () => { told = null; planned = await post({do: 'ask', capability, request}); }); }
-  else if (t.id === 'waveform') work(()=>inspectTrial(t.elements.trial.value,0));
+  else if (t.id === 'waveform') work(()=>inspectTrial(V.made.force ? JSON.parse(t.elements.trial.value) : t.elements.trial.value,0));
   else if (t.id === 'force-review' || t.id === 'force-save') work(()=>forceSubmit(t));
   else if (t.id === 'admission') { const cols = Object.fromEntries([...document.querySelectorAll('#admit tbody tr')].filter(r => r.querySelector('input').checked).map(r => { const [ty, ro] = r.querySelectorAll('select'), u = r.querySelectorAll('input')[1].value.trim(); return [r.dataset.c, {type: ty.value, role: ro.value || null, unit: u || null}]; })); const f = t.elements; const request = {path: file.name, name: f.name.value.trim(), origin: f.origin.value, rights: f.rights.value.trim(), allow_export: f.allow_export.checked, columns: cols, ...file.seen.parts.length > 1 && {part: file.part}}; work(async () => { const o = await post({do: 'file', capability: 'add_sheet', file: file.name, data: file.data, request}); file = null; await reload(); await open(o.digest); }); }
   else if (t.id === 'sql') { const q = t.elements.q.value, tables = SCREENS.sql().tables, used = Object.fromEntries(Object.entries(tables).filter(([n]) => new RegExp(`\\b${n}\\b`, 'i').test(q))); SCREENS.text = q; work(async () => { sql = {...await post({do: 'ask', capability: 'query_sheets', request: {sheets: Object.keys(used).length ? used : tables, sql: q, limit: 1000}}), q, used}; cell = [0, 0]; }); }
