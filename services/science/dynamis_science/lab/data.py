@@ -57,22 +57,22 @@ def label(metric: str) -> str:
     return LABELS.get(metric, metric.replace("_", " ").capitalize())
 
 
-def read(path: str | Path, part: str | None = None) -> tuple[pl.DataFrame, bytes]:
+def read(path: str | Path, part: str | None = None, *, preserve_text=False) -> tuple[pl.DataFrame, bytes]:
     path = Path(path)
     if not path.is_file():
         raise Refusal(f"{path.name} is not a readable file.")
     if path.stat().st_size > MAX_BYTES:
         raise Refusal(f"{path.name} is larger than {MAX_BYTES // 1024**2} MiB.")
-    return read_bytes(path.read_bytes(), path.name, part)
+    return read_bytes(path.read_bytes(), path.name, part, preserve_text=preserve_text)
 
 
-def read_bytes(raw: bytes, name: str, part: str | None = None) -> tuple[pl.DataFrame, bytes]:
+def read_bytes(raw: bytes, name: str, part: str | None = None, *, preserve_text=False) -> tuple[pl.DataFrame, bytes]:
     kind = Path(name).suffix.lower()
     try:
         if kind in (".csv", ".tsv", ".txt"):
             sample = raw[:4096].decode("utf-8-sig", "replace").splitlines()[0] if raw else ""
             separator = max(",;\t", key=sample.count)
-            return pl.read_csv(raw, separator=separator, infer_schema_length=None), raw
+            return pl.read_csv(raw, separator=separator, infer_schema_length=None, infer_schema=not preserve_text), raw
         if kind == ".parquet":
             return pl.read_parquet(io.BytesIO(raw)), raw
         if kind == ".xlsx":
