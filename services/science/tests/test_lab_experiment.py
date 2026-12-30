@@ -154,3 +154,28 @@ def test_registered_parallel_contrast_uses_frozen_order_and_provider():
     assert output["providers"][0]["levels"] == request["conditions"]
     reverse = ex.analyse(plan, frame.reverse(), COLUMNS, ASK, FUTURE)
     assert reverse["providers"] == output["providers"]
+
+
+@pytest.mark.parametrize("spec", [ONE, CROSS, GROUPS])
+def test_studio_planning_conceals_allocations_and_leaves_no_history(tmp_path, spec):
+    from dynamis_science.lab.studio import research
+    lab = Lab(tmp_path / "ws")
+    before = lab.store.history()
+    design = research.design(lab, dict(request=spec))
+    assert set(design) == {"request", "reading", "analysis", "cautions", "power", "half_width", "curve"}
+    assert lab.store.history() == before
+    frozen = research.ask(lab, dict(capability="register_experiment", keep=True, request=design["request"]))
+    assert frozen["power"] == design["power"] and frozen["half_width"] == design["half_width"]
+    assert frozen["tables"][1] == design["curve"]
+    assert frozen["tables"][0]["rows"] and lab.call("replay", dict(digest=frozen["digest"]))["matches"]
+
+
+def test_studio_cohort_uses_all_rows_in_acquisition_order(tmp_path):
+    from dynamis_science.lab.studio import research
+    lab = Lab(tmp_path / "ws")
+    path = tmp_path / "athletes.csv"
+    path.write_text("athlete,power\n" + "B,250\n" * 205 + "A,210\n")
+    req = dict(path=str(path), name="Rides", origin="SYNTHETIC",
+               columns=dict(athlete=dict(type="category", role="subject"), power=dict(type="number", unit="W")))
+    sheet = lab.call("add_sheet", req)["digest"]
+    assert research.cohort(lab, dict(sheet=sheet)) == dict(sheet=sheet, persons=["B", "A"])

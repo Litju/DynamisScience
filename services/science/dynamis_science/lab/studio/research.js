@@ -562,6 +562,7 @@ function workflowControls() {
       <button class="go" data-wf="freeze">${planPreview.inputs?'Approve reviewed workflow':'Freeze workflow'}</button>`:''}</div>`;
 }
 hear('input', e=>{
+  if(e.target.closest('#register')) designDraft=read($('register').querySelector('[data-group]'));
   if(e.target.matches('[data-method-search]')) {
     const box=e.target.closest('details'), query=e.target.value.toLowerCase().trim();
     let count=0;
@@ -730,6 +731,41 @@ function studyLab(simulation) {
     <div class="shelf">${Object.entries(START.models).map(([title,revs])=>`<button data-model="${revs[0].digest}">${esc(title)}<small>Open model and check eligibility for projection · ${revs[0].digest.slice(0,12)}</small></button>`).join('')}</div>`,
     panel:studyTasks(groups)};
 }
+const freshDesign=()=>({seed:crypto.getRandomValues(new Uint32Array(1))[0] >>> 1});
+let designDraft=freshDesign(), designCheck=null;
+function registrationPanel() {
+  const result=designCheck, q=result?.request;
+  if(result) return `<div class="rule"><h2>Review before registration</h2>
+    <p>${esc(q.question)}</p><p>${esc(q.design)} · ${many(q.persons.length,'participant')} · ${esc(q.conditions.join(' vs '))}</p>
+    <p>${esc(q.outcome)} · ${esc(q.unit||'unit unspecified')}</p>
+    <p>${esc(result.reading)}</p>
+    <p>Planning power ${show(result.power)}% · approximate 95% half-width ${show(result.half_width)} ${esc(q.unit||'')}</p>
+    <p>${esc(result.analysis)}</p>
+    <ul>${result.cautions.map(c=>`<li>${esc(c)}</li>`).join('')}</ul>
+    <details><summary>Participants, schedule and assumptions</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(q,null,2))}</pre></details>
+    <details><summary>Power by true difference</summary><table><thead><tr>${result.curve.head.map(v=>'<th>'+esc(v)+'</th>').join('')}</tr></thead>
+    <tbody>${result.curve.rows.map(row=>'<tr>'+row.map(v=>'<td>'+show(v)+'</td>').join('')+'</tr>').join('')}</tbody></table></details>
+    <p class="fine">No registration saved. The allocation is concealed until registration. Saving is permanent.</p>
+    <button class="quiet" data-edit-design>Revise design</button>
+    <button class="go" data-freeze-design${busy?' disabled':''}>Draw and register</button></div>`;
+  return `<form id="register"><h2>Plan an experiment</h2>
+    ${V?`<button class="quiet" type="button" data-cohort>Use participants from ${esc(name)}</button><p class="fine">Replaces the participant list and clears any previous block assignments. Check the order before review.</p>`:''}
+    ${group(START.register,START.register,designDraft)}
+    <button class="go"${busy?' disabled':''}>Check power and precision</button></form>`;
+}
+function conductPanel(q) {
+  const fields=Object.entries(V.columns), subject=fields.find(([,c])=>c.role==='subject');
+  const outcome=V.columns[q.outcome], trialField=fields.find(([,c])=>c.type==='integer' && c.role==='trial');
+  const defaults={outcome:outcome?q.outcome:undefined,session:q.design!=='groups'?trialField?.[0]:undefined};
+  return `<form id="judge"><h2>Actual conduct</h2><p class="fine">${esc(trial.analysis)}</p>
+    <p>Registration ${trial.digest.slice(0,12)} · ${esc(q.outcome)} ${esc(q.unit||'')}</p>
+    <label>Recorded observations<select data-open>${pick(Object.entries(START.sheets).flatMap(([n,versions])=>versions.map(v=>[v.digest,n+' · '+v.digest.slice(0,12)])),digest)}</select></label>
+    ${subject?`<p>Participant identity · ${esc(subject[0])}</p>`:'<p role="alert">Assign the subject role in Data Studio.</p>'}
+    ${!outcome?'<p>The registered outcome name is absent. A substitute will be recorded as a departure.</p>':''}
+    <p class="fine">Use the conditions actually received. Leave them blank if unknown. Do not copy planned assignments into observations.</p>
+    ${group(START.judge,START.judge,defaults,['experiment','sheet'])}
+    <button class="go"${busy||!subject?' disabled':''}>Analyse as registered</button></form>`;
+}
 const SCREENS = {
   localPlan:()=>studyLab(false), localSim:()=>studyLab(true),
   records() {
@@ -796,12 +832,12 @@ const SCREENS = {
         ${revs.length > 1 ? `<details><summary>${many(revs.length, 'revision')}</summary><div class="shelf">${revs.map(x => `<button data-model="${x.digest}">${x.digest.slice(0, 8)}${x.digest === model.digest ? ', shown' : ''}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : ''}${START.plans.length ? `<details><summary>${many(START.plans.length, 'saved plan')}</summary><div class="shelf">${START.plans.map(x => `<button data-plan="${x.digest}" data-kind="${x.kind}">${esc(x.name)}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : ''}`,
       panel: studyTasks() + (b.exposures.length ? `<form id="${hunt ? 'hunt' : 'plan'}"><div class="row"><button type="button" class="quiet" data-hunt="" aria-pressed="${!hunt}">Compare plans</button><button type="button" class="quiet" data-hunt="1" aria-pressed="${hunt}">Find a plan</button></div>${less(`In percent of what each person usually does. Recorded: ${Object.entries(b.support).map(([k, s]) => `${b.exposures[k]} ${s[0].toFixed(0)} to ${s[1].toFixed(0)}%`).join(', ')}.`)}${hunt ? group(START.search, START.search, p?.plan ? p.request : draft || {}, ['model', 'seed']) : group(START.project, START.project, p && !p.plan ? p.request : draft ? draft : {days: 28, plans: [{name: 'As usual', phases: [{days: 28, percent: 100}]}, {name: 'A fifth more', phases: [{days: 28, percent: 120}]}]}, ['model', 'seed'])}<button class="go"${busy ? ' disabled' : ''}>${hunt ? 'Find' : 'Compare'}</button></form>` : less('This model has no exposure, so there is nothing to plan with.')) + `<div class="rule">${p ? p.digest ? less(`Saved as ${p.digest.slice(0, 12)}.`) : '<button class="quiet" data-keepplan>Save this plan</button>' : ''}</div>${exits(p?.digest || model.digest, [['.zip', 'Complete record']])}`}; },
   trials() { const list = START.experiments, shelf = (t, items, key) => items.length ? `<details><summary>${t}</summary><div class="shelf">${items.map(x => `<button data-${key}="${x.digest}">${esc(x.name)}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : '', shelves = shelf(many(list.length, 'registered experiment'), list, 'trial') + shelf(many(START.outcomes.length, 'result'), START.outcomes, 'found');
-    if (!trial) return {say: `<h1 class="big">Does it work?</h1><p>Write it down first: who, what, how often, and which difference matters. Chance then decides who gets what and when. Use a fresh random seed, under more choices, for an independent allocation. Keep assignments concealed. An effect requires adherence and valid design assumptions.</p>${shelves}`, panel: `<form id="register"><h2>Register an experiment</h2>${group(START.register, START.register, making || {})}<button class="go"${busy ? ' disabled' : ''}>Draw and register</button><p class="fine">A registration cannot be changed afterwards.</p></form>`};
+    if (!trial) return {say: `<h1 class="big">Does it work?</h1><p>Write it down first: who, what, how often, and which difference matters. Chance then decides who gets what and when. Use a fresh random seed, under more choices, for an independent allocation. Keep assignments concealed. An effect requires adherence and valid design assumptions.</p>${shelves}`, panel: registrationPanel()};
     const q = trial.request, r = found || trial, u = esc(q.unit || ''), c = trial.tables[1].rows;
     const cards = found ? conductCards(found,q,u)
       : card({name: 'Chance of seeing it', note: `if it is ${show(q.smallest)} ${u}`, value: trial.power.toFixed(0), unit: '%', plot: micro.line({v: c.map(x => x[1]), low: undefined, zero: 80, label: 'Chance against the true difference'}), foot: `From a difference of ${show(c[0][0])} to ${show(c.at(-1)[0])} ${u}. The line is 80%`}) + card({name: 'Range of the answer', value: `±${brief(trial.half_width)}`, unit: u, foot: 'Expected half-width of the 95% range'}) + card({name: 'Sessions', value: String(trial.tables[0].rows.length), foot: `${many(q.persons.length, 'person')}, ${esc(q.conditions.join(' and '))}`});
-    return {stage: true, split: true, render: () => found ? outcome(found,q.unit) : power(trial), table: r, cards, key: {t: found ? 'What was found' : 'What this design can show', n: found ? (found.kept ? 'Conduct checks passed.' : 'Departures from the plan. Exploratory only.') : 'Worked out from the scatter you gave. Who gets what is under Numbers.'}, say: `<div class="scope">${esc(q.name)}, registered ${when(list.find(x => x.digest === trial.digest)?.at || Date.now())}</div>${found ? `<div class="num">${found.tables[0].rows[0][1] > 0 ? '+' : ''}${brief(found.tables[0].rows[0][1])}<small>${u}</small></div>` : `<div class="num">${trial.power.toFixed(0)}<small>%</small></div><p class="lead">chance of seeing a difference of ${show(q.smallest)} ${u}</p>`}${headline(r.reading)}<p>${esc(q.question)}</p>${q.measurement_dates?.length ? `<p>Scheduled days · ${esc(q.measurement_dates.join(', '))}</p>` : ''}${found?.earlier_looks ? `<p><b>Analysed ${many(found.earlier_looks, 'time')} before on other data.</b> Looking several times makes false alarms more likely.</p>` : ''}<ul>${r.cautions.map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="row"><button class="quiet" data-untrial>New experiment</button>${found ? `<button class="quiet" data-trial="${trial.digest}">Back to the registration</button>` : ''}</div>${shelves}`,
-      panel: (V ? `<form id="judge"><h2>Analyse it</h2><p class="fine">${esc(trial.analysis)}</p><p class="fine">Data: ${esc(name)}. Choose another in Sheet.</p>${group(START.judge, START.judge, {}, ['experiment', 'sheet'])}<button class="go"${busy ? ' disabled' : ''}>Analyse as registered</button></form>` : '<p class="fine">Bring in the results as a sheet to analyse them.</p>') + exits(r.digest, [['.zip', 'Complete record']])}; },
+    return {stage: true, split: true, render: () => found ? outcome(found,q.unit) : power(trial), table: r, cards, key: {t: found ? 'What was found' : 'What this design can show', n: found ? (found.kept ? 'Conduct checks passed.' : 'Departures from the plan. Exploratory only.') : 'Worked out from the scatter you gave. Who gets what is under Numbers.'}, say: `<div class="scope">${esc(q.name)}, registered ${when(list.find(x => x.digest === trial.digest)?.at || Date.now())}</div>${found ? `<div class="num">${found.tables[0].rows[0][1] > 0 ? '+' : ''}${brief(found.tables[0].rows[0][1])}<small>${u}</small></div>` : `<div class="num">${trial.power.toFixed(0)}<small>%</small></div><p class="lead">chance of seeing a difference of ${show(q.smallest)} ${u}</p>`}${headline(r.reading)}<p>${esc(q.question)}</p>${q.measurement_dates?.length ? `<p>Scheduled days · ${esc(q.measurement_dates.join(', '))}</p>` : ''}${found?.earlier_looks ? `<p><b>Analysed ${many(found.earlier_looks, 'time')} before on other data.</b> Looking several times makes false alarms more likely.</p>` : ''}<ul>${r.cautions.map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="row"><button class="quiet" data-untrial>New experiment</button><button class="quiet" data-fork-design>Use design for a new registration</button>${found ? `<button class="quiet" data-trial="${trial.digest}">Back to the registration</button>` : ''}</div>${shelves}`,
+      panel: (V ? conductPanel(q) : '<p class="fine">Bring in the results as a sheet to analyse them.</p>') + exits(r.digest, [['.zip', 'Complete record']])}; },
   briefs() { const all = [...START.outcomes.map(x => ['Experiment', x]), ...START.results.map(x => ['Records', x]), ...Object.entries(START.models).map(([n, r]) => ['Model', {...r[0], name: n}]), ...START.plans.map(x => ['Expected', x])], shelf = START.briefs.length ? `<details><summary>${many(START.briefs.length, 'brief')}</summary><div class="shelf">${START.briefs.map(x => `<button data-paper="${x.digest}">${esc(x.name)}<small>${when(x.at)}</small></button>`).join('')}</div></details>` : '';
     if (!paper) return {say: `<h1 class="big">Say what you found</h1><p>Choose the results that bear on one question and write your conclusion. Each result keeps its own words and cautions beside yours.</p>${shelf}`, panel: all.length ? `<form id="brief"><h2>Write a brief</h2>${group(START.write, START.write, {}, ['results'])}<fieldset><legend>Results it rests on</legend><div class="shelf">${all.map(([k, x]) => `<label class="tick"><input type="checkbox" name="rests" value="${x.digest}"> <span>${k}: ${esc(x.name.replace('/', ', '))}<small> ${when(x.at)}</small></span></label>`).join('')}</div></fieldset><button class="go"${busy ? ' disabled' : ''}>Write the brief</button><p class="fine">It cannot be changed afterwards. A new version is a new brief.</p></form>` : '<p class="fine">Save a result first.</p>'};
     const p = paper; return {stage: true, split: true, render: resting, table: p, key: {t: 'What it rests on', n: 'The words of each stored result, not edited.'}, cards: p.tables[0].rows.map(x => card({name: esc(x[0]), note: esc(x[2]), foot: `<b>${esc(x[1])}</b>`})).join(''), say: `<div class="scope">${esc(p.title)}</div><p>${esc(p.question)}</p>${headline(p.reading)}<p class="fine">Conclusion written by a person.</p>${p.alternatives ? `<p><b>Other explanations.</b> ${esc(p.alternatives)}</p>` : ''}${p.next_step ? `<p><b>Next step.</b> ${esc(p.next_step)}</p>` : ''}<ul>${[...p.changed.map(n => `The sheet ${n} had changed after these results were computed.`), ...p.cautions].map(x => `<li>${esc(x)}</li>`).join('')}</ul><div class="row"><button class="quiet" data-unpaper>New brief</button></div>${shelf}`, panel: exits(p.digest, [['.zip', 'Complete record']])}; },
@@ -939,6 +975,25 @@ const look = async (part) => { file.seen = await post({do: 'file', capability: '
 
 // hands ------------------------------------------------------------------------------------------------
 hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt && cellAt.closest('#grid')) { cell = cellAt.dataset.at.split(',').map(Number); fill(); return; } const b = e.target.closest?.('button'); if (!b || b.disabled) return; const d = b.dataset;
+  if ('cohort' in d) {
+    designDraft=read($('register').querySelector('[data-group]'));
+    return work(async()=>{
+      const data=await post({do:'cohort',sheet:digest});
+      if(data.sheet===digest) designDraft={...designDraft,persons:data.persons,blocks:[]};
+    });
+  }
+  if ('editDesign' in d) { designCheck=null; draw(); return; }
+  if ('freezeDesign' in d && designCheck) {
+    const reviewed=designCheck.request;
+    return work(async()=>{
+      trial=await post({do:'ask',keep:true,capability:'register_experiment',request:reviewed});
+      found=designCheck=null; designDraft=freshDesign(); await reload();
+    });
+  }
+  if ('forkDesign' in d) {
+    designDraft={...trial.request,name:'',...freshDesign()};
+    designCheck=trial=found=null; draw(); return;
+  }
   if (d.studyMethod) { chooseStudyMethod(d.studyMethod); draw(); return; }
   if ('waveClose' in d) { recordingView=null; draw(); return; }
   if ('windowStart' in d) { work(()=>inspectTrial(recordingView.trial,+d.windowStart)).then(()=>$('wave-range')?.focus()); return; }
@@ -989,7 +1044,7 @@ hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt 
   else if ('less' in d) { const i = b.parentElement; if (i.parentElement.children.length > +i.parentElement.dataset.least) i.remove(); else tell('One has to stay.'); }
   else if (d.model) { at='models'; work(() => show_model(d.model)); } else if ('new' in d) { making = {name}; other = null; draw(); } else if ('findings' in d) { planned = told = null; draw(); } else if (d.changed) work(async () => { told = await post({do: 'ask', capability: 'compare_models', request: {older: d.changed, newer: model.digest}}); });
   else if ('refit' in d) work(() => { const now = x => x && Object.values(START.sheets).find(r => r.some(q => q.digest === x))?.[0].digest || x, q = model.body.request; return fit({...q, sheet: now(q.sheet), exposure_sheet: now(q.exposure_sheet)}); });
-  else if (d.trial) work(async () => { trial = await post({do: 'result', kind: 'register_experiment', digest: d.trial}); found = null; }); else if ('untrial' in d) { trial = found = making = null; draw(); } else if (d.found) work(async () => { found = await post({do: 'result', kind: 'analyse_experiment', digest: d.found}); trial = await post({do: 'result', kind: 'register_experiment', digest: found.experiment}); });
+  else if (d.trial) work(async () => { trial = await post({do: 'result', kind: 'register_experiment', digest: d.trial}); found = null; }); else if ('untrial' in d) { designCheck=null; designDraft=freshDesign(); trial = found = making = null; draw(); } else if (d.found) work(async () => { found = await post({do: 'result', kind: 'analyse_experiment', digest: d.found}); trial = await post({do: 'result', kind: 'register_experiment', digest: found.experiment}); });
   else if (d.paper) work(async () => { await showPaper(await post({do: 'result', kind: 'write_brief', digest: d.paper})); }); else if ('unpaper' in d) { paper = null; draw(); }
   else if (d.inspect) work(async () => {
     if (d.newer) {
@@ -1019,7 +1074,7 @@ hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt 
   });
   else if ('stopReview' in d) post({do: 'cancel_review'}).catch(e => tell(e.message));
   else if ('review' in d) work(async () => { const a = asked, r = a.request; if (a.sheet && a.sheet !== digest) await open(a.sheet);
-    if (a.screen === 'briefs') paper = null; else if (a.screen === 'stats') { method = r.method; given = {...r}; delete given.method; answer = null; } else if (a.screen === 'trials') trial = found = making = null; else if (a.screen === 'models') { if (r.model) { await show_model(r.model); hunt = a.capability === 'search_plans'; draft = r; } else making = {name, ...r}; } at = a.screen; });
+    if (a.screen === 'briefs') paper = null; else if (a.screen === 'stats') { method = r.method; given = {...r}; delete given.method; answer = null; } else if (a.screen === 'trials') {trial=found=making=designCheck=null; designDraft={...freshDesign(),...r};} else if (a.screen === 'models') { if (r.model) { await show_model(r.model); hunt = a.capability === 'search_plans'; draft = r; } else making = {name, ...r}; } at = a.screen; });
   else if ('hunt' in d) { hunt = !!d.hunt; draw(); } else if (d.plan) work(async () => { const o = await post({do: 'result', kind: d.kind, digest: d.plan}); hunt = !!o.plan; if (model?.digest !== o.model) await show_model(o.model); planned = o; told = null; }); else if ('keepplan' in d) work(async () => { planned = await post({do: 'ask', keep: true, capability: planned.plan ? 'search_plans' : 'project_model', request: planned.request, preview: planned.preview}); await reload(); tell('Saved with the model it came from.'); });
   else if (d.export) work(async () => { const o = await post({do: 'export', digest: d.digest, kind: d.export}); tell(`${o.already ? 'Already there' : 'Written'}: ${o.path}`); }, true); });
 const askQuestion = (q, selected) => work(async () => {
@@ -1047,7 +1102,11 @@ hear('submit', e => { e.preventDefault(); const t = e.target; if (t.id === 'ask'
   else if (t.id === 'method') { given = read(t.querySelector('[data-group]')); work(async () => { answer = await post({do: 'ask', capability: 'analyse', request: {sheet: digest, run: {method, ...given}}}); }); }
   else if (t.id === 'brief') { const request = {...read(t.querySelector('[data-group]')), results: [...t.querySelectorAll('[name=rests]:checked')].map(x => x.value)}; work(async () => { const p = await post({do: 'ask', keep: true, capability: 'write_brief', request}); await reload(); await showPaper(p); }); }
   else if (t.id === 'wonder') askQuestion(t.elements.q.value.trim(), model?.digest);
-  else if (t.id === 'register') { making = read(t.querySelector('[data-group]')); work(async () => { trial = await post({do: 'ask', keep: true, capability: 'register_experiment', request: making}); found = making = null; await reload(); }); }
+  else if (t.id === 'register') {
+    designDraft=read(t.querySelector('[data-group]'));
+    const request=designDraft;
+    work(async()=>{ const result=await post({do:'design',request}); if(designDraft===request) designCheck=result; });
+  }
   else if (t.id === 'judge') { const request = {experiment: trial.digest, sheet: digest, ...read(t.querySelector('[data-group]'))}; work(async () => { found = await post({do: 'ask', keep: true, capability: 'analyse_experiment', request}); await reload(); }); }
   else if (t.id === 'fit') { making = read(t.querySelector('[data-group]')); work(() => fit({sheet: digest, ...making})); }
   else if (t.id === 'plan' || t.id === 'hunt') { const capability = t.id === 'hunt' ? 'search_plans' : 'project_model'; const request = {model: model.digest, ...read(t.querySelector('[data-group]'))}; work(async () => { told = null; planned = await post({do: 'ask', capability, request}); }); }
