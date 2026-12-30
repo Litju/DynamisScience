@@ -17,7 +17,7 @@ from .analyse import NOT_CAUSAL, Respond, Sheet, _done, _fmt, table
 from .models import Exposure, FitModel, Fitted, Panel, _interval, crps, later
 from .response import Refusal
 
-VERSION = "joint@1.0.1"       # 1.0.1 changes words and cautions only; the study of 1.0.0 holds for its numbers
+VERSION = "joint@1.1.0"
 MIN_PERSONS, MIN_GROUP, MIN_NUMBER = 12, 8, 20       # persons in all, in a group that is reported, and for a number that may change the response
 DRAWS, WARM, THIN = 1000, 1500, (12, 36)
 
@@ -121,6 +121,22 @@ def _fit(panels: list[Panel], cuts: list[dict], who: Moderators, r: Respond, see
     return fits, out, proof, persons
 
 
+def _score_difference(candidate: np.ndarray, baseline: np.ndarray, who: np.ndarray) -> dict:
+    persons = np.unique(who)
+    groups = [who == person for person in persons]
+    gap = np.array([(candidate[at] - baseline[at]).mean() for at in groups])
+    centre = float(gap.mean())
+    reference = float(np.mean([baseline[at].mean() for at in groups]))
+    result = dict(difference=[centre, None, None], gain_percent=-100 * centre / reference if reference > 0 else None,
+                  verdict="no clear difference")
+    if len(persons) < 3:
+        return result | dict(reason="At least three held-out people are needed for a comparison interval.")
+    if np.ptp(gap) == 0:
+        return result | dict(reason="Held-out score differences have no variation across people.")
+    low, high = map(float, stats.t.interval(.95, len(gap) - 1, centre, gap.std(ddof=1) / np.sqrt(len(gap))))
+    return result | dict(difference=[centre, low, high], verdict="better" if high < 0 else "worse" if low > 0 else "no clear difference")
+
+
 def _judge(panels: list[Panel], who: Moderators, r: Respond, tick) -> dict:
     """Fit on the earlier dates only, then forecast the later tests: this model, the same without groups, and every outcome by itself."""
     when = np.concatenate([p.tests["_t"].to_numpy() for p in panels])
@@ -138,22 +154,24 @@ def _judge(panels: list[Panel], who: Moderators, r: Respond, tick) -> dict:
             found[k] = [later(f, p, np.random.default_rng([r.seed, 71, j])) for f, p in zip(go(lambda s, j=j: tick((j + s) / len(runs))), panels)]
     except Refusal as why:
         return dict(done=False, why=str(why))
-    keep = [set(zip(g["who"], g["ahead"])) for g in found["This model"]]
+    wanted = [list(zip(g["who"], g["ahead"])) for g in found["This model"]]
+    keep = [set(keys) for keys in wanted]
     rows, score = [], {}
     for k, each in found.items():
         c, w, in80, in95 = [], [], [], []
         for j, g in enumerate(each):
-            on = np.array([q in keep[j] for q in zip(g["who"], g["ahead"])])
+            keys = list(zip(g["who"], g["ahead"]))
+            on = np.array([q in keep[j] for q in keys], dtype=bool)
+            if [q for q in keys if q in keep[j]] != wanted[j]:
+                return dict(done=False, why=f"{k} did not forecast the same held-out tests.")
             d, y = g["draws"][:, on], g["y"][on]
             l95, l80, h80, h95 = np.quantile(d, [.025, .1, .9, .975], axis=0)
             c.append(crps(d, y) / cuts[j]["within"]), w.append(g["who"][on]), in80.append((y >= l80) & (y <= h80)), in95.append((y >= l95) & (y <= h95))
         score[k] = np.concatenate(c), np.concatenate(w)
         rows.append([k, len(score[k][0]), float(score[k][0].mean()), 100 * float(np.concatenate(in80).mean()), 100 * float(np.concatenate(in95).mean())])
-    persons, against = sorted(set(score["This model"][1])), {}
-    for k in list(score)[1:]:      # persons, not tests, are independent
-        gap = np.array([(score["This model"][0] - score[k][0])[score[k][1] == p].mean() for p in persons])
-        low, high = map(float, stats.t.interval(.95, len(gap) - 1, gap.mean(), gap.std(ddof=1) / np.sqrt(len(gap))))
-        against[k] = dict(difference=[float(gap.mean()), low, high], gain_percent=-100 * float(gap.mean()) / float(np.mean([score[k][0][score[k][1] == p].mean() for p in persons])), verdict="better" if high < 0 else "worse" if low > 0 else "no clear difference")
+    scores, held_out = score["This model"]
+    persons = np.unique(held_out)
+    against = {k: _score_difference(scores, score[k][0], held_out) for k in list(score)[1:]}
     return dict(done=True, until=until, persons=len(persons), tests=rows[0][1], against=against,
                 table=table("Forecasts of later tests that the fit had not seen", ["Forecast", "Tests", "Error score (CRPS, in own SD)", "Inside the 80% range, %", "Inside the 95% range, %"], rows))
 
@@ -165,6 +183,25 @@ def _nobody(who: Moderators) -> Moderators:
 
 
 def run(s: Sheet, r: Respond, tick=lambda f: None) -> dict:
+    return _compute(s, r, tick)
+
+
+def _eligibility(cuts, who):
+    """Apply the fixed known-truth limits before a chain can start."""
+    people = sorted({p for c in cuts for p in c["persons"]})
+    if len(people) < MIN_PERSONS:
+        raise Refusal(f"This model needs at least {MIN_PERSONS} persons with repeated tests and recorded exposure.")
+    who.code(people)
+    if len({tuple(n.split(", per ")[0] for n in c["names"]) for c in cuts}) > 1:
+        raise Refusal("Some group has no tests of one of the outcomes. Leave that outcome or that group out.")
+    if any(len(groups) > 2 for groups in who.groups.values()) or len(who.names) > 1:
+        raise Refusal("Joint response withheld for more than two groups or multiple moderators. The family of comparisons lacks error control.")
+    keys = [set(c["tests"].select("_who", "_t").iter_rows()) for c in cuts]
+    if any(key != keys[0] for key in keys[1:]):
+        raise Refusal("Joint response withheld for unmatched test dates. Selective missingness can invalidate the intervals. Analyse each outcome separately.")
+
+
+def _compute(s: Sheet, r: Respond, tick=lambda f: None, *, study_only=False, judge=True):
     s.person()
     if not s.time:
         raise Refusal("Say which column holds the time first.")
@@ -180,8 +217,10 @@ def run(s: Sheet, r: Respond, tick=lambda f: None) -> dict:
     exposures = [Exposure(column=e, fades_from=r.fades_from, fades_to=r.fades_to) for e in r.exposures]
     panels = [Panel((sheet, s.columns), (sheet, s.columns), FitModel(sheet="x", name="x", outcome=o, exposures=exposures, shared=held, drift=r.drift, hold_out=r.hold_out)) for o in r.outcomes]
     cuts = [p.cut() for p in panels]
+    if not study_only:
+        _eligibility(cuts, who)
     fits, out, proof, persons = _fit(panels, cuts, who, r, r.seed, lambda t: tick(.35 * t))
-    checked = _judge(panels, who, r, lambda t: tick(.35 + .65 * t))
+    checked = _judge(panels, who, r, lambda t: tick(.35 + .65 * t)) if judge else dict(done=False, why="not evaluated in this study")
     who.code(persons)       # back to everybody, after the shorter fits
     D, O, K = len(out["log_posterior"]), len(r.outcomes), len(r.exposures)
     responses, differences, links, spread, cautions, sure = [], [], [], [], [], []
@@ -252,7 +291,11 @@ def run(s: Sheet, r: Respond, tick=lambda f: None) -> dict:
     else:
         a = checked["against"]
         words = {"better": "better than", "worse": "worse than", "no clear difference": "not clearly different from"}
-        said = f"On {checked['tests']} later tests its forecasts are " + ", ".join(f"{words[v['verdict']]} {q}" for k, q in {"Same model, no groups": "the same model without groups", "Each outcome by itself": "each outcome by itself", "Own usual level": "the own usual level"}.items() if (v := a.get(k))) + "."
+        compared = {"Same model, no groups": "the same model without groups", "Each outcome by itself": "each outcome by itself", "Own usual level": "the own usual level"}
+        verdicts = [f"{words[a[k]['verdict']]} {q}" for k, q in compared.items() if k in a and "reason" not in a[k]]
+        said = (f"On {checked['tests']} later tests its forecasts are " + ", ".join(verdicts) + "."
+                if verdicts else f"There are descriptive scores for {checked['tests']} later tests, with no supported comparison interval.")
+        cautions.extend(dict.fromkeys(v["reason"] for v in a.values() if "reason" in v))
         if any(v["verdict"] == "worse" for v in a.values()):
             cautions.insert(0, "A simpler model forecasts later tests better. Use the simpler one.")
     if clear:
@@ -267,8 +310,10 @@ def run(s: Sheet, r: Respond, tick=lambda f: None) -> dict:
     tables = [table("Response to 10% more for a long time", ["Outcome", "Exposure", "Persons who", "Persons", *ranges], responses)]
     if differences:
         tables.append(table("Differences in response", ["Outcome", "Exposure", "Difference", *ranges], differences))
-    if links:
+    if links and study_only:
         tables.append(table("What moves together (correlation, −1 to 1)", ["Outcomes", "Link", "Persons with both", *ranges], links))
+    if links and not study_only:
+        cautions.append("Cross-outcome correlations withheld. Level and same-day scatter intervals missed coverage targets and response covariance can be weakly identified.")
     tables.append(table("Spread, fading and scatter", ["Outcome", "Part", *ranges], spread))
     if about:
         tables.append(table("What else differs between the groups", ["Group", "Persons", *(f"Tests of {o}" for o in r.outcomes), *(f"Usual {e} per day" for e in r.exposures), "Reported"], about))

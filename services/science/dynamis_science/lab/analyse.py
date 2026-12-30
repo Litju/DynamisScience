@@ -17,7 +17,7 @@ from dynamis_stats.descriptive import MAX_VALUES as STATS_SAMPLE_LIMIT
 from pydantic import Field
 from scipy import stats
 
-from . import methods
+from . import domains, methods
 from .response import Refusal
 from .sheets import QUANTITY, UNITS, Ref, one_protocol, role
 from .squad import Request
@@ -136,7 +136,7 @@ class Respond(Request):
 class Analyse(Request):
     """Run one statistical method on a sheet and keep the result with the sheet revision it came from."""
     sheet: str
-    run: Annotated[Describe | Count | Relate | Compare | Adjust | Place | Regress | Mixed | Reliability | Reduce | Trend | Capacity | Respond, Field(discriminator="method")]
+    run: Annotated[Describe | Count | Relate | Compare | Adjust | Place | Regress | Mixed | Reliability | Reduce | Trend | Capacity | Respond | domains.Visits | domains.Trace, Field(discriminator="method")]
 
 
 # shared ----------------------------------------------------------------------------------------------
@@ -835,14 +835,14 @@ def trend(s: Sheet, r: Trend, tick=lambda f: None) -> dict:
     latent, seen = np.atleast_2d(out["forecast_latent"]), np.atleast_2d(out["forecast_test"])
     fore = [[float(a), float(out["forecast_mean"][i]), *map(float, latent[i][[0, -1]]), *map(float, seen[i][[0, -1]])] for i, a in enumerate(ahead)]
     cautions = [] if len(used) == len(mine) else [f"{len(mine) - len(used)} rows were missing or shared a time and were averaged or left out."]
-    cautions += ["With steady or slow drift the interval for the underlying level held the truth in 88 to 93% of our checks, not 95%. The interval for a single new test held up."]
+    cautions += ["Exploratory model limits. Under slow drift and heavy-tailed errors fewer than 90% of nominal 95% level intervals covered the simulated truth. Predictive calibration for this person is unknown."]
     tables = [table("Level at each test", ["Time", s.label(y), "Level", "Low 95%", "High 95%"], points)]
     if fore:
         tables.insert(0, table("Forecast", [f"After the last test, {unit}", "Expected", "Level, low 95%", "high 95%", "One new test, low 95%", "high 95%"], fore))
         if ahead[-1] > .5 * (t[-1] - t[0]):
             cautions.insert(0, "The forecast looks further ahead than half of the record. It assumes that nothing changes in how this person drifts.")
-    return _done(f"{r.subject}: the level of {s.label(y)} is now {_fmt(now)}, 95% interval {_fmt(now - 1.96 * sd)} to {_fmt(now + 1.96 * sd)}. One test scatters by {_fmt(float(out['test_sd']))} (SD).", tables, len(mine) - len(used), cautions,
-                 [dict(name="No drift, probability", rows=[[float(out["no_drift"])]]), dict(name="Left over, relation from one test to the next", rows=[[float(out["residual_lag1"])]])], dict(kind="level", x=s.time, y=y, subject=who), worker=proof)
+    return _done(f"{r.subject}: the level of {s.label(y)} is estimated at {_fmt(now)}, nominal 95% model interval {_fmt(now - 1.96 * sd)} to {_fmt(now + 1.96 * sd)}. One test scatters by {_fmt(float(out['test_sd']))} (SD).", tables, len(mine) - len(used), cautions,
+                 [dict(name="No drift, model weight", rows=[[float(out["no_drift"])]]), dict(name="Left over, relation from one test to the next", rows=[[float(out["residual_lag1"])]])], dict(kind="level", x=s.time, y=y, subject=who), worker=proof)
 
 
 EFFORT = (120, 900)       # seconds. Shorter and longer efforts bend away from the hyperbola.
@@ -923,7 +923,7 @@ def respond(s: Sheet, r: Respond, tick=lambda f: None) -> dict:
     return joint.run(s, r, tick)
 
 
-RUN = dict(respond=respond, capacity=capacity, describe=describe, count=count, relate=relate, compare=compare, adjust=adjust, place=place, regress=regress, mixed=mixed, reliability=reliability, reduce=reduce, trend=trend)
+RUN = dict(trace=domains.trace, visits=domains.visits, respond=respond, capacity=capacity, describe=describe, count=count, relate=relate, compare=compare, adjust=adjust, place=place, regress=regress, mixed=mixed, reliability=reliability, reduce=reduce, trend=trend)
 
 
 def run(frame: pl.DataFrame, columns: dict[str, dict], request, tick=lambda f: None) -> dict:

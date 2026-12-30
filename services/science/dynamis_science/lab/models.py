@@ -19,7 +19,7 @@ from .response import Limit, Refusal
 from .sheets import Name, Other, Ref, one_protocol, role
 from .squad import Request
 
-VERSION = "models@1.0.0"
+VERSION = "models@1.1.0"
 MIN_PERSONS, MIN_TESTS, DRAWS = 5, 30, 1000
 MARGIN = 0.15       # how far outside the recorded exposure a plan may go before it is called exploratory
 
@@ -269,7 +269,7 @@ def crps(draws: np.ndarray, y: np.ndarray) -> np.ndarray:
     return np.abs(draws - y).mean(0) - (s * (2 * np.arange(1, m + 1) - m - 1)[:, None]).sum(0) / (m * m)
 
 
-def later(f: Fitted, panel: Panel, rng) -> dict:
+def later(f: Fitted, panel: Panel, rng, *, frozen_history=False) -> dict:
     """Forecast every later test of the same persons from what was known at the cut, given the exposure that then happened."""
     draws, y, who, ahead = [], [], [], []
     for i, w in enumerate(f.cut["persons"]):
@@ -280,7 +280,17 @@ def later(f: Fitted, panel: Panel, rng) -> dict:
         if not len(rows):
             continue
         times = rows["_t"].to_numpy()
-        events = [(e["_t"].to_numpy(), e["x"].to_numpy()) for e in (ev.filter(pl.col("_who") == w) for ev in panel.events[:f.K])]
+        events = []
+        for k, ev in enumerate(panel.events[:f.K]):
+            if frozen_history:
+                # A kept fit retains its original history. Only subsequent events
+                # may come from the newer sheet when scoring that fit.
+                old = f.cut["events"][k].filter((pl.col("_who") == w) & (pl.col("_t") <= f.cut["until"]))
+                new = ev.filter((pl.col("_who") == w) & (pl.col("_t") > f.cut["until"]))
+                events.append((np.concatenate([old["_t"].to_numpy(), new["_t"].to_numpy()]), np.concatenate([old["x"].to_numpy(), new["x"].to_numpy()])))
+            else:
+                e = ev.filter(pl.col("_who") == w)
+                events.append((e["_t"].to_numpy(), e["x"].to_numpy()))
         level, _ = f.level(i, times, _shared(f.cut["coding"], rows), events, rng)
         draws.append(level + rng.standard_normal(level.shape) * f.scatter()[:, None])
         y.append(rows[panel.r.outcome].to_numpy()), who.extend([w] * len(rows)), ahead.append(times - f.last[i])
@@ -331,8 +341,8 @@ def judge(panel: Panel, r: FitModel, tick) -> dict:
 
 
 def _chance(x: np.ndarray) -> float:
-    """Percent of draws. A thousand draws cannot show certainty, so it never says 0 or 100."""
-    return float(np.clip(100 * x.mean(), 100 / len(x), 100 - 100 / len(x)))
+    """Observed fraction of model draws. Neither smoothing nor predictive calibration."""
+    return float(100 * x.mean())
 
 
 def _interval(x: np.ndarray) -> list[float]:
@@ -486,8 +496,8 @@ def project(f: Fitted, panel: Panel, body: dict, r: ProjectModel, tick=lambda s:
     first, outcome = r.plans[0].name, f"{panel.r.outcome}{f' ({panel.unit})' if panel.unit else ''}"
     tables = [table(f"Average {outcome} on day {r.days}", ["Plan", "Expected", "Low 95%", "High 95%"], [[p.name, *_interval(end[j].mean(0))] for j, p in enumerate(r.plans)])]
     if rows:
-        tables = [table(f"Difference from “{first}” on day {r.days}, {outcome}", ["Plan", "Difference", "Low 95%", "High 95%", "Chance it is higher, %"] + (["Chance it is higher by what matters, %", "Chance it is lower by what matters, %"] if r.smallest else []), rows), *tables,
-                  table(f"Each person: difference from “{first}”", ["Person", "Plan", "Difference", "Low 95%", "High 95%", "Chance it is higher, %"], people)]
+        tables = [table(f"Difference from “{first}” on day {r.days}, {outcome}", ["Plan", "Difference", "Low 95%", "High 95%", "Model draws above zero, %"] + (["Draws above the threshold, %", "Draws below the negative threshold, %"] if r.smallest else []), rows), *tables,
+                  table(f"Each person: difference from “{first}”", ["Person", "Plan", "Difference", "Low 95%", "High 95%", "Model draws above zero, %"], people)]
         top = max(rows, key=lambda q: abs(q[1]))
         j = 1 + rows.index(top)
         if share := drivers(f, end[j].mean(0) - end[0].mean(0)):
@@ -497,6 +507,7 @@ def project(f: Fitted, panel: Panel, body: dict, r: ProjectModel, tick=lambda s:
         q = tables[0]["rows"][0]
         reading = f"After {r.days} days under “{first}”, {panel.r.outcome} is expected at {_fmt(q[1])}{unit} on average, 95% range {_fmt(q[2])} to {_fmt(q[3])}."
     cautions = (["Exploratory: " + o for o in outside[:3]] + ([f"{len(outside) - 3} more plans go beyond the records."] if len(outside) > 3 else [])) + (["The range for one person is less certain than it looks: in studies with a known truth it held it in 82 to 100 of 100 persons, not always 95."] if len(who) else []) + (["The model is a straight line. If the effect levels off, it is wrong for plans far from usual, and data like these are too few to show that."] if columns else []) + ["This is what the model expects if the link between exposure and outcome holds. " + NOT_CAUSAL, "It describes the underlying level. One test scatters around it. It is not a prescription or a medical decision."]
+    cautions.append("Percentages count fitted model draws only. Even 0% or 100% cannot establish the probability of a future outcome.")
     return dict(reading=reading, tables=tables, cautions=cautions, checks=[], left_out=0, days=days.tolist(), curves=curves, persons=who, unit=body["unit"], exposures=columns, outcome=panel.r.outcome, status="EXPLORATORY" if outside else "MODELLED", figure=dict(kind="plans"))
 
 
@@ -524,6 +535,8 @@ def compare(old: dict, new: dict, tested: dict | None, late: int = 0) -> dict:
     tables = [table("Estimates, older and newer", ["Quantity", "Older", "Low 95%", "High 95%", "Newer", "low 95%", "high 95%", "Change", "More than the uncertainty"], rows)]
     if tested:
         reading += f" The older one forecast {tested['tests']} tests that came later: {tested['inside']:.0f}% fell inside its 95% range."
+        if tested.get("exposure_changes"):
+            reading += f" {tested['exposure_changes']} historical exposure entries differ; scoring kept the older history and used newer records only after its cutoff."
         tables.append(table("The older model on tests that came later", ["Tests", "Persons", "Error score (CRPS)", "Typical miss", "Inside the 95% range, %"], [[tested[k] for k in ("tests", "persons", "score", "miss", "inside")]]))
     return dict(reading=reading, tables=tables, cautions=["Neither revision replaces the other. Both stay in the workspace."], checks=[], left_out=0)
 
@@ -531,12 +544,18 @@ def compare(old: dict, new: dict, tested: dict | None, late: int = 0) -> dict:
 def tested(f: Fitted, panel: Panel, until: float) -> dict | None:
     """How a kept model did on tests that were made after its data ended. Nothing is fitted again."""
     try:
-        found = later(Fitted(f.cut | dict(until=until), f.exposures, f.trend, f.drift, dict(theta=f.theta, beta=f.beta, sigma=f.sigma, own=f.own)), panel, np.random.default_rng(5))
+        found = later(Fitted(f.cut | dict(until=until), f.exposures, f.trend, f.drift, dict(theta=f.theta, beta=f.beta, sigma=f.sigma, own=f.own)), panel, np.random.default_rng(5), frozen_history=True)
     except Refusal:
         return None
     d, y = found["draws"], found["y"]
     low, high = np.quantile(d, [.025, .975], axis=0)
-    return dict(tests=len(y), persons=len(set(found["who"])), score=float(crps(d, y).mean()), miss=float(np.abs(np.median(d, 0) - y).mean()), inside=float(100 * ((y >= low) & (y <= high)).mean()))
+    changes = 0
+    for old, new in zip(f.cut["events"], panel.events):
+        def history(e):
+            return {(w, t): x for w, t, x in e.filter(pl.col("_who").is_in(f.cut["persons"]) & (pl.col("_t") <= until)).select("_who", "_t", "x").iter_rows()}
+        a, b = history(old), history(new)
+        changes += sum(a.get(k) != b.get(k) for k in a.keys() | b.keys())
+    return dict(tests=len(y), persons=len(set(found["who"])), score=float(crps(d, y).mean()), miss=float(np.abs(np.median(d, 0) - y).mean()), inside=float(100 * ((y >= low) & (y <= high)).mean()), exposure_changes=changes)
 
 
 def pack(arrays: dict) -> bytes:
