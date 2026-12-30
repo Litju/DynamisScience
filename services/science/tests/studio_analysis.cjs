@@ -430,3 +430,15 @@ test('reference and comparison drags edit only their own day and ignore an unmov
     if(!sel) assert.equal(JSON.stringify(model.S.plans[1].mult),'{}');
   }
 });
+
+test('present failed recovery validation alongside the actual errors',()=>{
+  const showCheck=vm.runInNewContext(source.slice(source.indexOf('function recoveryCheck('),source.indexOf('function sensitivityBounds('))+';recoveryCheck',{card:x=>x,show:String});
+  const r={method:'work_balance',diagnostics:{schema:'validation-summary/1',method:'work_balance',
+    recovery:{count:2,outside:2,personal:1500,reference:100}}};
+  const result=showCheck(r);
+  assert.equal(result.value,'2 of 2');
+  assert.match(result.note,/Do not transfer/);
+  assert.match(result.note,/individual 1500, unit speed 100/);
+  r.diagnostics.recovery.outside=3;
+  assert.equal(showCheck(r),'');
+});

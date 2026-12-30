@@ -178,7 +178,19 @@ function scientificPanels(r) {
   if (!data || data.schema!=='scientific-panels/1' || data.method!==r.method || r.withdrawn?.length || r.estimates_withheld ||
       !Array.isArray(data.plots)) return '';
   const plots=data.plots.map(scientificPlot).join('');
+  if (plots && r.method === 'work_balance') return recoveryCheck(r)+plots;
   return plots && ['aipw','standardize','sequential'].includes(r.method) ? plots+sensitivityBounds(r) : plots;
+}
+function recoveryCheck(r) {
+  const d=r.diagnostics, q=d?.recovery;
+  if (d?.schema!=='validation-summary/1' || d.method!==r.method || !q ||
+      !Number.isInteger(q.count) || q.count<2 || !Number.isInteger(q.outside) || q.outside<0 || q.outside>q.count ||
+      ![q.personal,q.reference].every(x=>Number.isFinite(x) && x>=0)) return '';
+  const warning=q.outside===q.count ? 'Every later observation fell outside its interval. Do not transfer this fit to later trials.' :
+    q.outside ? 'Review the missed trials and any changes in recovery conditions.' :
+    'This check cannot establish a stable recovery rate.';
+  return card({name:'Later trials outside 95% prediction limits',value:String(q.outside)+' of '+q.count,
+    unit:'',note:warning+' Median absolute error in J, individual '+show(q.personal)+', unit speed '+show(q.reference)+'.'});
 }
 function sensitivityBounds(r) {
   const d=r.diagnostics, b=d?.sensitivity;

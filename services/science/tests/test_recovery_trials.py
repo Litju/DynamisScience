@@ -64,3 +64,21 @@ def test_recovery_refuses_unsupported_trials():
 def test_individual_recovery_interfaces(tmp_path):
     from test_extension_routes import check_interfaces
     check_interfaces(tmp_path, "work_balance", FIELDS, trials(1.35).rows(), OPTIONS)
+
+
+def test_later_recovery_misses_are_visible_without_mutating_the_fit():
+    from copy import deepcopy
+    from dynamis_science.lab.studio.diagnostics import diagnostics
+
+    frame = trials(1.35)
+    shifted = frame.with_columns(recovered=pl.when(pl.col("day")>=6).then(1000).otherwise(pl.col("recovered")))
+    for data, misses in [(frame,0),(shifted,2)]:
+        result = dict(method="work_balance", request=dict(run=dict(method="work_balance")),
+                      tables=fit(data), model_version="conditional-recovery/1")
+        saved = deepcopy(result)
+        check = diagnostics(result)["recovery"]
+        assert result == saved and check["outside"] == misses
+        assert [check["personal"],check["reference"],check["count"]] == result["tables"][2]["rows"][0]
+        assert diagnostics(result | dict(estimates_withheld=True)) is None
+        result["tables"][1]["rows"][0][2] = None
+        assert diagnostics(result) is None
