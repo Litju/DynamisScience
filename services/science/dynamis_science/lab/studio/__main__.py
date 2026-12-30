@@ -195,6 +195,9 @@ class Studio:
             if task == "frozen_reports":
                 from .archive import reports
                 return reports(body)
+            if task == "twin_experiment":
+                from .twin_lab import run
+                return run(self.lab, body, tick)
             if task == "design":
                 return research.design(self.lab, body, tick)
             if task == "cohort":
