@@ -30,5 +30,10 @@ def test_growth_recovers_shared_curve(tmp_path):
     assert np.all(curve[:,2] < curve[:,1]) and np.all(curve[:,1] < curve[:,3])
     assert result["worker"]["mgcv"]
     assert lab.call("replay",dict(digest=result["digest"]))["matches"]
+    workflow = dict(question="What is the shared growth curve?",steps=[req])
+    reviewed = lab.review_workflow(workflow)
+    saved = lab.execute_workflow_review(reviewed)
+    assert saved["tables"][1]["rows"] == result["tables"][1]["rows"]
+    assert saved["nodes"][0]["worker"]["mgcv"] == result["worker"]["mgcv"]
     with pytest.raises(Refusal,match="shared time"):
         methods.call("growth",{},dict(group=ids,time=time+ids*20,outcome=outcome))

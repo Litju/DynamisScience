@@ -57,7 +57,11 @@ A,T,4.003,5,90,,
         return lab.call("analyse", dict(sheet=sheet["digest"], run=config | changes))
 
     result = run()
+    from dynamis_science.lab.studio.diagnostics import diagnostics
     assert result["left_out"] == 1
+    summary = diagnostics(result)
+    assert summary["span_ms"] == pytest.approx(max((r[4]-r[2])*1000 for r in result["tables"][2]["rows"]))
+    assert diagnostics(dict(result, alignment_version="old")) is None
     rows = result["tables"][1]["rows"]
     assert [row[2] for row in rows] == pytest.approx([5.002, 9.006], abs=1e-10)
     assert [row[3] for row in rows] == [7, 7]
