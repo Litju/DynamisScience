@@ -332,6 +332,93 @@ def alignment(s, r, tick):
         alignment_version="linear-as-of/1")
 
 
+class MeasurementValue(Request):
+    """Compare fixed counts of independent binary measurements under a reviewed finite decision model."""
+    method: Literal["measurement_value"] = "measurement_value"
+    state: Ref
+    alternative: Ref
+    prior_probability: Ref
+    positive_probability: Ref
+    utility: Ref
+    cost_per_reading: float = Field(ge=0, le=1e9)
+    maximum_readings: int = Field(ge=1, le=12)
+    draws: int = Field(ge=2048, le=100000, default=16384)
+    seed: int = Field(ge=0, le=2147483647)
+    decision_model_reference: str = Field(min_length=8, max_length=400)
+    measurement_reference: str = Field(min_length=8, max_length=400)
+    independent_given_fixed_state: bool = False
+    model_qualification_reviewed: bool = False
+
+
+def measurement_value(s, r, tick):
+    from math import comb, fsum, isfinite
+    import numpy as np
+
+    if not (r.model_qualification_reviewed and r.independent_given_fixed_state and
+            min(len(r.decision_model_reference.strip()), len(r.measurement_reference.strip())) >= 8):
+        raise Refusal("Require a reviewed decision model and independent calibrated readings in a fixed state.")
+    names = [s.category(r.state, 128), s.category(r.alternative, 32), s.number(r.prior_probability),
+             s.number(r.positive_probability), s.number(r.utility)]
+    if len(set(names)) != 5 or not 4 <= len(s.frame) <= 4096:
+        raise Refusal("Select five distinct columns and one row per state and alternative.")
+    unit = s.columns[r.utility]["unit"]
+    if not unit or not unit.strip() or any(s.columns[c]["unit"] not in (None, "", "1") for c in names[2:4]):
+        raise Refusal("Specify utility units. Enter probabilities as unitless fractions.")
+    data, missing = s.complete(*names)
+    if missing:
+        raise Refusal("No missing state, probability or utility entries are allowed.")
+    state_info, payoffs, alternatives = {}, {}, set()
+    for state, action, p, q, u in data.iter_rows():
+        state, action = str(state).strip(), str(action).strip()
+        if not state or not action or (state, action) in payoffs:
+            raise Refusal("Use distinct nonempty state and alternative pairs.")
+        if not all(map(isfinite, (p, q, u))) or not (0 < p <= 1 and 0 <= q <= 1 and abs(u) <= 1e9):
+            raise Refusal("Use positive prior weights, valid reading probabilities and bounded utilities.")
+        if state_info.setdefault(state, (p, q)) != (p, q):
+            raise Refusal("Probabilities must agree across alternatives in each state.")
+        alternatives.add(action)
+        payoffs[state, action] = u
+    states, actions = sorted(state_info), sorted(alternatives)
+    if min(len(states), len(actions)) < 2 or len(payoffs) != len(states)*len(actions):
+        raise Refusal("Supply a complete utility grid for at least two states and two alternatives.")
+    prior, positive = map(np.array, zip(*(state_info[k] for k in states)))
+    if abs(fsum(prior)-1) > 1e-12:
+        raise Refusal("Prior probabilities must sum to one across states.")
+    prior = prior/prior.sum()
+    utility = np.array([[payoffs[k, a] for a in actions] for k in states], dtype=float)
+    expected = prior @ utility
+    baseline = int(expected.argmax())
+    opportunity = utility-utility[:, baseline, None]
+    perfect = float(prior @ opportunity.max(axis=1))
+    rng = np.random.Generator(np.random.PCG64(r.seed))
+    sampled = rng.choice(len(states), size=r.draws, p=prior)
+    count = np.zeros(r.draws, dtype=int)
+    schedules = [[0, 0., 0., 0., 0., 0.]]
+    for n in range(1, r.maximum_readings+1):
+        tick(n/(r.maximum_readings+1))
+        count += rng.random(r.draws) < positive[sampled]
+        policy, gains = [], []
+        for k in range(n+1):
+            mass = prior*comb(n, k)*positive**k*(1-positive)**(n-k)
+            weighted = mass @ opportunity
+            policy.append(int(weighted.argmax()))
+            gains.append(float(weighted.max()))
+        gross = fsum(gains)
+        cost = n*r.cost_per_reading
+        simulated = opportunity[sampled, np.asarray(policy)[count]]
+        schedules.append([n, gross, cost, gross-cost, float(simulated.mean()),
+                          float(simulated.std(ddof=1)/np.sqrt(r.draws))])
+    return report(f"Fixed measurement schedules under a supplied utility model ({unit}).",
+        [(f"Value relative to no measurements ({unit})",
+          ["Readings", "Gross value", "Cost", "Net value", "Simulated gross", "Paired MCSE"], schedules),
+         (f"Information limits ({unit})", ["No-test expected utility", "Perfect information gain", "Draws", "Seed"],
+          [[float(expected[baseline]), perfect, r.draws, r.seed]])],
+        ["Assumes fixed states, conditional independence, risk neutrality and the supplied calibration.",
+         "Independent simulation checks integration only. It does not verify the decision model or justify action.",
+         "Costs use the utility scale. Monte Carlo uncertainty excludes model and calibration error."],
+        model_version="finite-binary-information/1")
+
+
 class RandomSlopes(Request):
     """One future observation per test person. Calibrate scales independently before reviewing outcomes."""
     method: Literal["random_slopes"] = "random_slopes"
@@ -910,4 +997,4 @@ def sequential(s, r, tick):
                   model_version="sequential-gformula/2")
 
 
-METHODS = dict(random_slopes=random_slopes, decimate=decimate, drift_alignment=drift_alignment, sequential=sequential, cohort_forecast=exposure_twin, new_participant=exposure_twin, checked_exposure=exposure_twin, aipw=standardize, paired_curve=functional, growth=growth, alignment=alignment, exposure_twin=exposure_twin, functional=functional, trace_projection=trace_projection, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
+METHODS = dict(measurement_value=measurement_value, random_slopes=random_slopes, decimate=decimate, drift_alignment=drift_alignment, sequential=sequential, cohort_forecast=exposure_twin, new_participant=exposure_twin, checked_exposure=exposure_twin, aipw=standardize, paired_curve=functional, growth=growth, alignment=alignment, exposure_twin=exposure_twin, functional=functional, trace_projection=trace_projection, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
