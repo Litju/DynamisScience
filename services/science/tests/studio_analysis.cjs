@@ -499,3 +499,20 @@ test('verification cannot describe missing, damaged or inconsistent stores as in
     assert.doesNotMatch(html,/intact|<tag>/);
   }
 });
+
+test('Carryover cards require the registered bound, complete conduct and all four corners',()=>{
+  const plots=[];
+  const render=vm.runInNewContext(source.slice(source.indexOf('function carryoverCards('),source.indexOf('function conductCards('))+'carryoverCards',{
+    card:x=>JSON.stringify(x), micro:{spans:x=>plots.push(x)}, signs:()=>'', brief:String, esc:String,show:String,range:(a,b)=>a+' to '+b
+  });
+  const q={conditions:['A','B'],carryover_bound:2};
+  const rows=[[-2,-2,3,1,5],[-2,2,5,3,7],[2,-2,1,-1,3],[2,2,3,1,5]];
+  const found={kept:true,providers:[{sensitivity:{policy:'period-two-shifts/1',bound:2}}],tables:[{rows}]};
+  assert.match(render(found,q,'N'),/data-carryover/);
+  assert.deepEqual(plots.map(p=>[p.v[0],p.low[0],p.high[0]]),rows.map(r=>r.slice(2)));
+  assert.doesNotMatch(render({...found,kept:false},q,'N'),/data-carryover/);
+  assert.doesNotMatch(render(found,{...q,carryover_bound:3},'N'),/data-carryover/);
+  rows[0]=rows[1];
+  assert.doesNotMatch(render(found,q,'N'),/data-carryover/);
+  assert.equal(plots.length,4);
+});

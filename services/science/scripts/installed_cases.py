@@ -175,6 +175,35 @@ def verify_registry(call, publish, evidence):
     return report
 
 
+def check_carryover(call):
+    from datetime import date, timedelta
+    import base64
+
+    dates = [(date.today()+timedelta(days=i)).isoformat() for i in (2, 8)]
+    request = dict(name="Synthetic carryover", question="Does B increase force?", design="crossover",
+                   conditions=["A", "B"], persons=[f"P{i}" for i in range(8)], outcome="force", unit="N",
+                   smallest=3, noise=2, between=3, population_prior_sd=5, carryover_bound=2,
+                   masking="assessor", washout_days=5, rest="Five days apart", measurement_dates=dates)
+    review = call(do="design", request=request)
+    assert review["request"]["carryover_bound"] == 2 and "tables" not in review
+    plan = call(do="ask", capability="register_experiment", keep=True, request=review["request"])
+    fields = dict(who=dict(type="category", role="subject"), session=dict(type="integer", role="trial"),
+                  day=dict(type="date", role="time"), given=dict(type="category", role="condition"),
+                  force=dict(type="number", role="outcome", unit="N"))
+    rows = [(p, n, dates[n-1], c, 100+int(p[1:])*(c=="B")) for p,n,c in plan["tables"][0]["rows"]]
+    digest = call(do="file", file="carryover.csv", capability="add_sheet",
+                  data=base64.b64encode(source(fields, rows)).decode(),
+                  request=dict(origin="SYNTHETIC", name="Carryover conduct", rights="Synthetic", columns=fields))["digest"]
+    fit = call(do="ask", capability="analyse_experiment", keep=True,
+               request=dict(experiment=plan["digest"], sheet=digest, outcome="force",
+                            session="session", received="given", masking_confirmed=True))
+    assert fit["kept"] and len(fit["tables"][-1]["rows"]) == 4
+    for x, y, mu, lo, hi in fit["tables"][-1]["rows"]:
+        assert lo < mu < hi and abs(mu-(28-4*x+4*y)/(8+17/25)) < 1e-6
+    assert call(do="records", action="replay", digest=fit["digest"])["matches"]
+    return dict(result=fit["digest"], registration=plan["digest"], sheet=digest)
+
+
 def check_experiment(call):
     from datetime import date, timedelta
     import base64

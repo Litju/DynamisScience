@@ -553,7 +553,7 @@ function carryoverCards(found,q,u) {
        Math.abs(row[0])===bound && Math.abs(row[1])===bound && row[3]<=row[2] && row[2]<=row[4]) ||
        new Set(rows.map(([x,y])=>x+','+y)).size!==4) return withheld();
   const [a,b] = q.conditions;
-  return '<div data-carryover><p>Period-two shifts in '+esc(u)+'. Each 95% interval assumes the shifts shown. The registered bound may be too small.</p>'+
+  return '<div data-carryover><p>Period-two shifts in '+u+'. Each 95% interval assumes the shifts shown. The registered bound may be too small.</p>'+
     rows.map(([x,y,v,low,high])=>card({name:'After '+esc(a)+' '+show(x)+', after '+esc(b)+' '+show(y),
       value:brief(v),unit:u,plot:micro.spans({v:[v],low:[low],high:[high],zero:0,tint:signs,label:'Conditional population contrast'}),
       foot:'Conditional 95% interval '+range(low,high)})).join('')+'</div>';

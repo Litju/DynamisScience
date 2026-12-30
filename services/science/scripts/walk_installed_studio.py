@@ -81,6 +81,15 @@ def reopen_studies(page, evidence):
             page.locator("#numbers").click()
         page.locator("#sheet [data-result-table]").first.wait_for()
         page.keyboard.press("Escape")
+    digest = evidence["carryover"]["result"]
+    page.locator('#rail [data-go="records"]').click()
+    page.locator("[data-evidence-search]").fill(digest)
+    page.locator(f'#evidence-index [data-record="{digest}"]').click()
+    page.locator(f'[data-open-record="{digest}"]').click()
+    panel = page.locator("[data-carryover]")
+    panel.wait_for()
+    assert panel.get_by_text("Conditional 95% interval", exact=False).count() == 4
+    evidence["carryover"]["displayed"] = 4
     return list(studies)
 
 

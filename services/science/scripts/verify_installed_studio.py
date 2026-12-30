@@ -236,10 +236,11 @@ def qualify_variants():
 
 
 if "--registry" in sys.argv:
-    from installed_cases import check_experiment, check_model_plans, verify_registry
+    from installed_cases import check_carryover, check_experiment, check_model_plans, verify_registry
 
     evidence["studies"] = sheet["digest"]
     evidence["experiment"] = check_experiment(call)
+    evidence["carryover"] = check_carryover(call)
     evidence["registry"] = verify_registry(call, publish, evidence)
     unavailable = {name: case["refusal"] for name, case in evidence["registry"].items() if case.get("unavailable")}
     assert not unavailable, unavailable
