@@ -1,0 +1,9 @@
+name = "DynamisWorkers"
+uuid = "6c1f3c0e-2b43-4c1e-9a57-0d9a7f1e8b21"
+version = "1.0.0"
+
+# Standard library only. Add a package here, with a Manifest, when a method needs it and its size is recorded.
+[deps]
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"

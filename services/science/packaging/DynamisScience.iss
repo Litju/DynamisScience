@@ -52,6 +52,7 @@ Source: "{#DistDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs cr
 
 [Icons]
 Name: "{autoprograms}\{#AppNameValue}"; Filename: "{app}\DynamisScience.exe"
+Name: "{autoprograms}\{#AppNameValue} Lab"; Filename: "{app}\DynamisScience.exe"; Parameters: "--studio"
 Name: "{autodesktop}\{#AppNameValue}"; Filename: "{app}\DynamisScience.exe"; Tasks: desktopicon
 
 [Run]

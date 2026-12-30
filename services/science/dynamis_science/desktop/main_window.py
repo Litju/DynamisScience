@@ -8,21 +8,25 @@ import sys
 import difflib
 from typing import Any
 
-from PySide6.QtCore import QEvent, QSettings, Qt, Signal
+from PySide6.QtCore import QEvent, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QComboBox,
     QDockWidget,
     QDialog,
+    QDialogButtonBox,
     QFileDialog,
     QFormLayout,
     QGridLayout,
     QHBoxLayout,
+    QHeaderView,
     QInputDialog,
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPlainTextEdit,
     QProgressBar,
@@ -30,6 +34,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QToolBar,
+    QToolButton,
     QSplitter,
     QStackedWidget,
     QTabWidget,
@@ -58,6 +63,8 @@ from ..researchstore import ResearchConflict
 from .services import DynamisAppService
 from .data_workspace import DataWorkspaceDialog
 from .import_review import ImportReviewDialog
+from .source_overview import SourceOverview
+from .study_home import StudyHome
 from .tasks import TaskRunner
 from .theme import apply_theme
 from .workbench.controller import WorkbenchController
@@ -95,6 +102,7 @@ class MainWindow(QMainWindow):
         self.research_context: dict[str, Any] = {"scope": "COHORT"}
         self.investigations: list[dict[str, Any]] = []
         self._pending_athlete: str | None = None
+        self._individual_dialog: QDialog | None = None
         self.current_snapshot_id: str | None = None
         self.current_target: dict[str, str] | None = None
         self.current_project: dict[str, Any] | None = None
@@ -158,6 +166,13 @@ class MainWindow(QMainWindow):
         self.results_stack = QStackedWidget()
         self.results_stack.addWidget(self.results_doc)
         self.results_stack.addWidget(results_scroll)
+        self.results_stack.addWidget(self.research.training_context)
+        self.study_home = StudyHome()
+        self.study_home.destination.connect(self._open_study_destination)
+        self.study_home.open_button.clicked.connect(self._choose_workspace)
+        self.study_home.new_button.clicked.connect(self._new_workspace)
+        self.study_home.import_button.clicked.connect(self._add_workspace_data)
+        self.results_stack.addWidget(self.study_home)
         self.workbench.set_results_widget(self.results_stack)
         self.controller.spec_changed.connect(self._spec_changed)
         self.workbench.action_promote.triggered.connect(self.results_doc.promote)
@@ -181,13 +196,12 @@ class MainWindow(QMainWindow):
         self.squad = SquadHome(self.service, self.run_task, self.research.individual)
         self.squad.board.athlete_opened.connect(self._athlete_opened)
         self.squad.board.loaded.connect(self._board_loaded)
-        self.squad.board.research_requested.connect(self._show_research_mode)
         self.squad.athlete_page.investigation_selected.connect(self._branch_selected)
         self.perspectives.addWidget(self.squad)
         from .squad_view import EventsFeed
 
         self.events_view = EventsFeed(self.service, self.run_task)
-        self.events_view.athlete_requested.connect(self._open_athlete)
+        self.events_view.athlete_requested.connect(self._open_subject_investigation)
         self.events_view.follow_up_requested.connect(self._start_follow_up)
         self.perspectives.addWidget(self.events_view)
         self.performance = None
@@ -217,35 +231,93 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self.workbench.status_items)
         self._perspective = ""
         self._build_menu()
-        self._show_research_mode()
-        self.navigator.setFocus()
+        self._show_study_home()
+        self.study_home.open_button.setFocus()
 
     def _build_menu(self) -> None:
-        workspace_bar = QToolBar("Research Workspace", self)
-        workspace_bar.setObjectName("PersistentWorkspaceActions")
-        self.addToolBar(workspace_bar)
-        for label, callback in (("Research Workbench", self._show_research_mode), ("Squad", self._show_squad_mode), ("Events", self._show_events_mode), ("New", self._new_workspace), ("Open", self._choose_workspace),
-                                ("Add data", self._add_workspace_data), ("Analyze", self._analyze_workspace),
-                                ("Export report", self.research.export_report), ("History", self._workspace_history)):
-            action = workspace_bar.addAction(label)
+        self.workspace_actions = {}
+        commands = (
+            ("Research Workbench", self._open_scratch_workbench, "Ctrl+Shift+R"),
+            ("Squad", lambda: self._open_study_destination("people"), "Ctrl+Shift+S"),
+            ("Events", self._show_events_mode, "Ctrl+Shift+E"),
+            ("New study…", self._new_workspace, "Ctrl+N"),
+            ("Open study…", self._choose_workspace, "Ctrl+O"),
+            ("Add data", self._add_workspace_data, "Ctrl+Shift+I"),
+            ("Analyze", self._analyze_workspace, "Ctrl+Shift+A"),
+            ("Export report", self.research.export_report, "Ctrl+Shift+X"),
+            ("Workspace records…", self._workspace_history, "Ctrl+Shift+H"),
+        )
+        for (label, callback, shortcut), key in zip(
+            commands, ("Research Workbench", "Squad", "Events", "New", "Open", "Add data", "Analyze", "Export report", "History")
+        ):
+            action = QAction(label, self)
+            action.setShortcut(shortcut)
+            action.setToolTip(f"{label} ({shortcut})")
             action.triggered.connect(callback)
-            shortcut = {"Research Workbench": "Ctrl+Shift+R", "Squad": "Ctrl+Shift+S", "Events": "Ctrl+Shift+E", "New": "Ctrl+N", "Open": "Ctrl+O"}.get(label)
-            if shortcut:
-                action.setShortcut(shortcut)
-            action.setToolTip(f"{label} ({shortcut})" if shortcut else label)
-            workspace_bar.widgetForAction(action).setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        # RES-647 research context: one workspace identity, cohort or individual scope within it.
+            self.addAction(action)
+            self.workspace_actions[key] = action
         context_bar = QToolBar("Research Context", self)
         context_bar.setObjectName("ResearchContext")
-        self.addToolBarBreak()
         self.addToolBar(context_bar)
-        context_bar.setFixedHeight(24)
-        context_bar.layout().setContentsMargins(4, 0, 4, 0)
+        context_bar.setMovable(False)
+        context_bar.setFloatable(False)
+        wordmark = QLabel("DynamisScience")
+        wordmark.setObjectName("ResearchWordmark")
+        context_bar.addWidget(wordmark)
+        self.investigate_button = QPushButton("Investigate")
+        self.study_button = QPushButton("Study")
+        for button, action in ((self.investigate_button, self._open_investigation), (self.study_button, self._show_study_home)):
+            button.setObjectName("ResearchDestination")
+            button.setCheckable(True)
+            button.clicked.connect(action)
+            context_bar.addWidget(button)
+        QWidget.setTabOrder(self.investigate_button, self.study_button)
+        context_bar.addSeparator()
+        self.location = QLabel()
+        self.location.setObjectName("ResearchLocation")
+        self.location.setTextFormat(Qt.TextFormat.PlainText)
+        context_bar.addWidget(self.location)
+        spacer = QWidget()
+        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        context_bar.addWidget(spacer)
+        self.tools_menu = QMenu("Study tools", self)
+        tools_button = QToolButton()
+        tools_button.setObjectName("ResearchTools")
+        tools_button.setText("Tools")
+        tools_button.setMenu(self.tools_menu)
+        tools_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        tools_button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        context_bar.addWidget(tools_button)
         self.context_title = QLabel("No workspace")
         self.context_title.setAccessibleName("Workspace title and active data revision")
-        self.context_title.setMaximumWidth(560)
-        context_bar.addWidget(self.context_title)
-
+        self.context_title.setMaximumWidth(190)
+        context_bar.addWidget(self.context_title).setVisible(False)
+        self.scope_picker = QComboBox()
+        self.scope_picker.setAccessibleName('Research cohort or athlete investigation')
+        self.scope_picker.setMinimumContentsLength(14)
+        self.scope_picker.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.scope_picker.setMaximumWidth(230)
+        self.scope_picker.activated.connect(self._workflow_scope_selected)
+        self.scope_picker_action = context_bar.addWidget(self.scope_picker)
+        self.stage_picker = QComboBox()
+        self.stage_picker.setAccessibleName('Research stage')
+        self.stage_picker.setMaximumWidth(180)
+        self.scope_picker.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.stage_picker.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.stage_picker.addItems(['Study', 'Data / QC', 'Protocol', 'Observations', 'Analysis',
+                                    'Results', 'Training context', 'Series comparison', 'Reports / history'])
+        self.stage_picker.activated.connect(lambda _: self._go_research_stage(self.stage_picker.currentText()))
+        self.stage_picker_action = context_bar.addWidget(self.stage_picker)
+        QWidget.setTabOrder(self.scope_picker, self.stage_picker)
+        self.context_binding = QLabel()
+        self.context_binding.setAccessibleName('Selected protocol and result binding')
+        self.context_binding.setMaximumWidth(220)
+        self.context_binding_action = context_bar.addWidget(self.context_binding)
+        self.research.individual.context_changed.connect(self._sync_context_bar)
+        self.research.individual.tabs.currentChanged.connect(self._sync_workflow_stage)
+        self.research.tabs.currentChanged.connect(self._sync_workflow_stage)
+        self.perspectives.currentChanged.connect(self._sync_workflow_stage)
+        self.results_stack.currentChanged.connect(self._sync_workflow_stage)
         self._sync_context_bar()
         file_menu = self.menuBar().addMenu("File")
         export_action = QAction("Export current report…", self)
@@ -258,6 +330,7 @@ class MainWindow(QMainWindow):
         quit_action.triggered.connect(self.close)
         file_menu.addAction(quit_action)
         research_menu = self.menuBar().addMenu("Research")
+        research_menu.addAction('Attach an admitted dataset…', self._select_admitted_workspace_data)
         self.action_new_project = QAction("New project…", self)
         self.action_new_project.triggered.connect(self._new_project)
         self.action_new_study = QAction("New study…", self)
@@ -328,7 +401,7 @@ class MainWindow(QMainWindow):
         ):
             action = plan_menu.addAction(label)
             action.triggered.connect(callback)
-        tools_menu = self.menuBar().addMenu("Tools")
+        tools_menu = self.menuBar().addMenu("System")
         self.action_verify_database = QAction("Verify research database integrity", self)
         self.action_verify_database.triggered.connect(self._verify_research_database)
         self.action_backup_database = QAction("Create verified database backup", self)
@@ -405,6 +478,12 @@ class MainWindow(QMainWindow):
         self.workbench.palette.add_action(self.action_study_record, "View")
         for action in self.trajectory_actions.values():
             self.workbench.palette.add_action(action, "View")
+        self.tools_menu.addActions([self.workspace_actions[key] for key in (
+            "New", "Open", "Add data", "Events", "Research Workbench", "History")])
+        self.tools_menu.addAction("Research context details…", self._inspect_research_context)
+        self.tools_menu.addSeparator()
+        for menu in (file_menu, research_menu, analyses_menu, results_menu, view_menu, perspective_menu, tools_menu, help_menu):
+            self.tools_menu.addMenu(menu)
 
     def _ensure_performance(self) -> None:
         if self.performance is not None:
@@ -648,7 +727,7 @@ class MainWindow(QMainWindow):
         self.run_task(lambda: self.service.create_individual_investigation(identity, subject_id, title), created, "Creating follow-up branch")
 
     def _show_research_mode(self) -> None:
-        self.menuBar().show()
+        self.menuBar().hide()
         if self.performance_toolbar is not None:
             self.performance_toolbar.hide()
         self.perspectives.setCurrentWidget(self.workbench)
@@ -838,6 +917,7 @@ class MainWindow(QMainWindow):
 
     def _set_record_view(self, record: bool) -> None:
         self.results_stack.setCurrentIndex(1 if record else 0)
+        self.workbench.set_research_task_mode(record and bool(self.current_study.get('workspace')))
         if self.action_study_record.isChecked() != record:
             self.action_study_record.setChecked(record)
         if record and self.current_study.get("workspace"):
@@ -848,6 +928,7 @@ class MainWindow(QMainWindow):
             self.workbench.panes["data"].show()
             if not self.workbench._compact:
                 self.workbench.panes["options"].show()
+        self._sync_workflow_stage()
 
     def _reset_results(self, record: bool = False) -> None:
         """Dataset or study switch: no result, spec or run state outlives its data."""
@@ -1137,6 +1218,7 @@ class MainWindow(QMainWindow):
         self.current_project = detail.get("project")
         self.current_study_id = study_id
         self.current_study = detail
+        self.study_home.set_study(detail)
         snapshot = detail.get("snapshot", {})
         self.current_snapshot_id = snapshot.get("id") or detail.get("study", {}).get("dataset_snapshot_id")
         source = snapshot.get("source", {})
@@ -1181,6 +1263,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ RES-647 research context
 
     def _load_research_context(self, study_id: str, detail: dict[str, Any]) -> None:
+        self.research.series.set_workspace(study_id if detail.get('workspace') else None)
         self.research_context = dict(detail.get("study", {}).get("research_context") or {"scope": "COHORT"})
         self.investigations = []
         self._pending_athlete = None
@@ -1191,26 +1274,347 @@ class MainWindow(QMainWindow):
         if not detail.get("workspace") or not detail.get("metrics"):
             squad.board.set_workspace(None)
             self.research.individual.set_investigation(None, None)
+            if detail.get("workspace"):
+                self._show_study_home()
             return
         squad.board.set_workspace(study_id)
-        self._show_squad_mode()
         revision = detail.get("active_data_revision_id")
 
-        def loaded(investigations: list[dict[str, Any]]) -> None:
+        def loaded(investigations) -> None:
             if (self.current_study_id, self.current_study.get("active_data_revision_id")) != (study_id, revision):
                 return
             self.investigations = investigations
             if not any(item["id"] == self.research_context.get("investigation_id") for item in investigations):
                 self.research_context = {"scope": "COHORT"}
-            self._apply_research_context()
+            self.research.individual.set_investigation(study_id, self.research_context.get('investigation_id'))
+            self._sync_context_bar()
+            stage = self.settings.value(f'research-stage/{study_id}', '')
+            if stage and stage != 'Training context':
+                self._go_research_stage(stage)
+            elif revision:
+                self._open_investigation()
+            else:
+                self._show_study_home()
 
-        self.run_task(lambda: self.service.individual_investigations(study_id), loaded, "Loading individual investigations")
+        if revision:
+            self.run_task(lambda: self.service.individual_investigations(study_id), loaded, "Loading individual investigations")
+        else:
+            self._show_study_home()
+
+    def _sync_context_title(self, focused: bool) -> None:
+        detail = self.current_study if self.current_study.get("workspace") else {}
+        title = detail.get("study", {}).get("title")
+        text = title or "No workspace"
+        if title and not focused:
+            number = next((item["number"] for item in detail.get("data_revisions", [])
+                           if item["id"] == detail.get("active_data_revision_id")), None)
+            text = f"{'Data revision ' + str(number) if number else 'No data'} · {title}"
+        self.context_title.setMaximumWidth(380 if focused else 190)
+        self.context_title.setText(text + "  ")
+        self.context_title.setToolTip(text)
 
     def _sync_context_bar(self) -> None:
         detail = self.current_study if self.current_study.get("workspace") else {}
-        number = next((item["number"] for item in detail.get("data_revisions", []) if item["id"] == detail.get("active_data_revision_id")), None)
-        title = detail.get("study", {}).get("title")
-        self.context_title.setText(f"{title} · {'Data revision ' + str(number) if number else 'no data'}  " if title else "No workspace  ")
+        self._sync_context_title(self._investigation_visible())
+        self.scope_picker.clear()
+        self.scope_picker.addItem('Cohort · all selected participants', None)
+        for inv in self.investigations:
+            self.scope_picker.addItem(f"{inv['scope']['subject_id']} · {inv['title']}", inv['id'])
+        selected = self.research_context.get('investigation_id')
+        self.scope_picker.setCurrentIndex(max(0, self.scope_picker.findData(selected)))
+        self.scope_picker.setToolTip(self.scope_picker.currentText())
+        self.scope_picker.setEnabled(bool(detail))
+        self.stage_picker.setEnabled(bool(detail))
+        self.investigate_button.setEnabled(bool(detail.get("active_data_revision_id")))
+        panel = self.research.individual
+        binding = ''
+        if selected and panel.investigation_id == selected and panel.payload:
+            protocol = panel.payload['investigation'].get('protocol') or {}
+            tab = panel.tabs.tabText(panel.tabs.currentIndex())
+            if tab == 'Visits and timeline':
+                protocol = (panel.protocol_history.currentData() or {}).get('protocol') or protocol
+            elif tab == 'Analysis':
+                protocol = (panel.analysis_protocol.currentData() or {}).get('protocol') or protocol
+            binding = f"Protocol v{protocol.get('version', '—')} · saved"
+            if panel.protocol_dirty:
+                binding += ' · unsaved edits'
+            run = panel.run_picker.currentData() if panel.tabs.currentWidget() is panel.results_page else None
+            if run:
+                binding = f"{run['id']} · {'active' if run['data_revision_id'] == panel.payload['data_revision_id'] else 'historical'} revision · read-only"
+            elif protocol:
+                binding += ' · ' + protocol.get('design_label', '')
+        self.context_binding.setText(binding)
+        self.context_binding.setToolTip(binding)
+
+    def _inspect_research_context(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle('Research context / provenance')
+        layout = QVBoxLayout(dialog)
+        view = QTextBrowser()
+        view.setPlainText('\n'.join((self.context_title.text(), self.scope_picker.currentText(),
+            self.stage_picker.currentText(), self.context_binding.text(),
+            json.dumps(self.research_context, indent=2))))
+        layout.addWidget(view)
+        from .individual_research import fit_dialog
+        fit_dialog(dialog, 850, 500)
+        dialog.exec()
+
+    def _workflow_scope_selected(self, _index: int) -> None:
+        stage = self.stage_picker.currentText()
+        selected = self.scope_picker.currentData()
+        self._select_scope('INDIVIDUAL' if selected else 'COHORT', selected)
+        self._go_research_stage(stage)
+
+    def _investigation_visible(self) -> bool:
+        return (self.perspectives.currentWidget() is self.workbench
+                and self.results_stack.currentWidget() is self.research.training_context)
+
+    def _sync_workflow_stage(self, *_args) -> None:
+        focused = self._investigation_visible()
+        self.scope_picker_action.setVisible(False)
+        self.stage_picker_action.setVisible(False)
+        self.context_binding_action.setVisible(False)
+        self.research.tabs.tabBar().hide()
+        active = self.perspectives.currentWidget()
+        page = self.results_stack.currentWidget()
+        task_page = active is self.workbench and page is not self.results_doc and page is not self.signals_view
+        self.workbench.panes["results"].header.setVisible(not task_page)
+        self.workbench.status_items.setVisible(not (focused or page is self.study_home and active is self.workbench))
+        if focused or (active is self.workbench and page is self.study_home):
+            self.workbench.panes["data"].hide()
+        self.investigate_button.setChecked(focused)
+        self.study_button.setChecked(not focused)
+        self._sync_context_title(focused)
+        stage = None
+        location = ""
+        if focused:
+            stage = "Training context"
+            location = self.current_study.get("study", {}).get("title", "")
+        elif active is self.workbench and self.results_stack.currentIndex() == 1:
+            index = self.research.tabs.currentIndex()
+            stage = {0:"Study", 1:"Data / QC", 3:"Analysis", 4:"Reports / history",
+                     5:"Series comparison", 6:"Reports / history"}.get(index)
+            location = {0:"Study setup", 1:"Sources & quality", 2:"Explore signals", 3:"Study analysis",
+                        4:"Write report", 5:"Compare experiments", 6:"Reports & archive"}.get(index, "")
+        elif active is self.squad:
+            location = "People"
+            if self.squad.currentWidget() is self.squad.athlete_page:
+                individual = self.research.individual.tabs
+                stage = {"Data":"Data / QC", "Protocol":"Protocol", "Visits and timeline":"Observations",
+                         "Analysis":"Analysis", "Results":"Results"}.get(individual.tabText(individual.currentIndex()))
+        elif active is self.events_view:
+            location = "Events"
+        elif active is self.workbench and page is self.results_doc:
+            location = "Analysis workbench"
+        self.location.setText(location)
+        self.location.setToolTip(location)
+        if stage:
+            self.stage_picker.setCurrentText(stage)
+
+    def _open_investigation(self) -> None:
+        if self._investigation_visible():
+            self.investigate_button.setChecked(True)
+        else:
+            self._go_research_stage("Training context")
+
+    def _open_subject_investigation(self, subject: str) -> None:
+        if not self.current_study.get("active_data_revision_id"):
+            return
+        self.research.show_training_context(subject)
+        self._open_investigation()
+
+    def _show_study_home(self) -> None:
+        self._show_research_mode()
+        self._set_record_view(True)
+        self.study_home.set_study(self.current_study)
+        self.results_stack.setCurrentWidget(self.study_home)
+        self.workbench.set_research_task_mode(True)
+        self.workbench.panes["data"].hide()
+        self.workbench.panes["options"].hide()
+        self._scroll_to_top()
+
+    def _open_individual_tool(self, task: str, event: dict | None) -> None:
+        context = self.research.training_context
+        if self._individual_dialog or context.saved or not context.view or context.workspace != self.current_study_id:
+            return
+        subject = event["subject_id"] if event else context.view["query"]["subject_id"]
+        if not subject:
+            return
+        workspace = context.workspace
+        pinned = event.get("investigation_id") if event else None
+        branches = [item for item in self.investigations if item["scope"]["subject_id"] == subject]
+        if pinned or len(branches) == 1:
+            self._show_individual_tool(task, event, pinned or branches[0]["id"], subject)
+            return
+        if branches:
+            choices = {f"{item['title']} ({index})": item["id"] for index, item in enumerate(branches, 1)}
+            choice, ok = QInputDialog.getItem(self, "Open investigation", f"Research question for {subject}", list(choices), editable=False)
+            if ok:
+                self._show_individual_tool(task, event, choices[choice], subject)
+            return
+        title, ok = QInputDialog.getText(self, "Start an investigation", f"What are you investigating for {subject}?")
+        if ok and title.strip():
+            def created(item):
+                if self.current_study_id == workspace and self._investigation_visible() and not context.saved:
+                    self.investigations.append(item)
+                    self._show_individual_tool(task, event, item["id"], subject)
+
+            self.run_task(lambda: self.service.create_individual_investigation(workspace, subject, title.strip()),
+                          created, "Creating investigation")
+
+    def _show_individual_tool(self, task, event, identity, subject):
+        from .individual_research import fit_dialog
+        panel = self.research.individual
+        workspace = self.current_study_id
+        revision = self.research.training_context.revision
+        if panel.protocol_dirty and (panel.workspace_id, panel.investigation_id) != (workspace, identity):
+            QMessageBox.information(self, "Finish your protocol edits", "Save the open protocol before switching investigations.")
+            return
+        owner = panel.parentWidget()
+        old_layout = owner.layout()
+        slot = old_layout.indexOf(panel)
+        old_tab = panel.tabs.currentIndex()
+        dialog = QDialog(self)
+        self._individual_dialog = dialog
+        dialog.setWindowTitle(f"{subject} · {task}")
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(panel, 1)
+        panel.tabs.tabBar().hide()
+        panel.context_link.hide()
+        panel.frozen_reports.hide()
+        target = next(i for i in range(panel.tabs.count()) if panel.tabs.tabText(i) == task)
+        panel.tabs.setCurrentIndex(target)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.button(QDialogButtonBox.StandardButton.Close).setText("Back to investigation")
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if (panel.workspace_id, panel.investigation_id, panel.payload.get("data_revision_id")) != (workspace, identity, revision):
+            panel.set_investigation(workspace, identity)
+
+        focused_event = False
+
+        def focus_event():
+            nonlocal focused_event
+            if focused_event or not panel.payload or panel.tabs.currentIndex() != target:
+                return
+            if task == "Protocol":
+                for i in range(panel.period_table.rowCount()):
+                    if panel.period_table.item(i, 1).text() == event["period"]["label"]:
+                        focused_event = True
+                        panel.protocol_sections.setCurrentIndex(2)
+                        panel.period_table.selectRow(i)
+                        return
+            if task == "Visits and timeline":
+                for i in range(panel.protocol_history.count()):
+                    entry = panel.protocol_history.itemData(i)
+                    if not entry or entry["protocol"]["version"] != event["protocol_version"]:
+                        continue
+                    row = next((j for j, item in enumerate(entry["rows"])
+                                if (item["visit"] or {}).get("id") == event["visit"]["id"]), None)
+                    if row is not None:
+                        focused_event = True
+                        panel.protocol_history.setCurrentIndex(i)
+                        panel.timeline_table.selectRow(row)
+                        panel.focus_recorded_visit(event)
+                        panel._edit_timeline_visit(row, 0)
+                        if panel.visit_supersedes.currentData() != event["visit"]["id"]:
+                            panel.save_visit_button.setEnabled(False)
+                            panel.visit_review.setText("Read-only record. This visit is no longer available for correction.")
+                        return
+
+        if event:
+            panel.investigation_loaded.connect(focus_event)
+            QTimer.singleShot(0, dialog, focus_event)
+        fit_dialog(dialog, 1120, 710)
+
+        def switch_title(index):
+            dialog.setWindowTitle(f"{subject} · {panel.tabs.tabText(index)}")
+
+        panel.tabs.currentChanged.connect(switch_title)
+        try:
+            dialog.exec()
+        finally:
+            panel.tabs.currentChanged.disconnect(switch_title)
+            if event:
+                panel.investigation_loaded.disconnect(focus_event)
+                if task == "Visits and timeline" and focused_event:
+                    panel.restore_visit_browser()
+            old_layout.insertWidget(slot, panel, 1)
+            panel.tabs.tabBar().show()
+            panel.context_link.show()
+            panel.frozen_reports.show()
+            panel.tabs.setCurrentIndex(old_tab)
+            self._individual_dialog = None
+        if task in {"Protocol", "Visits and timeline"} and self._investigation_visible():
+            self.research.training_context.reload()
+
+    def _open_scratch_workbench(self) -> None:
+        self._show_research_mode()
+        self._set_record_view(False)
+
+    def _open_study_destination(self, key: str) -> None:
+        if key == "people":
+            self.squad.setCurrentWidget(self.squad.board)
+            self._show_squad_mode()
+        elif key == "archive":
+            self._go_research_stage("Reports / history")
+            self.research.history_panel.set_context(self.current_study_id)
+        elif key == "methods":
+            self._show_research_mode()
+            self._set_record_view(True)
+            self.research.tabs.setCurrentIndex(3)
+            self.workbench.panes["data"].hide()
+        else:
+            stage = {"sources": "Data / QC", "design": "Study", "series": "Series comparison"}[key]
+            self._go_research_stage(stage)
+        self._sync_workflow_stage()
+
+    def _go_research_stage(self, stage: str) -> None:
+        """Navigate existing native tasks without changing revision or frozen identity."""
+        if not self.current_study.get('workspace'):
+            return
+        self.stage_picker.setCurrentText(stage)
+        individual = self.research_context.get('scope') == 'INDIVIDUAL'
+        panel = self.research.individual
+        if stage == 'Reports / history':
+            self._show_research_mode()
+            self._set_record_view(True)
+            self.research.history_panel.set_context(self.current_study_id, self.research_context.get('subject_id'))
+            self.research.tabs.setCurrentWidget(self.research.history_panel)
+            self.workbench.panes['data'].hide()
+            self.stage_picker.setCurrentText(stage)
+            self.settings.setValue(f'research-stage/{self.current_study_id}', stage)
+            return
+        if stage == 'Training context':
+            context = self.research.training_context
+            reentering = (not self._investigation_visible() and context.workspace == self.current_study_id
+                          and context.view and not context.saved)
+            self._show_research_mode()
+            self._set_record_view(True)
+            self.results_stack.setCurrentWidget(context)
+            self.research.show_training_context()
+            if reentering:
+                context.reload()
+            self.workbench.panes['data'].hide()
+        elif stage in {'Protocol', 'Observations'} or individual and stage in {'Analysis', 'Results'}:
+            if not individual:
+                self.workbench.show_toast('Choose an athlete investigation above, or open an athlete in Squad and create one.')
+                return
+            self._open_athlete(self.research_context['subject_id'])
+            name = {'Observations': 'Visits and timeline'}.get(stage, stage)
+            panel.tabs.setCurrentIndex(next(i for i in range(panel.tabs.count()) if panel.tabs.tabText(i) == name))
+        else:
+            self._show_research_mode()
+            self._set_record_view(True)
+            index = {'Study': 0, 'Data / QC': 1, 'Analysis': 3, 'Results': 3, 'Series comparison': 5}[stage]
+            self.research.tabs.setCurrentIndex(index)
+            if index == 1:
+                self.research.show_sources()
+            self.workbench.panes['data'].hide()
+        self._sync_context_bar()
+        self.stage_picker.setCurrentText(stage)
+        self._scroll_to_top()
+        self.settings.setValue(f'research-stage/{self.current_study_id}', stage)
 
     def _apply_research_context(self) -> None:
         context = self.research_context
@@ -1218,6 +1622,7 @@ class MainWindow(QMainWindow):
         self.research.individual.set_investigation(self.current_study_id, investigation_id)
         if investigation_id:
             self._open_athlete(context["subject_id"])
+        self._sync_context_bar()
 
     def _open_athlete(self, subject_id: str) -> None:
         squad = self.squad
@@ -1232,6 +1637,7 @@ class MainWindow(QMainWindow):
         squad.athlete_page.set_athlete(self.current_study_id, athlete, branches, current)
         self._show_squad_mode()
         squad.setCurrentWidget(squad.athlete_page)
+        self._sync_workflow_stage()
         self._scroll_to_top()
 
     def _board_loaded(self) -> None:
@@ -1239,15 +1645,7 @@ class MainWindow(QMainWindow):
             self._open_athlete(self._pending_athlete)
 
     def _athlete_opened(self, athlete: dict[str, Any]) -> None:
-        subject = athlete["subject_id"]
-        branches = [item for item in self.investigations if item["scope"]["subject_id"] == subject]
-        if self.research_context.get("subject_id") == subject:
-            self._open_athlete(subject)
-        elif branches:
-            self._select_scope("INDIVIDUAL", branches[-1]["id"])
-        else:
-            self._select_scope("COHORT")
-            self._open_athlete(subject)
+        self._open_subject_investigation(athlete["subject_id"])
 
     def _branch_selected(self, investigation_id: str) -> None:
         identity = self.current_study_id
@@ -1305,11 +1703,14 @@ class MainWindow(QMainWindow):
         if not self.current_study.get("workspace"):
             self.workbench.show_toast("Create or open a research workspace first.")
             return
-        choice, accepted = QInputDialog.getItem(self, "Add data", "Choose data", ["Import a file", "Select an admitted dataset"], 0, False)
-        if not accepted:
-            return
-        if choice == "Import a file":
+        if self._can_reconcile_followup():
+            self._open_workspace(reconcile=True)
+        else:
             self._open_import()
+
+    def _select_admitted_workspace_data(self) -> None:
+        if not self.current_study.get('workspace'):
+            self.workbench.show_toast('Create or open a research workspace first.')
             return
         datasets = getattr(self, "datasets", [])
         labels = [f"{item.get('label') or item['id']} · {item['id']}" for item in datasets]
@@ -1360,7 +1761,10 @@ class MainWindow(QMainWindow):
             dialog.resize(min(720, available.width() - 32), min(480, available.height() - 64))
             layout = QVBoxLayout(dialog)
             picker = QComboBox()
+            picker.setAccessibleName('Workspace history selection')
             layout.addWidget(picker)
+            for report in reports:
+                picker.addItem(f"Report v{report['version']} · frozen", ("report", report))
             for revision in revisions:
                 picker.addItem(f"Data revision {revision['number']} · {revision['mode'].lower()} · {revision['created_at']}", ("data", revision))
             for run in runs:
@@ -1369,18 +1773,34 @@ class MainWindow(QMainWindow):
                 picker.addItem(f"Analysis · {label} · {run['method_id']} · {run['id']}", ("run", run))
             for version in investigations:
                 picker.addItem(f"Investigation · {version['scope']['subject_id']} · {version['title']} v{version['version']}", ("investigation", version))
-            for report in reports:
-                picker.addItem(f"Report v{report['version']} · frozen", ("report", report))
             detail = QTextBrowser()
+            detail.setAccessibleName('Workspace history detail or frozen report')
             layout.addWidget(detail, 1)
             select = QPushButton("Open selected revision or analysis")
             layout.addWidget(select)
             def changed():
                 value = picker.currentData()
-                select.setEnabled(bool(value and value[0] in {"data", "run"}))
+                select.setEnabled(bool(value and value[0] in {"data", "run", "report"}))
+                select.setText('Export selected frozen report…' if value and value[0] == 'report'
+                               else 'Open selected revision or analysis')
+                if value and value[0] == 'report':
+                    detail.setPlainText('Loading frozen report…')
+                    self.run_task(lambda: self.service.render_report_html(identity, value[1]['version']),
+                        lambda rendered: detail.setHtml(rendered) if dialog.isVisible() and picker.currentData() == value else None,
+                        'Reading frozen report')
+                    return
                 detail.setPlainText(json.dumps(value[1] if value else {}, indent=2, default=str))
             def open_revision():
                 kind, selected = picker.currentData()
+                if kind == 'report':
+                    version = selected['version']
+                    path, _ = QFileDialog.getSaveFileName(dialog, 'Export frozen report',
+                        f'{identity}-report-v{version}.html', 'HTML report (*.html)')
+                    if path:
+                        self.run_task(lambda: self.service.export_report_html(identity, path, version),
+                            lambda output: self.statusBar().showMessage(f'Report exported: {output}', 8000),
+                            'Exporting frozen report')
+                    return
                 revision_id = selected["id"] if kind == "data" else selected["data_revision_id"]
                 dialog.accept()
                 def open_selected():
@@ -1691,10 +2111,40 @@ class MainWindow(QMainWindow):
                 "Loading plan history",
             )
 
-    def _open_workspace(self, snapshot_id: str | None = None) -> None:
-        dialog = DataWorkspaceDialog(self.service, self.run_task, self._analyze_dataset, self)
-        dialog.open(snapshot_id or getattr(self, "current_snapshot_id", None))
-        dialog.exec()
+    def _can_reconcile_followup(self) -> bool:
+        snapshot = (self.current_study.get("snapshot") or {})
+        return bool(self.current_study.get("workspace") and snapshot.get("admitted_source") and
+                    "cmj_trials" in snapshot.get("tables", {}))
+
+    def _open_workspace(self, snapshot_id: str | None = None, *, reconcile: bool = False,
+                        trace_trial: str | None = None) -> None:
+        identity = self.current_study_id if self._can_reconcile_followup() else None
+        dialog = DataWorkspaceDialog(self.service, self.run_task, self._analyze_dataset, self,
+                                     workspace_id=identity,
+                                     on_reconciled=lambda revision: self._open_reconciled_analysis(identity, revision),
+                                     on_import=self._open_import if identity else None)
+        dialog.open(snapshot_id or getattr(self, "current_snapshot_id", None), reconcile=reconcile, trace_trial=trace_trial)
+        choice = dialog.exec()
+        if (choice != QDialog.DialogCode.Accepted and dialog.reconciliation
+                and dialog.reconciliation.approved_in_session and self.current_study_id == identity):
+            self.run_task(lambda: self.service.get_study_detail(identity),
+                          lambda detail: self._show_study(identity, detail), "Refreshing the approved data revision")
+
+    def _open_reconciled_analysis(self, identity: str, revision: str) -> None:
+        from .. import researchstore
+
+        def load():
+            detail = self.service.get_study_detail(identity)
+            if detail["active_data_revision_id"] != revision:
+                return researchstore.select_data_revision(identity, revision)
+            return detail
+
+        def opened(detail):
+            if self.current_study_id == identity:
+                self._show_study(identity, detail)
+                self._go_research_stage("Analysis")
+
+        self.run_task(load, opened, "Opening the reconciled data in Analysis")
 
     def _analyze_dataset(self, snapshot_id: str) -> None:
         self.run_task(lambda: self.service.get_dataset_detail(snapshot_id),
@@ -1905,6 +2355,8 @@ class ResearchWorkbench(QWidget):
         self.window = window
         self.service = window.service
         self.latest_run: dict[str, Any] | None = None
+        self.source_generation = 0
+        self.setup_details = {}
         self.latest_evidence_id: str | None = None
         self.report_version: int | None = None
         self.report_document_version: int | None = None
@@ -1933,6 +2385,25 @@ class ResearchWorkbench(QWidget):
 
         # RES-647: individual research is a scope of this workspace, not a separate application.
         self.individual = IndividualResearchPanel(self.service, window.run_task)  # hosted by the Squad athlete page
+        from .experiment_series import ExperimentSeriesPanel
+        self.series = ExperimentSeriesPanel(self.service, window.run_task)
+        self.series.open_experiment.connect(window._branch_selected)
+        self.tabs.addTab(self.series, 'Series of experiments')
+        from .research_history import ResearchHistoryPanel
+        self.history_panel = ResearchHistoryPanel(self.service, window.run_task)
+        self.history_panel.compose_requested.connect(lambda: self.tabs.setCurrentIndex(4))
+        self.tabs.addTab(self.history_panel, 'Frozen history')
+        from .training_context import TrainingContextPanel
+        from . import theme
+        self.training_context = TrainingContextPanel(window.run_task, window.settings)
+        self.training_context.tool_requested.connect(window._open_individual_tool)
+        self.training_context.set_theme(theme.current_theme())
+        window.workbench.theme_changed.connect(self.training_context.set_theme)
+        self.history_panel.context_requested.connect(self._open_saved_training_context)
+        self.individual.context_requested.connect(self._open_individual_training_context)
+        self.individual.reports_requested.connect(lambda: window._go_research_stage('Reports / history'))
+        self.individual.export_requested.connect(self.export_report)
+        self.individual.trace_requested.connect(lambda snapshot, trial: window._open_workspace(snapshot, trace_trial=trial))
         self.tabs.currentChanged.connect(self._ensure_tab)
         self._ensure_tab(0)
 
@@ -1942,23 +2413,109 @@ class ResearchWorkbench(QWidget):
         self._builders[index]()
         self._built_tabs.add(index)
 
+    def _open_individual_training_context(self) -> None:
+        self.show_training_context(self.individual.payload.get("investigation", {}).get("scope", {}).get("subject_id"))
+        self.window._go_research_stage('Training context')
+
+    def show_training_context(self, subject: str | None = None) -> None:
+        detail = getattr(self, 'detail', {})
+        self.training_context.set_context(
+            self.study_id if detail.get('workspace') else None,
+            detail.get('active_data_revision_id'), subject,
+            {row['id']: row['number'] for row in detail.get('data_revisions', [])},
+        )
+
+    def _open_saved_training_context(self, view_id: str) -> None:
+        self.window._go_research_stage('Training context')
+        self.training_context.open_saved(view_id)
+
     def _build_overview(self) -> None:
         page = self.tabs.widget(0)
         layout = QVBoxLayout(page)
+        edit = QPushButton("Edit study…")
+        edit.clicked.connect(self.window._edit_current)
+        actions = QHBoxLayout()
+        actions.addWidget(edit)
+        cohorts = QPushButton("Review cohort membership…")
+        cohorts.clicked.connect(self._open_cohort_review)
+        actions.addWidget(cohorts)
+        details = QPushButton("Details / Provenance…")
+        details.clicked.connect(self._show_setup_details)
+        actions.addWidget(details)
+        actions.addStretch()
+        layout.addLayout(actions)
         self.overview = QTextBrowser()
         layout.addWidget(self.overview)
+
+    def _show_setup_details(self) -> None:
+        from .individual_research import fit_dialog
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Study details / provenance")
+        layout = QVBoxLayout(dialog)
+        browser = QTextBrowser()
+        browser.setPlainText(json.dumps(self.setup_details, indent=2, ensure_ascii=False, default=str))
+        layout.addWidget(browser)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        fit_dialog(dialog, 740, 470)
+        dialog.exec()
+
+    def _present_study_setup(self, summary, revision=None, run_count=None):
+        study = summary.get("study") or {}
+        title = study.get("title") or "Study setup"
+        question = summary.get("question")
+        if isinstance(question, dict):
+            question = question.get("question") or question.get("statement") or question.get("title")
+        state = (study.get("state") or study.get("status") or "").replace("_", " ").capitalize()
+        sections = [title, state]
+        sections.append(f"Research question\n{question}" if question else "Research question is open.")
+        if revision:
+            sections.append(f"Data revision {revision} · {run_count} saved study {'analysis' if run_count == 1 else 'analyses'}")
+        elif run_count is not None:
+            sections.append("Add measurements to start the investigation.")
+        else:
+            sections.append(study.get("description") or "")
+        self.overview.setPlainText("\n\n".join(section for section in sections if section))
 
     def _build_dataset(self) -> None:
         page = self.tabs.widget(1)
         layout = QVBoxLayout(page)
+        self.source_stack = QStackedWidget()
+        self.source_overview = SourceOverview()
+        self.source_overview.import_requested.connect(self.window._add_workspace_data)
+        self.source_overview.qc_requested.connect(self.window._open_admission_history)
+        self.source_overview.measurements_requested.connect(lambda: self._show_source_detail(0))
+        self.source_overview.exploration_requested.connect(lambda: self.tabs.setCurrentIndex(2))
+        self.source_stack.addWidget(self.source_overview)
+        self.source_detail = QWidget()
+        detail_layout = QVBoxLayout(self.source_detail)
+        heading = QHBoxLayout()
+        back = QPushButton("Back to sources")
+        back.clicked.connect(self.show_sources)
+        heading.addWidget(back)
+        self.source_detail_title = QLabel()
+        self.source_detail_title.setObjectName("StudyHeading")
+        heading.addWidget(self.source_detail_title, 1)
+        detail_layout.addLayout(heading)
+        self.data_summary = QLabel("Inspect measurements and source quality before analysis.")
+        self.data_summary.setWordWrap(True)
+        detail_layout.addWidget(self.data_summary)
         self.dataset_tabs = QTabWidget()
+        self.dataset_tabs.tabBar().hide()
         preview_page = QWidget()
         preview_layout = QVBoxLayout(preview_page)
         controls = QHBoxLayout()
         self.table_picker = QComboBox()
         self.table_picker.currentIndexChanged.connect(self._table_changed)
-        controls.addWidget(QLabel("Snapshot table"))
+        controls.addWidget(QLabel("Measurement type"))
         controls.addWidget(self.table_picker, 1)
+        self.preview_metadata = QCheckBox('Show technical columns')
+        self.preview_metadata.toggled.connect(self._preview_columns)
+        controls.addWidget(self.preview_metadata)
+        details = QPushButton('Row &details / provenance…')
+        details.clicked.connect(self._preview_details)
+        controls.addWidget(details)
         preview_layout.addLayout(controls)
         self.table = QTableView()
         self.table.setAlternatingRowColors(True)
@@ -1966,6 +2523,8 @@ class ResearchWorkbench(QWidget):
         self.table_model = ParquetPreviewTableModel(self.service, self.window.runner)
         self.table.setModel(self.table_model)
         self.table.verticalHeader().setDefaultSectionSize(23)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
+        self.table.horizontalHeader().setDefaultSectionSize(135)
         preview_layout.addWidget(self.table, 1)
         self.table_status = QLabel("Select a study or dataset to inspect bounded Parquet pages.")
         preview_layout.addWidget(self.table_status)
@@ -1989,7 +2548,47 @@ class ResearchWorkbench(QWidget):
         self.cohort_table.setAlternatingRowColors(True)
         cohort_layout.addWidget(self.cohort_table, 1)
         self.dataset_tabs.addTab(cohort_page, "Cohort resolution")
-        layout.addWidget(self.dataset_tabs)
+        detail_layout.addWidget(self.dataset_tabs, 1)
+        self.source_stack.addWidget(self.source_detail)
+        layout.addWidget(self.source_stack, 1)
+
+    def _open_cohort_review(self):
+        if self.detail.get("workspace"):
+            self.window._go_research_stage("Data / QC")
+            self._show_source_detail(1)
+
+    def _show_source_detail(self, index):
+        self.dataset_tabs.setCurrentIndex(index)
+        self.source_detail_title.setText("Measurement rows" if index == 0 else "Cohort membership")
+        self.source_stack.setCurrentWidget(self.source_detail)
+
+    def show_sources(self):
+        from ..training_context import source_history
+        self.source_stack.setCurrentWidget(self.source_overview)
+        workspace = self.study_id
+        revision = self.detail.get("active_data_revision_id")
+        self.source_generation += 1
+        generation = self.source_generation
+        if not workspace or not revision:
+            self.source_overview.show_context_sources([])
+            return
+
+        def load():
+            try:
+                return source_history(workspace, revision), None
+            except (ValueError, LookupError, OSError, RuntimeError) as error:
+                return [], str(error)
+
+        def present(result):
+            if generation != self.source_generation:
+                return
+            sources, error = result
+            if error:
+                self.source_overview.context_sources.setText(f"Source review unavailable. {error}")
+            else:
+                self.source_overview.show_context_sources(sources)
+
+        self.window.run_task(load, present, "Loading attached sources")
 
     def _build_exploration(self) -> None:
         import pyqtgraph as pg
@@ -2055,11 +2654,22 @@ class ResearchWorkbench(QWidget):
         export_run.clicked.connect(self._export_run_figure)
         controls.addWidget(self.method_picker, 0, 0, 1, 2)
         controls.addWidget(self.analysis_metric_picker, 0, 2)
-        controls.addWidget(self.parameters, 1, 0, 1, 3)
-        controls.addWidget(execute_button, 2, 0)
-        controls.addWidget(self.show_figure_button, 2, 1)
-        controls.addWidget(export_run, 2, 2)
+        advanced_parameters = QCheckBox("Advanced parameters")
+        advanced_parameters.toggled.connect(self.parameters.setVisible)
+        controls.addWidget(advanced_parameters, 1, 0, 1, 3)
+        controls.addWidget(self.parameters, 2, 0, 1, 3)
+        self.parameters.hide()
+        controls.addWidget(execute_button, 3, 0)
+        controls.addWidget(self.show_figure_button, 3, 1)
+        controls.addWidget(export_run, 3, 2)
+        self.method_details = QTextBrowser()
+        self.method_details.setAccessibleName("Scientific method contract and eligibility")
+        self.method_details.setMaximumHeight(240)
         run_layout.addLayout(controls)
+        run_layout.addWidget(self.method_details)
+        self.method_picker.currentIndexChanged.connect(self._method_selected)
+        self.analysis_metric_picker.currentIndexChanged.connect(self._refresh_method_eligibility)
+        self.parameters.textChanged.connect(self._refresh_method_eligibility)
         results = QTabWidget()
         self.run_result_tabs = results
         self.run_output = QTextBrowser()
@@ -2068,6 +2678,8 @@ class ResearchWorkbench(QWidget):
         holder_layout.addWidget(QLabel("Run an analysis to create a scientific figure."))
         results.addTab(self.run_output, "Result")
         results.addTab(self.run_plot_holder, "Figure")
+        self.run_provenance = QTextBrowser()
+        results.addTab(self.run_provenance, 'Diagnostics and provenance')
         run_layout.addWidget(results, 1)
         self.analysis_tabs.addTab(run_page, "Analysis run")
         self.investigation_editor = InvestigationEditor(
@@ -2118,11 +2730,16 @@ class ResearchWorkbench(QWidget):
         layout.addWidget(self.report_preview, 2)
 
     def set_study(self, study_id: str, detail: dict[str, Any]) -> None:
+        self.history_panel.set_context(None)
         for index in range(1, len(self._builders)):
             self._ensure_tab(index)
         self._clear_study_views()
         self.study_id = study_id
         self.detail = detail
+        if self.training_context.workspace == study_id:
+            self.show_training_context()
+        else:
+            self.training_context.set_context(None, None)
         self.snapshot_id = detail.get("snapshot", {}).get("id") or detail.get("study", {}).get("dataset_snapshot_id")
         self.window.inspector.setPlainText(
             json.dumps(
@@ -2148,19 +2765,23 @@ class ResearchWorkbench(QWidget):
             "data_health": detail.get("data_health"),
             "source_manifest": detail.get("snapshot", {}).get("source", {}),
         }
-        self.overview.setPlainText(json.dumps(summary, indent=2, ensure_ascii=False, default=str))
+        self.setup_details = summary
+        self._present_study_setup(summary)
         self.latest_run = None
         self.latest_evidence_id = None
         self.report_version = None
         self.report_document_version = None
         self.exploration_result = None
         if detail.get("workspace") and not detail.get("metrics"):
-            self.overview.setPlainText(f"{detail['study']['title']}\n\nResearch Workspace · {study_id}\n\nAdd data when you are ready. Your workspace identity stays the same.\n\nAttached data without eligible metrics can be inspected in Data Workspace.")
+            revision = detail.get("active_data_revision_id")
+            number = next((item["number"] for item in detail.get("data_revisions", []) if item["id"] == revision), None)
+            self._present_study_setup(summary, revision=number, run_count=0)
+            if revision:
+                self.overview.append("The attached data has no eligible outcome for analysis in this study.")
             self.execute_button.setEnabled(False)
             return
         self.investigation_editor.set_study(study_id)
         self.method_picker.clear()
-        self.parameters.setVisible(not self.detail.get("workspace"))
         self.metric_picker.clear()
         self.analysis_metric_picker.clear()
         self.execute_button.setEnabled(study_id != "STUDY-001")
@@ -2180,12 +2801,16 @@ class ResearchWorkbench(QWidget):
                     and (run.get("scope") or {}).get("kind", "COHORT") == "COHORT"]
             self.latest_run = next((run for run in runs if run["id"] == detail["study"].get("selected_run_id")), runs[-1] if runs else None)
             if self.latest_run:
-                self.run_output.setPlainText(json.dumps(self.latest_run, indent=2, default=str))
+                from .method_selector import run_html
+                self.run_output.setHtml(run_html(self.latest_run, include_details=False))
+                self.run_provenance.setPlainText(json.dumps(self.latest_run, indent=2, default=str))
                 self.show_figure_button.setEnabled(True)
             number = next((item["number"] for item in detail.get("data_revisions", []) if item["id"] == revision), "—")
-            self.overview.setPlainText(f"{detail['study']['title']}\n\nResearch Workspace · {study_id}\nData revision {number} · {self.snapshot_id}\n\n{len(runs)} saved analyses on this revision.\nUse Add data, Analyze, Export report or History above to continue.")
+            self._present_study_setup(summary, revision=number, run_count=len(runs))
 
     def select_project(self, project: dict[str, Any]) -> None:
+        self.history_panel.set_context(None)
+        self.series.set_workspace(None)
         self.individual.set_investigation(None, None)
         self._ensure_tab(0)
         self._clear_study_views()
@@ -2201,9 +2826,12 @@ class ResearchWorkbench(QWidget):
             self.execute_button.setEnabled(False)
         if hasattr(self, "save_report_button"):
             self.save_report_button.setEnabled(False)
-        self.overview.setPlainText(json.dumps(project, indent=2, ensure_ascii=False, default=str))
+        self.setup_details = project
+        self._present_study_setup({"study": project})
 
     def select_dataset(self, snapshot_id: str, detail: dict[str, Any]) -> None:
+        self.history_panel.set_context(None)
+        self.series.set_workspace(None)
         self.individual.set_investigation(None, None)
         for index in range(1, len(self._builders)):  # method_picker etc. live in later lazy tabs
             self._ensure_tab(index)
@@ -2224,11 +2852,17 @@ class ResearchWorkbench(QWidget):
         if hasattr(self, "save_report_button"):
             self.save_report_button.setEnabled(False)
         self._load_dataset(snapshot_id, detail)
-        self.dataset_tabs.setCurrentIndex(0)
+        self.show_sources()
         self.window.inspector.setPlainText(json.dumps(detail, indent=2, ensure_ascii=False, default=str))
 
     def _clear_study_views(self) -> None:
+        self._clearing_study = True
+        self._eligibility_generation = getattr(self, '_eligibility_generation', 0) + 1
+        self._method_eligibility = {}
         if hasattr(self, "table_model"):
+            self.source_generation += 1
+            self.source_overview.reset()
+            self.source_stack.setCurrentWidget(self.source_overview)
             self.table_picker.blockSignals(True)
             self.table_picker.clear()
             self.table_picker.blockSignals(False)
@@ -2239,6 +2873,7 @@ class ResearchWorkbench(QWidget):
             self.cohort_summary.setText("Open a study to resolve its cohort.")
         if hasattr(self, "run_output"):
             self.run_output.clear()
+            self.run_provenance.clear()
             self.parameters.clear()
             self.show_figure_button.setEnabled(False)
             self.run_result_tabs.setCurrentIndex(0)
@@ -2257,6 +2892,7 @@ class ResearchWorkbench(QWidget):
             self.report_summary.clear()
             self.report_conclusion.clear()
             self.report_recommendations.clear()
+        self._clearing_study = False
 
     def _load_dataset(self, snapshot_id: str | None, detail: dict[str, Any] | None = None) -> None:
         if not snapshot_id:
@@ -2331,6 +2967,22 @@ class ResearchWorkbench(QWidget):
         if snapshot_id != self.snapshot_id:
             return
         self.dataset_detail = detail
+        self.source_overview.show_measurements(detail)
+        tables = detail.get('tables', [])
+        self.data_summary.setText('Immutable measurement snapshot · '
+            + ', '.join(f"{t['name'].replace('_', ' ')}: {t['rows']:,} rows" for t in tables)
+            + '. Missing outcomes remain absent; review source QC before choosing methods.')
+        summary = self.data_summary.text()
+        def quality_loaded(info):
+            if snapshot_id != self.snapshot_id:
+                return
+            self.source_overview.show_quality(info)
+            quality = info.get('quality') or {}
+            reasons = [str(value) for value in quality.get('errors', []) + quality.get('warnings', [])]
+            self.data_summary.setText(summary + '\nSource QC: ' + str(quality.get('status', 'not recorded'))
+                + (' · ' + '; '.join(reasons) if reasons else '')
+                + (' · SYNTHETIC; no empirical validity.' if not info.get('real_data') else ''))
+        self.window.run_task(lambda: self.service.dataset_inspector(snapshot_id), quality_loaded, 'Reading source quality context')
         self.table_picker.blockSignals(True)
         self.table_picker.clear()
         for table in detail.get("tables", []):
@@ -2352,12 +3004,41 @@ class ResearchWorkbench(QWidget):
         self.table_status.setText(
             f"{table['rows']:,} rows · showing pages of at most 500 rows · {len(table.get('columns', []))} columns"
         )
+        names = [column['name'] for column in table.get('columns', [])]
+        self.preview_technical = {name for name in names if name.startswith('_') or
+            name.endswith(('_id', '_hash', '_fingerprint')) and name != 'subject_id'}
+        self.preview_technical.update(name for name in names if name in {'sampling_hz', 'parser_version', 'schema_version'})
+        context = [name for name in ('subject_id', 'week', 'occasion', 'session', 'time_s', 'qc_status', 'quality_flags') if name in names]
+        ordered = context + [name for name in names if name not in context and name not in self.preview_technical]
+        ordered += [name for name in names if name in self.preview_technical]
         self.table_model.set_table(
             self.snapshot_id,
             table["name"],
             int(table["rows"]),
-            [column["name"] for column in table.get("columns", [])],
+            ordered,
         )
+        self._preview_columns()
+
+    def _preview_columns(self):
+        for section, name in enumerate(self.table_model.columns):
+            self.table.setColumnHidden(section, name in getattr(self, 'preview_technical', set()) and not self.preview_metadata.isChecked())
+
+    def _preview_details(self):
+        index = self.table.currentIndex()
+        if not index.isValid():
+            self.table_status.setText('Select a measurement row to inspect its complete values and provenance.')
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle('Measurement row details / provenance')
+        layout = QVBoxLayout(dialog)
+        view = QTextBrowser()
+        view.setPlainText(json.dumps(dict(snapshot_id=self.snapshot_id, table=self.table_model.table_name,
+            data_revision_id=getattr(self, 'detail', {}).get('active_data_revision_id'),
+            row=self.table_model.rows[index.row()]), indent=2, default=str))
+        layout.addWidget(view)
+        from .individual_research import fit_dialog
+        fit_dialog(dialog, 850, 650)
+        dialog.exec()
 
     def _load_controls(self) -> None:
         if not getattr(self, "snapshot_id", None):
@@ -2381,17 +3062,59 @@ class ResearchWorkbench(QWidget):
             return
         methods, metrics = values
         self.method_picker.clear()
-        for method in methods:
-            qualification = method.get("qualification", {}).get("status", "")
-            self.method_picker.addItem(f"{method['id']} · {method['name']} · {qualification}", method["id"])
-        if self.detail.get("workspace"):
-            self.method_picker.setCurrentIndex(max(0, self.method_picker.findData("METH-U-DESC")))
         self.metric_picker.clear()
+        self.analysis_metric_picker.blockSignals(True)
         self.analysis_metric_picker.clear()
         for metric in metrics:
             label = f"{metric['label']} ({metric.get('unit', '')})"
             self.metric_picker.addItem(label, metric["id"])
             self.analysis_metric_picker.addItem(label, metric["id"])
+        self.analysis_metric_picker.blockSignals(False)
+        self._refresh_method_eligibility()
+
+    def _refresh_method_eligibility(self, *_args) -> None:
+        if getattr(self, '_clearing_study', False):
+            return
+        study_id = getattr(self, "study_id", None)
+        metric = self.analysis_metric_picker.currentData()
+        if not study_id or not metric or not getattr(self, "detail", None):
+            return
+        revision = self.detail.get("active_data_revision_id")
+        generation = getattr(self, "_eligibility_generation", 0) + 1
+        self._eligibility_generation = generation
+        self._method_eligibility = {}
+        try:
+            parameters = json.loads(self.parameters.toPlainText() or "{}")
+            if not isinstance(parameters, dict):
+                raise ValueError("Parameters must be a JSON object")
+        except ValueError as error:
+            self.execute_button.setEnabled(False)
+            self.method_details.setPlainText(str(error))
+            return
+        self.execute_button.setEnabled(False)
+        self.method_details.setPlainText("Checking selected outcome, design and population…")
+        def loaded(methods):
+            if (generation != self._eligibility_generation or study_id != self.study_id
+                    or revision != self.detail.get("active_data_revision_id") or metric != self.analysis_metric_picker.currentData()):
+                return
+            previous = self.method_picker.currentData()
+            self._method_eligibility = {m["method_id"]: m for m in methods}
+            self.method_picker.blockSignals(True)
+            self.method_picker.clear()
+            for method in sorted(methods, key=lambda m: m["status"] != "ELIGIBLE"):
+                self.method_picker.addItem(f"{method['name']} · {method['method_class']} · {method['status'].lower()}", method["method_id"])
+            preferred = previous or ("METH-U-DESC" if self.detail.get("workspace") else "METH-REAL-TREND")
+            self.method_picker.setCurrentIndex(max(0, self.method_picker.findData(preferred)))
+            self.method_picker.blockSignals(False)
+            self._method_selected()
+        self.window.run_task(lambda: self.service.analysis_methods(study_id, metric, parameters, revision_id=revision),
+                             loaded, "Checking scientific method eligibility")
+
+    def _method_selected(self, *_args) -> None:
+        from .method_selector import method_html
+        method = getattr(self, "_method_eligibility", {}).get(self.method_picker.currentData())
+        self.execute_button.setEnabled(bool(method and method["status"] == "ELIGIBLE"))
+        self.method_details.setHtml(method_html(method) if method else "Choose a measured outcome to inspect methods.")
 
     def _load_signal_trials(self, snapshot_id: str) -> None:
         self.window.run_task(
@@ -2541,6 +3264,10 @@ class ResearchWorkbench(QWidget):
         if not self.method_picker.currentData() or not self.analysis_metric_picker.currentData():
             QMessageBox.information(self, "Analysis", "Select a registered method and metric first.")
             return
+        eligible = getattr(self, "_method_eligibility", {}).get(self.method_picker.currentData())
+        if not eligible or eligible["status"] != "ELIGIBLE":
+            self._method_selected()
+            return
         if self.detail.get("workspace"):
             from ..researchstore import METHODS
             parameters = {}
@@ -2587,14 +3314,9 @@ class ResearchWorkbench(QWidget):
         self.latest_run = run
         self.latest_evidence_id = None
         self.show_figure_button.setEnabled(True)
-        self.run_output.setPlainText(
-            json.dumps(
-                {key: run.get(key) for key in ("id", "method_id", "method_version", "method_status", "status", "result", "diagnostics", "result_digest", "reproducibility_key")},
-                indent=2,
-                ensure_ascii=False,
-                default=str,
-            )
-        )
+        from .method_selector import run_html
+        self.run_output.setHtml(run_html(run, include_details=False))
+        self.run_provenance.setPlainText(json.dumps(run, indent=2, default=str))
         self.window.current_study_id = self.study_id
         self.window.inspector.setPlainText(
             json.dumps(run.get("diagnostics", {}), indent=2, ensure_ascii=False, default=str)
@@ -2777,10 +3499,13 @@ class ResearchWorkbench(QWidget):
         )
 
     def individual_run(self) -> dict[str, Any] | None:
-        """Latest saved analysis of the open individual investigation on the active revision."""
+        """Export the result selected in individual history, with its captured revision."""
         payload = self.individual.payload
-        runs = [run for run in payload.get("runs", []) if run.get("data_revision_id") == payload.get("data_revision_id")]
-        return runs[-1] if runs and self.individual.investigation_id else None
+        selected = self.individual.run_picker.currentData()
+        if (selected and selected.get('data_revision_id') == payload.get('data_revision_id')
+                and selected.get('investigation_id') == self.individual.investigation_id):
+            return selected
+        return None
 
     def export_report(self) -> None:
         if getattr(self, "detail", {}).get("workspace"):

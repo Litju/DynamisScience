@@ -123,14 +123,11 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _converted(path: Path, kind: str) -> tuple[Path, dict[str, Any]]:
-    """Excel and JSON-array files are converted once to a Parquet cache under the data root (bounded by the file-size cap)."""
+def _read_document(path: Path, kind: str) -> tuple[pl.DataFrame, dict[str, Any]]:
+    """Parse the retained Excel or JSON document within the file-size cap."""
     if path.stat().st_size > MAX_FILE_BYTES:
         raise ImportBlocked(f"{kind.title()} files above {MAX_FILE_BYTES >> 20} MiB are not imported; export CSV or Parquet.")
-    key = hashlib.sha256(f"{path.resolve()}|{path.stat().st_size}|{path.stat().st_mtime_ns}".encode()).hexdigest()[:16]
-    cache = paths()["tmp"] / "converted"
-    cache.mkdir(parents=True, exist_ok=True)
-    target, info = cache / f"{key}.parquet", {"format": kind}
+    info = {"format": kind}
     if kind == "EXCEL":
         import openpyxl
 
@@ -156,12 +153,10 @@ def _converted(path: Path, kind: str) -> tuple[Path, dict[str, Any]]:
         frame = pl.DataFrame([list(r) for r in rows[1:]], schema=header, orient="row", infer_schema_length=None)
     else:  # a JSON array of records
         frame = pl.read_json(path)
-    if not target.exists():
-        frame.write_parquet(target, compression="zstd")
-    return target, info
+    return frame, info
 
 
-def open_table(path: Path) -> tuple[pl.LazyFrame, dict[str, Any]]:
+def open_table(path: Path, *, text_columns: tuple[str, ...] = ()) -> tuple[pl.LazyFrame, dict[str, Any]]:
     """A lazy, streaming view of a CSV (UTF-8/BOM, common delimiters) or Parquet file; ImportBlocked when unreadable.
 
     Only the first 64 KiB is read here (delimiter, header, encoding); data are scanned lazily by the caller.
@@ -179,8 +174,8 @@ def open_table(path: Path) -> tuple[pl.LazyFrame, dict[str, Any]]:
         if kind == "NDJSON":
             return pl.scan_ndjson(path, infer_schema_length=SCHEMA_ROWS), {"format": kind}
         if kind in ("EXCEL", "JSON"):
-            cached, info = _converted(path, kind)
-            return pl.scan_parquet(cached), info
+            frame, info = _read_document(path, kind)
+            return frame.lazy(), info
         with path.open("rb") as handle:
             head = handle.read(65536)
         text = codecs.getincrementaldecoder("utf-8-sig")().decode(head, final=False)  # tolerant of a cut multibyte tail
@@ -192,7 +187,8 @@ def open_table(path: Path) -> tuple[pl.LazyFrame, dict[str, Any]]:
         duplicates = sorted({h for h in header if header.count(h) > 1})
         if duplicates:
             raise ImportBlocked(f"Duplicate column names: {', '.join(duplicates)}.")
-        return pl.scan_csv(path, separator=delimiter, infer_schema_length=SCHEMA_ROWS), {"format": kind, "delimiter": delimiter}
+        return pl.scan_csv(path, separator=delimiter, infer_schema_length=SCHEMA_ROWS,
+                           schema_overrides={column: pl.String for column in text_columns}), {"format": kind, "delimiter": delimiter}
     except ImportBlocked:
         raise
     except UnicodeDecodeError as error:
@@ -429,7 +425,11 @@ def normalize(frame: pl.DataFrame, mapping: dict[str, Any]) -> pl.DataFrame:
             raise ImportBlocked(f"Column '{entry['source']}' is missing from the file (schema changed).")
         units = COLUMNS[name][1]
         if units is None:
-            out[name] = pl.col(entry["source"]).cast(pl.Utf8).str.strip_chars().replace("", None).alias(name)
+            value = pl.col(entry["source"])
+            if name == "date" and isinstance(frame.schema[entry["source"]], pl.Datetime):
+                # Excel calendar dates arrive as midnight datetimes. Preserve explicit times as text.
+                value = pl.when(value == value.dt.truncate("1d")).then(value.dt.date().cast(pl.String)).otherwise(value.cast(pl.String))
+            out[name] = value.cast(pl.String).str.strip_chars().replace("", None).alias(name)
         else:
             try:
                 frame[entry["source"]].cast(pl.Float64, strict=True)
@@ -438,14 +438,28 @@ def normalize(frame: pl.DataFrame, mapping: dict[str, Any]) -> pl.DataFrame:
             out[name] = (pl.col(entry["source"]).cast(pl.Float64) * units[entry["unit"]]).alias(name)
     if family == FAMILIES["MON"]:
         if "date" in out:  # ISO dates only; anything else would need a guess about the day order
-            out["date"] = pl.col(mapping["columns"]["date"]["source"]).cast(pl.Utf8).str.strip_chars().str.to_date(
-                "%Y-%m-%d", strict=False).cast(pl.Utf8).alias("date")
+            out["date"] = out["date"].str.to_date("%Y-%m-%d", strict=False).cast(pl.String).alias("date")
         return frame.select(list(out.values()))
     if "session_id" not in out:
         out["session_id"] = pl.lit(str(constants["session_id"]).strip()).alias("session_id")
     if family == "CMJ_FORCE_PLATFORM" and "sampling_hz" not in out:
         out["sampling_hz"] = pl.lit(float(constants["sampling_hz"])).alias("sampling_hz")
     return frame.select(list(out.values()))
+
+
+def read_summary(plan: dict[str, Any], lazy: pl.LazyFrame | None = None) -> pl.DataFrame:
+    """Read mapped identifiers as text, including leading zeroes in CSV exports."""
+    path = Path(plan["path"])
+    if plan["size_bytes"] > MAX_FILE_BYTES:
+        raise ImportBlocked("Trial-level table exceeds the size limit.")
+    mapping = plan["mapping"]
+    if plan["format"] == "CSV":
+        identifiers = tuple(entry["source"] for name, entry in mapping["columns"].items()
+                            if COLUMNS[name][1] is None)
+        lazy = _records(open_table(path, text_columns=identifiers)[0])
+    elif lazy is None:
+        lazy = _records(open_table(path)[0])
+    return normalize(lazy.collect(), mapping)
 
 
 def _unique(lazy: pl.LazyFrame, column: str, what: str) -> str | None:
@@ -561,6 +575,12 @@ def build_context(fields: dict[str, Any]) -> dict[str, Any]:
                   "calibration_date": fields.get("calibration_date")}
     protocol = {"name": fields.get("protocol_name", ""), "version": fields.get("protocol_version", "1.0"),
                 "coordinate_convention": fields.get("coordinate_system") or "NOT_SPECIFIED"}
+    calculation = str(fields.get("jump_height_calculation") or "").strip().upper()
+    reference = str(fields.get("jump_height_reference") or "").strip()
+    if calculation or reference:
+        if calculation not in {"FLIGHT_TIME", "IMPULSE_MOMENTUM", "DISPLACEMENT"} or not reference:
+            raise ImportBlocked("Record FLIGHT_TIME, IMPULSE_MOMENTUM or DISPLACEMENT and the source calculation reference.")
+        protocol["jump_height_provenance"] = {"method": calculation, "reference": reference}
     return {"source": source, "instrument": instrument, "protocol": protocol, "fields": dict(fields)}
 
 
@@ -588,7 +608,8 @@ def list_receipts() -> list[dict[str, Any]]:
     return _receipts()
 
 
-def stage(plan: dict[str, Any], context: dict[str, Any], *, rights_reviewed_by: str = "") -> dict[str, Any]:
+def stage(plan: dict[str, Any], context: dict[str, Any], *, rights_reviewed_by: str = "",
+          _reconciled: pl.DataFrame | None = None) -> dict[str, Any]:
     """Normalize one file and run the existing QC. Registers/ingests but does not admit.
 
     Trial-level tables are normalized in memory (size-capped); sample-level recordings are streamed to Parquet.
@@ -610,7 +631,7 @@ def stage(plan: dict[str, Any], context: dict[str, Any], *, rights_reviewed_by: 
     work = paths()["tmp"] / f"import-{uuid.uuid4().hex}"
     work.mkdir(parents=True)
     try:
-        name = f"{path.stem}.normalized.parquet"
+        name = f"{raw_sha}.reconciled.parquet" if _reconciled is not None else f"{path.stem}.normalized.parquet"
         normalized_path = work / name
         units = CANONICAL_UNITS[family]
         bad_rows: pl.DataFrame | None = None  # rows that failed row-level QC (trial-level tables only)
@@ -620,9 +641,8 @@ def stage(plan: dict[str, Any], context: dict[str, Any], *, rights_reviewed_by: 
                 stream.sink_parquet(normalized_path, compression="zstd")
                 sampling, instrument_id, protocol_id = facts["sampling_hz"], facts["instrument_id"], facts["protocol_id"]
             else:
-                if plan["size_bytes"] > MAX_FILE_BYTES:
-                    raise ImportBlocked("Trial-level table exceeds the size limit.")
-                normalized, bad_rows = split_rows(normalize(lazy.collect(), mapping), family)
+                frame = read_summary(plan, lazy) if _reconciled is None else _reconciled
+                normalized, bad_rows = split_rows(frame, family)
                 sampling =_unique(normalized.lazy(), "sampling_hz", "sampling rates") if "sampling_hz" in normalized.columns else None
                 instrument_id = _unique(normalized.lazy(), "instrument_id", "instruments") if "instrument_id" in normalized.columns else None
                 instrument_id = instrument_id or "INST-IMP-" + _digest(ctx_i["manufacturer"], ctx_i["model"], ctx_i["serial_number"],
@@ -656,6 +676,10 @@ def stage(plan: dict[str, Any], context: dict[str, Any], *, rights_reviewed_by: 
                                     "import": {"adapter": plan["adapter"], "adapter_version": ADAPTER_VERSION,
                                                "raw_sha256": raw_sha, "schema_fingerprint": plan["schema_fingerprint"],
                                                "rows_quarantined": 0 if bad_rows is None else bad_rows.height}}
+        if _reconciled is not None:
+            metadata["import"]["reconciliation"] = True
+        if family == "CMJ_FORCE_PLATFORM" and ctx_p.get("jump_height_provenance"):
+            metadata["jump_height_provenance"] = ctx_p["jump_height_provenance"]
         if family == traces.FAMILY:
             metadata.update(sampling_hz=facts["sampling_hz"], sampling_source=facts["sampling_source"], time_base=facts["time_base"])
         constants = mapping.get("constants", {})
@@ -683,11 +707,15 @@ def stage(plan: dict[str, Any], context: dict[str, Any], *, rights_reviewed_by: 
         normalized_rows = pq.ParquetFile(normalized_path).metadata.num_rows
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    raw_dir = paths()["sources"] / src["id"] / "raw"
-    raw_dir.mkdir(parents=True, exist_ok=True)
-    raw_copy = raw_dir / f"{raw_sha[:12]}-{path.name}"
-    if not raw_copy.exists():
-        shutil.copyfile(path, raw_copy)
+    raw_copy = path
+    if _reconciled is None:
+        raw_dir = paths()["sources"] / src["id"] / "raw"
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        raw_copy = raw_dir / f"{raw_sha[:12]}-{path.name}"
+        if not raw_copy.exists():
+            shutil.copyfile(path, raw_copy)
+    if _sha256(raw_copy) != raw_sha:
+        raise ImportBlocked("The retained original failed its checksum check.")
     validate = {"CMJ_FORCE_PLATFORM": admission.validate_cmj, "SPRINT_TIMING": admission.validate_sprint,
                 traces.FAMILY: traces.validate_trace, FAMILIES["MON"]: admission.validate_monitoring}[family]
     quality = validate(artifact, metadata)
@@ -695,7 +723,7 @@ def stage(plan: dict[str, Any], context: dict[str, Any], *, rights_reviewed_by: 
     eligible = quality["status"] in ADMITTABLE and rights in {"VERIFIED", "FIXTURE_ONLY"} and duplicate_of is None
     receipt = {
         "id": "IR-" + hashlib.sha256(f"{raw_sha}:{artifact['id']}".encode()).hexdigest()[:12].upper(),
-        "raw_filename": path.name, "raw_sha256": raw_sha, "raw_size_bytes": plan["size_bytes"], "raw_copy": str(raw_copy),
+        "raw_filename": plan["name"], "raw_sha256": raw_sha, "raw_size_bytes": plan["size_bytes"], "raw_copy": str(raw_copy),
         "schema_fingerprint": plan["schema_fingerprint"], "columns": plan["columns"], "adapter": plan["adapter"],
         "adapter_version": ADAPTER_VERSION, "mapping": mapping, "family": family, "admission_metadata": metadata,
         "source_id": src["id"], "source_artifact_id": artifact["id"], "quality_assessment_id": quality["id"],
@@ -730,7 +758,7 @@ def admit(staged: dict[str, Any]) -> dict[str, Any]:
         raise ImportBlocked(f"This content duplicates source artifact {staged['duplicate_of']}; it was not admitted again.")
     record = admission.admit_artifact(receipt["source_artifact_id"], receipt["family"], receipt["admission_metadata"])
     _save_receipt(dict(receipt, decision=record["status"], admission_record_id=record["id"]))
-    if record.get("dataset_snapshot_id"):
+    if record.get("dataset_snapshot_id") and not receipt["admission_metadata"]["import"].get("reconciliation"):
         remember(receipt, staged["context"])
     return record
 

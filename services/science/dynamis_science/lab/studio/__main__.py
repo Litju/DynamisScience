@@ -1,0 +1,230 @@
+"""The studio in a window of its own: the page, the engine behind it, and nothing beyond this computer.
+
+    python -m dynamis_science.lab.studio FOLDER            open a workspace, or start one in an empty folder
+    python -m dynamis_science.lab.studio FOLDER --quiet    print the address and open no window
+"""
+import os
+import sys
+
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")   # models run side by side; without this they fight for the processor
+
+import json  # noqa: E402
+import secrets  # noqa: E402
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+import tempfile  # noqa: E402
+import threading  # noqa: E402
+import traceback  # noqa: E402
+import webbrowser  # noqa: E402
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from ..lab import Lab  # noqa: E402
+from ..response import Refusal  # noqa: E402
+from ..synthetic import generate_squad  # noqa: E402
+from .bundle import build, bundle  # noqa: E402
+from .look import KINDS, look  # noqa: E402
+from . import research  # noqa: E402
+
+HERE = Path(__file__).parent
+FILES = {"index.html": "text/html", "style.css": "text/css", "world.js": "text/javascript", "kit.js": "text/javascript", "fonts/Geist.woff2": "font/woff2", "engine.js": "text/javascript", "live.js": "text/javascript", "studio.js": "text/javascript", "research.html": "text/html", "research.js": "text/javascript"}
+SAVES = KINDS   # the only capabilities the page may run; each adds a record and changes nothing else
+ROLES = ("exposures", "tests", "roster", "injuries")
+MOST = 64 * 1024**2
+
+
+class Studio:
+    """One workspace and at most one long job at a time."""
+
+    def __init__(self, folder: str | Path):
+        self.lab, self.job, self.lock = Lab(folder), dict(share=None, error="", refused=[]), threading.Lock()
+        self._page: tuple = (None, None)
+
+    @property
+    def dataset(self) -> str | None:   # shortcut: always the newest dataset; add a chooser when people keep several squads in one folder
+        found = self.lab.store.history("dataset/")
+        return found[0]["digest"] if found else None
+
+    def data(self) -> str:
+        """The script the page starts from: everything it draws, or what is missing before it can draw."""
+        with self.lock:
+            dataset, busy = self.dataset, self.job["share"] is not None
+            if self._page[0] != dataset or dataset is None:
+                self._page = (dataset, bundle(self.lab, dataset) if dataset and not busy else None)
+            if not self._page[1]:
+                self._page = (None, None)
+            start = dict(name=self.lab.store.get(dataset)["name"] if dataset else "", building=busy)
+            return "".join(f"const {name}={json.dumps(value, separators=(',', ':')).replace('</', '<\\/')};\n" for name, value in (("DATA", self._page[1]), ("START", start)))
+
+    def begin(self, work) -> dict:
+        """Run ``work`` in the background; the page asks for ``job`` until its share is gone."""
+        with self.lock:
+            if self.job["share"] is not None:
+                raise Refusal("The lab is still working on the last request.")
+            self.job = job = dict(share=0.0, error="", refused=[])
+
+        def run():
+            try:
+                work(job)
+            except (Refusal, OSError) as error:
+                job["error"] = str(error)
+            except Exception as error:  # noqa: BLE001  the page must hear about it instead of waiting for ever
+                traceback.print_exc()
+                job["error"] = f"Something went wrong: {type(error).__name__}: {error}"
+            self._page, job["share"] = (None, None), None
+        threading.Thread(target=run, daemon=True).start()
+        return job
+
+    def _models(self, job, dataset):
+        job["refused"] = build(self.lab, dataset, lambda share: job.update(share=share))
+
+    def add(self, name: str, origin: str, rights: str, files: dict[str, dict]) -> dict:
+        def work(job):
+            with tempfile.TemporaryDirectory(dir=self.lab.store.folder) as scratch:   # on the disk the person chose
+                paths = {}
+                for role, file in files.items():
+                    if role not in ROLES:
+                        raise Refusal(f"There is no place for {role!r}.")
+                    paths[role] = Path(scratch) / f"{role}{Path(file['name']).suffix}"
+                    paths[role].write_text(file["text"], "utf-8")
+                if missing := [r for r in ROLES[:2] if r not in paths]:
+                    raise Refusal(f"A {' and a '.join(dict(exposures='training', tests='tests')[m] for m in missing)} file is needed.")
+                done = self.lab.call("import_data", dict(name=name, origin=origin, rights=rights, **{r: str(p) for r, p in paths.items()}))
+            self._models(job, done["digest"])
+        return self.begin(work)
+
+    def sample(self) -> dict:
+        def work(job):
+            with tempfile.TemporaryDirectory(dir=self.lab.store.folder) as scratch:
+                files = generate_squad(scratch, injured=True)
+                done = self.lab.call("import_data", dict(name="Synthetic football squad", origin="SYNTHETIC", rights="Generated by DynamisScience", **{r: str(files[r]) for r in ROLES}))
+            self._models(job, done["digest"])
+        return self.begin(work)
+
+    def post(self, action: str, body: dict) -> dict:
+        if action == "job":
+            return self.job
+        if action == "sample":
+            return self.sample()
+        if action == "build" and self.dataset:
+            return self.begin(lambda job: self._models(job, self.dataset))
+        if action == "add":
+            return self.add(str(body.get("name", "")), str(body.get("origin", "")), str(body.get("rights", "")), dict(body.get("files") or {}))
+        if action == "look":
+            return look(self.lab, str(body.get("kind")), dict(body.get("request") or {}))
+        if action == "save" and body.get("capability") in SAVES:
+            return self.lab.call(body["capability"], dict(body.get("request") or {}), actor="studio")
+        if action == "research":
+            return dict(start=research.start, file=research.from_file, ask=research.ask, export=research.export, result=lambda lab, b: research.result(lab, str(b.get("digest")), str(b.get("kind") or "analyse")))[str(body.get("do"))](*((self.lab,) if body.get("do") == "start" else (self.lab, body)))
+        raise Refusal("The studio has no such action.")
+
+
+def serve(studio: Studio, port: int = 0) -> tuple[ThreadingHTTPServer, str]:
+    """Answer only this computer, and only a page that knows the secret part of the address."""
+    key = secrets.token_urlsafe(24)
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version, timeout = "HTTP/1.1", 60
+
+        def log_message(self, *_):
+            pass
+
+        def reply(self, code: int, kind: str, body: str | bytes) -> None:
+            raw = body if isinstance(body, bytes) else body.encode("utf-8")
+            self.send_response(code)
+            for name, value in {"Content-Type": kind if isinstance(body, bytes) else f"{kind}; charset=utf-8", "Content-Length": str(len(raw)), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
+                                "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}.items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def wanted(self) -> str | None:
+            """The part of the path after the secret. Another site that reaches this port by name fails on Host."""
+            start, path = f"/{key}/", self.path.partition("?")[0]
+            return path[len(start):] if self.headers.get("Host") == home and secrets.compare_digest(path[:len(start)].encode(), start.encode()) else None
+
+        def do_GET(self):
+            name = self.wanted()
+            name = "index.html" if name == "" else name
+            if name == "data.js":
+                try:
+                    return self.reply(200, "text/javascript", studio.data())
+                except Exception as error:  # noqa: BLE001
+                    traceback.print_exc()
+                    return self.reply(200, "text/javascript", f"const DATA=null,START={json.dumps(dict(name='', building=False, error=f'This workspace could not be read: {error}'))};")
+            if name not in FILES:
+                return self.reply(404, "text/plain", "Not here.")
+            if name.endswith(".woff2"):
+                return self.reply(200, FILES[name], (HERE / name).read_bytes())
+            text = (HERE / name).read_text("utf-8")
+            self.reply(200, FILES[name], text.replace("<html lang=\"en\">", "<html lang=\"en\" data-live=\"1\">") if name == "index.html" else text)
+
+        def refuse(self, code: int, size: int, reason: str) -> None:
+            """Read what was sent before answering; Windows drops the answer otherwise."""
+            while size > 0 and (part := self.rfile.read(min(size, 1024**2))):
+                size -= len(part)
+            self.close_connection = True
+            self.reply(code, "application/json", json.dumps(dict(refused=reason)))
+
+        def do_POST(self):
+            action, given = self.wanted(), self.headers.get("Content-Length") or "0"
+            size = int(given) if given.isdecimal() else 0
+            if action is None or self.headers.get("Origin") != f"http://{home}" or self.headers.get("Content-Type") != "application/json":
+                return self.refuse(403, size, "Not allowed.")
+            if size > MOST:
+                return self.refuse(413, size, f"These files are larger than {MOST // 1024**2} MB together.")
+            try:
+                body = json.loads(self.rfile.read(size) or b"{}")
+                answer = studio.post(action, body if isinstance(body, dict) else {})
+            except (Refusal, ValueError, KeyError, TypeError, AttributeError, OSError) as error:
+                answer = dict(refused=str(error) or "This request could not be read.")
+            except Exception as error:  # noqa: BLE001  one failed request must not leave the page waiting
+                traceback.print_exc()
+                answer = dict(refused=f"Something went wrong: {type(error).__name__}: {error}")
+            self.reply(200, "application/json", json.dumps(answer, default=str))
+
+    class Server(ThreadingHTTPServer):
+        daemon_threads = True
+
+        def handle_error(self, request, address):
+            if not isinstance(sys.exception(), ConnectionError):   # a closed window is not an error
+                super().handle_error(request, address)
+
+    server = Server(("127.0.0.1", port), Handler)
+    home = f"127.0.0.1:{server.server_address[1]}"
+    return server, f"http://{home}/{key}/"
+
+
+def window(address: str, folder: Path) -> subprocess.Popen | None:
+    """A window without browser controls. Its profile stays in the workspace, not on the system disk."""
+    found = next((p for p in (shutil.which("msedge"), *(os.path.join(os.environ.get(v, ""), "Microsoft/Edge/Application/msedge.exe") for v in ("ProgramFiles(x86)", "ProgramFiles"))) if p and Path(p).is_file()), None)
+    if found:
+        return subprocess.Popen([found, f"--app={address}", f"--user-data-dir={folder / 'window'}", "--window-size=1440,900", "--no-first-run", "--disable-sync"])
+    webbrowser.open(address)
+    return None
+
+
+def main(argv: list[str]) -> int:
+    folders = [a for a in argv if not a.startswith("--")]
+    if len(folders) != 1:
+        print(__doc__)
+        return 2
+    try:
+        studio = Studio(folders[0])
+    except Exception as error:  # noqa: BLE001  a damaged or foreign folder must not end in a traceback
+        print(f"This workspace could not be opened. {error}")
+        return 1
+    server, address = serve(studio)
+    print(address, flush=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        opened = None if "--quiet" in argv else window(address, Path(folders[0]).resolve())
+        opened.wait() if opened else threading.Event().wait()   # closing the window ends the program
+    except KeyboardInterrupt:
+        pass
+    server.shutdown()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

@@ -1,12 +1,29 @@
 param([switch]$TestIdentity)
 $ErrorActionPreference = "Stop"
 $serviceRoot = Split-Path -Parent $PSScriptRoot
-$repoRoot = Split-Path -Parent (Split-Path -Parent $serviceRoot)
-$sourceDataRoot = if ($env:DYNAMISSCIENCE_DATA_ROOT) { $env:DYNAMISSCIENCE_DATA_ROOT } else { "D:\datasets\DynamisScience" }
+$qaRunRoot = $env:DYNAMISSCIENCE_QA_RUN_ROOT
+$qaRunId = $env:DYNAMISSCIENCE_QA_RUN_ID
+if (-not $qaRunRoot -or -not $qaRunId) {
+    throw "Use scripts\qa_run.py run to allocate an owned, bounded scratch root before installer verification."
+}
+$qaRunRoot = [System.IO.Path]::GetFullPath($qaRunRoot).TrimEnd([char] '\', [char] '/')
+$runMarkerPath = Join-Path $qaRunRoot ".dynamisscience-qa-run.json"
+if (-not (Test-Path -LiteralPath $runMarkerPath)) { throw "QA scratch ownership marker is missing." }
+$runMarker = Get-Content -LiteralPath $runMarkerPath -Raw | ConvertFrom-Json
+if ($runMarker.run_id -ne $qaRunId -or $runMarker.state -ne "RUNNING") {
+    throw "QA scratch ownership marker does not match the active run."
+}
+$sourceDataRoot = $env:DYNAMISSCIENCE_DATA_ROOT
+if (-not $sourceDataRoot) { throw "A disposable research source copy is required for installer verification." }
+$sourceDataRoot = [System.IO.Path]::GetFullPath($sourceDataRoot).TrimEnd([char] '\', [char] '/')
+if (-not $sourceDataRoot.StartsWith($qaRunRoot + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw "Installer verification research input must be copied beneath the active QA scratch root."
+}
 if (-not (Test-Path -LiteralPath (Join-Path $sourceDataRoot "research\research.db"))) {
     throw "Verified Mendeley/MoveSmart source data is required for packaged scientific regression."
 }
-$packagingRecord = Get-ChildItem -LiteralPath (Join-Path $serviceRoot "build") -Directory |
+$packagingRoot = Join-Path $qaRunRoot "build"
+$packagingRecord = Get-ChildItem -LiteralPath $packagingRoot -Directory |
     Where-Object { $_.Name -like "res604-*" } |
     Sort-Object LastWriteTime -Descending |
     Select-Object -First 1
@@ -153,10 +170,22 @@ real_root = Path(os.environ["DYNAMISSCIENCE_REAL_TEST_ROOT"])
 (real_root / "snapshots").mkdir(parents=True)
 (real_root / "manifests").mkdir()
 (real_root / "research").mkdir()
-shutil.copy2(source_root / "manifests" / "admissions.json", real_root / "manifests")
+shutil.copyfile(source_root / "manifests" / "admissions.json", real_root / "manifests" / "admissions.json")
+def copy_data_tree(source, destination):
+    destination.mkdir()
+    for source_entry in source.iterdir():
+        if source_entry.is_symlink():
+            raise RuntimeError(f"Research source contains a symbolic link: {source_entry}")
+        target = destination / source_entry.name
+        if source_entry.is_dir():
+            copy_data_tree(source_entry, target)
+        elif source_entry.is_file():
+            shutil.copyfile(source_entry, target)
+        else:
+            raise RuntimeError(f"Unsupported research source entry: {source_entry}")
 for source_snapshot in sorted((source_root / "snapshots").glob("DS-REAL-*")):
     copied = real_root / "snapshots" / source_snapshot.name
-    shutil.copytree(source_snapshot, copied)
+    copy_data_tree(source_snapshot, copied)
     manifest = json.loads((copied / "snapshot.json").read_text(encoding="utf-8"))
     for filename, expected in manifest.get("checksums", {}).items():
         with (copied / filename).open("rb") as handle:
@@ -200,7 +229,7 @@ for activity, prefix in {"Walking": "walk", "Running": "run", "Heel drop": "heel
     destination.mkdir(parents=True, exist_ok=True)
     for source_file in files:
         target_file = destination / source_file.name
-        shutil.copy2(source_file, target_file)
+        shutil.copyfile(source_file, target_file)
         with source_file.open("rb") as handle:
             source_digest = hashlib.file_digest(handle, "sha256").hexdigest()
         with target_file.open("rb") as handle:
@@ -416,10 +445,10 @@ finally {
         $testRootName -notmatch '^dynamis-g4-installer-[0-9a-f]{32}$') {
         throw "Refusing to remove an unexpected installer test directory."
     }
-    Remove-Item -LiteralPath $testRootPath -Recurse -Force
+    Remove-Item -LiteralPath $testRootPath -Recurse
 }
 $benchmarks.temporary_test_root_removed = -not (Test-Path -LiteralPath $testRootPath)
 if (-not $benchmarks.temporary_test_root_removed) { throw "The disposable installer test data was not removed." }
-$outputPath = Join-Path $repoRoot "docs\desktop\evidence\g4-packaging-benchmarks.json"
+$outputPath = Join-Path $qaRunRoot "installer-test-result.json"
 $benchmarks | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $outputPath -Encoding utf8
 Get-Content -LiteralPath $outputPath -Raw

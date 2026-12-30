@@ -233,9 +233,30 @@ def execute(
     cohort_ids = resolved["cohort"]["subject_ids"]
     if not cohort_ids:
         raise researchstore.ResearchValidation("The resolved cohort is empty")
+    from .method_catalogue import execution_binding, binding_digest
+    eligible = researchstore.method_eligibility(
+        {**entity, "outcomes": {"primary": [metric]}}, cohort, resolved, {"parameters": parameters})
+    check = next(item for item in eligible if item["method_id"] == method_id)
+    if check["status"] != "ELIGIBLE":
+        raise researchstore.ResearchValidation("; ".join(check["issues"]))
+    binding = execution_binding(method_id, metric, parameters, researchstore.get_snapshot(snapshot_id),
+                                entity.get("active_data_revision_id"), cohort_ids, excluded_subject_ids or [])
     diagnostics: dict[str, Any] = {}
     figure_data: dict[str, Any] | None = None
-    if method_id == "METH-REAL-TREND":
+    if method_id in {'METH-EXPERIMENT-DESC', 'METH-ONSET-EXACT'}:
+        from . import experiments
+        context = experiments.analysis_context(entity, cohort['scope'], parameters)
+        if method_id == 'METH-ONSET-EXACT':
+            from .randomized_onset import execute as execute_onset
+            result = execute_onset(context)
+        else:
+            result = experiments.describe(context)
+        binding['experiment'] = {key: result[key] for key in ('subject_id', 'protocol_version', 'protocol',
+            'investigation_version', 'source_data_revision_ids', 'source_revisions', 'observations')}
+        diagnostics = dict(status=result['inference_status'], inference=result.get('inference'), limitations=result['limitations'],
+                           phases=[{'period': f['period']['id'], 'limitations': f['limitations']} for f in result['phases']])
+        figure_data = dict(kind='EXPERIMENT', unit=metric['unit'], observations=result['observations'])
+    elif method_id == "METH-REAL-TREND":
         frame = researchstore.read_snapshot_table(snapshot_id, "cmj_occasions")
         result = realanalysis._fit_trend(
             frame,
@@ -331,6 +352,18 @@ def execute(
                 for index, row in enumerate(result["activities"], start=1)
             ],
         }
+    elif method_id == "METH-U-MEASUREMENT-TRUST":
+        from .measurement_trust import ComparisonRequest, evaluate
+
+        scope = cohort["scope"]
+        assessment = evaluate(entity["id"], entity["active_data_revision_id"], scope["subject_id"],
+                              ComparisonRequest.model_validate(parameters))
+        result = assessment.model_dump(mode="json")
+        diagnostics = {key: result[key] for key in ("status", "reasons", "limitations", "provenance")}
+        binding["measurement_trust"] = {
+            "revisions": result["provenance"], "subject_id": scope["subject_id"],
+            "reference_session": result["reference"]["session_id"], "comparison_session": result["comparison"]["session_id"],
+        }
     elif method_id == "METH-U-INDIVIDUAL":
         if (cohort.get("scope") or {}).get("kind") != "INDIVIDUAL" or len(cohort_ids) != 1:
             raise researchstore.ResearchValidation("The individual trajectory method requires an individual investigation scope")
@@ -398,6 +431,7 @@ def execute(
     reproducibility_key = _digest(
         {
             "snapshot_checksums": researchstore.get_snapshot(snapshot_id).get("checksums", {}),
+            "method_binding_sha256": binding_digest(binding),
             "spec_id": spec["id"],
             "cohort_id": cohort["id"],
             "parameters": parameters,
@@ -435,7 +469,7 @@ def execute(
         "output_artifact_ids": [],
         "reproducibility_key": reproducibility_key,
         "result_digest": result_digest,
-        "execution": {"analysis_spec": spec, "cohort": resolved["cohort"]},
+        "execution": {"analysis_spec": spec, "cohort": resolved["cohort"], "method_binding": binding, "eligibility": check},
         "figure_data": figure_data,
     }
     saved = researchstore.append_run(run)
@@ -550,6 +584,33 @@ def _evidence_profile(run: dict[str, Any], entity: dict[str, Any]) -> dict[str, 
             "This is descriptive context, not a causal individual response."
         )
         quality = "EXPLORATORY"
+    elif run['method_id'] == 'METH-ONSET-EXACT':
+        protocol_id = f"{run['investigation_id']}:protocol:{result['protocol_version']}"
+        value = result['inference'].get('descriptive_difference')
+        title = f"Exact randomized onset · participant {result['subject_id']}"
+        r = result['inference']
+        interpretation = f"{r['status']}: exact two-sided p={r['p_value']}; descriptive difference={value} {metric['unit']}. Sharp null only under saved assumptions; no causal magnitude or interval."
+        quality = 'VALID' if r['status'] == 'QUALIFIED' else 'EXPLORATORY'
+    elif run['method_id'] == 'METH-EXPERIMENT-DESC':
+        protocol_id = f"{run['investigation_id']}:protocol:{result['protocol_version']}"
+        title = f"Experimental phase descriptions · participant {result['subject_id']}"
+        interpretation = (f"{len(result['phases'])} phases; {result['n_observations']} recorded sessions. "
+                          'Descriptive observed changes and elapsed-day slopes only. Causal inference is NOT_QUALIFIED; '
+                          'time trends, order, carryover and serial dependence are not controlled.')
+        quality = 'EXPLORATORY'
+    elif run["method_id"] == "METH-U-MEASUREMENT-TRUST":
+        kind = "CHANGE"
+        value = result["observed_change"]
+        title = f"Measurement trust · participant {result['subject_id']}"
+        evidence = result["retest_evidence"]
+        if evidence:
+            low, high = evidence["prediction_95"]
+            interpretation = (f"The observed change was {value:+.2f} cm, {result['relation_to_retest'].lower()} the matched "
+                              f"95% retest prediction range ({low:.2f} to {high:.2f} cm from {evidence['n_pairs']} independent pairs).")
+        else:
+            interpretation = f"{result['status']}. " + " ".join(result["reasons"])
+        interpretation += " " + " ".join(result["limitations"])
+        quality = "EXPLORATORY" if evidence else "WARNING"
     elif run["method_id"] == "METH-U-INDIVIDUAL":
         value = result["change_first_to_last"]
         uncertainty = result.get("change_trial_noise_se")
@@ -587,8 +648,9 @@ def _evidence_profile(run: dict[str, Any], entity: dict[str, Any]) -> dict[str, 
         "interval": interval,
         "effect_size": effect_size,
         "contrast_id": contrast_id,
-        "population": f"Participant {result['subject_id']} · {entity['id']}" if run["method_id"] == "METH-U-INDIVIDUAL" else f"{entity.get('population', 'Participants')} · {entity['id']}",
-        "sample_size": int(result.get("n_subjects") or result.get("n_observations") or 0),
+        "population": f"Participant {result['subject_id']} · {entity['id']}" if run["method_id"] in {"METH-U-INDIVIDUAL", "METH-U-MEASUREMENT-TRUST", "METH-EXPERIMENT-DESC", "METH-ONSET-EXACT"} else f"{entity.get('population', 'Participants')} · {entity['id']}",
+        "sample_size": (int(value is not None) if run["method_id"] == "METH-U-MEASUREMENT-TRUST" else
+                        int(result.get("n_subjects") or result.get("n_observations") or 0)),
         "protocol_id": protocol_id,
         "dataset_snapshot_id": run["snapshot_id"],
         "analysis_run_id": run["id"],
