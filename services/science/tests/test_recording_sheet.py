@@ -92,4 +92,10 @@ def test_studio_file_to_window_analysis_and_replay(tmp_path):
     saved = research.ask(lab, dict(analysis, preview=checked["preview"], keep=True))
     assert saved["tables"][0]["rows"][0][-1] == pytest.approx(.345)
     assert research.result(lab, saved["digest"])["tables"] == saved["tables"]
+    ledger = research.records(lab, dict(digest=saved["digest"]))["details"]
+    assert [item["digest"] for item in ledger["sources"]] == [sheet]
+    details = research.records(lab, dict(digest=sheet))["details"]
+    assert details["rows"] == 4 and details["columns"]["force_left_n"]["unit"] == "N"
+    force = next(row for row in details["tables"][0]["rows"] if row[0] == "force_left_n")
+    assert force[4:] == [0, 4]
     assert Lab(tmp_path / "workspace").call("replay", dict(digest=saved["digest"]))["matches"]

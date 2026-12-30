@@ -609,6 +609,7 @@ function workflowControls() {
       <button class="go" data-wf="freeze">${planPreview.inputs?'Approve reviewed workflow':'Freeze workflow'}</button>`:''}</div>`;
 }
 hear('input', e=>{
+  if(e.target.matches('[data-evidence-search]')) return filterEvidence(e.target.value);
   if(e.target.closest('#plan,#hunt,#sweep') && planned) {
     document.querySelector('[data-keepplan]')?.remove();
     if(!$('scenario-change')){
@@ -731,6 +732,45 @@ hear('click', e=>{
     }
   });
 });
+let evidenceQuery='';
+function filterEvidence(value) {
+  evidenceQuery=value;
+  const terms=value.toLowerCase().trim().split(/\s+/), box=$('evidence-index');
+  let count=0;
+  for(const group of box.querySelectorAll('details')) {
+    let shown=0;
+    for(const button of group.querySelectorAll('[data-record]')) {
+      const text=(button.dataset.record+' '+button.title+' '+button.textContent+' '+group.querySelector('summary').textContent).toLowerCase();
+      button.hidden=!terms.every(word=>text.includes(word));
+      if(!button.hidden) shown++;
+    }
+    group.hidden=!shown;
+    group.open=value.trim()?!!shown:group.hasAttribute('data-expanded');
+    count+=shown;
+  }
+  box.querySelector('[role=status]').textContent=many(count,'version');
+}
+function evidenceSources(details) {
+  if(!details?.sources?.length) return '';
+  return `<details><summary>Source records</summary><div class="shelf">${details.sources.map(x=>`<button data-record="${x.digest}">${esc(readable(x.name))}<small>v${x.version} · ${x.digest.slice(0,12)}</small></button>`).join('')}</div></details>`;
+}
+function sheetRevision(d,other) {
+  if(!d.columns || d.rows===undefined) return '';
+  const fields=Object.keys(d.columns);
+  let changes='';
+  if(other?.columns) {
+    const names=new Set([...fields,...Object.keys(other.columns)]);
+    changes=[...names].flatMap(k=>{
+      const a=d.columns[k], b=other.columns[k];
+      if(!a || !b) return [esc(k)+(a?' only in selected revision':' only in comparison')];
+      return ['type','role','unit'].filter(key=>a[key]!==b[key]).map(key=>
+        esc(k)+' · '+key+' · '+esc(a[key]||'unset')+' vs '+esc(b[key]||'unset'));
+    }).map(s=>'<li>'+s+'</li>').join('');
+  }
+  return `<h2>Dataset</h2><p>${many(d.rows,'row')} · ${many(fields.length,'variable')} · ${many(d.issues.length,'quality flag')}</p>
+    ${other?.columns?`<p>Compared with ${many(other.rows,'row')} and ${many(Object.keys(other.columns).length,'variable')}.</p>
+      ${changes?'<ul>'+changes+'</ul>':'<p>Same variable names, types, roles and units. Values may differ.</p>'}`:''}`;
+}
 async function ledger(id) {
   entries = (await post({do:'records'})).entries;
   checked = comparison = null;
@@ -836,18 +876,18 @@ const SCREENS = {
         <p>Open Numbers to inspect each version separately. Check the units, sample and assumptions before comparing.</p>` : ''}</details>` : '';
     const versionsShown = comparison ? [record,comparison] : record ? [record] : [];
     const tables = versionsShown.flatMap(({entry,details}) => (details.tables || []).map(t=>({...t,title:'v'+entry.version+' · '+t.title})));
-    const kinds = [...new Set(entries.map(a=>a.kind))], shelf = k => { const all = entries.filter(a=>a.kind===k); return `<details${k===(e?.kind || kinds[0])?' open':''}><summary>${esc(KIND(k))}<small class="hint"> ${all.length}</small></summary><div class="plans">${all.map(a=>`<button data-record="${a.digest}" aria-pressed="${a.digest===e?.digest}" title="${esc(a.name)}"><span>${esc(readable(a.name))}<small>v${a.version}, ${when(a.created_at)}</small></span></button>`).join('')}</div></details>`; };
+    const kinds = [...new Set(entries.map(a=>a.kind))], shelf = k => { const all = entries.filter(a=>a.kind===k); return `<details${k===(e?.kind || kinds[0])?' open data-expanded':''}><summary>${esc(KIND(k))}<small class="hint"> ${all.length}</small></summary><div class="plans">${all.map(a=>`<button data-record="${a.digest}" aria-pressed="${a.digest===e?.digest}" title="${esc(a.name)}"><span>${esc(readable(a.name))}<small>v${a.version}, ${when(a.created_at)}</small></span></button>`).join('')}</div></details>`; };
     const say = e ? `<div class="scope">${esc(KIND(e.kind))}</div><h1 class="h1b">${esc(readable(e.name))}</h1><p>v${e.version} · ${when(e.created_at)} · ${e.digest.slice(0,12)}</p>
       ${effect?`<h2>${p.compared?'Adjusted difference in change':'Mean change'}</h2><div class="num">${effect.mean>0?'+':''}${show(+effect.mean.toPrecision(3))}<small>%</small></div><p>95% interval ${show(effect.low95)} to ${show(effect.high95)}%</p><p>${d.limits.map(l=>esc(l.message)).join(' ')}</p><p>${p.left_out.length} excluded</p>`:''}
-      <div class="row">${['analyse','sheet','fit_model','register_experiment','analyse_experiment','write_brief'].includes(e.kind) ? `<button class="go" data-open-record="${e.digest}">Reopen</button>` : ''}${e.kind==='workflow'?'<button class="quiet" data-wf="fork">Fork workflow</button>':''}
+      <div class="row">${['analyse','sheet','fit_model','register_experiment','analyse_experiment','write_brief','project_model','search_plans'].includes(e.kind) ? `<button class="go" data-open-record="${e.digest}">Reopen</button>` : ''}${e.kind==='workflow'?'<button class="quiet" data-wf="fork">Fork workflow</button>':''}
       <button class="quiet" data-recompute="${e.digest}">Replay</button><button class="quiet" data-export=".zip" data-digest="${e.digest}">Export ZIP</button></div>
       ${checked ? `<p><b>${checked.matches?'Numbers match':'Numbers differ'}</b></p>` : ''}
       ${d.reading?`<p>${esc(d.reading)}</p>`:''}${(d.cautions || []).map(c=>`<p>${esc(c)}</p>`).join('')}
-      ${versions}<h2>What went in</h2><dl class="facts">${facts({...d.status && {status:d.status}, ...d.origin && {origin:d.origin}, ...d.request?.run || d.request})}</dl>
+      ${sheetRevision(d,compared)}${evidenceSources(d)}${versions}<h2>What went in</h2><dl class="facts">${facts({...d.status && {status:d.status}, ...d.origin && {origin:d.origin}, ...d.request?.run || d.request})}</dl>
       <details><summary>Evidence</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(JSON.stringify(d,null,2))}</pre></details>
       <div class="row"><button class="quiet" data-at="records">All of History</button></div>`
       : `<h1 class="h1b">Evidence</h1><div class="num">${show(entries.length)}</div><p>saved versions. Nothing is overwritten: a change makes a new version, and any of them can be calculated again.</p>${programmeForm()}`;
-    return {say, stage:true, render:timeline, table:tables.length ? {tables,checks:versionsShown.flatMap(({entry,details})=>(details.checks || []).map(c=>({...c,name:'v'+entry.version+' · '+c.name})))} : null, panel:'<h2>Saved versions</h2>'+kinds.map(shelf).join(''),
+    return {say, stage:true, render:timeline, table:tables.length ? {tables,checks:versionsShown.flatMap(({entry,details})=>(details.checks || []).map(c=>({...c,name:'v'+entry.version+' · '+c.name})))} : null, panel:`<div id="evidence-index"><label>Find saved evidence<input type="search" data-evidence-search value="${esc(evidenceQuery)}"></label><p role="status"></p>${kinds.map(shelf).join('')}</div>`,
       cards:p?.athletes.map(a=>Kit.card({name:esc(a.athlete),foot:show(a.before)+' → '+show(a.after)+' · '+show(a.change)+'%'})).join('')};
   },
   pulse: pulse.screen,
@@ -1019,6 +1059,7 @@ function draw() {
   displayedTables = s.table?.tables || [];
   $('sheet').className = s.sheet ? 'admit' : ''; if (on) $('sheet').innerHTML = s.sheet || `<header><h2>Numbers</h2><button class="quiet" data-numbers style="margin-left:auto">Close</button></header>${s.table.tables.map(table).join('')}${s.table.checks.length ? '<h2 style="margin:22px 0 4px">Checks</h2>' + s.table.checks.map(c => `<p>${esc(c.name)}: ${esc(c.rows.map(r => r.map(show).join(' ')).join('; '))}</p>`).join('') : ''}`;
   const cards = !!s.cards; $('board').hidden = !cards; root.classList.toggle('boarded', cards); root.classList.toggle('home', !!s.home); if (cards) $('board').innerHTML = `${SPLIT && s.key?.n ? `<p class="fine">${s.key.n}</p>` : ''}<div class="cards">${s.cards}</div>`;
+  if (at==='records') filterEvidence(evidenceQuery);
   if (s.render) s.render(); else if (s.picture && !(cards && !SPLIT)) { if (!cards) picture(s.picture); else if (['describe', 'visits', 'trace'].includes(s.picture.method) || !solid(s.picture)) landscape((s.picture.sheet || s.picture.request?.sheet) === digest); } else landscape(!!s.landscape && !cards, !!s.home); if (cards && !SPLIT) Kit.tell(s.key); grid(); }
 async function showPaper(p) { rests = []; for (const digest of p.request?.results || []) { const kind = START.outcomes.some(x => x.digest === digest) ? 'analyse_experiment' : START.results.some(x => x.digest === digest) ? 'analyse' : START.plans.find(x => x.digest === digest)?.kind || 'fit_model'; try { rests.push([kind, await post({do: 'result', kind, digest})]); } catch { /* its own words stay in the brief even when the record cannot be opened */ } } paper = p; }
 /** A saved result, together with the sheet it was calculated from and the form that asked for it. */
@@ -1079,6 +1120,11 @@ hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt 
     switch(record.entry.kind) {
       case 'analyse': await reopen(id); at='stats'; break;
       case 'sheet': await open(id,true); file=sql=null; at='sheet'; break;
+      case 'project_model':
+      case 'search_plans': {
+        const item=await post({do:'result',kind:record.entry.kind,digest:id});
+        await show_model(item.model); planned=item; hunt=record.entry.kind==='search_plans'; at='models'; break;
+      }
       case 'fit_model': await show_model(id); at='models'; break;
       case 'register_experiment': trial=await post({do:'result',kind:'register_experiment',digest:id}); found=making=null; at='trials'; break;
       case 'analyse_experiment': {

@@ -94,7 +94,27 @@ def records(lab, body: dict, tick=lambda _: None) -> dict:
     keys = ("status", "origin", "request", "limits", "withdrawn", "providers", "environment", "nodes", "handoff")
     if entry["kind"] in KINDS and not record.get("withdrawn") and isinstance(record.get("tables"), list):
         keys += ("tables", "checks", "cautions", "reading", "sheet", "left_out", "method")
-    return {"entry": entry, "details": {k: record[k] for k in keys if k in record},
+    details = {k: record[k] for k in keys if k in record}
+    if not record.get("withdrawn"):
+        if entry["kind"] == "sheet":
+            lab._check_source(record)
+            quality = record.get("quality", {})
+            details.update(rows=record["rows"], columns=record["columns"], issues=quality.get("issues", []),
+                           transformation=record.get("made", {}).get("how"),
+                           tables=[dict(title="Variables and completeness",
+                                        head=["Variable", "Role", "Unit", "Type", "Missing", "Distinct"],
+                                        rows=[[c["name"], c.get("role"), c.get("unit"), c["type"],
+                                               c.get("missing"), c.get("distinct")] for c in quality.get("columns", [])])])
+        request = record.get("request") or {}
+        if isinstance(request, dict):
+            sources = [*record.get("parents", []), record.get("sheet"), record.get("model"),
+                       record.get("experiment"), request.get("sheet"), request.get("exposure_sheet")]
+            sources += [s.get("sheet") for s in request.get("steps") or [] if isinstance(s, dict)]
+            sources += list(request.get("results") or [])
+            by_digest = {e["digest"]: e for e in entries}
+            details["sources"] = [by_digest[d] for d in dict.fromkeys(x for x in sources if isinstance(x, str))
+                                  if d in by_digest and d != digest]
+    return {"entry": entry, "details": details,
             "programme": record.get("result") if entry["kind"] == "programme" else None}
 
 
