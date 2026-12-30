@@ -170,6 +170,10 @@ def check_interfaces(tmp_path, method, fields, rows, options):
             assert [[p["x"], p["estimate"]] for p in spectrum["points"]] == manual["tables"][-2]["rows"]
         if method == "multifidelity":
             assert charts["plots"][0]["points"][-1]["lower"] is None
+        if method == "imputed" and options.get("outcome_shift"):
+            points = charts["plots"][-1]["points"]
+            assert [[p["x"], p["estimate"], p["lower"], p["upper"]] for p in points] == [
+                [row[0], *row[2:]] for row in manual["tables"][3]["rows"]]
         if method == "learned_twin":
             assert any("held-out forecasts" in panel["title"] for panel in charts["plots"])
     reviewed = lab.execute_workflow_review(lab.review_workflow(dict(question="Check one method", steps=[request])))

@@ -160,6 +160,7 @@ def qualify_routes(call, report):
 def qualify_variants():
     from installed_cases import source
     from scripts.qualify_gaps import COLUMNS
+    from test_mi_delta import sample, OPTIONS as delta
     from test_nn_spectrum import series
     from test_partitions import observations, OPTIONS as changes
     from test_recovery_trials import trials, OPTIONS as recovery, FIELDS
@@ -171,6 +172,7 @@ def qualify_variants():
                  stationary_resting_nn_reviewed=True)
     variants = {}
     for method, frame, columns, options in (
+            ("imputed", sample(), {k: COLUMNS[k] for k in ("who", "x", "y")}, delta),
             ("heart_variability", nn, fields, beats),
             ("change_point", observations(), {k: COLUMNS[k] for k in ("t","y")}, changes),
             ("work_balance", trials(1.35), FIELDS, recovery)):

@@ -118,11 +118,15 @@ def panels(lab, body: dict) -> list[Panel]:
         elif method == "change_point" and version == "sup-ar1-one-change/1" and len(tables) == 4:
             emit("Fitted level at the selected change", tables[3]["rows"], unit(run["outcome"]),
                  axis=run["time"] + " " + unit(run["time"]), estimate=2, observation=1)
-        elif method in {"weighted", "imputed"} and version == {
-                "weighted": "meta-regression-pm-hk/1", "imputed": "gaussian-mi-barnard-rubin/1"}[method]:
+        elif (method == "weighted" and version == "meta-regression-pm-hk/1") or (
+                method == "imputed" and version in {"gaussian-mi-barnard-rubin/1", "gaussian-mi-delta/1"}):
             for row in first:
                 emit(f"{run['outcome']} · {row[0]}", [row], unit(run["outcome"]),
                      "Hartung–Knapp" if method == "weighted" else "Multiple imputation", bounds=2)
+                if version == "gaussian-mi-delta/1":
+                    points = [point for point in tables[3]["rows"] if point[1] == row[0]]
+                    emit(f"{row[0]} · missing outcome sensitivity", points, unit(run["outcome"]),
+                         "Conditional multiple imputation", axis="Shift in " + unit(run["outcome"]), estimate=2, bounds=3)
         elif method == "reliability" and tables[0]["head"] == ["Measure", "Value", "Low 95%", "High 95%"]:
             units = "%" if run.get("log") else unit(run["outcome"])
             emit("Test–retest error and detectable change", first[:2], units, "Confidence", bounds=2)

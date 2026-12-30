@@ -23,11 +23,12 @@ class Weighted(Request):
 
 
 class Imputed(Request):
-    """Regression with missing numbers filled in many times (multiple imputation). Right only if what is missing depends on the columns used here."""
+    """Regression with missing numbers filled in many times (multiple imputation). Right only if what is missing depends on the columns used here. Optionally state a positive shift in outcome units to check both directions of departure for missing outcomes, holding predictor imputations fixed."""
     method: Literal["imputed"] = "imputed"
     outcome: Ref
     terms: Annotated[list[Ref], Field(min_length=1, max_length=8)]
     also_known: Annotated[list[Ref], Field(max_length=5)] = []       # helps to fill in, is not a term
+    outcome_shift: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     copies: int = Field(default=50, ge=20, le=200)
     seed: int = Field(default=1, ge=0, le=2147483647)
 
@@ -74,10 +75,10 @@ def _ranked(X, y, names):
     n, p = X.shape
     if n < max(20, 5 * p):
         raise Refusal(f"{p} coefficients need at least {max(20, 5 * p)} persons; there are {n}.")
-    if np.linalg.matrix_rank(X / np.maximum(np.abs(X).max(0), 1e-300)) < p:
-        raise Refusal("Some terms say the same thing, so their effects cannot be told apart. Leave one out.")
     if not np.isfinite(X).all() or not np.isfinite(y).all():
         raise Refusal("Every number must be finite.")
+    if np.linalg.matrix_rank(X / np.maximum(np.abs(X).max(0), 1e-300)) < p:
+        raise Refusal("Some terms say the same thing, so their effects cannot be told apart. Leave one out.")
 
 
 def weighted(s, r, **_):
@@ -122,6 +123,21 @@ def weighted(s, r, **_):
                  lost, cautions, persons=n, degrees_of_freedom=n - p, model_version="meta-regression-pm-hk/1")
 
 
+def _pooled(fits, names, n):
+    B, V = (np.array(v) for v in zip(*fits))
+    m, df0 = len(fits), n - len(names)
+    b, inside, between = B.mean(0), V.mean(0), B.var(0, ddof=1)
+    total = inside + (1 + 1 / m) * between
+    if not np.isfinite(total).all() or (total <= 0).any() or (inside <= 0).any():
+        raise Refusal("Cannot estimate residual uncertainty for these columns.")
+    lam = (1 + 1 / m) * between / total
+    old, seen = (m - 1) / np.maximum(lam, 1e-12) ** 2, (df0 + 1) / (df0 + 3) * df0 * (1 - lam)
+    df = 1 / (1 / old + 1 / seen)                                      # Barnard and Rubin 1999
+    e, q = np.sqrt(total), stats.t.ppf(.975, df)
+    rows = [[k, float(v), float(v - a * w), float(v + a * w), float(2 * stats.t.sf(abs(v / w), d)), float(100 * f)] for k, v, w, a, d, f in zip(names, b, e, q, df, lam)]
+    return rows, b, lam
+
+
 def imputed(s, r, tick=lambda f: None):
     from statsmodels.imputation.bayes_mi import BayesGaussMI
 
@@ -163,6 +179,8 @@ def imputed(s, r, tick=lambda f: None):
         inv = np.linalg.inv(X.T @ X)
         res = y - X @ b
         h = np.einsum("ij,jk,ik->i", X, inv, X)
+        if np.any(h >= 1 - 1e-10):
+            raise Refusal("An individual row determines a coefficient. HC3 uncertainty is undefined.")
         V = inv @ (X.T * (res / (1 - h)) ** 2) @ X @ inv         # HC3
         return names, b, np.diag(V), n - p
     complete = ~np.isnan(Z).any(1)
@@ -173,36 +191,48 @@ def imputed(s, r, tick=lambda f: None):
     # statsmodels 0.15 codes missing patterns by a sum that can be equal for two different ones; group them exactly instead.
     kinds, which = np.unique(fill.mask, axis=0, return_inverse=True)
     fill.patterns = [np.flatnonzero(which.ravel() == k) for k, row in enumerate(kinds) if row.any()]
+    radius = r.outcome_shift
+    if radius is not None and (not holes[r.outcome] or not s.columns[r.outcome]["unit"]):
+        raise Refusal("Sensitivity requires missing outcomes and a stated outcome unit.")
+    shifted = {-1: [], 1: []} if radius is not None else {}
     fits = []
     try:
         for i in range(200 + 20 * r.copies):
             fill.update()
             if i >= 200 and (i - 200) % 20 == 19:
-                fits.append(regress(np.where(np.isnan(Z), fill._data[:, :len(numbers)] * size + centre, Z))[1:3])
+                completed = np.where(np.isnan(Z), fill._data[:, :len(numbers)] * size + centre, Z)
+                fits.append(regress(completed)[1:3])
+                for sign, draws in shifted.items():
+                    scenario = completed.copy()
+                    scenario[np.isnan(Z[:, 0]), 0] += sign * radius
+                    draws.append(regress(scenario)[1:3])
                 tick(len(fits) / r.copies)
     except np.linalg.LinAlgError as error:
         raise Refusal("The columns are almost copies of each other, so nothing can be filled in. Leave one out.") from error
-    B, V = (np.array(v) for v in zip(*fits))
-    m, n, df0 = r.copies, len(used), len(used) - len(names)
-    b, inside, between = B.mean(0), V.mean(0), B.var(0, ddof=1)
-    total = inside + (1 + 1 / m) * between
-    lam = (1 + 1 / m) * between / total
-    old, seen = (m - 1) / np.maximum(lam, 1e-12) ** 2, (df0 + 1) / (df0 + 3) * df0 * (1 - lam)
-    df = 1 / (1 / old + 1 / seen)                                      # Barnard and Rubin 1999
-    e, q = np.sqrt(total), stats.t.ppf(.975, df)
-    rows = [[k, float(v), float(v - a * w), float(v + a * w), float(2 * stats.t.sf(abs(v / w), d)), float(100 * f)] for k, v, w, a, d, f in zip(names, b, e, q, df, lam)]
+    m, n = r.copies, len(used)
+    rows, b, lam = _pooled(fits, names, n)
+    sensitivity = []
+    if shifted:
+        for delta, draws in ((-radius, shifted[-1]), (0., fits), (radius, shifted[1])):
+            effects = rows if not delta else _pooled(draws, names, n)[0]
+            sensitivity.extend([[delta, *row[:4]] for row in effects[1:]])
     part = used.filter(pl.Series(complete))
     Xc, nc, _places = design(s, part, r.terms, False)
     whole = dict(zip(nc, np.linalg.lstsq(Xc, part[r.outcome].to_numpy().astype(float), rcond=None)[0]))
     cautions = [NOT_CAUSAL, "This is right only if whether a value is missing depends on the columns used here, and not on the missing value itself. The data cannot show that. Try the method for missing outcomes with a stated shift as well.",
                 "Numbers are filled in from a bell-shaped model with straight-line links. The filled-in values are never kept as measurements."]
+    extra = []
+    if sensitivity:
+        extra.append(_table(f"Missing outcome shifts in {s.label(r.outcome)}",
+                            ["Shift", "Effect", "Estimate", "Low 95%", "High 95%"], sensitivity))
+        cautions.insert(0, "Only missing outcomes shift. Imputed predictors stay fixed. Each interval conditions on a stated shift. The data cannot identify that shift.")
     if lam[1:].max() > .5:
         cautions.insert(0, "More than half of the uncertainty of an effect comes from the missing values. Treat it as weakly known.")
     return _done(_effect(s, r.outcome, rows[1]),
                  [_table(f"Effect on {s.label(r.outcome)}", ["Effect", "Estimate", "Low 95%", "High 95%", "p", "Uncertainty from missing values, %"], rows[1:]),
                   _table("Against complete persons only", ["Effect", "Filled in", f"Only the {int(complete.sum())} complete persons"], [[k, float(v), float(whole[k]) if k in whole else None] for k, v in list(zip(names, b))[1:]]),
-                  _table("Missing values", ["Column", "Missing", "Share, %"], [[c, holes[c], 100 * holes[c] / n] for c in numbers])],
-                 lost, cautions, [dict(name="Copies and seed", rows=[[m, r.seed]])], persons=n, model_version="gaussian-mi-barnard-rubin/1")
+                  _table("Missing values", ["Column", "Missing", "Share, %"], [[c, holes[c], 100 * holes[c] / n] for c in numbers])] + extra,
+                 lost, cautions, [dict(name="Copies and seed", rows=[[m, r.seed]])], persons=n, model_version="gaussian-mi-delta/1" if sensitivity else "gaussian-mi-barnard-rubin/1")
 
 
 def _gain(Y, base, step, steps):
