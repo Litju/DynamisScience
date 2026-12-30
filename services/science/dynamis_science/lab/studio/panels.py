@@ -84,6 +84,10 @@ def panels(lab, body: dict) -> list[Panel]:
             units = unit(name[0] if isinstance(name, list) else name) if key else "%"
             if method == "bayesian_persons":
                 emit(title, tables[1]["rows"], units, interval, estimate=3, bounds=4, observation=2)
+                if run.get("held_out_person_flag"):
+                    emit("Held-out person means", tables[4]["rows"], units, "Posterior predictive",
+                         estimate=3, bounds=4, observation=2)
+                    emit("Held-out predictive CDF", tables[4]["rows"], "probability", estimate=7)
             else:
                 emit(title, first, units, interval, bounds=2)
         elif method == "respond" and body.get("version") == "joint@1.1.0":
