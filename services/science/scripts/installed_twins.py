@@ -53,4 +53,6 @@ def twin_checks(folder, address):
         assert opened[key] == saved[key] == preview[key]
         assert installed(do="records", action="replay", digest=digest)["matches"]
         results[tool] = digest
-    return dict(source=dataset["digest"], twin=twin["digest"], status=twin["status"], results=results)
+    second = cli("calibrate", dict(dataset=dataset["digest"], athlete="A02", metric="CMJ_HEIGHT", draws=1000))
+    return dict(source=dataset["digest"], twin=twin["digest"], status=twin["status"], results=results,
+                comparison_twin=second["digest"], comparison_status=second["status"])

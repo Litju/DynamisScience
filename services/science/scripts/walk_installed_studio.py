@@ -165,8 +165,10 @@ def workspace_controls(page, output):
     return dict(workspaces=expected, key_navigation=True, screenshots=images)
 
 
-def scenario_controls(page, address, twin):
+def scenario_controls(page, address, individual):
     """Reopen the persisted model, edit the reference and inspect actual engine requests."""
+    twin = individual["twin"]
+    twins = {twin, individual["comparison_twin"]}
     page.goto(address)
     page.reload()
     plan = page.locator('#rail [data-go="plan"]')
@@ -177,7 +179,7 @@ def scenario_controls(page, address, twin):
             action()
         result = reply.value.json()
         request = reply.value.request.post_data_json["request"]
-        assert request["twins"] == [twin] and "refused" not in result, result.get("refused")
+        assert set(request["twins"]) == twins and "refused" not in result, result.get("refused")
         page.locator("#say[aria-busy=true]").wait_for(state="detached")
         return request["scenarios"], result["result"]["timeline"]
 
@@ -208,7 +210,21 @@ def scenario_controls(page, address, twin):
             assert abs(b-expected) < 1e-6, (i,a,b,expected)
     page.locator("[data-day-reset]").click()
     assert dial.input_value() == "100"
-    return dict(twin=twin, selected=0, reference_volume=.7, comparison_unchanged=True,
+    match = page.locator('#say [data-go="match"]')
+    with page.expect_response(lambda r: r.url.endswith("/look") and
+                              r.request.post_data_json["kind"] == "rank") as reply:
+        match.press("Enter")
+    ranked = reply.value.json()["outcomes"][0]["athletes"]
+    order = [r["athlete"] for r in sorted(ranked, key=lambda r: (-r["chance_top"], r["expected_rank"]))]
+    assert len(order) == 2
+    page.locator('#sheet h2', has_text="Chance of the top").wait_for()
+    buttons = page.locator('#sheet [data-scenario]')
+    assert buttons.all_text_contents() == order
+    buttons.nth(1).press("Enter")
+    page.locator('#rail [data-go="plan"][aria-current=true]').wait_for()
+    page.locator("#say[aria-busy=true]").wait_for(state="detached")
+    assert page.locator('[data-scope="who"]').input_value() == "one:"+order[1]
+    return dict(twin=twin, ranked=order, opened=order[1], selected=0, reference_volume=.7, comparison_unchanged=True,
                 undo=True, keyboard_day=day, day_percent=90, restored=True)
 
 
@@ -289,7 +305,7 @@ def walk(folder, evidence, output):
                 print("Reopened installed", tool, flush=True)
                 page.locator('#rail [data-go="canvas"]').click()
                 page.locator("[data-evidence-search]").wait_for(state="detached")
-            evidence["scenario_controls"] = scenario_controls(page, address, evidence["individual"]["twin"])
+            evidence["scenario_controls"] = scenario_controls(page, address, evidence["individual"])
             assert not errors, errors
             return dict(browser=browser.version, viewport=page.viewport_size, reduced_motion=True,
                         webgl=False, sample_rows=4, saved_window=True, method_search=True, keyboard_routes=6,
