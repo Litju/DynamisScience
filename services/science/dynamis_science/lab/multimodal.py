@@ -24,6 +24,7 @@ class RegisteredCurves(Request):
     by: Ref | None = None
     gaussian_grid: bool = False  # Bonferroni t intervals conditional on independent persons and Gaussian margins
     landmark_error_bound: Positive | None = None
+    exchangeable_people_reviewed: bool = Field(default=False, strict=True)
     maximum_gap: Positive                                                      # largest step between samples that may be bridged, in the unit of time
     draws: int = Field(default=4000, ge=1000, le=20000)
     seed: int = Field(default=1, ge=0, le=2147483647)
@@ -129,6 +130,61 @@ def timing_extrema(t, y, knots, target, u, bound):
     return np.stack([lo,hi])
 
 
+def _peak_contrasts(curves, labels, count):
+    # Both groups keep their sizes. Each row of labels denotes a whole allocation.
+    n = len(curves)
+    return np.abs((labels.astype(float)*n-count) @ curves)/(count*(n-count))
+
+
+def person_permutation(curves, membership, draws, seed, tick=lambda _:None):
+    """One global test. Recheck close ties exactly on the binary registered values."""
+    from fractions import Fraction
+
+    n, width = curves.shape
+    count = int(membership.sum())
+    if not 0<count<n or n*width*draws > 120_000_000:
+        raise Refusal("Use two groups and at most 120 million person-time draws.")
+    limit = float(np.abs(curves).max())
+    if not 1e-140 < limit < 1e140 or not np.isfinite(curves).all():
+        raise Refusal("Use finite, nonzero measurements in supported units for permutation.")
+    # Protect the exact tail against summation order. The absolute coefficient
+    # sum is two, with n products and additions in each mean contrast.
+    tolerance = 32*np.finfo(float).eps*n*limit
+    visited = 0
+
+    def exact(labels, row):
+        nonlocal visited
+        candidates = np.flatnonzero(row >= row.max()-tolerance)
+        visited += n*len(candidates)
+        if visited > 500000:
+            raise Refusal("Too many unresolved ties. Check measurement resolution.")
+        weights = [n-count if x else -count for x in labels]
+        return max(abs(sum(c*Fraction(float(x)) for c,x in zip(weights,curves[:,j])))
+                   for j in candidates)
+
+    baseline = _peak_contrasts(curves, membership[None,:], count)[0]
+    seen = float(baseline.max())
+    truth = exact(membership,baseline)
+    rng = np.random.default_rng([seed, 1078])
+    null = np.empty(draws)
+    exceed = 0
+    for start in range(0,draws,128):
+        tick(start/draws)
+        part = null[start:start+128]
+        mask = rng.permuted(np.broadcast_to(membership,(len(part),n)),axis=1)
+        values = _peak_contrasts(curves,mask,count)
+        part[:] = values.max(axis=1)
+        exceed += int(np.sum(part>seen+tolerance))
+        for j in np.flatnonzero((part>=seen-tolerance)&(part<=seen+tolerance)):
+            exceed += int(exact(mask[j],values[j])>=truth)
+    interval = stats.binomtest(exceed,draws).proportion_ci()
+    summary = [seen,exceed,draws,(exceed+1)/(draws+1),float(interval.low),float(interval.high)]
+    distribution = [[float(i/100),float(x)] for i,x in enumerate(
+        np.quantile(null,np.linspace(0,1,101),method="higher"))]
+    return summary, distribution
+
+
+
 def registered_curves(s, r, tick=lambda _: None, **_):
     from .analyse import _done, holm
 
@@ -152,6 +208,8 @@ def registered_curves(s, r, tick=lambda _: None, **_):
         if s.frame.select(who, *identity).n_unique() != s.frame[who].n_unique():
             raise Refusal("Keep one acquisition per person before curve registration.")
     used, lost = s.complete(*names)
+    if r.exchangeable_people_reviewed and (not by or lost or not s.columns[y]["unit"] or not s.columns[s.time]["unit"]):
+        raise Refusal("Permutation requires two groups, complete records, and outcome and time units.")
     if used.is_empty():
         raise Refusal("No complete measurements for registration.")
     if len(used) > 200000:
@@ -215,7 +273,7 @@ def registered_curves(s, r, tick=lambda _: None, **_):
     if r.gaussian_grid:
         reading += " Simultaneous 95% Bonferroni t limits on this grid."
         caution = ("Assumes independent people and Gaussian measurements within groups at each time. "
-                   "Group intervals are subtracted conservatively. Draws and seed are unused.")
+                   "Group intervals are subtracted conservatively. Draws and seed do not affect these limits.")
     else:
         reading += " Exploratory multiplier band only."
         caution = ("The multiplier band covered only 213 of 256 small independent-grid Gaussian panels. "
@@ -238,7 +296,7 @@ def registered_curves(s, r, tick=lambda _: None, **_):
         bounds = []
         for i, ((t,v), k) in enumerate(zip(traces,knots)):
             if i % 16 == 0:
-                tick(i/len(traces))
+                tick(.5*i/len(traces))
             bounds.append(timing_extrema(t,v,k,target,u,r.landmark_error_bound))
         bounds = np.stack(bounds)
         lower, upper = bounds[level == levels[-1]].mean(axis=0)
@@ -256,6 +314,17 @@ def registered_curves(s, r, tick=lambda _: None, **_):
         cautions.append("Timing ranges describe sample means or differences, not confidence limits. "
                         "Each time can have different worst-case event shifts. The target clock and endpoints stay fixed.")
         result["model_version"] = "landmark-grid/2" if r.gaussian_grid else "landmark-supt/2"
+    if r.exchangeable_people_reviewed:
+        summary, distribution = person_permutation(lined,level==levels[1],r.draws,r.seed,lambda f:tick(.5+.5*f))
+        result["tables"].extend([
+            _table("Global person permutation", [f"Maximum absolute contrast ({unit})", "Exceedances", "Draws",
+                   "Global p", "MC tail low 95%", "MC tail high 95%"], [summary]),
+            _table("Permutation maximum distribution", ["Quantile", f"Maximum absolute contrast ({unit})"],distribution)])
+        result["global_test"] = "person-label-maximum/1"
+        result["reading"] += f" Global whole-person permutation p = {summary[3]:.5g}."
+        result["cautions"].append("Requires exchangeable whole records under the null, including landmarks. "
+                                  "Only the global maximum was tested. The interval measures Monte Carlo tail "
+                                  "uncertainty. It does not locate differences or validate the band.")
     return result
 
 
