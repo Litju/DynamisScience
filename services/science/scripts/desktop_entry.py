@@ -95,7 +95,20 @@ def main() -> int:
     if len(sys.argv) == 1:
         sys.argv.append("--studio")
     if len(sys.argv) == 4 and sys.argv[1] == "--lab-recovery-smoke":
-        return _lab_recovery_smoke(sys.argv[2], sys.argv[3])
+        try:
+            return _lab_recovery_smoke(sys.argv[2], sys.argv[3])
+        except Exception as exc:
+            # Windowless builds otherwise wait for a modal crash dialog in CI.
+            # Keep only code locations. Never expose arguments, paths or values.
+            import traceback
+
+            frames = [[frame.f_code.co_name, line] for frame,line in traceback.walk_tb(exc.__traceback__)]
+            try:
+                with Path(sys.argv[3]+".failure.json").open("x", encoding="utf-8") as failure:
+                    json.dump(dict(error=type(exc).__name__, frames=frames),failure)
+            except OSError:
+                pass
+            return 1
     if len(sys.argv) == 5 and sys.argv[1] in ("--lab-backup", "--lab-restore"):
         from scripts.sqlite_recovery import backup_workspace, restore_workspace
         action = backup_workspace if sys.argv[1] == "--lab-backup" else restore_workspace
