@@ -455,3 +455,13 @@ test('spectral inspection warns at the fixed boundary and rejects altered grids'
   rows[2][0]=.5;
   assert.equal(check(r),'');
 });
+
+test('conduct details follow registration and sheet and escape participant text',()=>{
+  const render=vm.runInNewContext(source.slice(source.indexOf('function conductIssues('),source.indexOf('function conductPanel('))+';conductIssues',{esc:s=>s.replaceAll('<','&lt;')});
+  const record={experiment:'A',sheet:'B',conduct_detail:{schema:'conduct-detail/1',experiment:'A',sheet:'B',flagged:1,extra:0,
+      sessions:[{person:'<R1>',session:1,date:null,planned:['Heat'],received:[null],reasons:['Allocation incomplete']}]}};
+  const html=render(record,{digest:'A'},'B');
+  assert.match(html,/&lt;R1>/);assert.match(html,/Unrecorded/);
+  assert.equal(render(record,{digest:'C'},'B'),'');
+  assert.equal(render(record,{digest:'A'},'C'),'');
+});

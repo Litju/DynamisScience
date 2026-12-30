@@ -62,6 +62,13 @@ def reopen_studies(page, evidence):
             page.locator("[data-fork-design]").wait_for()
             if name == "result":
                 assert page.locator("#judge [data-open]").input_value() == experiment["sheet"]
+                detail = page.locator("[data-conduct-detail]")
+                detail.locator("summary").press("Enter")
+                detail.get_by_text("R1 · session 1", exact=True).wait_for()
+                detail.get_by_text("Condition differs", exact=False).wait_for()
+                assert detail.locator("div.rule").count() == experiment["deviations"]
+                experiment["observed_session"] = 1
+                detail.locator("summary").press("Enter")
                 for key, value in {"session": "session", "outcome": "power", "received": "given"}.items():
                     assert page.locator(f'#judge [data-f="{key}"] select').input_value() == value
                 assert not page.locator('#judge [data-f="masking_confirmed"] input').is_checked()
