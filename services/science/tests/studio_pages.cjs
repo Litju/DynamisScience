@@ -98,6 +98,7 @@ test('variable summary separates unknown missing counts from zero and prevents s
   assert.doesNotMatch(render(q,sheet),/Mean|tbody/);
   assert.match(render({...q,missing:0},sheet),/Present 10, missing 0 \(0.0%\)/);
   assert.match(render({...q,missing:5},{...sheet,rows:100}),/Present 95, missing 5 \(5.0%\)/);
+});
 
 test('Boolean filters send exact user entries for validation including unknown values', () => {
   const read = vm.runInNewContext(source.slice(source.indexOf('function read(el)'),source.indexOf('const variants ='))+'read',{V:{columns:{flag:{type:'boolean'}}}});
