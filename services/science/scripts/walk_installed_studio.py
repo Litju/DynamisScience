@@ -247,10 +247,31 @@ def scenario_controls(page, address, individual):
     with page.expect_response(lambda r: r.url.endswith("/look") and
                               r.request.post_data_json["kind"] == "rank") as reply:
         match.press("Enter")
-    ranked = reply.value.json()["outcomes"][0]["athletes"]
-    order = [r["athlete"] for r in sorted(ranked, key=lambda r: (-r["chance_top"], r["expected_rank"]))]
-    assert len(order) == 2
-    page.locator('#sheet h2', has_text="Chance of the top").wait_for()
+    def verify_rank(response):
+        outcome = response.json()["outcomes"][0]
+        ranked = sorted(outcome["athletes"], key=lambda r: (-r["chance_top"], r["expected_rank"]))
+        assert len(ranked) == 2
+        page.locator('#sheet h2', has_text="Chance of the top").wait_for()
+        page.locator("#say[aria-busy=true]").wait_for(state="detached")
+        header = page.locator('#sheet thead th').nth(3)
+        assert header.inner_text() == "Expected (" + outcome["unit"] + ")"
+        for i, row in enumerate(ranked):
+            cells = page.locator("#sheet tbody tr").nth(i).locator("td").all_text_contents()
+            assert cells[0] == row["athlete"]
+            chance = row["chance_top"]
+            expected = ("under 1%" if chance < .01 else "over 99%" if chance > .99
+                        else f"{int(100*chance+.5)}%")
+            assert cells[2] == expected
+            assert abs(float(cells[3].replace("\u2212","-").rstrip("%")) - row["mean"]) <= .050001
+            assert list(map(int, cells[4:])) == [row["rank_low95"], row["rank_high95"]]
+        return [r["athlete"] for r in ranked]
+
+    own_order = verify_rank(reply.value)
+    with page.expect_response(lambda r: r.url.endswith("/look") and
+                              r.request.post_data_json["kind"] == "rank" and
+                              r.request.post_data_json["request"]["scale"] == "units") as raw:
+        page.locator('[data-scale="units"]').press("Enter")
+    order = verify_rank(raw.value)
     buttons = page.locator('#sheet [data-scenario]')
     assert buttons.all_text_contents() == order
     buttons.nth(1).press("Enter")
@@ -281,7 +302,7 @@ def scenario_controls(page, address, individual):
     verified = check.value.json()
     assert verified["sqlite"]=="ok" and not verified["missing"] and not verified["damaged"]
     page.locator("[data-check-result]",has_text="Workspace intact").wait_for()
-    return dict(saved=digest, exact_payload=True, integrity=verified, twin=twin, ranked=order, opened=order[1], selected=0, reference_volume=.7, comparison_unchanged=True,
+    return dict(saved=digest, exact_payload=True, integrity=verified, twin=twin, own_order=own_order, ranked=order, opened=order[1], selected=0, reference_volume=.7, comparison_unchanged=True,
                 undo=True, repeat_reset=True, equal_plans=True, keyboard_day=day, day_percent=90, restored=True)
 
 

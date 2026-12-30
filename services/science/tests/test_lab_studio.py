@@ -129,6 +129,14 @@ def test_what_the_page_shows_is_exactly_what_saving_stores(served):
         assert len(studio.lab.store.events()) == before     # looking records nothing
         saved = json.loads(ask("POST", "save", dict(capability=kind, request=shared | request, preview=seen["preview"]))[1])
         assert numbers(seen) == numbers(studio.lab.store.get(saved["digest"])) == numbers(saved), kind
+        if kind == "rank":
+            assert seen["display_unit"] == saved["outcomes"][0]["unit"]
+            for scale in ("mass", "units"):
+                parameters = shared | request | dict(scale=scale, exponent=0.75)
+                preview = json.loads(ask("POST", "look", dict(kind="rank", request=parameters))[1])
+                unit = preview["outcomes"][0]["unit"]
+                assert preview["display_unit"] == unit + (" / kg^0.75" if scale == "mass" else "")
+
         assert studio.lab.call("replay", dict(digest=saved["digest"]))["matches"]
         if "draws" in seen and kind == "squad":     # the drawn sample belongs to the stated numbers
             drawn = np.array(seen["draws"]["each"][1]).mean(axis=1)
