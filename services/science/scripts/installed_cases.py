@@ -151,12 +151,27 @@ def verify_registry(call, publish, evidence):
         opened = call(do="result", digest=result["digest"])
         assert opened["method"] == method and opened["sheet"] == digest
         assert opened["tables"] and opened["tables"] == result["tables"]
-        for key in ("estimates", "diagnostics", "panels", "checks", "cautions"):
+        for key in ("estimates", "diagnostics", "panels", "levels", "checks", "cautions"):
             assert opened.get(key) == result.get(key), (method, key)
+        if method == "trend":
+            levels = opened["levels"]
+            assert levels["time"] == list(range(16)) and levels["time_unit"] == "day"
+            assert [f[0] for f in levels["forecasts"]] == [7, 28]
+        if method in {"respond", "standardize", "sequential", "aipw", "place", "relate", "count"}:
+            assert opened["panels"]["plots"], method
         report[method] = dict(digest=result["digest"], sheet=digest, tables=len(opened["tables"]),
                               checks=len(opened["checks"]), cautions=len(opened["cautions"]),
-                              presentation=[k for k in ("estimates", "diagnostics", "panels") if opened.get(k)])
+                              presentation=[k for k in ("estimates", "diagnostics", "panels", "levels") if opened.get(k)])
     assert set(report) == set(registry), set(report) ^ set(registry)
+    for method in ("describe", "trace", "synthesis"):
+        case = report[method]
+        opened = call(do="result", digest=case["digest"])
+        assert opened["method"] == method and opened["tables"]
+        case.update(sheet=opened["sheet"], tables=len(opened["tables"]),
+                    checks=len(opened["checks"]), cautions=len(opened["cautions"]),
+                    presentation=[k for k in ("description", "estimates", "diagnostics", "panels") if opened.get(k)])
+        if method == "describe":
+            assert opened["description"]["items"][0]["groups"][0]["row_mean"] == 20
     return report
 
 
