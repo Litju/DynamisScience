@@ -104,7 +104,35 @@ def canvas_review(page, digest):
     return dict(parent=digest, fork=body["digest"], invalidated=True, reviewed=True, replayed=True)
 
 
-def walk(folder, evidence):
+def workspace_controls(page, output):
+    """Check the installed shell from Data Studio, without relying on service responses."""
+    import hashlib
+    expected = ["Questions", "Data Studio", "Statistics", "Models & Digital Twins", "Experiments",
+                "Scenario Lab", "Simulation Lab", "Research Canvas", "Evidence"]
+    buttons = page.locator("#rail button")
+    assert buttons.all_text_contents()[:9] == expected
+    buttons.nth(1).focus()
+    for key, label in (("Home", expected[0]), ("ArrowRight", expected[1]), ("End", buttons.last.inner_text()),
+                       ("ArrowLeft", buttons.nth(buttons.count()-2).inner_text())):
+        page.keyboard.press(key)
+        assert page.locator("#rail button:focus").inner_text() == label
+    lamp = page.locator("#lamp")
+    initial = lamp.get_attribute("aria-pressed")
+    images = {}
+    for _ in range(2):
+        lamp.press("Enter")
+        page.locator("#grid").wait_for()
+        dark = lamp.get_attribute("aria-pressed") == "true"
+        assert dark == ("dark" in (page.locator("html").get_attribute("class") or "").split())
+        mode = "dark" if dark else "light"
+        image = page.screenshot(path=output / f"studio-{mode}.png", animations="disabled")
+        assert image.startswith(b"\x89PNG") and len(image) > 1024
+        images[mode] = hashlib.sha256(image).hexdigest()
+    assert len(set(images.values())) == 2 and lamp.get_attribute("aria-pressed") == initial
+    return dict(workspaces=expected, key_navigation=True, screenshots=images)
+
+
+def walk(folder, evidence, output):
     address = (folder / "studio-ready.txt").read_text("ascii")
     assert address.startswith("http://127.0.0.1:") and address.endswith("#pulse")
     errors = []
@@ -116,6 +144,7 @@ def walk(folder, evidence):
             page.set_default_timeout(20000)
             page.goto(address.removesuffix("#pulse") + "#sheet")
             page.locator("#grid").wait_for()
+            evidence["shell"] = workspace_controls(page, output)
             picker = page.locator("#say select[data-open]").first
             if picker.input_value() != evidence["repeated"]:
                 picker.select_option(value=evidence["repeated"])
@@ -194,5 +223,5 @@ if __name__ == "__main__":
         raise RuntimeError("Assertions must be enabled")
     path = Path(sys.argv[2])
     evidence = json.loads(path.read_text())
-    evidence["browser"] = walk(Path(sys.argv[1]), evidence)
+    evidence["browser"] = walk(Path(sys.argv[1]), evidence, path.parent)
     path.write_text(json.dumps(evidence, indent=2))

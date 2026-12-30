@@ -19,7 +19,7 @@ def seal(root, commit):
     for item in exe.parent.rglob("*"):
         if item.is_file():
             paths["portable/" + item.relative_to(exe.parent).as_posix()] = item
-    for name in ("rehearsal.json", "build-hashes.json", "upgrade.json", "windows.cdx.json", "review-parity.json"):
+    for name in ("studio-light.png", "studio-dark.png", "rehearsal.json", "build-hashes.json", "upgrade.json", "windows.cdx.json", "review-parity.json"):
         paths["evidence/" + name] = root / name
     package = root / "private.zip"
     with zipfile.ZipFile(package, "x", zipfile.ZIP_DEFLATED, compresslevel=3) as bundle:
