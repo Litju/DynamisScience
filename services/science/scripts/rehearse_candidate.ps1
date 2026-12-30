@@ -5,6 +5,11 @@ if ($env:GITHUB_ACTIONS -ne "true" -or $env:RUNNER_ENVIRONMENT -ne "github-hoste
     throw "Use the isolated candidate job on the hosted Windows runner."
 }
 $root = $env:DYNAMISSCIENCE_QA_RUN_ROOT
+# Set before either the packaged process or the independent CLI imports NumPy.
+$env:OPENBLAS_NUM_THREADS = "1"
+$env:OMP_NUM_THREADS = "1"
+$env:MKL_NUM_THREADS = "1"
+$env:POLARS_MAX_THREADS = "1"
 if ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or (git status --porcelain)) { throw "Require clean exact source." }
 if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
     $inno = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6"

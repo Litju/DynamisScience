@@ -52,6 +52,7 @@ jobs:
         with:
           name: windows-synthetic-receipt
           path: |
+            ${{ runner.temp }}/ds-rehearsal/*/review-parity.json
             ${{ runner.temp }}/ds-rehearsal/*/rehearsal.json
             ${{ runner.temp }}/ds-rehearsal/*/build-hashes.json
             ${{ runner.temp }}/ds-rehearsal/*/upgrade.json

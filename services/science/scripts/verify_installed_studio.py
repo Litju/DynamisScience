@@ -126,7 +126,11 @@ def qualify_routes(call, report):
         stream = io.StringIO()
         with redirect_stdout(stream):
             assert main([str(folder), "review_workflow", json.dumps(plan)]) == 0
-        assert json.loads(stream.getvalue()) == review, method
+        cli = json.loads(stream.getvalue())
+        if method == "random_slopes":
+            from review_parity import compare
+            compare(folder, plan, review, cli, opened)
+        assert cli == review, method
         flow = call(do="execute_workflow_review", review=review)
         assert [t["rows"] for t in flow["tables"]] == [t["rows"] for t in opened["tables"]]
         assert call(do="records", action="replay", digest=flow["digest"])["matches"]
