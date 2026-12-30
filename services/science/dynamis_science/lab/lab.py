@@ -208,6 +208,11 @@ def table_port(step, parent, result, tick):
         at = table["head"].index(name)
         values = [row[at] for row in table["rows"]]
         known = [v for v in values if v is not None]
+        if not known:
+            raise Refusal(f"{name} has no observed values to pass on.")
+        if any((isinstance(v, float) and not np.isfinite(v)) or
+               (isinstance(v, (int, float)) and abs(v) > 2**53 - 1) for v in known):
+            raise Refusal(f"{name} contains a non-finite number or an integer outside exact Studio precision.")
         if (any(not isinstance(v, kinds[column.type]) or column.type != "boolean" and isinstance(v, bool) for v in known)
                 or column.type == "integer" and any(v != int(v) for v in known)):
             raise Refusal(f"{name} does not hold values of the type {column.type}.")

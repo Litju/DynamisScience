@@ -166,3 +166,18 @@ test('Edit a table consumer in place, keeping handoffs and rejecting stale or in
   assert.equal(JSON.stringify(added),edit.snapshot);
   await assert.rejects(apply(updated,edit,run,async()=>{}),/workflow changed/);
 });
+
+test('table columns are individually selectable and cannot hide mixed or missing types',()=>{
+  const port={tables:[{head:['SD (N)','Who','Blank','Mixed','Dup','Dup','Huge','Ok'],
+    rows:[[1.2,'A',null,'P',1,2,2**53,true],[1.5,'B',null,1,1,2,0,false]]}]};
+  const api=vm.runInNewContext(source.slice(source.indexOf('const kindOf ='),source.indexOf('const portPanel'))+';({takeTable,toggleColumn})',
+    {port,START:{units:['N']}});
+  api.takeTable(0);
+  assert.deepEqual(Object.keys(port.columns),['SD (N)','Who','Ok']);
+  assert.equal(port.columns['SD (N)'].unit,'N');
+  port.columns.Who.role='subject';
+  api.toggleColumn('Who',false);api.toggleColumn('Mixed',true);
+  assert.deepEqual(Object.keys(port.columns),['SD (N)','Ok']);
+  api.toggleColumn('Who',true);
+  assert.equal(port.columns.Who.role,'subject');
+});
