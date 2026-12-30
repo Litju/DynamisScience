@@ -17,11 +17,20 @@ const START = JSON.parse(fs.readFileSync(0,'utf8'));
 const source = fs.readFileSync(process.argv[1],'utf8');
 const columns = {person:{type:'category',role:'subject'},grip:{type:'number',unit:'N',role:'outcome'},
   condition:{type:'category',role:'group'},day:{type:'integer',role:'time'}};
+const handlers = new Map();
 const {group,methods,topics,titles,field} = vm.runInNewContext([
   ...source.split('\n').filter(line=>/^const (many|variants|WAYS|\$) =/.test(line)),
   source.slice(source.indexOf('const NAMES ='),source.indexOf('function read(el)')),
   '({group,field,methods:variants(START.methods,"run"),topics:WAYS,titles:TITLES})'
-].join('\n'),{START,V:{columns},at:'stats',col:'grip',other:null});
+].join('\n'),{START,V:{columns},at:'stats',col:'grip',other:null,
+    hear:(name, handler)=>handlers.set(name,handler)});
+assert.equal(typeof handlers.get('submit'), 'function');
+const invalid = {value:'phase = A\nphase = B', closest:()=>null,
+  setCustomValidity(text){this.message=text;}, reportValidity(){assert.match(this.message,/once/);}};
+let prevented = false, stopped = false;
+handlers.get('submit')({target:{querySelectorAll:()=>[invalid]},
+  preventDefault(){prevented=true;},stopImmediatePropagation(){stopped=true;}});
+assert.ok(prevented && stopped);
 assert.deepEqual(Object.values(topics).join(' ').split(' ').sort(), Object.keys(methods).sort());
 START.judge={};
 const ref={type:"string",ref:"column"};
