@@ -8,6 +8,330 @@ from .sheets import Ref
 from .squad import Request
 
 
+class Decimate(Request):
+    """Offline integer rate reduction for one regular trace. Declare the expected grid including gaps."""
+    method: Literal["decimate"] = "decimate"
+    participant: str = Field(min_length=1, max_length=120)
+    trial_column: Ref
+    trial_value: str = Field(min_length=1, max_length=120)
+    known_seconds: Ref
+    signal: Ref
+    grid_start_seconds: float = Field(ge=0, le=1e6)
+    sample_rate_hz: float = Field(gt=0, le=100000)
+    expected_samples: int = Field(ge=129, le=100000)
+    factor: int = Field(ge=2, le=16)
+    cutoff_seconds: float = Field(gt=0)
+    acquisition_record: str = Field(min_length=8, max_length=400)
+
+
+def decimation_kernel(factor):
+    import numpy as np
+    radius = 32*factor
+    taps = np.sinc(np.arange(-radius, radius+1)*(.9/factor))*np.kaiser(2*radius+1, 8.6)
+    return taps/taps.sum()
+
+
+def decimate(s, r, tick):
+    import numpy as np
+    import polars as pl
+    from math import isfinite
+
+    if not s.time or not r.acquisition_record.strip():
+        raise Refusal("Declare a time axis and the acquisition record.")
+    names = [s.person(), s.category(r.trial_column, 100000), s.number(s.time),
+             s.number(r.known_seconds), s.number(r.signal)]
+    unit = s.columns[r.signal]["unit"]
+    if not unit or any(s.columns[c]["unit"] != "s" for c in names[2:4]):
+        raise Refusal("Use seconds for both clocks and specify signal units.")
+    if len(set(names)) != len(names) or len(s.frame) > 100000:
+        raise Refusal("Select distinct columns and at most 100000 input rows.")
+    selected = s.frame.select(names).filter(
+        (pl.col(names[0]).cast(pl.String) == r.participant) &
+        (pl.col(names[1]).cast(pl.String) == r.trial_value))
+    n, d, rate = r.expected_samples, r.factor, r.sample_rate_hz
+    if n < 64*d+1 or (n-1)//d >= 10000 or not isfinite((n-1)/rate):
+        raise Refusal("Require a complete filter window and at most 10000 output times.")
+    if r.grid_start_seconds + (n-1)/rate > r.cutoff_seconds:
+        raise Refusal("End the requested grid at or before the cutoff.")
+    signal = np.full(n, np.nan)
+    availability = np.full(n, np.nan)
+    for i, (_, _, t, known, value) in enumerate(selected.iter_rows()):
+        if i % 1024 == 0:
+            tick(.4*i/len(selected))
+        if known is None or not isfinite(known):
+            raise Refusal("Declare each sample availability.")
+        if known > r.cutoff_seconds:
+            continue
+        if t is None or not isfinite(t) or known < t:
+            raise Refusal("Availability cannot precede acquisition.")
+        index = (t-r.grid_start_seconds)*rate
+        if not isfinite(index) or abs(index-round(index)) > 1e-5 or not 0 <= round(index) < n:
+            raise Refusal("Sample off the declared grid. Resolve drift before rate reduction.")
+        j = round(index)
+        if isfinite(availability[j]):
+            raise Refusal("Duplicate acquisition time.")
+        availability[j] = known
+        if value is not None:
+            if not isfinite(value):
+                raise Refusal("Signal must be finite.")
+            signal[j] = value
+    taps = decimation_kernel(d)
+    radius = len(taps)//2
+    samples, excluded = [], []
+    for j in range(0, n, d):
+        if j % (128*d) == 0:
+            tick(.4+.6*j/n)
+        time = r.grid_start_seconds+j/rate
+        if j < radius or j+radius >= n:
+            excluded.append([j, time, "edge"])
+            continue
+        window = slice(j-radius, j+radius+1)
+        if np.isnan(signal[window]).any():
+            excluded.append([j, time, "gap or unavailable"])
+            continue
+        filtered = float(taps @ signal[window])
+        if not isfinite(filtered):
+            raise Refusal("Filtered signal exceeds numerical range.")
+        samples.append([j, time, filtered, float(availability[window].max()), j-radius, j+radius])
+    if not samples:
+        raise Refusal("No fully observed filter window at cutoff.")
+    return report(f"{len(samples)} filtered readings at {rate/d:g} Hz. {len(excluded)} masked times.",
+                  [("Derived trace", ["Index", "Time (s)", f"Value ({unit})", "Known (s)",
+                                      "First index", "Last index"], samples),
+                   ("Excluded times", ["Index", "Time (s)", "Reason"], excluded),
+                   ("Symmetric FIR", ["Taps", "Cutoff (Hz)", "Look-ahead (s)", "Kaiser beta"],
+                    [[len(taps), .45*rate/d, radius/rate, 8.6]])],
+                  ["Zero-based indices on the declared input grid. No padding or gap filling.",
+                   "Offline smoothing uses future samples. Use the known time for subsequent analysis.",
+                   "Filtering cannot undo aliasing already present in the source."])
+
+
+class Alignment(Request):
+    """Align two sampled signals within one participant and trial. Enter the signed correction added to channel B times."""
+    method: Literal["alignment"] = "alignment"
+    participant: str = Field(min_length=1,max_length=120)
+    trial_column: Ref
+    trial_value: str = Field(min_length=1,max_length=120)
+    known_seconds: Ref
+    reference_signal: Ref
+    second_signal: Ref
+    reference_source: str = Field(min_length=3,max_length=200)
+    second_source: str = Field(min_length=3,max_length=200)
+    frame_and_sign: str = Field(min_length=3,max_length=200)
+    synchronization_record: str = Field(min_length=5,max_length=300)
+    correction_seconds: float = Field(ge=-3600,le=3600)
+    cutoff_seconds: float = Field(gt=0)
+    maximum_gap_seconds: float = Field(gt=0)
+    continuous_channels: bool = False
+
+
+class DriftAlignment(Alignment):
+    """Fit affine clock bounds from synchronization rows. On these rows enter device time in the time
+    column and reference time in the marker column, leaving both signals empty. Known times use reference seconds."""
+    method: Literal["drift_alignment"] = "drift_alignment"
+    correction_seconds: Literal[0] = 0
+    marker_reference: Ref
+    marker_error_seconds: float = Field(gt=0, le=10)
+    maximum_drift_ppm: float = Field(gt=0, le=100000)
+    maximum_clock_uncertainty_seconds: float = Field(gt=0, le=10)
+
+
+def clock_region(markers, error, ppm):
+    """Clip the (rate, reference time at first marker) polygon to every calibration strip."""
+    from math import isfinite
+
+    if not 3 <= len(markers) <= 64:
+        raise Refusal("Require 3 to 64 available synchronization markers.")
+    if any(not isfinite(x) or not isfinite(y) or min(x, y) < 0 or max(x, y) > 1e8 for x, y in markers):
+        raise Refusal("Use finite elapsed marker times in seconds.")
+    if any(x2 <= x or y2 <= y for (x, y), (x2, y2) in zip(markers, markers[1:])):
+        raise Refusal("Resolve duplicate or reversed synchronization markers.")
+    start, ref = markers[0]
+    drift = ppm * 1e-6
+    vertices = [(1-drift, ref-error), (1+drift, ref-error), (1+drift, ref+error), (1-drift, ref+error)]
+    for x, y in markers[1:]:
+        for sign in (-1, 1):
+            clipped = []
+            for u, v in zip(vertices, vertices[1:] + vertices[:1]):
+                du = sign * (u[0]*(x-start) + u[1] - y) - error
+                dv = sign * (v[0]*(x-start) + v[1] - y) - error
+                if du <= 0:
+                    clipped.append(u)
+                if (du <= 0) != (dv <= 0):
+                    t = du / (du-dv)
+                    clipped.append((u[0]+t*(v[0]-u[0]), u[1]+t*(v[1]-u[1])))
+            if not clipped:
+                raise Refusal("Inconsistent clock markers for the supplied drift and error bounds.")
+            vertices = clipped
+    return vertices
+
+
+def clock_bounds(vertices, elapsed):
+    from math import fsum
+    mapped = [a*elapsed + b for a, b in vertices]
+    return min(mapped), fsum(mapped)/len(mapped), max(mapped)
+
+
+def drift_alignment(s, r, tick):
+    import polars as pl
+    from math import isfinite
+
+    if not r.continuous_channels or r.reference_source.strip() == r.second_source.strip():
+        raise Refusal("Confirm continuous signals and distinct clock sources.")
+    if not all(v.strip() for v in (r.synchronization_record, r.reference_source, r.second_source, r.frame_and_sign)):
+        raise Refusal("Describe synchronization, sources and coordinate conventions.")
+    person = s.person()
+    names = [person, r.trial_column, s.time, r.known_seconds, r.reference_signal, r.second_signal, r.marker_reference]
+    if not s.time or len(set(names)) != 7 or "__ordinal" in names or len(s.frame) > 100000:
+        raise Refusal("Select distinct columns, a time role and at most 100000 rows.")
+    s.category(r.trial_column, 100000)
+    units = [s.columns[s.number(c)]["unit"] for c in names[2:]]
+    if units[:2] != ["s", "s"] or units[-1] != "s" or not all(units):
+        raise Refusal("Use seconds for every clock and specify both signal units.")
+    data = s.frame.select(names).with_row_index("__ordinal").filter(
+        (pl.col(person).cast(pl.String) == r.participant) & (pl.col(r.trial_column).cast(pl.String) == r.trial_value)
+    ).select(["__ordinal", *names[2:]])
+    if not 1 <= len(data) <= 20000:
+        raise Refusal("Select one trial with up to 20000 rows.")
+    markers, ref, device = [], [], []
+    delayed = 0
+    for i, (ordinal, t, known, x, y, marker) in enumerate(data.iter_rows()):
+        if i % 256 == 0:
+            tick(.2*i/len(data))
+        if known is None or not isfinite(known) or known < 0:
+            raise Refusal("Each row needs a reference-clock availability time.")
+        if known > r.cutoff_seconds:
+            delayed += 1
+            continue
+        if t is None or not isfinite(t) or t < 0 or sum(v is not None for v in (x, y, marker)) != 1:
+            raise Refusal("Use a nonnegative timestamp and exactly one signal or marker per row.")
+        series, value = (markers, marker) if marker is not None else (ref, x) if x is not None else (device, y)
+        if not isfinite(value) or (series and t <= series[-1][0]):
+            raise Refusal("Resolve nonfinite values, duplicates or acquisition clock resets.")
+        if (series is ref and t > known) or (series is markers and marker > known):
+            raise Refusal("A reference reading cannot be available before acquisition.")
+        series.append((t, value, known, ordinal+1))
+    if min(len(ref), len(device)) < 2:
+        raise Refusal("Require two available readings per signal.")
+    vertices = clock_region([(t, y) for t, y, _, _ in markers], r.marker_error_seconds, r.maximum_drift_ppm)
+    start = markers[0][0]
+    ready = max(m[2] for m in markers)
+    mapped = []
+    for t, y, known, ordinal in device:
+        if not start <= t <= markers[-1][0]:
+            raise Refusal("No clock extrapolation beyond synchronization markers.")
+        low, centre, high = clock_bounds(vertices, t-start)
+        if low < 0 or high > known:
+            raise Refusal("Clock uncertainty conflicts with the recorded availability time.")
+        if max(high-centre, centre-low) > r.maximum_clock_uncertainty_seconds:
+            raise Refusal("Clock uncertainty exceeds the specified tolerance.")
+        mapped.append((low, centre, high, y, known, ordinal, t))
+    rows, j = [], 0
+    for i, (t, x, known, ordinal) in enumerate(ref):
+        if i % 128 == 0:
+            tick(.2 + .8*i/len(ref))
+        while j+1 < len(mapped) and mapped[j+1][1] < t:
+            j += 1
+        if j+1 == len(mapped) or mapped[j][2] > t or mapped[j+1][0] < t:
+            raise Refusal("No stable bracket across all feasible clock corrections.")
+        left, right = mapped[j], mapped[j+1]
+        gap = (right[6]-left[6]) * max(v[0] for v in vertices)
+        if gap > r.maximum_gap_seconds or right[1] <= left[1]:
+            raise Refusal("The clock-adjusted sampling gap is unsupported.")
+        fraction = (t-left[1])/(right[1]-left[1])
+        value = (1-fraction)*left[3] + fraction*right[3]
+        if not isfinite(value):
+            raise Refusal("Interpolation exceeds numerical range.")
+        rows.append([t, x, value, max(known, left[4], right[4], ready), ordinal, left[5], right[5], gap])
+    tick(1.)
+    result = report(f"{len(rows)} robustly bracketed readings from {len(markers)} synchronization markers.",
+        [("Clock calibration", ["Markers", "Available by (s)", "Min rate", "Max rate", "Delayed"],
+          [[len(markers), ready, min(v[0] for v in vertices), max(v[0] for v in vertices), delayed]]),
+         ("Reference clock", ["Seconds", s.label(r.reference_signal), s.label(r.second_signal), "Known by (s)",
+                              "Reference row", "Left row", "Right row", "Max gap (s)"], rows),
+         ("Device clock bounds", ["Source row", "Device s", "Earliest s", "Nominal s", "Latest s"],
+          [[m[5], m[6], *m[:3]] for m in mapped]),
+         ("Synchronization markers", ["Source row", "Device s", "Reference s", "Known by (s)"],
+          [[idx, t, y, known] for t, y, known, idx in markers])],
+        ["One positive affine clock over this trial. Bounds are conditional on the supplied marker errors and drift.",
+         "Nominal interpolation uses the mean of feasible vertices. Timing bounds are not signal confidence limits.",
+         "No event interpolation, filtering or causal interpretation. Check bandwidth and device calibration."],
+        alignment_version="affine-bounded/1")
+    result["left_out"] = delayed
+    return result
+
+
+def alignment(s, r, tick):
+    from bisect import bisect_left
+    from math import isfinite
+    import polars as pl
+    if not r.continuous_channels:
+        raise Refusal("Confirm continuous signals. Never interpolate events, categories or counts.")
+    person = s.person()
+    names = [person,r.trial_column,s.time,r.known_seconds,r.reference_signal,r.second_signal]
+    if "__source_ordinal" in names or not s.time or len(set(names)) != 6 or len(s.frame)>100000:
+        raise Refusal("Choose distinct channels and a time role on at most 100000 rows.")
+    s.category(r.trial_column,100000)
+    units = [s.columns[s.number(name)]["unit"] for name in names[2:]]
+    if units[:2]!=["s","s"] or not all(units):
+        raise Refusal("Use seconds for both clocks and specify both signal units.")
+    selected = s.frame.select(names).with_row_index("__source_ordinal").filter(
+        (pl.col(person).cast(pl.String)==r.participant) &
+        (pl.col(r.trial_column).cast(pl.String)==r.trial_value)
+    ).select(["__source_ordinal",*names[2:]])
+    if not 1 <= len(selected) <= 20000:
+        raise Refusal("Select a single trial with 1 to 20000 source rows.")
+    a, b = [], []
+    delayed = 0
+    for i,(index,t,known,x,y) in enumerate(selected.iter_rows()):
+        if i%256==0:
+            tick(.4*i/len(selected))
+        if known is None or not isfinite(known) or known<0:
+            raise Refusal("Every selected row needs a knowledge time on the reference clock.")
+        if known>r.cutoff_seconds:
+            delayed+=1
+            continue
+        if t is None or not isfinite(t) or (x is None)==(y is None):
+            raise Refusal("Enter an event time and exactly one measurement per source row.")
+        dest, value, event = (a,x,t) if x is not None else (b,y,t+r.correction_seconds)
+        if not isfinite(value) or not 0<=event<=known or (dest and event<=dest[-1][0]):
+            raise Refusal("Check clock correction, knowledge times, duplicates and acquisition order.")
+        dest.append((event,value,known,index+1))
+    if min(len(a),len(b))<2:
+        raise Refusal("Require two available samples per channel.")
+    times = [row[0] for row in b]
+    rows, interpolated = [], 0
+    for i,(event,x,known,index) in enumerate(a):
+        if i%256==0:
+            tick(.4+.6*i/len(a))
+        j = bisect_left(times,event)
+        if j==len(b) or (j==0 and times[j]!=event):
+            raise Refusal("No extrapolation. Every reference sample needs support from the second channel.")
+        lo = hi = b[j]
+        if times[j]!=event:
+            lo=b[j-1]
+            gap=hi[0]-lo[0]
+            if gap>r.maximum_gap_seconds:
+                raise Refusal("Interpolation would cross the specified gap limit.")
+            fraction=(event-lo[0])/gap
+            y=(1-fraction)*lo[1]+fraction*hi[1]
+            interpolated+=1
+        else:
+            y=hi[1]
+        if not isfinite(y):
+            raise Refusal("Interpolation is outside the numerical range.")
+        rows.append([event,x,y,max(known,lo[2],hi[2]),index,lo[3],hi[3],hi[0]-lo[0]])
+    tick(1.)
+    return report(f"{len(a)} aligned samples, {interpolated} interpolated. {delayed} rows unavailable at cutoff.",
+        [("Alignment audit",["Reference","Second","Interpolated","Unavailable"],[[len(a),len(b),interpolated,delayed]]),
+         ("Reference clock",["Seconds",s.label(r.reference_signal),s.label(r.second_signal),"Known by (s)",
+          "Reference row","Left row","Right row","Gap (s)"],rows)],
+        ["Single trial with a constant clock offset. Verify calibration, drift, bandwidth and frame independently.",
+         "Linear interpolation uses both brackets. Use the latest knowledge time for downstream decisions.",
+         "Rows are one-based on the selected sheet revision. No filtering, causal inference or independence assumed."],
+        alignment_version="linear-as-of/1")
+
+
 class RandomSlopes(Request):
     """One future observation per test person. Calibrate scales independently before reviewing outcomes."""
     method: Literal["random_slopes"] = "random_slopes"
@@ -238,6 +562,112 @@ def standardize(s, r, **_):
                    "Verify eligibility, temporal ordering and the adjustment rationale independently."])
 
 
+class Functional(Request):
+    """Compare aligned traces on the original physical grid. Use one trial per subject and a time column."""
+    method: Literal["functional"] = "functional"
+    outcome: Ref
+    maximum_gap_seconds: float = Field(gt=0)
+
+
+class TraceProjection(Functional):
+    """Project entire test traces on a training mode. Assign each person to train or test before fitting."""
+    method: Literal["trace_projection"] = "trace_projection"
+    partition: Ref
+
+
+def trace_projection(s, r, **_):
+    from math import fsum, isfinite
+
+    if not s.time or s.columns[s.time]["unit"] not in ("s", "ms"):
+        raise Refusal("Require a physical grid in seconds or milliseconds.")
+    keys = [s.person(), s.number(s.time), s.category(r.partition, 2)]
+    data, unit = inputs(s, keys, [r.outcome], 100000)
+    if unit not in ("N", "m/s", "m", "mm"):
+        raise Refusal("Use force, velocity or displacement with supported physical units.")
+    scale = 1000 if s.columns[s.time]["unit"] == "ms" else 1
+    train, test, groups = [], {}, {}
+    for person, time, label, value in data.iter_rows():
+        who, t = str(person).strip(), time/scale
+        if not who or label not in ("train", "test") or not all(map(isfinite, (value, t))):
+            raise Refusal("Use train or test, named people and finite observations.")
+        if groups.setdefault(who, label) != label:
+            raise Refusal("A person cannot occur in both partitions.")
+        if label == "train":
+            train.append((who, t, value))
+        else:
+            trace = test.setdefault(who, {})
+            if t in trace:
+                raise Refusal("Duplicate evaluation time.")
+            trace[t] = value
+    if not 1 <= len(test) <= 128 or not train:
+        raise Refusal("Require training traces and 1 to 128 held-out people.")
+    fit = s.statistic("research.fpca", ["s", unit], train, policy="trapezoid/v1",
+                      maximum_gap=r.maximum_gap_seconds)
+    grid, mean, mode = (fit[k] for k in ("grid", "mean", "mode"))
+    weights = [(grid[min(i+1, len(grid)-1)]-grid[max(i-1, 0)])/2 for i in range(len(grid))]
+    results = []
+    try:
+        for who, trace in sorted(test.items()):
+            if sorted(trace) != grid:
+                raise Refusal("Test times must exactly match the training grid.")
+            delta = [trace[t]-m for t, m in zip(grid, mean)]
+            score = fsum(w*d*f for w, d, f in zip(weights, delta, mode))
+            baseline = fsum(w*d*d for w, d in zip(weights, delta))
+            error = fsum(w*(d-score*f)**2 for w, d, f in zip(weights, delta, mode))
+            if not all(map(isfinite, (score, baseline, error))):
+                raise ArithmeticError
+            results.append([who, score, baseline, error])
+    except ArithmeticError as exc:
+        raise Refusal("Projection exceeds numerical range.") from exc
+    return report(f"First mode trained on {len(fit['people'])} people. Evaluated on {len(test)} others.",
+                  [("Training profile", ["Time (s)", f"Mean ({unit})", "Mode (1/√s)"],
+                    list(map(list, zip(grid, mean, mode)))),
+                   ("Training scores", ["Person", f"Score ({unit}·√s)"],
+                    list(map(list, zip(fit["people"], fit["scores"])))),
+                   (f"Integrated squared errors (({unit})²·s)",
+                    ["Test person", f"Score ({unit}·√s)", "Mean alone", "One mode"], results)],
+                  ["Scores use the full held-out trace. This measures reconstruction, not forecasting.",
+                   "Confirm the split preceded model selection and identities are unique across partitions."])
+
+
+class PairedCurve(Functional):
+    """Compare paired registered traces on the same physical grid for each independent person."""
+    method: Literal["paired_curve"] = "paired_curve"
+    baseline: Ref
+    registration_record: str = Field(min_length=8, max_length=400)
+
+
+def functional(s, r, **_):
+    if not s.time or s.columns[s.time]["unit"] not in ("s","ms"):
+        raise Refusal("Use a numeric time column in seconds or milliseconds.")
+    if isinstance(r, PairedCurve):
+        data, unit = inputs(s, [s.person(),s.number(s.time)], [r.baseline,r.outcome], 100000)
+        if unit not in ("N","m/s","m","mm"):
+            raise Refusal("Require comparable force, velocity or displacement units.")
+        scale = 1000 if s.columns[s.time]["unit"] == "ms" else 1
+        pairs = [(str(p),time/scale,x,y) for p,time,x,y in data.iter_rows()]
+        fit = s.statistic("research.paired_curve", ["s",unit], pairs, policy="bonferroni-t/v1",
+                          maximum_gap=r.maximum_gap_seconds)
+        return report(f"Outcome minus baseline across {fit['people']} people. Simultaneous 95% intervals.",
+                      [(f"Paired difference ({unit})", ["Time (s)","Mean","SE","Lower","Upper"],fit["band"])],
+                      ["Bonferroni adjustment covers the prespecified grid only, without interpolation.",
+                       "Requires independent people, paired protocols and Gaussian differences at each time."])
+    data, unit = inputs(s, [s.person(),s.number(s.time)], [r.outcome], 100000)
+    if unit not in ("N","m/s","m","mm"):
+        raise Refusal("Use force, velocity or displacement with supported physical units.")
+    scale = 1000 if s.columns[s.time]["unit"] == "ms" else 1
+    rows = [(str(person), time/scale, y) for person,time,y in data.iter_rows()]
+    fit = s.statistic("research.fpca", ["s",unit], rows, policy="trapezoid/v1", maximum_gap=r.maximum_gap_seconds)
+    return report(f"First functional component explains {100*fit['fraction']:.2f}% of integrated variation.",
+                  [("Trace profile", ["Time (s)",f"Mean ({unit})","First mode (1/√s)"],
+                    list(map(list,zip(fit["grid"],fit["mean"],fit["mode"])))),
+                   ("First component", ["Person",f"Score ({unit}·√s)"],list(map(list,zip(fit["people"],fit["scores"])))),
+                   ("Reconstruction", ["Explained share","Residual integrated variance"],
+                    [[fit["fraction"],fit["residual_energy"]]])],
+                  ["Trapezoidal weights preserve physical timing. No interpolation, warping or smoothing.",
+                   "Descriptive modes only. No pointwise significance or causal interpretation."])
+
+
 class Sequential(Standardize):
     """Always versus never over two decisions. One row per person, with numeric times in a common unit.
     Treatment is the first decision. Retention equals one when the final outcome is observed."""
@@ -307,4 +737,4 @@ def sequential(s, r, tick):
                   model_version="sequential-gformula/2")
 
 
-METHODS = dict(random_slopes=random_slopes, sequential=sequential, aipw=standardize, growth=growth, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)
+METHODS = dict(random_slopes=random_slopes, decimate=decimate, drift_alignment=drift_alignment, sequential=sequential, paired_curve=functional, aipw=standardize, growth=growth, alignment=alignment, functional=functional, trace_projection=trace_projection, standardize=standardize, paired_agreement=agreement, synthesis=synthesis)

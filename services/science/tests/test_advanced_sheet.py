@@ -77,3 +77,19 @@ def test_standardized_difference_matches_direct_weights(tmp_path):
     for bad in (rows[2:], rows + rows[:1]):
         with pytest.raises(ValueError):
             fit(bad,bias_bound=.25)
+
+
+def test_irregular_grid_known_mode_and_refusals():
+    from dynamis_stats.research import provider
+    fit = provider("research.fpca", "trapezoid/v1", "s", "N")
+    grid = [0,.1,.3,.4]
+    rows = [(str(i),t,100+i*t) for i in range(8) for t in grid]
+    result = fit(rows,maximum_gap=.2)
+    assert result["fraction"] == pytest.approx(1)
+    assert result["mode"] == pytest.approx([t/(.15*.1**2+.15*.3**2+.05*.4**2)**.5 for t in grid])
+    assert result["scores"][0]*result["mode"][-1] == pytest.approx(-1.4)
+    for invalid in (rows[:-1], rows + rows[:1], [(p,t,1) for p,t,y in rows]):
+        with pytest.raises(ValueError):
+            fit(invalid,maximum_gap=.2)
+    with pytest.raises(ValueError, match="gap"):
+        fit(rows,maximum_gap=.1)
