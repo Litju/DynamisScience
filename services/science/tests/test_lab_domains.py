@@ -116,6 +116,11 @@ def test_domain_requests_share_review_and_manual_authority(tmp_path, method, que
         research.ask(lab, dict(manual, keep=True))
     preview = research.ask(lab, manual)
     saved = research.ask(lab, dict(manual, keep=True, preview=preview["preview"]))
-    assert saved == (result | dict(drawing=None))
+    context = saved["source_context"]
+    assert context == preview["source_context"]
+    assert context["revision"] == sheet and context["current"]
+    assert context["rows"] == frame.height and context["origin"] == "SYNTHETIC"
+    assert context["columns"] == specs("N", "s" if method == "trace" else "day")
+    assert saved == (result | dict(drawing=None, source_context=context))
     assert lab.call("replay", dict(digest=result["digest"]))["matches"]
     assert lab.look("plan_question", dict(question="Processed trace of value", sheet=sheet))["missing"]
