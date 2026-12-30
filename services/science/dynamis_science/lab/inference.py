@@ -31,6 +31,7 @@ class BayesianPersons(Request):
     prior_mean_sd: Positive
     prior_between_sd: Positive            # scale of a half-normal prior
     held_out_person_flag: Ref | None = None
+    log_ratio_reference: Positive | None = None
     prior_within_sd: Positive             # scale of a half-normal prior
     seed: int = Field(default=1, ge=0, le=2147483647)
 
@@ -155,6 +156,14 @@ def hierarchy(n, mean, within, m0, s0, a, b):
     persons, rows = len(n), n.sum()
 
     def surface(tau, sigma):
+        # Bound person-axis scratch without changing the order of any reduction.
+        step = max(1, 500000 // (persons*len(sigma)))
+        if step >= len(tau):
+            return block(tau,sigma)
+        blocks = [block(tau[i:i+step],sigma) for i in range(0,len(tau),step)]
+        return tuple(np.concatenate(values) for values in zip(*blocks))
+
+    def block(tau, sigma):
         v = tau[:, None, None] ** 2 + sigma[None, :, None] ** 2 / n          # tau x sigma x person
         h = 1 / v
         P = h.sum(-1) + 1 / s0 ** 2
@@ -167,6 +176,8 @@ def hierarchy(n, mean, within, m0, s0, a, b):
     for size in (60, 80, 80):
         log, m, v = surface(tau, sigma)
         w = np.exp(log - log.max())
+        if not np.isfinite(w).all():
+            raise Refusal("The posterior grid exceeds numerical range. Check units and priors.")
         i, j = np.flatnonzero(w.max(1) > 1e-9), np.flatnonzero(w.max(0) > 1e-9)
         tau = np.geomspace(tau[max(i[0] - 1, 0)], tau[min(i[-1] + 1, len(tau) - 1)], size)
         sigma = np.geomspace(sigma[max(j[0] - 1, 0)], sigma[min(j[-1] + 1, len(sigma) - 1)], size)
@@ -239,7 +250,52 @@ def _new_people(fit, held, who, y, train_mean, unit):
                      float(np.mean(abs(observed-centre))), float(np.mean(abs(observed-train_mean)))]])]
 
 
-def bayesian_persons(s, r, **_):
+def check_log_grid(fit,r):
+    w = fit["w"]
+    for key,scale in (("tau",r.prior_between_sd),("sigma",r.prior_within_sd)):
+        values = fit[key] / scale
+        if w[(values >= 9.5) | (values <= .00011)].sum() > .001:
+            raise Refusal("Posterior grid reaches the edge of the scale range. Recheck priors and units.")
+
+
+def positive_predictions(fit, validation, r, unit):
+    """Predict positive levels and person geometric means, conditional on the test count."""
+    from scipy.special import logsumexp
+    from scipy.stats import norm
+
+    ref = r.log_ratio_reference
+    weights, mu = fit["w"], fit["m"]
+    def physical(x):
+        value = float(np.exp(np.log(ref)+x))
+        if not np.isfinite(value) or value <= 0:
+            raise Refusal("Positive predictions exceed numerical range. Check the reference and log priors.")
+        return value
+
+    def quantiles(scale):
+        return [physical(mixture(weights,mu,scale,norm.cdf,p)) for p in (.5,.025,.975)]
+
+    rng = np.random.default_rng(r.seed+710001)
+    prior = (rng.normal(r.prior_mean,r.prior_mean_sd,4000)
+             + rng.normal(0,r.prior_between_sd,4000)*rng.normal(size=4000)
+             + rng.normal(0,r.prior_within_sd,4000)*rng.normal(size=4000))
+    latent = fit["v"]+fit["tau"]**2
+    rows = [["Prior predictive test",*[physical(x) for x in np.quantile(prior,[.5,.025,.975])]],
+            ["Posterior new person level",*quantiles(np.sqrt(latent))],
+            ["Posterior predictive test",*quantiles(np.sqrt(latent+fit["sigma"]**2))]]
+    tables = [_table(f"New person ({unit})",["Quantity","Median","Low 95%","High 95%"],rows)]
+    if validation:
+        values = []
+        for person,count,observed,_,_,_,_,pit in validation[0]["rows"]:
+            scale = np.sqrt(latent+fit["sigma"]**2/count)
+            actual = physical(observed)
+            score = float(np.log(actual)-logsumexp(np.log(weights)+norm.logpdf(observed,mu,scale)))
+            values.append([person,count,actual,*quantiles(scale),score,pit])
+        tables.append(_table(f"Held-out geometric means ({unit})",
+            ["Person","Tests","Observed","Median","Low 95%","High 95%","Negative log density","Predictive CDF"],values))
+    return tables
+
+
+def bayesian_persons(s, r, tick=lambda _:None, **_):
     from .analyse import _done
 
     y, who = s.number(r.outcome), s.person()
@@ -262,6 +318,17 @@ def bayesian_persons(s, r, **_):
     data = used.select(pl.col(who).cast(pl.String), pl.col(y).cast(pl.Float64))
     if not data[y].is_finite().all() or (held is not None and not held[y].is_finite().all()):
         raise Refusal("The outcome must be finite.")
+    ref = r.log_ratio_reference
+    if ref is not None:
+        if lost or not s.columns[y]["unit"] or any((f[y]<=0).any() for f in (data,held) if f is not None):
+            raise Refusal("Log ratios need complete positive measurements and a reference in the outcome unit.")
+        if max(abs(r.prior_mean),r.prior_mean_sd,r.prior_between_sd,r.prior_within_sd)>20:
+            raise Refusal("Check log-scale priors. Use absolute log means and scales no larger than 20.")
+        def transform(frame):
+            return frame.with_columns((pl.col(y).log()-float(np.log(ref))).alias(y))
+        data = transform(data)
+        if held is not None:
+            held = transform(held)
     names, n, mean, ss = _summary(data, who, y)
     k = len(n)
     if not 4 <= k <= 500:
@@ -271,6 +338,10 @@ def bayesian_persons(s, r, **_):
     priors = (r.prior_mean, r.prior_mean_sd, r.prior_between_sd, r.prior_within_sd)
     fit = hierarchy(n, mean, ss.sum(), *priors)
     w, unit = fit["w"], s.columns[y]["unit"] or "units"
+    original_unit = unit
+    if ref is not None:
+        unit = f"log ratio to {ref:g} {original_unit}"
+        check_log_grid(fit,r)
     group = [f"Group average ({unit})", float(w @ fit["m"]), *(mixture(w, fit["m"], np.sqrt(fit["v"]), stats.norm.cdf, q) for q in (.025, .975))]
     spreads = [[label, float(w @ fit[key]), _quantile(w, fit[key], .025), _quantile(w, fit[key], .975)]
                for label, key in ((f"SD between persons ({unit})", "tau"), (f"SD of one test ({unit})", "sigma"))]
@@ -299,6 +370,8 @@ def bayesian_persons(s, r, **_):
         return out
     seen, made = [], []
     for i, g in enumerate(pick):
+        if i%50==0:
+            tick(.2+.5*i/draws)
         centre, sigma = levels[i][owner], fit["sigma"][g]
         seen.append(features(sheet, centre, sigma))
         made.append(features(rng.normal(centre, sigma), centre, sigma))
@@ -323,6 +396,12 @@ def bayesian_persons(s, r, **_):
         validation = _new_people(fit, held, who, y, float(mean.mean()), unit)
         cautions.append("Only flag 0 was fitted. Flag 1 scores unseen person means given their test counts. "
                         "Prespecify the split. Scores share training data and do not establish future performance.")
+    if ref is not None:
+        tick(.9)
+        validation += positive_predictions(fit,validation,r,original_unit)
+        cautions.append("All fitted effects and priors are on the natural log ratio scale. "
+                        "The last tables show positive medians and quantiles, not arithmetic means. "
+                        "Prior predictive intervals use 4,000 independent simulations.")
     return _done(f"Persons differ with an SD of {spreads[0][1]:.3g} {unit}, 95% range {spreads[0][2]:.3g} to {spreads[0][3]:.3g}. One test varies by {spreads[1][1]:.3g} {unit}.",
                  [_table("Group and spread", ["Quantity", "Posterior mean", "Low 95%", "High 95%"], [group, *spreads]),
                   _table(f"Each person ({unit})", ["Person", "Tests", "Own average", "Estimate", "Low 95%", "High 95%"], people),
@@ -332,7 +411,7 @@ def bayesian_persons(s, r, **_):
                                   dict(name="Simulation SE of each replication share (1,000 independent draws)",
                                        rows=[[label, float(np.sqrt(p*(1-p)/(draws-1)))] for label,p in replicated]),
                                   dict(name="Share of prior draws with at least the observed spread", rows=[[prior_share]])],
-                 persons=k, model_version="normal-hierarchy-grid/1", replication_policy="joint-levels/2")
+                 persons=k, model_version="lognormal-hierarchy-grid/1" if ref is not None else "normal-hierarchy-grid/1", replication_policy="joint-levels/2")
 
 
 # missing outcomes --------------------------------------------------------------------------------------
