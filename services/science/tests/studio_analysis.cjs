@@ -322,3 +322,14 @@ test('Exploration expires on an edit, a different plan, undo and restored sessio
   assert.equal(S.explore,false);
   assert.doesNotMatch(text,/E\.compare\(ask\([^\n]*explore:\s*true/);
 });
+
+test('Refused squad predictions keep plan selection without inventing loads', () => {
+  const file=read('studio.js');
+  const planList=vm.runInNewContext(file.slice(file.indexOf('const planList ='),file.indexOf('function planDials'))+';planList',
+    {S:{plans:[{name:'Baseline'},{name:'Double'}],sel:1}, INK:[],esc:x=>x});
+  for (const unavailable of [{ids:[],refused:'Out of range'}, {ids:[]}, undefined]) {
+    const html=planList(unavailable);
+    assert.match(html,/data-plan="1" aria-pressed="true"/);
+    assert.doesNotMatch(html,/Total load|NaN|Load on each/);
+  }
+});
