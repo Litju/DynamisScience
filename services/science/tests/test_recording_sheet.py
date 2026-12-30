@@ -1,4 +1,6 @@
 """Synthetic force admission, review binding, signal inspection and reconstruction."""
+import base64
+
 import pytest
 
 from dynamis_science.lab.lab import Lab
@@ -115,3 +117,25 @@ def test_one_recording_accepts_supplied_identities_and_marks_estimated_rate(tmp_
     path.write_text("t,left,right\n0,.2,180\n2,30,180\n4,.4,200\n")
     with pytest.raises(Refusal, match="implausible"):
         lab.call("read_file", dict(path=str(path), force=force))
+
+def test_studio_file_to_window_analysis_and_replay(tmp_path):
+    from dynamis_science.lab.studio import research
+
+    lab = Lab(tmp_path / "workspace")
+    recording(tmp_path)
+    raw = (tmp_path / "plate.csv").read_bytes()
+    body = dict(file="plate.csv", data=base64.b64encode(raw).decode("ascii"))
+    preview = research.from_file(lab, dict(body, capability="read_file", request=dict(force=SPEC)))
+    request = dict(force=SPEC, force_review=preview["force"]["review"], name="Synthetic plate",
+                   origin="SYNTHETIC", rights="Generated for test", allow_export=False)
+    admitted = research.from_file(lab, dict(body, capability="add_sheet", request=request))
+    sheet = admitted["digest"]
+    result = research.ask(lab, dict(capability="view_sheet", request=dict(sheet=sheet, waveform_trial="003")))
+    assert result["waveform"]["rows"][-1] == pytest.approx([.003, 130, 150])
+    run = dict(method="trace", outcome="force_left_n", maximum_gap_seconds=.0011)
+    analysis = dict(capability="analyse", request=dict(sheet=sheet, run=run))
+    checked = research.ask(lab, analysis)
+    saved = research.ask(lab, dict(analysis, preview=checked["preview"], keep=True))
+    assert saved["tables"][0]["rows"][0][-1] == pytest.approx(.345)
+    assert research.result(lab, saved["digest"])["tables"] == saved["tables"]
+    assert Lab(tmp_path / "workspace").call("replay", dict(digest=saved["digest"]))["matches"]

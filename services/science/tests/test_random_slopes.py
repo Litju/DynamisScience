@@ -24,7 +24,16 @@ def test_augmented_precision_and_future_isolation():
     def run(values):
         frame = pl.DataFrame(values, schema=list(cols), orient="row")
         req = analyse.Analyse(sheet="x", run=config)
-        return [t["rows"] for t in analyse.run(frame, cols, req.run)["tables"]]
+        from dynamis_science.lab.studio.diagnostics import diagnostics
+        tables = analyse.run(frame, cols, req.run)["tables"]
+        body = dict(tables=tables, method="random_slopes", request=dict(run=config))
+        summary = diagnostics(body)
+        assert summary["slope"] == tables[0]["rows"][0][3]
+        for row in tables[1]["rows"]:
+            item = next(g for g in summary["gains"] if g["group"] == row[0])
+            assert item["gain"] == pytest.approx(row[7] - row[11])
+        assert diagnostics(dict(body, estimates_withheld=True)) is None
+        return [t["rows"] for t in tables]
 
     estimates, scores, tails = run(rows+future)
     design = np.column_stack([np.ones(4), times])

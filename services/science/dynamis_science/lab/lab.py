@@ -35,7 +35,7 @@ from .store import IntegrityError, Workspace, _files, canonical, references, rou
 
 RANGE_MARGIN = 0.15   # tolerated departure from the athlete's observed 7- and 28-day dose range
 MAX_HORIZON = 84
-SOURCES = ("planning.py", "multimodal.py", "inference.py", "domains.py", "advanced.py", "sequential.py", "slopes.py", "data.py", "response.py", "simulate.py", "pool.py", "squad.py", "sheets.py", "analyse.py", "models.py", "joint.py", "search.py", "experiment.py", "question.py", "brief.py", "methods.py", "engines.py", "monitor.py", "availability.py", "comeback.py", "lab.py", "observations.py", "dynamic.py", "saturation.py")
+SOURCES = ("planning.py", "multimodal.py", "inference.py", "domains.py", "advanced.py", "sequential.py", "slopes.py", "data.py", "response.py", "simulate.py", "pool.py", "squad.py", "sheets.py", "analyse.py", "models.py", "joint.py", "search.py", "experiment.py", "question.py", "brief.py", "methods.py", "engines.py", "monitor.py", "availability.py", "comeback.py", "lab.py", "observations.py", "dynamic.py", "saturation.py", "mechanics.py", "trial.py")
 
 
 class Cancelled(Exception):
@@ -157,7 +157,141 @@ class Pool(Request):
     seed: Annotated[int, Field(ge=0, le=2**31)] = 1
 
 
-CAPABILITIES = {  # name -> (request type, writes to the workspace or disk)
+class EvidenceLink(Request):
+    """One-based evidence prerequisites. No numerical transformation or approval is implied."""
+    requires: list[Annotated[int, Field(strict=True, ge=1, le=5)]] = Field(max_length=5)
+    role: Literal["steward", "methodologist", "computational", "simulation", "critic", "writer"]
+    note: str = Field(max_length=400)
+
+
+class ResultSummary(Request):
+    """An explicit port on an earlier analysis, available only in a workflow."""
+    method: Literal["result_summary"]
+    source: int = Field(strict=True, ge=1, le=5)
+    port: Literal["filtered_signal", "aligned_signal", "reconstruction_error", "score_gain"]
+
+
+class SummaryStep(Request):
+    sheet: str = Field(min_length=1, max_length=128)
+    run: ResultSummary
+
+
+class ResultTable(Request):
+    """One whole result table of an earlier analysis, with the type, role and unit of every column that is passed on."""
+    source: int = Field(strict=True, ge=1, le=5)
+    table: int = Field(strict=True, ge=1, le=20)
+    columns: dict[str, sheets.Column] = Field(min_length=1, max_length=40)
+
+
+class TableStep(Request):
+    """Any analysis, run on a result table of an earlier step instead of on the sheet."""
+    sheet: str = Field(min_length=1, max_length=128)
+    input: ResultTable
+    run: analyse.Analyse.model_fields["run"].annotation = Field(discriminator="method")
+
+
+def table_port(step, parent, result, tick):
+    """The declared columns must match what the earlier step produced. Nothing is converted or guessed."""
+    port = step.input
+    if step.sheet != parent.sheet:
+        raise Refusal("Use the same frozen sheet as the numerical source.")
+    if port.table > len(result["tables"]):
+        raise Refusal(f"Step {port.source} has {len(result['tables'])} tables.")
+    table = result["tables"][port.table - 1]
+    if missing := sorted(set(port.columns) - set(table["head"])):
+        raise Refusal(f"{table['title']} has no column {missing[0]!r}.")
+    kinds = dict(number=(int, float), integer=(int, float), category=str, boolean=bool)
+    data, fields = {}, {}
+    for name, column in port.columns.items():
+        if table["head"].count(name) > 1 or column.type not in kinds:
+            raise Refusal(f"{name} cannot be passed on: a column needs a name of its own and a type of number, integer, category or boolean.")
+        at = table["head"].index(name)
+        values = [row[at] for row in table["rows"]]
+        known = [v for v in values if v is not None]
+        if (any(not isinstance(v, kinds[column.type]) or column.type != "boolean" and isinstance(v, bool) for v in known)
+                or column.type == "integer" and any(v != int(v) for v in known)):
+            raise Refusal(f"{name} does not hold values of the type {column.type}.")
+        written = name[name.rfind("(") + 1:-1] if name.endswith(")") else None
+        if written in sheets.QUANTITY and column.unit != written:
+            raise Refusal(f"{name} is in {written}, so that must be its unit.")
+        data[name] = pl.Series(name, values, dtype=sheets.POLARS[column.type], strict=False)
+        fields[name] = column.model_dump()
+    frame = pl.DataFrame(data)
+    if len(frame) < 2:
+        raise Refusal("A later analysis needs a table with at least two rows.")
+    out = analyse.run(frame, fields, step.run, tick)
+    out["figure"] = None        # figures read the sheet, and these rows are not in it
+    out["cautions"].append(f"The rows are results of step {port.source}, not new observations. Their own uncertainty is not carried into this step.")
+    return dict(sheet=step.sheet, sheet_name=result["sheet_name"], origin=result["origin"],
+                method=step.run.method, request=step.model_dump(mode="json"), **out)
+
+
+def summarize_port(step, parent, result, columns, tick):
+    """Consume only typed same-revision results. No inferred subjects or independent-sample intervals."""
+    if isinstance(parent, TableStep):
+        raise Refusal("Pass on the result table itself.")
+    port = step.run.port
+    method = parent.run.method
+    if step.sheet != parent.sheet:
+        raise Refusal("Use the same frozen sheet as the numerical source.")
+    expected = {"filtered_signal": "decimate", "aligned_signal": "drift_alignment",
+                "reconstruction_error": "trace_projection", "score_gain": "random_slopes"}
+    if expected[port] != method:
+        raise Refusal("The selected numerical port is incompatible with its source method.")
+    tables = result["tables"]
+    name = port.replace("_", " ")
+    if port == "filtered_signal":
+        values = [row[2] for row in tables[0]["rows"]]
+        unit = columns[parent.run.signal]["unit"]
+    elif port == "aligned_signal":
+        values = [row[2] for row in tables[1]["rows"]]
+        unit = columns[parent.run.second_signal]["unit"]
+    elif port == "reconstruction_error":
+        values = [row[3] for row in tables[2]["rows"]]
+        unit = "(" + columns[parent.run.outcome]["unit"] + ")²·s"
+    else:
+        values = [row[7]-row[11] for row in tables[1]["rows"]]
+        unit = "nat"
+    if len(values) < 2:
+        raise Refusal("A numerical summary needs at least two supported values.")
+    data = {name: values}
+    fields = {name: dict(type="number", unit=unit, role=None)}
+    group = None
+    if port == "score_gain":
+        group = "cohort"
+        data[group] = [row[0] for row in tables[1]["rows"]]
+        fields[group] = dict(type="category", unit=None, role=None)
+    summary = analyse.run(pl.DataFrame(data), fields, analyse.Describe(columns=[name], by=group), tick)
+    summary["cautions"].append("Descriptive only. Source masks and calibration limits still apply. "
+                               "Summaries weight retained values equally, without time integration.")
+    summary["reading"] = f"{len(values)} values from step {step.run.source}, {name} ({unit})."
+    return dict(sheet=step.sheet, sheet_name=result["sheet_name"], origin=result["origin"],
+                method=step.run.method, request=step.model_dump(mode="json"), **summary)
+
+
+class Workflow(Request):
+    """Run an ordered set of reviewed analyses on frozen sheet revisions and preserve the handoff."""
+    question: str = Field(min_length=5, max_length=500)
+    steps: list[analyse.Analyse | SummaryStep | TableStep] = Field(min_length=1, max_length=6)
+    handoff: str = Field(default="", max_length=1500)
+    links: list[EvidenceLink] | None = Field(default=None, min_length=1, max_length=6)
+
+
+class Research(Request):
+    """Compare synthetic pulse designs and inspect an independent randomized calibration experiment."""
+    person: str = Field(default="P00", pattern=r"^P(0[0-9]|1[0-5])$")
+    sensitivity: bool = False
+    triple_stress: bool = False
+    impulse_cap: float | None = Field(default=None, gt=0, le=100000)
+    cutoff: int = Field(default=14, ge=2, le=28, strict=True)
+    budget: int = Field(default=3, ge=1, le=6, strict=True)
+    velocity: bool = True
+    seed: int = Field(default=7031, ge=1, le=1000000, strict=True)
+
+
+CAPABILITIES = {
+    "workflow": (Workflow, True),
+    "research": (Research, True),  # name -> (request type, writes to the workspace or disk)
     "import_data": (ImportData, True), "check_data": (CheckData, False), "calibrate": (Calibrate, True), "pool": (Pool, True),
     "simulate": (Simulate, True), "sensitivity": (Sensitivity, True), "sweep": (Sweep, True),
     "stress": (Stress, True), "squad": (SquadSimulate, True), "rank": (Rank, True),
@@ -171,7 +305,7 @@ CAPABILITIES = {  # name -> (request type, writes to the workspace or disk)
 }
 
 
-FROM_REQUEST = ("pool", "squad", "rank", "forecast", "squad_sweep", "session_value", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief")   # results that hold their whole request
+FROM_REQUEST = ("workflow", "research", "pool", "squad", "rank", "forecast", "squad_sweep", "session_value", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief")   # results that hold their whole request
 DESCRIBED = ("load_check", "after_match", "real_change", "programme", "availability", "return_plan")   # stored under their own name
 
 
@@ -206,6 +340,19 @@ def _same_code(recorded: dict, current: dict) -> bool:
             and recorded.get("dynamis_stats") == current["dynamis_stats"])
 
 
+def _same_review(a, b):
+    """JSON has one number type. Keep booleans distinct and compare without tolerances."""
+    if type(a) in (int, float) and type(b) in (int, float):
+        return a == b
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(_same_review(a[key], b[key]) for key in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(_same_review(x,y) for x,y in zip(a,b))
+    return a == b
+
+
 class Lab:
     def __init__(self, folder: str | Path):
         self.store = Workspace(folder)
@@ -228,13 +375,106 @@ class Lab:
         except KeyError as error:
             raise Refusal(str(error.args[0]) if error.args else str(error)) from error
 
-    def call(self, capability: str, request: dict | Request, actor: str = "researcher", tick=lambda fraction: None) -> dict:
-        """Validate, run and log one capability. Raises Refusal with a readable reason."""
+    @staticmethod
+    def preview_id(capability, result):
+        binding = result | {"digest": None}
+        # Runtime and peak memory vary between executions. Keep engine, script,
+        # input hashes, policy and the entire numerical output in the binding.
+        if isinstance(binding.get("worker"), dict):
+            binding["worker"] = {k: v for k, v in binding["worker"].items() if k != "measured"}
+        return hashlib.sha256((capability + "\n" + canonical(binding)).encode()).hexdigest()
+
+    def review_workflow(self, request, tick=lambda _: None):
+        """Independent local roles inspect data scope and model assumptions on a read-only run."""
+        preview = self.look("workflow", request, tick)
+        revisions, methods = {}, []
+        for step, node in zip(preview["request"]["steps"], preview["nodes"], strict=True):
+            digest = step["sheet"]
+            source = self.store.get(digest, "sheet")
+            latest = self.store.latest(f"sheet/{source['name']}")
+            if latest != digest:
+                raise Refusal("A workflow sheet changed. Review the current revision.")
+            revisions[digest] = dict(name=source["name"], origin=source["origin"])
+            methods.append(dict(method=node["method"], omitted=node["left_out"],
+                                providers=node.get("providers", [])))
+        alerts = list(preview["cautions"])
+        if len({v["origin"] for v in revisions.values()}) > 1:
+            alerts.append("Mixed origins. Keep simulated and measured evidence separate.")
+        if len(methods)>1:
+            alerts.append("Multiple analyses. Review multiplicity and shared observations before interpretation.")
+        if any(m["omitted"] for m in methods):
+            alerts.append("Review exclusions and their effect on representativeness.")
+        return dict(tool="workflow", inputs=preview["request"], preview=self.preview_id("workflow", preview),
+                    data_review=revisions, methods_review=methods, cautions=alerts, reading=preview["reading"])
+
+    def execute_workflow_review(self, review, tick=lambda _: None):
+        if not isinstance(review,dict) or not isinstance(review.get("inputs"),dict):
+            raise Refusal("Inspect a workflow review first.")
+        with self.store.publication():
+            current = self.review_workflow(review["inputs"], tick)
+            if not _same_review(current, review):
+                raise Refusal("Workflow review changed. Review the plan again.")
+            result = self._perform("workflow", current["inputs"], "local-agent", tick,
+                                   approval=current["preview"], review=current)
+            if self.preview_id("workflow",result) != current["preview"]:
+                raise Refusal("The workflow calculation changed.")
+            tick(1.)
+            return result
+
+    def publish_preview(self, capability, request, identity, tick):
+        """Recalculate the reviewed result and roll back every write on drift."""
+        if capability not in ("workflow", "analyse", "project_model", "search_plans", "squad", "rank",
+                              "forecast", "squad_sweep", "session_value") or not identity:
+            raise Refusal("Inspect a preview before saving.")
+        with self.store.publication():
+            if capability == "workflow":
+                for step in self._checked(capability, request).steps:
+                    name = self.store.get(step.sheet, "sheet")["name"]
+                    if self.store.latest(f"sheet/{name}") != step.sheet:
+                        raise Refusal("A workflow sheet changed. Fork the plan with its current revision.")
+            result = self.call(capability, request, actor="studio", tick=tick)
+            if self.preview_id(capability, result) != identity:
+                raise Refusal("The calculation changed. Review a fresh preview.")
+            tick(1.)
+            return result
+
+    def call(self, capability: str, request: dict | Request, actor: str = "researcher", tick=lambda fraction: None, *, approval=None) -> dict:
+        """Direct calls cannot confer reviewed execution identity."""
+        if actor not in ("researcher", "studio", "command line"):
+            actor = "researcher"
+        return self._perform(capability, request, actor, tick, approval=approval)
+
+    def _perform(self, capability, request, actor, tick, *, approval=None, review=None):
         request = self._checked(capability, request)
         asked = request.model_dump(mode="json")
         try:
+            evidence = {}
+            if actor in ("assistant", "local-agent"):
+                if not review:
+                    raise Refusal("A reviewed execution needs a proposal.")
+                payload = dict(proposal=review, tool=capability, inputs=asked, approval=approval)
+                evidence = dict(review_json=canonical(payload),
+                                review_sha256=hashlib.sha256(canonical(payload).encode()).hexdigest())
             if actor == "local-agent":
                 tick(0.)
+            if capability == "research":
+                result = self.preview(capability, request, tick)
+                identity = hashlib.sha256(canonical(result).encode()).hexdigest()
+                if approval is not None and approval != identity:
+                    raise Refusal("The preview changed. Inspect the new study before freezing.")
+                if actor in ("assistant", "local-agent") and approval is None:
+                    actor = "researcher"
+                body = {key: value for key, value in result.items() if key != "digest"}
+                plan = dict(origin="SYNTHETIC", protocol=body["result"]["protocol"])
+                with self.store.publication():
+                    parent = self.store.put("pulse_protocol", plan, "Pulse study protocol")
+                    if body["parents"] != [parent]:
+                        raise Refusal("The protocol differs from the study.")
+                    result["digest"] = self.store.put("research", body, "Pulse study")
+                    tick(1.)
+                    self.store.log(actor, capability, "done", dict(request=asked, result=result["digest"],
+                                                                   approval=approval, protocol=parent, **evidence))
+                return result
             result = getattr(self, f"_{capability}")(request, tick)
         except (Refusal, KeyError) as error:
             reason = str(error.args[0]) if error.args else str(error)
@@ -243,7 +483,7 @@ class Lab:
         except Cancelled:
             self.store.log(actor, capability, "cancelled", dict(request=asked))
             raise
-        detail = dict(request=asked, result=result.get("digest"))
+        detail = dict(request=asked, result=result.get("digest"), **evidence)
         if capability in ("export", "export_sheet"):
             detail["receipt"] = self.export_receipt(Path(asked["path"]))
         self.store.log(actor, capability, "done", detail)
@@ -542,8 +782,12 @@ class Lab:
         """Rebuild the proposal so edited or stale requests need another review."""
         if not isinstance(review, dict) or not isinstance(review.get("question"), dict):
             raise Refusal("Review a complete proposal first.")
+        with self.store.publication():
+            return self._execute_current(review, tick)
+
+    def _execute_current(self, review, tick):
         current = self.look("plan_question", review["question"]).get("review")
-        if current is None or canonical(current) != canonical(review):
+        if current is None or not _same_review(current, review):
             raise Refusal("The proposal changed. Review it again.")
         inputs = current["inputs"]
         for key, kind in (("sheet", "sheet"), ("model", "fit_model")):
@@ -553,7 +797,9 @@ class Lab:
                     raise Refusal(f"The {key} has changed. Review its latest revision.")
         if "model" in inputs and not self.look("check_model", {"model": inputs["model"]})["current"]:
             raise Refusal("The model inputs or program have changed. Refit before reviewing another projection.")
-        return self.call(current["tool"], inputs, actor="local-agent", tick=tick)
+        result = self._perform(current["tool"], inputs, "local-agent", tick, review=current)
+        tick(1.)
+        return result
 
     def _write_brief(self, r: brief.WriteBrief, tick) -> dict:
         kinds = {o["digest"]: o["kind"] for o in self.store.history()}
@@ -1035,6 +1281,94 @@ class Lab:
 
     # evidence ---------------------------------------------------------------------------------
 
+    def _workflow(self, r: Workflow, tick):
+        # Preserve exact inputs and outputs together. A refused node publishes nothing.
+        outputs, tables, cautions = [], [], []
+        graph, results = [], []
+        numerical = any(isinstance(step, (SummaryStep, TableStep)) for step in r.steps)
+        if r.links is not None:
+            if len(r.links) != len(r.steps):
+                raise Refusal("Assign one evidence record to each analysis.")
+            for i, link in enumerate(r.links, 1):
+                if len(set(link.requires)) != len(link.requires) or any(j >= i for j in link.requires):
+                    raise Refusal("Each dependency must refer to a distinct earlier analysis.")
+        if len({canonical(step.model_dump(mode="json")) for step in r.steps}) != len(r.steps):
+            raise Refusal("Remove duplicate analyses from the workflow.")
+        for index, step in enumerate(r.steps):
+            tick(index/len(r.steps))
+            def progress(f):
+                tick((index+f)/len(r.steps))
+            port = step.run if isinstance(step, SummaryStep) else getattr(step, "input", None)
+            if port:
+                source = port.source-1
+                if source >= index or r.links is None or source+1 not in r.links[index].requires:
+                    raise Refusal("Declare the earlier numerical source as a dependency.")
+                out = (table_port(step, r.steps[source], results[source], progress) if isinstance(step, TableStep) else
+                       summarize_port(step, r.steps[source], results[source], self.sheet(step.sheet)[1], progress))
+            else:
+                if step.run.method not in analyse.RUN:
+                    raise Refusal("Choose a supported research analysis for each workflow step.")
+                out = self.preview("analyse", step, progress)
+            results.append(out)
+            if "worker" in out:
+                out["worker"] = {k:v for k,v in out["worker"].items() if k!="measured"}
+            if r.links is not None:
+                link = r.links[index]
+                # Include upstream receipts so a change invalidates every descendant.
+                node = dict(step=index+1, method=step.run.method, revision=step.sheet,
+                            handoff=link.model_dump(), dependencies=[graph[j-1]["receipt"] for j in link.requires])
+                if port:
+                    node["input"] = dict(source=port.source, port=port.port if isinstance(step, SummaryStep) else results[source]["tables"][port.table-1]["title"],
+                                         receipt=graph[port.source-1]["receipt"])
+                payload = dict(node=node, analysis={k:v for k,v in out.items() if k not in ("digest","environment")})
+                node["receipt"] = hashlib.sha256(canonical(payload).encode()).hexdigest()
+                graph.append(node)
+            outputs.append({k:v for k,v in out.items() if k not in ("digest","environment","tables","cautions")})
+            tables.extend(t | dict(title=f"{index+1}. {t['title']}") for t in out["tables"])
+            cautions.extend(f"{index+1}. {note}" for note in out["cautions"])
+        tick(1.)
+        origins = {out["origin"] for out in outputs}
+        body = dict(question=r.question, request=r.model_dump(mode="json"), status="EXPLORATORY",
+                    origin=origins.pop() if len(origins)==1 else "MIXED", environment=environment(),
+                    parents=list(dict.fromkeys(step.sheet for step in r.steps)), nodes=outputs,
+                    tables=tables, cautions=cautions, left_out=0, checks=[], figure=None,
+                    reading=r.question + " " + " ".join(node["reading"] for node in outputs),
+                    handoff=r.handoff)
+        if graph:
+            body["evidence_graph"] = dict(version=2 if numerical else 1, analyses=graph)
+            if numerical:
+                body["cautions"].append("Only named ports transfer numerical values. Roles record handoffs only.")
+            else:
+                body["cautions"].append("Links document evidence dependencies only. Roles are handoffs, not independent approvals.")
+        else:
+            body["request"].pop("links", None)  # preserve version-one workflow replay
+        return dict(digest=self.store.put("workflow",body,"workflow/"+r.question), **json.loads(canonical(body)))
+
+    def _research(self, r: Research, tick):
+        from . import dynamic, mechanics, observations, trial
+
+        protocol = trial.register(r.seed+3)
+        plan = dict(origin="SYNTHETIC", protocol=protocol)
+        parent = hashlib.sha256(("pulse_protocol\n" + canonical(plan)).encode()).hexdigest()
+        tick(.1)
+        channels = ("force", "velocity") if r.velocity else ("force",)
+        try:
+            stream = r.seed + int(r.person[1:]) * 1_000_010
+            twin = dynamic.filter_twin(observations.fixture(stream, r.person), r.person, r.cutoff, channels=channels)
+            tick(.35)
+            scenarios = mechanics.compare(twin, r.budget, r.seed+1, sensitivity=r.sensitivity, impulse_cap=r.impulse_cap,
+                                          triple_stress=r.triple_stress)
+            tick(.75)
+            experiment = trial.conduct(protocol, r.seed+4)
+        except (ValueError, ImportError) as error:
+            raise Refusal(str(error)) from error
+        tick(.95)
+        body = rounded(dict(origin="SYNTHETIC", status="exploratory", parents=[parent],
+                            request=r.model_dump(), environment=environment(),
+                            limits=[dict(message=v) for v in (twin["limits"], scenarios["limits"], protocol["assumptions"])],
+                            result=dict(state=twin, scenarios=scenarios, protocol=protocol, trial=experiment)))
+        return dict(digest=None, **body)
+
     def _replay(self, r: Replay, tick) -> dict:
         kind = next((o["kind"] for o in self.store.history() if o["digest"] == r.digest), None)
         if kind not in ("twin", "pool", "simulation", "sensitivity", "sweep", "stress", "sheet", "analyse", *FROM_REQUEST, *DESCRIBED):
@@ -1052,6 +1386,11 @@ class Lab:
                                  "sweep": ("_sweep", Sweep), "stress": ("_stress", Stress)}[kind]
             again = self._without_storing(capability, model(twin=stored["twin"], **stored["request"]), tick)
         ignore = {"digest", "environment", "draws_file", "worker", "earlier_looks", "changed"}
+        if kind == "research":
+            # The initial synthetic fixture had one participant and no sensitivity option.
+            for key, original in (("person", "P00"), ("sensitivity", False), ("impulse_cap", None), ("triple_stress", False)):
+                if key not in stored["request"] and again["request"].get(key) == original:
+                    del again["request"][key]
         if kind == "analyse" and "providers" not in stored:
             ignore.add("providers")  # compare historical numbers without attributing new providers
         withdrawn = withdrawn_from(stored)
@@ -1266,7 +1605,19 @@ def summary_text(body: dict, kind: str, digest: str) -> str:
     lines = [f"# {kind.replace('_', ' ').capitalize()} {digest[:12]}", "", f"Data origin: **{body['origin']}**", f"Status: **{body.get('status', 'n/a')}**"]
     lines += [f"- {limit['message']}" for limit in body.get("limits", [])]
     lines += [f"- **Do not use `below_count` and `chance_below` in this record.** {reason}" for reason in withdrawn_from(body)]
-    if kind in ("analyse", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief"):
+    if kind == "research":
+        study = body["result"]
+        p = study["state"]["forecast"]["force"]
+        fit = study["trial"]["fit"]
+        lines += ["", f"Next-day force forecast in N, mean {p['mean']:.2f}, 95% interval [{p['low']:.2f}, {p['high']:.2f}].",
+                  f"Separate synthetic crossover B minus A posterior mean {fit['posterior_mean']:.2f} N "
+                  f"(SD {fit['posterior_sd']:.2f} N).", "", "Pulses | Mean impulse (N s) | Lower decile mean (N s)", "---|---|---"]
+        lines += [f"{d['repetitions']} | {d['mean_ns']:.2f} | {d['lower_tail_ns']:.2f}" for d in study["scenarios"]["designs"]]
+        return "\n".join(lines)
+    if kind in ("workflow", "analyse", "fit_model", "project_model", "search_plans", "register_experiment", "analyse_experiment", "write_brief"):
+        if kind == "workflow":
+            lines += [f"Sheet revision {d}" for d in body["parents"]]
+            lines += ["", "Handoff", body["handoff"]]
         if kind == "write_brief":
             lines[0] = f"# {body['title']}"
             lines += ["", f"**Question.** {body['question']}", "", "**Conclusion, written by a person.**"]
