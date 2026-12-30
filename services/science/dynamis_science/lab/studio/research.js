@@ -47,8 +47,11 @@ const pick = (opts, sel, empty) => (empty !== undefined ? `<option value="">${em
 const WANT = {body_mass: numeric, observed_exposure: numeric, outcome: numeric, outcomes: numeric, exposures: numeric, moderators: c => !['subject', 'time'].includes(c[1].role) && !/date/.test(c[1].type), session: c => c[1].type === 'integer', received: c => c[1].type === 'category', intensity: numeric, duration: numeric, terms: () => true, trials: c => !numeric(c), by: c => c[1].type !== 'number', within: c => c[1].type !== 'number' && c[1].role !== 'subject', shared: c => !['subject', 'time'].includes(c[1].role) && !/date/.test(c[1].type), equal: c => c[1].role !== 'subject' && !/date/.test(c[1].type)};
 /** One field of a request type. `data-kind` says how to read it back. */
 function field(key, s, root, need, given) {
-  s = flat(s, root); if (s.const !== undefined) return ''; const label = NAMES[key] || human(key), opt = !need && !('default' in s && s.default !== null), v = given ?? s.default, a = `data-f="${key}"`;
-  const cols = (['only', 'exposure'].includes(key) && [START.project, START.search].includes(root) ? model.body.exposures.map(n => [n, {}]) : key === 'column' && root === START.fit && other ? Object.entries(other) : columns()).filter(c => (root === START.fit && key === 'column' ? numeric : root !== START.steps && WANT[key] || (() => true))(c)).map(c => [c[0], c[0]]), box = (html, kind) => `<label ${a} data-kind="${kind}"><span>${esc(label)}${opt ? '<small class="hint">optional</small>' : ''}</span>${html}</label>`;
+  s = flat(s, root);
+  if (s.const !== undefined) return key === 'correction_seconds'
+    ? `<p class="fine" data-fixed="${key}">${esc(NAMES[key] || human(key))} · ${esc(s.const)} (fixed)</p>` : '';
+  const label = NAMES[key] || human(key), opt = !need && !('default' in s && s.default !== null), v = given ?? s.default, a = `data-f="${key}"`;
+  const cols = (['only', 'exposure'].includes(key) && [START.project, START.search].includes(root) ? model.body.exposures.map(n => [n, {}]) : key === 'column' && root === START.fit && other ? Object.entries(other) : columns()).filter(c => (root === START.fit && key === 'column' ? numeric : root !== START.steps && WANT[key] || (() => true))(c)).map(([name,meta]) => [name, [name,meta.unit,meta.role].filter(Boolean).join(' · ')]), box = (html, kind) => `<label ${a} data-kind="${kind}"><span>${esc(label)}${opt ? '<small class="hint">optional</small>' : ''}</span>${html}</label>`;
   if (s.ref === 'model') return box(`<select>${pick(Object.entries(START.models).filter(([n]) => n !== model?.body.name).map(([n, q]) => [q[0].digest, n]), given)}</select>`, 'text');
   if (s.ref === 'column') return box(`<select>${pick(cols, given ?? (key === 'column' ? col : opt ? '' : (key === 'outcome' && cols.find(([c]) => columns().find(x => x[0] === c)?.[1].role === 'outcome') || key === 'by' && cols.find(([c]) => ['group', 'condition'].includes(columns().find(x => x[0] === c)?.[1].role)) || cols[0])?.[0]), opt ? 'none' : undefined)}</select>`, 'text');
   if (s.ref === 'sheet') return box(`<select>${pick(Object.entries(START.sheets).filter(([n]) => n !== name).map(([n, r]) => [r[0].digest, n]), given, s.optional ? 'in this sheet' : undefined)}</select>`, 'text');
@@ -56,9 +59,14 @@ function field(key, s, root, need, given) {
   if (key === 'subject') return box(`<input autocomplete="off" list="people" value="${esc(v)}">`, 'text');
   if (s.enum) return box(`<select>${pick(s.enum.map(x => [x, key === 'op' && WORDS[x] || human(String(x))]), v, opt ? 'leave as it is' : undefined)}</select>`, 'text');
   if (s.type === 'boolean') return `<label class="tick" ${a} data-kind="bool"><input type="checkbox"${v ? ' checked' : ''}>${esc(label)}</label>`;
-  if (s.type === 'number' || s.type === 'integer') return box(`<input type="number" step="${s.type === 'integer' ? 1 : 'any'}" value="${esc(v)}">`, 'number');
+  if (s.type === 'number' || s.type === 'integer') {
+    const limits = [['minimum','min'],['maximum','max']].map(([key,attr])=>Number.isFinite(s[key]) ? ' '+attr+'="'+s[key]+'"' : '').join('');
+    const hints = [['minimum','≥'],['maximum','≤'],['exclusiveMinimum','>'],['exclusiveMaximum','<']]
+      .filter(([key])=>Number.isFinite(s[key])).map(([key,sign])=>sign+' '+s[key]);
+    return box(`<input type="number" step="${s.type === 'integer' ? 1 : 'any'}" value="${esc(v)}"${limits}${need && !s.optional ? ' required' : ''}>${hints.length ? '<small class="hint">'+esc(hints.join(', '))+'</small>' : ''}`, 'number');
+  }
   if (s.type === 'array') { const it = flat(s.items, root);
-    if (it.ref === 'column') return `<fieldset ${a} data-kind="ticks"><legend>${esc(label)}</legend><div class="ticks">${cols.map(([c]) => `<label><input type="checkbox" value="${esc(c)}"${given?.includes(c) ? ' checked' : ''}>${esc(c)}</label>`).join('')}</div></fieldset>`;
+    if (it.ref === 'column') return `<fieldset ${a} data-kind="ticks"><legend>${esc(label)}</legend><div class="ticks">${cols.map(([c,text]) => `<label><input type="checkbox" value="${esc(c)}"${given?.includes(c) ? ' checked' : ''}>${esc(text)}</label>`).join('')}</div></fieldset>`;
     if (it.type === 'object') { const one = g => `<div>${group(it, root, g)}<button type="button" class="less" data-less aria-label="Remove this one">Remove</button></div>`, all = given?.length ? given : s.default?.length ? s.default : s.minItems || key === 'exposures' ? [{}] : []; return `<fieldset ${a} data-kind="many"><legend>${esc(label)}</legend><div class="many" data-least="${s.minItems || 0}">${all.map(one).join('')}</div><template>${one({})}</template><button type="button" class="quiet" data-more="${key}">${all.length ? 'Add another' : 'Add one'}</button></fieldset>`; }
     return box(`<input autocomplete="off" value="${esc((v || []).join(', '))}">`, it.type === 'string' ? 'words' : 'numbers'); }
   if (s.type === 'object') return box(`<textarea placeholder="${key === 'each' ? 'minutes = 120' : 'old spelling = new spelling'}"></textarea>`, 'pairs');
@@ -465,6 +473,13 @@ hear('input', e=>{
   if (p.portUnit !== undefined) { port.columns[p.portUnit].unit = e.target.value.trim() || null; return; }
   if (e.target.closest('#method')) {
     document.querySelectorAll('[data-wf="replace"],[data-wf="add"],[data-keep]').forEach(b=>b.remove());
+    if (answer) {
+      const warning = document.createElement('p');
+      warning.setAttribute('role','status');
+      warning.textContent = 'Inputs changed. The displayed result uses the previous inputs. Calculate again before saving.';
+      $('say').prepend(warning);
+      $('numbers').hidden = $('sheet').hidden = true;
+    }
     answer=null;
   }
   const d=e.target.dataset;
@@ -630,7 +645,7 @@ const SCREENS = {
       ${V.quality.issues.length ? `<details open><summary>${many(V.quality.issues.length, 'thing')} to look at</summary><ul>${V.quality.issues.map(i => `<li>${esc(i.message)}</li>`).join('')}</ul></details>` : '<p>No quality problem was found.</p>'}
       ${made.how === 'steps' ? `<details><summary>What was done</summary><ul>${made.report.map(x => `<li>${STEP[x.do]}: ${x.rows_before.toLocaleString('en-GB')} to ${x.rows_after.toLocaleString('en-GB')} rows${x.note ? `. ${esc(x.note)}` : ''}</li>`).join('')}</ul></details>` : ''}
       <details><summary>${many(revs.length, 'revision')}</summary><div class="shelf">${revs.map((r, i) => `<button data-${r.digest === digest ? 'none' : 'rev'}="${r.digest}">${r.digest.slice(0, 8)}${r.digest === digest ? ', shown' : ''}<small>${when(r.at)}</small></button>`).join('')}</div>${revs[0]?.digest !== digest ? '<button class="quiet" data-restore>Make this one current</button>' : ''}</details>${bring()}`,
-    panel: `<div class="row"><button class="quiet" data-at="stats">Analyse</button><button class="quiet" data-at="models">Model</button><button class="quiet" data-at="trials">Experiment</button></div><h2>${esc(col)}</h2><p class="fine">${[q.type, q.role, q.unit].filter(Boolean).join(', ')}. ${many(q.distinct, 'different value')}, ${q.missing} missing.${q.mean !== undefined ? ` Mean ${show(q.mean)}, SD ${show(q.sd)}, median ${show(q.median)}, from ${show(q.low)} to ${show(q.high)}.` : q.low ? ` From ${esc(q.low)} to ${esc(q.high)}.` : ''}</p><div class="rule"><h2>Change the sheet</h2><form id="step"><label><span>Step</span><select data-step>${pick(Object.entries(STEP), step)}</select></label>${group(STEPS[step], START.steps, step === 'describe' ? {column: col, ...Object.fromEntries(['type', 'role', 'unit', 'label'].map(k => [k, V.columns[col][k] ?? undefined]))} : {})}<button class="go"${busy ? ' disabled' : ''}>Make a new revision</button><p class="fine">The earlier revision stays. You can always go back.</p></form></div>${exits(digest, [['.csv', 'CSV'], ['.xlsx', 'Excel'], ['.parquet', 'Parquet']])}`}; },
+    panel: `<div class="row"><button class="quiet" data-at="stats">Analyse</button><button class="quiet" data-fit-sheet>Model</button><button class="quiet" data-at="trials">Experiment</button></div><h2>${esc(col)}</h2><p class="fine">${[q.type, q.role, q.unit].filter(Boolean).join(', ')}. ${many(q.distinct, 'different value')}, ${q.missing} missing.${q.mean !== undefined ? ` Mean ${show(q.mean)}, SD ${show(q.sd)}, median ${show(q.median)}, from ${show(q.low)} to ${show(q.high)}.` : q.low ? ` From ${esc(q.low)} to ${esc(q.high)}.` : ''}</p><div class="rule"><h2>Change the sheet</h2><form id="step"><label><span>Step</span><select data-step>${pick(Object.entries(STEP), step)}</select></label>${group(STEPS[step], START.steps, step === 'describe' ? {column: col, ...Object.fromEntries(['type', 'role', 'unit', 'label'].map(k => [k, V.columns[col][k] ?? undefined]))} : {})}<button class="go"${busy ? ' disabled' : ''}>Make a new revision</button><p class="fine">The earlier revision stays. You can always go back.</p></form></div>${exits(digest, [['.csv', 'CSV'], ['.xlsx', 'Excel'], ['.parquet', 'Parquet']])}`}; },
   stats() { if (!V && !answer && !mapping) return {say: `<h1 class="big">No sheet yet</h1><p>Statistics work on a sheet.</p><button class="go" data-at="sheet">Bring in a table</button>`, panel: ''};
     if (mapping && !planDraft.steps.length) return {
       say:'<h1 class="big">Research Canvas</h1><p>Calculate an analysis, then choose Add this analysis to make it the first step. You can link its results to later steps and review the workflow before freezing it.</p>',
@@ -727,6 +742,7 @@ hear('click', e => { const cellAt = e.target.closest?.('[data-at]'); if (cellAt 
   else if (d.try) askQuestion(d.try, model?.digest);
   else if (d.table) { const t = $('say').querySelector('textarea'); t.setRangeText(d.table, t.selectionStart, t.selectionEnd, 'end'); t.focus(); }
   else if (d.recompute) work(async()=>{checked=await post({do:'records',action:'replay',digest:d.recompute});});
+  else if ('fitSheet' in d) { at='models'; making={name}; other=null; draw(); }
   else if (d.at) { mapping = false; at = d.at; making = null; if (at==='records') return work(()=>ledger()); if (at !== 'sheet') file = null; if (at === 'sheet' && sql && digest) sql = null; const last = Object.values(START.models)[0]; if (at === 'pulse') { numbers = !World.ok; pulse.enter(); } else if (at === 'models' && !model && last) work(() => show_model(last[0].digest)); else draw(); } else if (d.col !== undefined) { if (!sql) { col = d.col; draw(); } } else if (d.more) { b.parentElement.querySelector(':scope>.many').insertAdjacentHTML('beforeend', b.previousElementSibling.innerHTML); b.textContent = 'Add another'; }
   else if (d.rev) work(() => open(d.rev, true)); else if ('restore' in d) work(async () => { await post({do: 'ask', keep: true, capability: 'restore_sheet', request: {sheet: digest, name}}); await reload(); }); else if ('cancel' in d) { file = null; draw(); }
   else if (d.result) work(() => reopen(d.result)); else if ('keep' in d) work(async () => { answer = await post({do: 'ask', keep: true, capability: 'analyse', request: answer.request, preview: answer.preview}); await reload(); tell('Saved with the sheet revision it came from.'); });
