@@ -180,6 +180,7 @@ def qualify_variants():
     from test_mi_delta import sample, OPTIONS as delta
     from test_positive_filter import sample as sensors, OPTIONS as positive
     from scripts.qualify_multimodal import COLUMNS as sensor_fields
+    from test_reserved_people import sample as people_sample, FIELDS as person_fields, OPTIONS as person_options
     from test_nn_spectrum import series
     from test_partitions import observations, OPTIONS as changes
     from test_recovery_trials import trials, OPTIONS as recovery, FIELDS
@@ -202,6 +203,7 @@ def qualify_variants():
     sensor_data, _ = sensors()
     variants = {}
     for method, frame, columns, options in (
+            ("bayesian_persons", people_sample(), person_fields, person_options),
             ("growth", growth, growth_fields,
              dict(common_time_origin=True, outcome="height", conditional_posterior=True)),
             ("sensor_fusion", sensor_data, {k: sensor_fields[k] for k in sensor_data.columns}, positive),
