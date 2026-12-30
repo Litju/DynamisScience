@@ -720,8 +720,9 @@ class Lab:
                         fitted=fitted.mean.tolist()),
             forecasts={f: [x for x in validation[f]["forecasts"] if x["step"] == 1] for f in (r.family, gate["baseline"])},
             environment=environment())
+        body["precision"] = "canonical-json/1"
         digest = self.store.put("twin", body, f"twin/{r.athlete}/{r.metric}/{r.dose}")
-        return dict(digest=digest, **rounded(body))
+        return dict(digest=digest, **json.loads(canonical(body)))
 
     def _pool(self, r: Pool, tick) -> dict:
         members, twins, _ = self.members(sorted(set(r.twins)))
@@ -745,7 +746,8 @@ class Lab:
                     dose=t[0]["dose"], status="SUPPORTED" if gate["supported"] else "NOT SUPPORTED", gate=gate, effective=found["effective"], athletes=rows,
                     squad={name: dict(mean=interval(found["mean"][:, k]), spread=interval(found["omega"][:, k])) for k, name in enumerate(("slow", "fast"))},
                     draws_file=self.store.put_blob(buffer.getvalue()), version=pool.VERSION, environment=environment())
-        return dict(digest=self.store.put("pool", body, f"pool/{t[0]['metric']}/{t[0]['dose']}"), **rounded(body))
+        body["precision"] = "canonical-json/1"
+        return dict(digest=self.store.put("pool", body, f"pool/{t[0]['metric']}/{t[0]['dose']}"), **json.loads(canonical(body)))
 
     def model(self, twin: str, pooled: str | None = None) -> tuple[dict, simulate.Draws]:
         """An athlete's model and draws, informed by the squad model when one is given and supported."""
@@ -1060,10 +1062,10 @@ class Lab:
                                  "sweep": ("_sweep", Sweep), "stress": ("_stress", Stress)}[kind]
             again = self._without_storing(capability, model(twin=stored["twin"], **stored["request"]), tick)
         ignore = {"digest", "environment", "draws_file", "worker", "earlier_looks", "changed"}
-        if kind in ("fit_model", "project_model", "search_plans"):
+        if kind in ("fit_model", "project_model", "search_plans", "twin", "pool"):
             if "precision" not in stored:
                 ignore.add("precision")  # ten-significant-digit history remains a relative comparison
-            elif kind == "fit_model":
+            elif kind in ("fit_model", "twin", "pool"):
                 ignore.discard("draws_file")  # the draw archive feeds subsequent projections
         if kind == "analyse" and "providers" not in stored:
             ignore.add("providers")  # compare historical numbers without attributing new providers
