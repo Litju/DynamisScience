@@ -13,14 +13,18 @@ import platform
 import zipfile
 from dataclasses import asdict
 from datetime import date
+from functools import lru_cache
+from importlib.resources import files
 from pathlib import Path
 from typing import Annotated, Literal
 
 import numpy as np
 import polars as pl
+from dynamis_stats.registry import REGISTRY as STATS_REGISTRY, REVISION as STATS_VERSION
 from pydantic import Field, ValidationError, field_validator
 
 from . import analyse, availability, brief, comeback, data, experiment, models, monitor, pool, question, response, search, sheets, simulate, squad
+from . import recordings
 from .availability import Availability
 from .comeback import Comeback
 from .monitor import AfterMatch, Loads, Programme, RealChange
@@ -175,12 +179,29 @@ def tool_schemas() -> list[dict]:
             for n, (t, w) in CAPABILITIES.items()]
 
 
+@lru_cache(maxsize=1)
+def _statistics_identity() -> tuple[str, str]:
+    package = files("dynamis_stats")
+    sources = sorted((path for path in package.iterdir() if path.name.endswith(".py")), key=lambda path: path.name)
+    code = hashlib.sha256()
+    for path in sources:
+        code.update(path.name.encode() + b"\0" + path.read_bytes().replace(b"\r\n", b"\n"))
+    return STATS_REGISTRY.catalogue()["catalogue_sha256"], code.hexdigest()
+
+
 def environment() -> dict:
     here = Path(__file__).parent
     code = hashlib.sha256(b"".join((here / n).read_bytes().replace(b"\r\n", b"\n") for n in SOURCES)).hexdigest()
     import scipy
+    catalogue_sha, stats_sha = _statistics_identity()
     return dict(code=code, response=response.VERSION, simulate=simulate.VERSION, python=platform.python_version(),
-                numpy=np.__version__, scipy=scipy.__version__)
+                numpy=np.__version__, scipy=scipy.__version__,
+                dynamis_stats=dict(version=STATS_VERSION, catalogue_sha256=catalogue_sha, source_sha256=stats_sha))
+
+
+def _same_code(recorded: dict, current: dict) -> bool:
+    return (recorded["code"] == current["code"]
+            and recorded.get("dynamis_stats") == current["dynamis_stats"])
 
 
 class Lab:
@@ -292,7 +313,10 @@ class Lab:
         return dict(digest=self.store.put("sheet", body, f"sheet/{name}"), **rounded(body))
 
     def _read_file(self, r: sheets.ReadFile, tick) -> dict:
-        frame, _ = data.read(r.path, r.part)
+        frame, raw = data.read(r.path, r.part, preserve_text=r.force is not None)
+        if r.force:
+            _, _, summary = recordings.prepare(frame, r.force, raw, r.part)
+            return dict(force=summary)
         proposal = sheets.propose(frame)
         parts = []
         if Path(r.path).suffix.lower() == ".xlsx":
@@ -303,15 +327,35 @@ class Lab:
         return dict(rows=len(frame), columns=proposal, parts=parts, head=[[None if v is None else str(v) for v in row] for row in frame.head(20).iter_rows()])
 
     def _add_sheet(self, r: sheets.AddSheet, tick) -> dict:
-        frame, raw = data.read(r.path, r.part)
-        columns = r.columns or {k: sheets.Column(**v) for k, v in sheets.propose(frame).items()}
-        table, aside = sheets.admit(frame, columns)
+        frame, raw = data.read(r.path, r.part, preserve_text=r.force is not None)
+        detail = {}
+        if r.force:
+            if r.columns is not None:
+                raise Refusal("Choose a force mapping or a general sheet, not both.")
+            if r.origin == "EMPIRICAL" and not r.rights.strip():
+                raise Refusal("Supply permission for the recording.")
+            table, columns, summary = recordings.prepare(frame, r.force, raw, r.part)
+            if r.force_review != summary["review"]:
+                raise Refusal("Review the force recording again before admission.")
+            aside = []
+            detail = dict(force=summary, force_request=canonical(r.force.model_dump()))
+        else:
+            if r.force_review is not None:
+                raise Refusal("The reviewed recording needs its force mapping.")
+            columns = r.columns or {k: sheets.Column(**v) for k, v in sheets.propose(frame).items()}
+            table, aside = sheets.admit(frame, columns)
         return self._put_sheet(r.name, table, {k: v.model_dump() for k, v in columns.items()}, parents=[], origin=r.origin, rights=r.rights or "Not stated", set_aside=aside,
-                               made=dict(how="file", file=Path(r.path).name, part=r.part, sha256=self.store.put_blob(raw), rows=len(frame)))
+                               made=dict(how="file", file=Path(r.path).name, part=r.part, sha256=self.store.put_blob(raw), rows=len(frame), preserve_time=True, **detail))
 
     def _view_sheet(self, r: sheets.ViewSheet, tick) -> dict:
         body = self.store.get(r.sheet, "sheet")
         frame, columns = self.sheet(r.sheet)
+        if r.waveform_trial is not None or r.acquisition is not None:
+            if r.acquisition and (r.waveform_trial is not None or r.acquisition.sheet != r.sheet):
+                raise Refusal("Choose one acquisition from this sheet revision.")
+            if r.where or r.by or r.descending:
+                raise Refusal("Inspect a complete trial in acquisition order without row filters.")
+            return dict(sheet=r.sheet, waveform=recordings.waveform(frame, columns, r.waveform_trial, r.offset, r.sheet, r.acquisition))
         if r.where:
             frame = frame.filter(pl.all_horizontal([sheets.condition(c, columns).fill_null(False) for c in r.where]))
         if r.by:
@@ -341,9 +385,9 @@ class Lab:
             raise Refusal(f"This is not an earlier revision of {r.name}.")
         return dict(digest=self.store.put("sheet", body, f"sheet/{r.name}"), **body)
 
-    def _ask_sheets(self, sheets_: dict[str, str], sql: str, most: int):
+    def _ask_sheets(self, sheets_: dict[str, str], sql: str, most: int, *, utc: bool = True):
         tables = {name: (frame.drop("_row", strict=False), columns) for name, digest in sheets_.items() for frame, columns in [self.sheet(digest)]}
-        return *sheets.ask(tables, sql, most), [c for _, c in tables.values()]
+        return *sheets.ask(tables, sql, most, utc=utc), [c for _, c in tables.values()]
 
     def _query_sheets(self, r: sheets.QuerySheets, tick) -> dict:
         found, more, _ = self._ask_sheets(r.sheets, r.sql, r.limit)
@@ -358,7 +402,7 @@ class Lab:
         frame, columns = sheets.typed(found, sources)
         parents = list(dict.fromkeys(r.sheets.values()))
         origins = {self.store.get(d, "sheet")["origin"] for d in parents}
-        return self._put_sheet(r.name, frame, columns, parents=parents, origin=origins.pop() if len(origins) == 1 else "UNSTATED", rights=self._rights(parents), set_aside=[], made=dict(how="sql", sql=r.sql, sheets=r.sheets))
+        return self._put_sheet(r.name, frame, columns, parents=parents, origin=origins.pop() if len(origins) == 1 else "UNSTATED", rights=self._rights(parents), set_aside=[], made=dict(how="sql", sql=r.sql, sheets=r.sheets, time_zone="UTC"))
 
     def _export_sheet(self, r: sheets.ExportSheet, tick) -> dict:
         path, body = Path(r.path), self.store.get(r.sheet, "sheet")
@@ -376,7 +420,7 @@ class Lab:
         source = self.store.get(r.sheet, "sheet")
         out = analyse.run(*self.sheet(r.sheet), r.run, tick)
         body = dict(sheet=r.sheet, sheet_name=source["name"], origin=source["origin"], method=r.run.method, request=r.model_dump(mode="json"), **out, environment=environment())
-        return dict(digest=self.store.put("analyse", body, f"analyse/{source['name']}/{r.run.method}"), **rounded(body))
+        return dict(digest=self.store.put("analyse", body, f"analyse/{source['name']}/{r.run.method}"), **json.loads(canonical(body)))
 
     # models of any repeated measurement ----------------------------------------------------------
 
@@ -461,7 +505,7 @@ class Lab:
             name = self.store.get(digest, "sheet")["name"]
             if (newest := self.store.latest(f"sheet/{name}")) != digest:
                 why.append(dict(reason="data", text=f"{name} has a newer revision.", sheet=digest, newest=newest))
-        if body["environment"]["code"] != environment()["code"]:
+        if not _same_code(body["environment"], environment()):
             why.append(dict(reason="program", text="The program has changed since. Recompute it to see whether the numbers do."))
         if (newest := self.store.latest(f"model/{body['name']}")) != r.model:
             why.append(dict(reason="revision", text="A newer revision of this model exists.", newest=newest))
@@ -912,6 +956,8 @@ class Lab:
                                  "sweep": ("_sweep", Sweep), "stress": ("_stress", Stress)}[kind]
             again = self._without_storing(capability, model(twin=stored["twin"], **stored["request"]), tick)
         ignore = {"digest", "environment", "draws_file", "worker", "earlier_looks", "changed"}
+        if kind == "analyse" and "providers" not in stored:
+            ignore.add("providers")  # compare historical numbers without attributing new providers
         withdrawn = withdrawn_from(stored)
         if withdrawn:   # an older record holds numbers the lab no longer computes; the rest must still match
             ignore |= {"withheld"}
@@ -922,27 +968,36 @@ class Lab:
         before = {k: v for k, v in stored.items() if k not in ignore}
         after = {k: v for k, v in again.items() if k not in ignore}
         worst, path = _difference(before, after)
+        current = again.get("environment") or environment()
         exact = canonical(before) == canonical(after)
         return dict(replayed=r.digest, kind=kind, withdrawn=withdrawn, matches=exact if strict else worst <= 1e-6,
                     exact_payload=exact, largest_relative_difference=worst, where=path,
-                    same_code=stored["environment"]["code"] == environment()["code"], recorded=stored["environment"], current=environment())
+                    same_code=_same_code(stored["environment"], current), recorded=stored["environment"], current=current)
 
     def _replay_sheet(self, digest: str) -> dict:
         """Make the sheet again from its original file or its parents and compare every cell."""
         body, reader = self.store.get(digest, "sheet"), copy.copy(self)
         reader.store = _ReadOnly(self.store)
         made, (stored, columns) = body["made"], self.sheet(digest)
-        if made["how"] == "file":
+        if made.get("force_request"):
+            raw = self.store.get_blob(made["sha256"])
+            frame, _ = data.read_bytes(raw, made["file"], made["part"], preserve_text=True)
+            spec = sheets.ForceRecording.model_validate_json(made["force_request"])
+            again, fields, summary = recordings.prepare(frame, spec, raw, made["part"])
+            now = {k: v.model_dump() for k, v in fields.items()} if summary["review"] == made["force"]["review"] else {}
+        elif made["how"] == "file":
             frame, _ = data.read_bytes(self.store.get_blob(made["sha256"]), made["file"], made["part"])
-            again, now = sheets.admit(frame, {k: sheets.Column(**v) for k, v in columns.items()})[0], columns
+            again, now = sheets.admit(frame, {k: sheets.Column(**v) for k, v in columns.items()}, legacy_time=not made.get("preserve_time"))[0], columns
         elif made["how"] == "steps":
             request = sheets.ChangeSheet(sheet=body["parents"][0], steps=made["steps"])
             again, now, _ = sheets.apply(*self.sheet(request.sheet), request.steps, self.sheet)
         else:
-            found, _, sources = self._ask_sheets(made["sheets"], made["sql"], sheets.MAX_ANSWER)
-            again, now = sheets.typed(found, sources)
+            utc = made.get("time_zone") == "UTC"
+            found, _, sources = self._ask_sheets(made["sheets"], made["sql"], sheets.MAX_ANSWER, utc=utc)
+            again, now = sheets.typed(found, sources, utc=utc)
         same = now == columns and stored.equals(again.select(stored.columns)) if set(stored.columns) <= set(again.columns) else False
-        return dict(replayed=digest, kind="sheet", withdrawn=[], matches=bool(same), largest_relative_difference=0.0 if same else float("inf"), where="" if same else "cells", same_code=body["environment"]["code"] == environment()["code"], recorded=body["environment"], current=environment())
+        current = environment()
+        return dict(replayed=digest, kind="sheet", withdrawn=[], matches=bool(same), largest_relative_difference=0.0 if same else float("inf"), where="" if same else "cells", same_code=_same_code(body["environment"], current), recorded=body["environment"], current=current)
 
     def preview(self, capability: str, request: Request, tick=lambda fraction: None) -> dict:
         """The same computation and refusals as ``call``, without writing a result or an event."""

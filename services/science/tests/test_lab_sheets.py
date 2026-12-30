@@ -167,6 +167,69 @@ def test_an_export_reads_back_the_same_with_its_explanation(lab, grip, tmp_path,
         assert load_workbook(path)["data"]["F2"].data_type == "s"       # "=1+1" stays text
 
 
+def test_zoned_timestamps_preserve_instants_through_query_export_and_replay(lab, tmp_path):
+    source = tmp_path / "visits.csv"
+    source.write_text("timestamp,value\n2026-01-02T09:15:00Z,1\n2026-01-02T10:45:00+01:00,2\n", "utf-8")
+    proposal = lab.call("read_file", {"path": str(source)})["columns"]
+    assert proposal["timestamp"]["type"] == "datetime"
+    made = lab.call("add_sheet", {"path": str(source), "name": "Visits"})
+    assert table(lab, made)["timestamp"].dtype == pl.Datetime("us", "UTC")
+    times = ["2026-01-02T09:15:00+00:00", "2026-01-02T09:45:00+00:00"]
+    assert sheets.rows(table(lab, made).select("timestamp")) == [[time] for time in times]
+    found = lab.call("view_sheet", {"sheet": made["digest"], "where": [
+        {"column": "timestamp", "op": "more", "value": "2026-01-02T10:30:00+01:00"},
+    ]})
+    assert found["head"] == [[times[1], 2]]
+    saved = lab.call("save_query", {"sheets": {"t": made["digest"]}, "name": "Sorted",
+                                    "sql": "SELECT timestamp, value FROM t ORDER BY timestamp"})
+    assert table(lab, saved)["timestamp"].equals(table(lab, made)["timestamp"])
+    assert lab.call("replay", {"digest": saved["digest"]})["matches"]
+    utc_day = lab.call("query_sheets", {"sheets": {"t": made["digest"]},
+                                       "sql": "SELECT CAST(TIMESTAMPTZ '2026-01-02 01:00:00+00:00' AS DATE) FROM t LIMIT 1"})
+    assert utc_day["head"] == [["2026-01-02"]]
+    for extension in ("csv", "xlsx", "parquet"):
+        path = tmp_path / f"output.{extension}"
+        lab.call("export_sheet", {"sheet": saved["digest"], "path": str(path)})
+        read = lab.call("add_sheet", {"path": str(path), "name": f"Back from {extension}"})
+        assert table(lab, read)["timestamp"].equals(table(lab, made)["timestamp"])
+    assert lab.call("replay", {"digest": made["digest"]})["matches"]
+    assert lab.store.get_blob(made["made"]["sha256"]) == source.read_bytes()
+
+
+def test_datetime_mapping_flags_ambiguous_or_unrepresentable_times(lab, tmp_path):
+    source = tmp_path / "mixed.csv"
+    source.write_text("timestamp,value\n2026-01-02T09:15:00.123456Z,1\n2026-01-02T09:15:00.123456789Z,2\n"
+                      "2026-01-02T09:45:00,3\n2026-01-02,4\n", "utf-8")
+    assert lab.call("read_file", {"path": str(source)})["columns"]["timestamp"]["type"] == "category"
+    columns = {"timestamp": {"type": "datetime", "role": "time"}, "value": {"type": "number"}}
+    mixed = lab.call("add_sheet", {"path": str(source), "name": "Mixed", "columns": columns})
+    assert [row["row"] for row in mixed["set_aside"]] == [3, 4, 5]
+    assert table(lab, mixed)["timestamp"].null_count() == 3
+    local = tmp_path / "local.csv"
+    local.write_text("timestamp,value\n2026-01-02T09:15:00,5\n", "utf-8")
+    naive = lab.call("add_sheet", {"path": str(local), "name": "Local", "columns": columns})
+    for step in ({"do": "stack", "sheet": naive["digest"]}, {"do": "combine", "sheet": naive["digest"], "on": ["timestamp"]}):
+        with pytest.raises(Refusal, match="different time zone"):
+            change(lab, mixed["digest"], step)
+
+
+def test_date_mapping_flags_time_and_legacy_snapshots_keep_their_replay(lab, tmp_path):
+    raw = b"visit\n2026-01-02T09:15:00Z\n2026-01-02garbage\n2026-01-02\n"
+    source = tmp_path / "visits.csv"
+    source.write_bytes(raw)
+    specs = {"visit": sheets.Column(type="date", role="time")}
+    columns = {name: spec.model_dump() for name, spec in specs.items()}
+    new = lab.call("add_sheet", {"path": str(source), "name": "New", "columns": columns})
+    assert table(lab, new)["visit"].to_list() == [None, None, date(2026, 1, 2)]
+    assert [row["row"] for row in new["set_aside"]] == [2, 3]
+
+    frame, _ = sheets.admit(pl.read_csv(source), specs, legacy_time=True)
+    old = lab._put_sheet("Legacy", frame, columns, made={"how": "file", "file": source.name,
+                         "part": None, "sha256": lab.store.put_blob(raw)})
+    assert table(lab, old)["visit"].to_list() == [date(2026, 1, 2)] * 3
+    assert lab.call("replay", {"digest": old["digest"]})["matches"]
+
+
 def test_a_large_sheet_stays_usable(lab, tmp_path):
     import time
     n = 1_000_000

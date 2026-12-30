@@ -6,7 +6,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from dynamis_science.lab import analyse, engines
+from dynamis_science.lab import analyse, engines, lab as lab_module
 from dynamis_science.lab.lab import Lab
 from dynamis_science.lab.response import Refusal
 
@@ -40,6 +40,10 @@ def persons(name, **more):
 def test_paired_and_independent_comparisons_match_r():
     f = pl.DataFrame(dict(who=[f"{i % 10}" for i in range(20)], drug=["a"] * 10 + ["b"] * 10, extra=[float(x) for x in SLEEP]))
     out = go(f, dict(who="subject"), method="compare", outcome="extra", by="drug", smallest=5)
+    provider = out["providers"][0]
+    assert provider["reference"]["method"] == "contrast.paired"
+    assert provider["envelope"]["qualification"]["intervals"]["g_rms_ci"] == "withheld"
+    assert provider["envelope"]["value"]["g_rms_ci"] is None
     r = rows(out)[0]
     assert out["design"] == "same persons" and r["Against the smallest that matters"] == "too small to matter"
     near((r["extra, difference"], r["Low 95%"], r["High 95%"], r["p"]), (1.58, 0.7001142367, 2.4598857633, 0.002832890197))
@@ -58,11 +62,25 @@ def test_several_groups_match_r():
         near((r["p"], r["Low 95%"], r["High 95%"]), (slow.pvalue[j, i], slow.confidence_interval().low[j, i], slow.confidence_interval().high[j, i]), 1e-5)
 
 
+# Retain the former quadrature as an independent check of the provider runtime.
+_X, _W = np.polynomial.legendre.leggauss(120)
+
+
+def _range_sf(q: float, k: int, df: float) -> float:
+    """Chance that the studentised range of k means exceeds q. SciPy gives the same numbers a hundred times slower."""
+    from scipy import special, stats
+    lo, hi = np.sqrt(stats.chi2.ppf([1e-13, 1 - 1e-13], df) / df)
+    s, ws = (hi - lo) / 2 * _X + (hi + lo) / 2, (hi - lo) / 2 * _W
+    z, wz = 8.5 * _X, 8.5 * _W
+    inner = k * (wz * stats.norm.pdf(z) * (special.ndtr(z) - special.ndtr(z - q * s[:, None])) ** (k - 1)).sum(1)
+    return float(np.clip(1 - (ws * 2 * df * s * stats.chi2.pdf(df * s * s, df) * inner).sum(), 0, 1))
+
+
 @pytest.mark.parametrize("k, df", [(3, 2.1), (4, 6.5), (12, 9), (5, 400)])
 def test_the_fast_range_distribution_equals_scipy(k, df):
     from scipy import stats
     for q in (.5, 3, 6):
-        near(analyse._range_sf(q, k, df), stats.studentized_range.sf(q, k, df), 1e-5)
+        near(_range_sf(q, k, df), stats.studentized_range.sf(q, k, df), 1e-5)
 
 
 def test_repeated_measures_match_r():
@@ -217,16 +235,70 @@ def test_false_alarms_and_intervals_hold_where_the_truth_is_known(case):
     assert .015 * n < wrong < .09 * n
 
 
+@pytest.mark.parametrize("limit", [4, 3])
+def test_describe_quartiles_preserve_type_seven_for_grouped_data(monkeypatch, limit):
+    monkeypatch.setattr(analyse, "STATS_SAMPLE_LIMIT", limit)
+    f = pl.DataFrame(dict(value=[1., 2., 2., 5., None, 10., None],
+                          group=["a", "a", "a", "a", "a", "b", "c"]))
+    result = go(f, {}, method="describe", columns=["value"], by="group")
+    a, b, c = rows(result)
+    large, small = result["providers"]
+    assert large["provider"] == ("polars" if limit == 3 else "dynamis-stats")
+    assert small["reference"]["method"] == "descriptive.sample"
+    assert small["reference"]["policy"] == "default/v1" and small["inputs"] == 1
+    assert (a["Rows"], a["Missing"], a["Quarter 1"], a["Quarter 3"]) == (4, 1, 1.75, 2.75)
+    assert (b["Quarter 1"], b["Quarter 3"]) == (10., 10.)
+    assert (c["Quarter 1"], c["Quarter 3"]) == (None, None)
+
+
+def test_description_uses_one_mean_per_identified_person_for_uncertainty():
+    frame = pl.DataFrame(dict(who=["a", "a", "b", "c", None, None], value=[10., 12., 14., 16., 100., 200.]))
+    result = go(frame, dict(who="subject"), method="describe", columns=["value"])
+    row = rows(result)[0]
+    assert (row["Rows"], row["Missing"], row["Persons"]) == (6, 0, 3)
+    assert row["Mean"] == pytest.approx(352 / 6)
+    # R t.test(c(11, 14, 16))$conf.int.
+    assert (row["Mean of persons, low 95%"], row["high 95%"]) == pytest.approx((7.41505718729089, 19.91827614604244))
+    assert any("several rows" in caution for caution in result["cautions"])
+    assert any("unknown subject" in caution for caution in result["cautions"])
+
+
 def test_a_result_is_kept_with_its_sheet_and_repeats(tmp_path):
     lab = Lab(tmp_path / "ws")
     sheet = lab.call("add_sheet", dict(path=str(HERE / "plant.csv"), name="Plants"))
     keyed = lab.call("change_sheet", dict(sheet=sheet["digest"], steps=[dict(do="describe", column="", role="subject")])) if "" in sheet["columns"] else sheet
     ask = dict(sheet=keyed["digest"], run=dict(method="describe", columns=["weight"], by="group"))
     out = lab.call("analyse", ask)
-    assert lab.store.get(out["digest"], "analyse")["sheet"] == keyed["digest"] and lab.call("replay", dict(digest=out["digest"]))["matches"]
+    stored = lab.store.get(out["digest"], "analyse")
+    assert stored["sheet"] == keyed["digest"] and lab.call("replay", dict(digest=out["digest"]))["matches"]
+    from dynamis_stats.registry import REGISTRY, REVISION
+
+    identity = stored["environment"]["dynamis_stats"]
+    assert identity["version"] == REVISION
+    assert identity["catalogue_sha256"] == REGISTRY.catalogue()["catalogue_sha256"]
+    assert len(identity["source_sha256"]) == 64
     zipped = lab.call("export", dict(digest=out["digest"], path=str(tmp_path / "x.zip")))
     import zipfile
     assert zipped["objects"] >= 2 and "No subject column" in zipfile.ZipFile(tmp_path / "x.zip").read("summary.md").decode()
+
+
+def test_replay_distinguishes_matching_numbers_from_matching_stats_source(tmp_path, monkeypatch):
+    lab = Lab(tmp_path / "ws")
+    sheet = lab.call("add_sheet", dict(path=str(HERE / "plant.csv"), name="Plants"))
+    result = lab.call("analyse", dict(sheet=sheet["digest"], run=dict(method="describe", columns=["weight"])))
+    catalogue, source = lab_module._statistics_identity()
+    for output in (sheet, result):
+        assert lab.call("replay", dict(digest=output["digest"]))["same_code"]
+
+    new_source = "0" * 64
+    assert new_source != source
+    monkeypatch.setattr(lab_module, "_statistics_identity", lambda: (catalogue, new_source))
+    for output in (sheet, result):
+        replay = lab.call("replay", dict(digest=output["digest"]))
+        assert replay["matches"] and not replay["same_code"]
+        assert replay["recorded"]["dynamis_stats"]["source_sha256"] == source
+        assert replay["current"]["dynamis_stats"]["source_sha256"] == new_source
+        assert not lab_module._same_code({"code": replay["recorded"]["code"]}, replay["current"])
 
 
 def test_a_headline_says_what_goes_with_what_and_never_hides_a_zero():
@@ -363,3 +435,55 @@ def test_the_ranges_of_critical_power_hold_the_truth():
         out = efforts({f"P{i}": [(t, (cp[i] + w[i] / t) * (1 + rng.normal(0, .015))) for t in (150, 350, 800)] for i in range(6)})
         held += [(r["Low 95%"] <= cp[int(r["Person"][1])] <= r["High 95%"], r["low 95%"] <= w[int(r["Person"][1])] / 1000 <= r["high 95%"]) for r in rows(out)]
     assert np.all(np.abs(np.mean(held, 0) - .95) < .025)
+
+@pytest.mark.parametrize("values, code", [([1., 2.], "INSUFFICIENT_DATA"), ([4.] * 5, "DEGENERATE_DATA")])
+def test_mean_interval_refusal_keeps_estimate_and_verifiable_reason(values, code):
+    from dynamis_stats.contracts import REQUEST_SCHEMA, verify_evidence
+
+    frame = pl.DataFrame(dict(who=list(range(len(values))), value=values))
+    result = go(frame, dict(who="subject"), method="describe", columns=["value"])
+    assert rows(result)[0]["Mean"] == np.mean(values)
+    assert rows(result)[0]["Mean of persons, low 95%"] is None
+    provider = result["providers"][-1]
+    envelope = provider["envelope"]
+    assert envelope["schema_version"] == "dynamis-stats/result-3"
+    assert envelope["refusal"]["code"] == code and envelope["value"] is None
+    request = dict(schema_version=REQUEST_SCHEMA, reference=provider["reference"], inputs=dict(values=values))
+    assert verify_evidence(request, envelope)
+
+
+def test_correlation_bounds_and_independence():
+    frame = pl.DataFrame(dict(who=list(range(6)), x=[1., 2., 3., 4., 5., 6.], y=[1., 3., 2., 4., 6., 5.]))
+    ask = dict(method="relate", columns=["x", "y"])
+    unkeyed = rows(go(frame, {}, **ask))[0]
+    assert unkeyed["p"] is None and unkeyed["Low 95%"] is None
+    fit = go(frame, dict(who="subject"), **ask)
+    assert rows(fit)[0]["r"] == pytest.approx(1 - 4 / 35)
+    assert rows(fit)[0]["Low 95%"] is not None
+    rank = go(frame, dict(who="subject"), ranks=True, **ask)
+    assert rows(rank)[0]["Low 95%"] is None
+    assert rank["providers"][1]["envelope"]["refusal"]["code"] == "INSUFFICIENT_DATA"
+    perfect = go(frame.with_columns(y=pl.col("x")), dict(who="subject"), **ask)
+    assert rows(perfect)[0]["High 95%"] is None
+
+def test_stored_analysis_preserves_provider_digest(tmp_path):
+    from dynamis_stats.canonical import digest
+    from dynamis_stats.contracts import REQUEST_SCHEMA, verify_evidence
+
+    path = tmp_path / "mass.csv"
+    path.write_text("person,mass\na,1.234567890123\nb,3.1\nc,6.5\n")
+    lab = Lab(tmp_path / "store")
+    columns = dict(person=dict(type="category", role="subject"), mass=dict(type="number", unit="kg"))
+    sheet = lab.call("add_sheet", dict(path=str(path), name="Mass", origin="SYNTHETIC", columns=columns))
+    req = dict(sheet=sheet["digest"], run=dict(method="describe", columns=["mass"]))
+    preview = lab.look("analyse", req)
+    saved = lab.call("analyse", req)
+    reopened = Lab(tmp_path / "store").store.get(saved["digest"], "analyse")
+    for result in (preview, saved, reopened):
+        for provider in result["providers"]:
+            envelope = provider["envelope"]
+            assert digest(envelope["value"]) == envelope["result_sha256"]
+            request = dict(schema_version=REQUEST_SCHEMA, reference=provider["reference"],
+                           inputs=dict(values=[1.234567890123, 3.1, 6.5]))
+            assert verify_evidence(request, envelope)
+        assert result["tables"][0]["rows"][0][4] == result["providers"][0]["envelope"]["value"]["mean"]

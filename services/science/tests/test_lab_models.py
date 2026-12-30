@@ -5,7 +5,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from dynamis_science.lab import engines, methods, models
+from dynamis_science.lab import engines, lab as lab_module, methods, models
 from dynamis_science.lab.lab import Lab
 from dynamis_science.lab.response import Limit, Refusal
 
@@ -117,10 +117,16 @@ def test_a_plan_is_the_arithmetic_of_the_model_and_stays_inside_the_records(kept
     assert record["objects"] == 4      # the projection, its model and both sheets
 
 
-def test_an_update_is_a_new_revision_and_says_what_changed(kept):
+def test_an_update_is_a_new_revision_and_says_what_changed(kept, monkeypatch):
     lab, first = kept["lab"], kept["first"]
     assert lab.call("check_model", dict(model=first["digest"]))["current"]
     before = lab.store.get(first["digest"], "fit_model")
+    catalogue, source = lab_module._statistics_identity()
+    with monkeypatch.context() as changed:
+        assert source != "0" * 64
+        changed.setattr(lab_module, "_statistics_identity", lambda: (catalogue, "0" * 64))
+        stale = lab.call("check_model", dict(model=first["digest"]))
+        assert not stale["current"] and {w["reason"] for w in stale["why"]} == {"program"}
     new = {k: bring(lab, kept["folder"], f, n, k, u) for f, n, k, u in ((kept["tests"], "Tests", "vo2", "mL/kg/min"), (kept["minutes"], "Minutes", "minutes", "min"))}
     stale = lab.call("check_model", dict(model=first["digest"]))
     assert not stale["current"] and {w["reason"] for w in stale["why"]} == {"data"} and len(stale["why"]) == 2

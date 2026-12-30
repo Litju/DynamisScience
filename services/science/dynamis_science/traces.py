@@ -32,11 +32,14 @@ SIGNALS, TRIALS = "force_signals", "trace_index"  # not "signal_trials": qualifi
 
 def scan(path: Path, channels: list[str]) -> dict[str, Any]:
     """One bounded pass over the normalized Parquet: per-trace statistics and totals."""
+    return scan_frames((pl.from_arrow(batch) for batch in pq.ParquetFile(path).iter_batches(batch_size=BATCH_ROWS)), channels)
+
+
+def scan_frames(frames, channels: list[str]) -> dict[str, Any]:
     state: dict[tuple, dict[str, Any]] = {}
     bad = {"missing_id": 0, "missing_time": 0, "missing_value": 0}
     rows = 0
-    for batch in pq.ParquetFile(path).iter_batches(batch_size=BATCH_ROWS):
-        frame = pl.from_arrow(batch)
+    for frame in frames:
         rows += frame.height
         bad["missing_id"] += sum(frame[k].null_count() for k in KEYS)
         bad["missing_time"] += frame["time_s"].null_count() + int(frame["time_s"].is_nan().sum())
@@ -67,27 +70,8 @@ def _channels(path: Path) -> list[str]:
     return [c for c in CHANNELS if c in pq.ParquetFile(path).schema_arrow.names]
 
 
-def validate_trace(artifact: dict[str, Any], metadata: dict[str, Any]) -> dict[str, Any]:
-    """Conservative QC. Returns an admission quality assessment (same shape as validate_cmj)."""
-    errors: list[str] = []
-    warnings: list[str] = []
-    quarantined: list[str] = []
-    rejected: list[str] = []
-    path = Path(artifact["stored_path"])
-    try:
-        names = pq.ParquetFile(path).schema_arrow.names
-    except Exception as exc:
-        return admission._quality_result(artifact, FAMILY, metadata, "REJECTED",
-                                         [f"corrupt or unreadable file: {type(exc).__name__}"], [], [], [], {})
-    channels = _channels(path)
-    missing = [c for c in REQUIRED if c not in names]
-    if missing:
-        errors.append(f"missing required columns: {', '.join(missing)}")
-    if not channels:
-        errors.append("no force channel columns present")
-    if errors:
-        return admission._quality_result(artifact, FAMILY, metadata, "REJECTED", errors, warnings, rejected, quarantined, {})
-    result = scan(path, channels)
+def check_samples(result, metadata, errors, warnings, rejected, quarantined, *, composite=False):
+    """Apply the same clock, trial and range checks to streamed and in-memory recordings."""
     rows, traces, bad = result["rows"], result["traces"], result["bad"]
     if rows == 0:
         errors.append("dataset contains no records")
@@ -101,12 +85,12 @@ def validate_trace(artifact: dict[str, Any], metadata: dict[str, Any]) -> dict[s
     for subject, session, trial in traces:
         spans.setdefault(trial, set()).add((subject, session))
     for trial, owners in spans.items():
-        if len(owners) > 1:
+        if len(owners) > 1 and not composite:
             errors.append(f"trial id {trial} belongs to several subjects or sessions; traces were not merged")
             rejected.append(str(trial))
     declared = metadata.get("sampling_hz")
     for (subject, session, trial), t in traces.items():
-        label = str(trial)
+        label = str((subject, session, trial)) if len(spans[trial]) > 1 else str(trial)
         if t["n"] < 2:
             errors.append(f"trace {label} has fewer than 2 samples")
             continue
@@ -133,6 +117,31 @@ def validate_trace(artifact: dict[str, Any], metadata: dict[str, Any]) -> dict[s
                         "interpretation of the sign and bodyweight offset is limited")
     if metadata.get("sampling_source") == "estimated_from_timestamps":
         warnings.append("sampling rate was estimated from the timestamps, not declared")
+
+
+def validate_trace(artifact: dict[str, Any], metadata: dict[str, Any]) -> dict[str, Any]:
+    """Conservative QC. Returns an admission quality assessment (same shape as validate_cmj)."""
+    errors: list[str] = []
+    warnings: list[str] = []
+    quarantined: list[str] = []
+    rejected: list[str] = []
+    path = Path(artifact["stored_path"])
+    try:
+        names = pq.ParquetFile(path).schema_arrow.names
+    except Exception as exc:
+        return admission._quality_result(artifact, FAMILY, metadata, "REJECTED",
+                                         [f"corrupt or unreadable file: {type(exc).__name__}"], [], [], [], {})
+    channels = _channels(path)
+    missing = [c for c in REQUIRED if c not in names]
+    if missing:
+        errors.append(f"missing required columns: {', '.join(missing)}")
+    if not channels:
+        errors.append("no force channel columns present")
+    if errors:
+        return admission._quality_result(artifact, FAMILY, metadata, "REJECTED", errors, warnings, rejected, quarantined, {})
+    result = scan(path, channels)
+    rows, traces = result["rows"], result["traces"]
+    check_samples(result, metadata, errors, warnings, rejected, quarantined)
     instruments = sorted({str(v) for v in pl.scan_parquet(path).select("instrument_id").unique().collect()["instrument_id"].to_list()})
     for iid in instruments:
         instrument = admission.get_instrument(iid)
