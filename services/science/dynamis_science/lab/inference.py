@@ -503,3 +503,95 @@ METHODS = dict(interrupted=interrupted, bayesian_persons=bayesian_persons, missi
 TITLES = dict(interrupted="One series before and after a change", bayesian_persons="Bayesian levels of persons",
               missing_outcomes="Missing outcomes, stress-tested", response_spread="Do responses really differ",
               hidden_cause="How strong must a hidden cause be")
+
+
+def chain_quality(samples):
+    """Split chains, rank normalization, folded R-hat and initial monotone paired autocorrelations."""
+    values = np.asarray(samples, float)
+    if values.shape != (4, 1200) or not np.isfinite(values).all():
+        raise Refusal("Expected four complete chains of 1200 draws.")
+    split = values.reshape(8, 600)
+
+    def ranks(x):
+        return stats.norm.ppf((stats.rankdata(x).reshape(x.shape)-.375)/(x.size+.25))
+
+    def quality(x):
+        n = x.shape[1]
+        means = x.mean(1)
+        within = x.var(1, ddof=1).mean()
+        if within <= 0:
+            raise Refusal("A posterior diagnostic has no within-chain variation.")
+        pooled = (n-1)/n*within + means.var(ddof=1)
+        fft = np.fft.rfft(x-means[:, None], n=2*n, axis=1)
+        cov = np.fft.irfft(abs(fft)**2, n=2*n, axis=1)[:, :n].mean(0)/n
+        rho = 1-(within-cov)/pooled
+        rho[0] = 1.
+        paired = np.minimum.accumulate(rho[::2]+rho[1::2])
+        tau = max(1., 2*paired[paired > 0].sum()-1)
+        return float(np.sqrt(pooled/within)), float(x.size/tau)
+
+    rank, bulk = quality(ranks(split))
+    folded = quality(ranks(abs(split-np.median(split))))[0]
+    tail = min(quality((split <= q).astype(float))[1] for q in np.quantile(split, [.05, .95]))
+    return max(rank, folded), bulk, tail, float(values.std(ddof=1)/np.sqrt(quality(split)[1]))
+
+
+def growth_summary(out, proof, people, unit):
+    from .advanced import report
+
+    grid, paths, conditional = out["curve"], out["paths"], out["conditional"]
+    design, penalty, projection = out["design"], out["penalty"], out["projection"]
+    p = len(people)+6
+    if (paths.shape != (4800, 41) or conditional.shape != (41,) or np.any(conditional <= 0)
+            or out["ppc"].shape != (4800,) or out["accepted"].shape != (4,)
+            or design.shape != (len(out["train"]), p) or penalty.shape != (p, p)
+            or projection.shape != (41, p) or out["prediction"].shape != (len(people), 6)
+            or proof["mgcv"] != "1.9.4" or np.any(out["accepted"] <= 0) or np.any(out["accepted"] > 1)):
+        raise Refusal("The conditional growth worker returned an invalid sample or calibration.")
+    if (not np.isfinite(paths).all() or not np.isfinite(grid).all() or np.any(np.diff(grid[:, 0]) <= 0)
+            or np.any((out["ppc"] < 0) | (out["ppc"] > 1))
+            or not np.array_equal(np.sort(out["prediction"][:, 0]), np.arange(len(people)))):
+        raise Refusal("The conditional posterior has unresolved values or masked visits.")
+    precision = design.T @ design + penalty
+    if np.linalg.cond(precision) > 1e10:
+        raise Refusal("The penalized growth precision is poorly conditioned.")
+    reference = np.linalg.solve(precision, design.T @ out["train"])
+    exact = projection @ reference
+    sd = out["diagnostics"][1]*np.sqrt(np.diag(projection @ np.linalg.solve(precision, projection.T)))
+    if (not np.allclose(exact, grid[:, 1], atol=1e-7, rtol=1e-8) or
+            not np.allclose(sd, conditional, atol=1e-8, rtol=1e-6)):
+        raise Refusal("Conditional Gaussian posterior disagrees with the independent precision solve.")
+    quality, curve = [], []
+    for j, time in enumerate(grid[:, 0].tolist()):
+        x = paths[:, j]
+        rhat, bulk, tail, mcse = chain_quality(x.reshape(4, 1200))
+        error = float(abs(x.mean()-exact[j]))
+        ratio = float(x.std(ddof=1)/sd[j])
+        quality.append([time, rhat, bulk, tail, mcse, float(exact[j]), float(sd[j]), error, ratio])
+        if rhat > 1.01 or min(bulk, tail) < 400 or error > 6*mcse or abs(ratio-1) > .15:
+            raise Refusal(f"Posterior unresolved at day {time:g}. R-hat {rhat:.5g}, bulk ESS {bulk:.4g}, "
+                          f"tail ESS {tail:.4g}, MCSE {mcse:.4g}, mean error {error:.4g}, SD ratio {ratio:.4g}.")
+        curve.append([time, float(x.mean()), *np.quantile(x, [.025, .975]).tolist()])
+    held = []
+    for person, t, y, line, mu, se in out["prediction"].tolist():
+        if person != int(person) or not 0 <= person < len(people) or se <= 0:
+            raise Refusal("Invalid masked visit identity or prediction uncertainty.")
+        held.append([str(people[int(person)]), t, y, mu, mu-1.95996398454*se, mu+1.95996398454*se, line])
+    ours, baseline = [float(np.mean([abs(row[2]-row[k]) for row in held])) for k in (3, 6)]
+    ppc = float(out["ppc"].mean())
+    warnings = ["Conditional on fitted smoothing and variance parameters. Pointwise intervals omit hyperparameter uncertainty.",
+                "One central visit per participant was masked. Interpolation does not validate forecasting.",
+                "Independent t proposals with a common fitted starting point. HMC energy and divergences do not apply."]
+    if ours >= baseline:
+        warnings.insert(0, "The fitted model did not beat linear interpolation on the masked visits.")
+    if not .025 <= ppc <= .975:
+        warnings.insert(0, "Posterior residual discrepancy flags possible lack of fit.")
+    chains = paths[:, 20].reshape(4, 1200)
+    return report(f"Conditional shared growth over {len(people)} people. Masked error {ours:.4g} {unit}, linear interpolation {baseline:.4g} {unit}.",
+                  [(f"Shared trajectory ({unit})", ["Day", "Mean", "Low 95%", "High 95%"], curve),
+                   ("Chain diagnostics", ["Day", "R-hat", "Bulk ESS", "Tail ESS", "Mean MCSE", "Exact mean", "Exact SD", "Mean error", "SD ratio"], quality),
+                   ("Masked visits", ["Person", "Day", "Observed", "Mean", "Low 95%", "High 95%", "Linear"], held),
+                   ("Conditional fit", ["Residual discrepancy probability", "Mean absolute error", "Linear error", "Smooth EDF", "Residual SD", "Residual correlation", "Basis shift"], [[ppc, ours, baseline, *out["diagnostics"].tolist()]]),
+                   ("Independent proposal acceptance", ["Chain", "Accepted fraction"], [[i+1, x] for i, x in enumerate(out["accepted"].tolist())]),
+                   ("Midpoint chains, every tenth draw", ["Draw", "Chain 1", "Chain 2", "Chain 3", "Chain 4"], [[j+1, *chains[:, j].tolist()] for j in range(0, 1200, 10)])],
+                  warnings, worker=proof, model_version="conditional-growth-mh/1")
