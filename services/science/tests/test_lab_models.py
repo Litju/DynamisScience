@@ -167,3 +167,13 @@ def test_the_score_of_a_forecast_is_the_known_one():
     x = np.random.default_rng(0).normal(size=(40000, 1))
     z = 1.2
     assert models.crps(x, np.array([z]))[0] == pytest.approx(z * (2 * stats.norm.cdf(z) - 1) + 2 * stats.norm.pdf(z) - 1 / np.sqrt(np.pi), abs=.01)
+
+
+def test_one_exposure_never_silently_ignores_other_phase_changes():
+    import pytest
+    from dynamis_science.lab.models import Phase,daily
+    from dynamis_science.lab.response import Refusal
+    phase = Phase(days=1,only="run",each={"lift":125})
+    with pytest.raises(Refusal,match="only one exposure"):
+        daily([phase],1,["run","lift"])
+    assert daily([Phase(days=1,each={"run":90,"lift":110})],1,["run","lift"]).tolist()==[[.9],[1.1]]
