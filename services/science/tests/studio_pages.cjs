@@ -61,3 +61,10 @@ test('equal plan explanation requires identical applied rules and exact zero con
   assert.equal(same(a,b,{...zero,high:Number.EPSILON}),false);
   assert.equal(same(a,b,{mean:0,low:-1,high:1}),false);
 });
+
+test('Boolean filters send exact user entries for validation including unknown values', () => {
+  const read = vm.runInNewContext(source.slice(source.indexOf('function read(el)'),source.indexOf('const variants ='))+'read',{V:{columns:{flag:{type:'boolean'}}}});
+  const field=(f,kind,value)=>({dataset:{f,kind},querySelector:()=>({value})});
+  const result = read({querySelectorAll:()=>[field('column','text','flag'),field('op','text','in'),field('value','value','0, false, unknown')]});
+  assert.deepEqual(Array.from(result.value),['0','false','unknown']);
+});
