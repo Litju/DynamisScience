@@ -426,6 +426,8 @@ def daily(phases: list[Phase], days: int, columns: list[str]) -> np.ndarray:
     """exposures × days: the share of usual on each day. After the last phase everything is as usual."""
     out, at = np.ones((len(columns), days)), 0
     for p in phases:
+        if p.only and set(p.each or {}) - {p.only}:
+            raise Refusal("The phase changes only one exposure but supplies percentages for others.")
         if lost := {*([p.only] if p.only else []), *(p.each or {})} - set(columns):
             raise Refusal(f"{min(lost)} is not an exposure of this model.")
         for k, c in enumerate(columns):
