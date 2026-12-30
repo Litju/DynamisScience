@@ -49,6 +49,17 @@ class Multifidelity(Request):
     accurate: Ref                          # empty where only the cheap model was run
     inputs: Annotated[list[Ref], Field(min_length=1, max_length=8)]
     independent_runs: bool = False
+    reference_partition: Ref | None = None
+    previous_refinement: Ref | None = None
+    physical_quantity: Label | None = None
+    coordinate_frame: Label | None = None
+    load_protocol: Label | None = None
+    coarse_method_revision: Label | None = None
+    fine_method_revision: Label | None = None
+    reference_uncertainty_bound: float | None = Field(default=None, ge=0)
+    discrepancy_limit: float | None = Field(default=None, gt=0)
+    coarse_cost_seconds: float | None = Field(default=None, gt=0)
+    fine_cost_seconds: float | None = Field(default=None, gt=0)
 
 
 class InputShares(Request):
@@ -290,6 +301,10 @@ def multifidelity(s, r, **_):
         raise Refusal("Use each column once.")
     if s.columns[cheap]["unit"] != s.columns[accurate]["unit"]:
         raise Refusal("Both models need the same unit.")
+    if any(v is not None for k,v in r.model_dump().items()
+           if k not in {"method","cheap","accurate","inputs","independent_runs"}):
+        from .fidelity import split_reference
+        return split_reference(s, r)
     used, lost = s.complete(cheap, *inputs)
     data = s.frame.select(cheap, accurate, *inputs).drop_nulls([cheap, *inputs])
     x, y, Z = data[cheap].to_numpy().astype(float), data[accurate].cast(pl.Float64).to_numpy(), data.select(inputs).to_numpy().astype(float)
