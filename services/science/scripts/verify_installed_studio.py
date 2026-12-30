@@ -106,6 +106,39 @@ impulse = trace["tables"][0]["rows"][0][-1]
 assert abs(impulse - .345) < 1e-12
 assert call(do="result", digest=trace["digest"])["tables"] == trace["tables"]
 evidence.update(recording=plate, window=trace["digest"], impulse_Ns=impulse)
+def qualify_routes(call, report):
+    """Cross the installed HTTP surface and source CLI entry point on the same synthetic workspace."""
+    import hashlib
+    import io
+    from contextlib import redirect_stdout
+    from dynamis_science.lab.__main__ import main
+
+    for method, item in report.items():
+        print("Reviewing", method, flush=True)
+        digest = item["digest"]
+        opened = call(do="result", digest=digest)
+        step = opened["request"]
+        invalid = dict(step, run=dict(step["run"], unsupported_option=True))
+        refusal = call(do="ask", capability="analyse", request=invalid, expect_refusal=True)
+        assert "unsupported_option" in refusal["refused"], refusal
+        plan = dict(question="Reproduce the synthetic "+method+" result", steps=[step])
+        review = call(do="review_workflow", request=plan)
+        stream = io.StringIO()
+        with redirect_stdout(stream):
+            assert main([str(folder), "review_workflow", json.dumps(plan)]) == 0
+        assert json.loads(stream.getvalue()) == review, method
+        flow = call(do="execute_workflow_review", review=review)
+        assert [t["rows"] for t in flow["tables"]] == [t["rows"] for t in opened["tables"]]
+        assert call(do="records", action="replay", digest=flow["digest"])["matches"]
+        archive = Path(call(do="export", digest=digest, kind=".zip")["path"])
+        with zipfile.ZipFile(archive) as z:
+            assert "objects/sheet-"+item["sheet"]+".json" in z.namelist()
+            assert json.loads(z.read("objects/analyse-"+digest+".json"))["tables"] == opened["tables"]
+            assert z.testzip() is None
+        item.update(workflow=flow["digest"], cli_review_matches=True, unknown_option_refused=True,
+                    export_sha256=hashlib.sha256(archive.read_bytes()).hexdigest())
+
+
 if "--registry" in sys.argv:
     from installed_cases import check_experiment, check_model_plans, verify_registry
 
@@ -115,4 +148,5 @@ if "--registry" in sys.argv:
     unavailable = {name: case["refusal"] for name, case in evidence["registry"].items() if case.get("unavailable")}
     assert not unavailable, unavailable
     evidence["cycling"] = check_model_plans(call, publish)
+    qualify_routes(call, evidence["registry"])
 Path(sys.argv[2]).write_text(json.dumps(evidence,indent=2))

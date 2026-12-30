@@ -18,7 +18,13 @@ def reopen_registry(page, registry):
         field = page.locator("[data-evidence-search]")
         field.fill(digest)
         page.locator(f'#evidence-index [data-record="{digest}"]').click()
-        page.locator(f'[data-open-record="{digest}"]').click()
+        def action(name):
+            return lambda response: (response.url.endswith("/research") and response.request.method == "POST"
+                                     and response.request.post_data_json.get("do") == name)
+        with page.expect_response(action("result")) as stored:
+            page.locator(f'[data-open-record="{digest}"]').click()
+        original = stored.value.json()
+        assert original["digest"] == digest
         page.locator("#method").wait_for()
         page.locator("#panel").get_by_text("Saved as " + digest[:12] + ".", exact=True).wait_for()
         numbers = page.locator("#numbers")
@@ -28,6 +34,15 @@ def reopen_registry(page, registry):
         count = page.locator("#sheet [data-result-table]").count()
         assert count >= 1 and count == receipt.get("tables", count), (method, count)
         page.keyboard.press("Escape")
+        with page.expect_response(action("ask"), timeout=240000) as computed:
+            page.locator("#method button.go").click()
+        fresh = computed.value.json()
+        assert "refused" not in fresh, (method, fresh.get("refused"))
+        for key in ("sheet", "method", "request", "tables", "checks", "cautions", "left_out",
+                    "estimates", "levels", "panels", "description", "diagnostics"):
+            assert original.get(key) == fresh.get(key), (method, key)
+        page.locator("[data-keep]").wait_for()
+        receipt["form_recalculation_matches"] = True
         reopened.append(method)
     return reopened
 

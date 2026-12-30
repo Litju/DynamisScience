@@ -17,12 +17,19 @@ const START = JSON.parse(fs.readFileSync(0,'utf8'));
 const source = fs.readFileSync(process.argv[1],'utf8');
 const columns = {person:{type:'category',role:'subject'},grip:{type:'number',unit:'N',role:'outcome'},
   condition:{type:'category',role:'group'},day:{type:'integer',role:'time'}};
-const {group,methods,topics,titles} = vm.runInNewContext([
+const {group,methods,topics,titles,field} = vm.runInNewContext([
   ...source.split('\n').filter(line=>/^const (many|variants|WAYS|\$) =/.test(line)),
   source.slice(source.indexOf('const NAMES ='),source.indexOf('function read(el)')),
-  '({group,methods:variants(START.methods,"run"),topics:WAYS,titles:TITLES})'
+  '({group,field,methods:variants(START.methods,"run"),topics:WAYS,titles:TITLES})'
 ].join('\n'),{START,V:{columns},at:'stats',col:'grip',other:null});
 assert.deepEqual(Object.values(topics).join(' ').split(' ').sort(), Object.keys(methods).sort());
+START.judge={};
+const ref={type:"string",ref:"column"};
+assert.match(field("session",ref,START.methods,true,"condition"),/value="condition" selected/);
+assert.doesNotMatch(field("session",ref,START.judge,true,"day"),/value="condition"/);
+assert.match(field("trials",ref,START.methods,true,"day"),/value="day" selected/);
+const terms=field("terms",{type:"array",items:ref},START.methods,true,["day","grip"]);
+assert.ok(terms.indexOf('value="day"')<terms.indexOf('value="grip"'));
 for(const [id,schema] of Object.entries(methods)){
   assert.ok(titles[id],id);
   const html=group(schema,START.methods);
