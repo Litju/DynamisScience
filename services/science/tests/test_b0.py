@@ -172,11 +172,22 @@ def test_receipt_requires_exact_junit_and_artifacts(tmp_path):
     receipt = dict(issue="RES-1103", status="executed", source=source, steps=steps, artifacts=files,
                    profile="affected", study=None, node="v22.22.2",
                    workers=dict(r=dict(version="4.6.2"), julia=dict(version="1.13.5")))
-    (tmp_path/"resources.json").write_text(json.dumps(dict(exit_code=0, stop_reason=None, job_peak_mib=32)))
+    budget = dict(exit_code=0, stop_reason=None, job_peak_mib=32, limits=dict(memory_mib=512))
+    resources = tmp_path/"resources.json"
+    resources.write_text(json.dumps(budget))
     def check(expected):
         (tmp_path/"receipt.json").write_text(json.dumps(receipt))
         return product.check_receipt(tmp_path, "RES-1103", "affected", expected)
     assert check(source)
+    resources.write_text(json.dumps(budget | dict(exit_code=1)))
+    steps["Q1-python"]["code"] = 1
+    with pytest.raises(ValueError, match="Nonzero step exit: Q1-python"):
+        check(source)
+    resources.write_text(json.dumps(budget | dict(exit_code=125, stop_reason="disk reserve")))
+    with pytest.raises(ValueError, match="Guard stop: disk reserve"):
+        check(source)
+    steps["Q1-python"]["code"] = 0
+    resources.write_text(json.dumps(budget))
     with pytest.raises(ValueError, match="Stale"):
         check(source | dict(commit="other"))
     steps["Q1-python"]["tests"] = ["suite.other"]

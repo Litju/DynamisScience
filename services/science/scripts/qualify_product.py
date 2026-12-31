@@ -307,13 +307,15 @@ def shard(path):
 def check_receipt(folder, issue, selection, expected):
     r = json.loads((folder/"receipt.json").read_text(encoding="utf8"))
     budget = json.loads((folder/"resources.json").read_text(encoding="utf-8-sig"))
-    if budget["exit_code"] != 0 or budget["stop_reason"] or not budget["job_peak_mib"]:
-        raise ValueError("Resource failure")
-    if r["issue"] != issue or r["status"] != "executed" or r.get("input_copy"):
-        raise ValueError("Incomplete evidence")
+    if r["issue"] != issue or r.get("input_copy"):
+        raise ValueError("Wrong issue or source copy")
     for key in ("commit", "tree", "data", "stats", "lock", "protocols", "python"):
         if r["source"][key] != expected[key]:
             raise ValueError("Stale " + key)
+    if budget["stop_reason"]:
+        raise ValueError("Guard stop: " + str(budget["stop_reason"]))
+    if not budget["job_peak_mib"] or budget["job_peak_mib"] > budget["limits"]["memory_mib"]:
+        raise ValueError("Missing or excessive job memory measurement")
     if {k: v["version"] for k, v in r["workers"].items()} != {"r": "4.6.2", "julia": "1.13.5"}:
         raise ValueError("Unexpected workers")
     if r["node"] != "v22.22.2" or r["steps"]["Q0-wheel"]["sha256"] != WHEEL:
@@ -324,7 +326,7 @@ def check_receipt(folder, issue, selection, expected):
         raise ValueError("Wrong selection")
     for key, command in required.items():
         step = r["steps"][key]
-        if (step["code"] != 0 or step["command"][1:] != command[1:]
+        if (step["command"][1:] != command[1:]
                 or key + ".log" not in r["artifacts"] or ("pytest" in command and not step.get("tests"))):
             raise ValueError("Missing or failed step " + key)
         if "pytest" in command and ("results.xml" not in r["artifacts"] or
@@ -344,6 +346,11 @@ def check_receipt(folder, issue, selection, expected):
         path = (folder/name).resolve()
         if not path.is_relative_to(folder.resolve()) or digest(path) != sha:
             raise ValueError("Artifact mismatch")
+    failed = [k for k, step in r["steps"].items() if step["code"] != 0]
+    if failed:
+        raise ValueError("Nonzero step exit: " + ", ".join(failed))
+    if budget["exit_code"] != 0 or r["status"] != "executed":
+        raise ValueError("Incomplete execution")
     return digest(folder/"receipt.json")
 
 
@@ -378,7 +385,7 @@ def reconcile(issue, root):
             if key in ARMS:
                 outcomes[key] = {k: v["outcomes"] for k, v in read_json(folder/"receipt.json")["steps"].items()
                                  if k.startswith("Q3-")}
-        except (KeyError, OSError, ValueError, TypeError) as exc:
+        except (KeyError, OSError, ValueError, TypeError, ET.ParseError) as exc:
             failures[key] = str(exc)
     for group in GROUPS:
         try:
