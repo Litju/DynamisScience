@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "source": "21d8c2f3f703509ea17181576e888bfe0129f3e9",
+  "source": "8c3065f8f9400427ba1ac2453fcb75df72434d6f",
   "history": "f81f855a7490257a47dc35b85bb2d4c0d42e6223",
   "authority": "RES-1103",
   "interpretation": {
@@ -5446,7 +5446,7 @@
     "services/science/scripts/qualify_sequential.py": "1a99d133cf772c8f166b807233600dc882e53b48",
     "services/science/scripts/qualify_slopes.py": "096e861dc84c450aeab526979b60133f2f5b8a32",
     "services/science/scripts/verify_installed_studio.py": "2b9695e930bd751a1546ee5863b399b3c4ce929c",
-    "services/science/scripts/walk_installed_studio.py": "0a055a34f9cd1653d2023d23bbe69fd4769de14d",
+    "services/science/scripts/walk_installed_studio.py": "e25a08b188a632d2cb4e029246fcf2cc327120da",
     "services/science/tests/test_adjustment_graph.py": "afe98b4fb94ab076b48276d067dc4c4bf8f250db",
     "services/science/tests/test_advanced_inference.py": "59b569155b527bd24c54c82dac3ba97572724bc0",
     "services/science/tests/test_advanced_sheet.py": "6f58fb6616f732dcffe72f9ff6cd5e01939bd083",
@@ -5462,7 +5462,7 @@
     "services/science/tests/test_grid_port.py": "710b25b2abbbdf362067271a5a4877ac4882b9ff",
     "services/science/tests/test_lab_alignment.py": "fbadd79245dd8532aa0d773e107cdd179b54f57b",
     "services/science/tests/test_lab_analyse.py": "068299382330217070d4a1fbd13c57dfcf59d9b0",
-    "services/science/tests/test_lab_domains.py": "c3e16e61bd2f6e36c92b99e8015fe6cf16ccb4ce",
+    "services/science/tests/test_lab_domains.py": "b68caa290c628e8e78c6a8073280423756b86fdc",
     "services/science/tests/test_lab_growth.py": "14cb88d7a2210423f214169d40ca89234c9ad3c4",
     "services/science/tests/test_lab_joint.py": "1ba0e44a861da51536a0c041dbb747b65669a20a",
     "services/science/tests/test_learned_twin.py": "e8508e5d08bd574f89f3ec675af18a5c708c1aec",
@@ -5495,5 +5495,418 @@
     "services/science/tests/test_studio_estimates.py": "290e629819081dbf975115d79ed41deb05e52ce4",
     "services/science/tests/test_timing_extrema.py": "47ba40a8100e8b1cc59ef88709669a74d1eccea8",
     "services/science/tests/test_trace_projection.py": "681b78f013063dabd5f764deb761ab60207b50dc"
-  }
+  },
+  "priorExecutions": [
+    {
+      "selection": "extensions",
+      "source": "539e098715ad3ddb683c0bc7513e787cee9a2eef",
+      "tree": "79d1eb54c116a851e6004c552a8db0d785e4af55",
+      "run": 52862699937,
+      "artifact": 18289266433,
+      "archive": "sha256:79999cf7db63d1d103012d891a1e0bda0cab8cdde402a9df7cb5eb0aa1ff1432",
+      "admission": "historical synthetic only",
+      "observations": {
+        "Q3-extensions.log": {
+          "contrast_reference": {
+            "bias": -0.0021303750330330263,
+            "complete": 256,
+            "coverage": 0.953125,
+            "passed": true,
+            "refused": 0,
+            "sensitivity": 1.0,
+            "unadjusted_bias": 2.4954872539457282
+          },
+          "contrast_stress": {
+            "bias": 1.7786473240795888,
+            "complete": 256,
+            "coverage": 0.19921875,
+            "passed": false,
+            "refused": 0,
+            "sensitivity": 0.98828125,
+            "unadjusted_bias": 4.2801792518289465
+          },
+          "trajectory_reference": {
+            "combined": {
+              "bias": 0.010380552719307094,
+              "coefficient": 0.94921875,
+              "forecast": 0.94921875,
+              "nll": 1.2951380139587962,
+              "passed": true,
+              "rmse": 0.8797798727554733,
+              "width": 3.6872980266217747
+            },
+            "complete": 256,
+            "delta_nll": -0.0105621067838524,
+            "force": {
+              "bias": 0.006039485269794341,
+              "coefficient": 0.95703125,
+              "forecast": 0.9609375,
+              "nll": 1.3057001207426486,
+              "passed": true,
+              "rmse": 0.8884592700740129,
+              "width": 3.7450389543657714
+            },
+            "paired_se": 0.009992081305556896,
+            "refused": 0
+          },
+          "trajectory_stress": {
+            "combined": {
+              "bias": -0.01067909153501846,
+              "coefficient": 0.78125,
+              "forecast": 0.65234375,
+              "nll": 2.75807513267002,
+              "passed": false,
+              "rmse": 1.8338257075934696,
+              "width": 3.6872980266217747
+            },
+            "complete": 256,
+            "delta_nll": -0.05651519506292908,
+            "force": {
+              "bias": -0.0067868953624094005,
+              "coefficient": 0.79296875,
+              "forecast": 0.640625,
+              "nll": 2.814590327732949,
+              "passed": false,
+              "rmse": 1.8825165411267795,
+              "width": 3.7450389543657714
+            },
+            "paired_se": 0.06437956211519402,
+            "refused": 0
+          }
+        }
+      },
+      "restrictions": [
+        "RES-1077 hidden cause breaks nominal coverage. Do not infer identification from sensitivity bounds.",
+        "RES-1079 tripled measurement noise breaks force-only and combined forecast calibration. No unqualified forecast."
+      ],
+      "denominator": 256
+    },
+    {
+      "selection": "multimodal",
+      "source": "539e098715ad3ddb683c0bc7513e787cee9a2eef",
+      "tree": "79d1eb54c116a851e6004c552a8db0d785e4af55",
+      "run": 52862699937,
+      "artifact": 18288765747,
+      "archive": "sha256:a29a7fc36db69ec120411620bbb3f9a4eaf6debeaeef6c3f6937bb0b51b0306f",
+      "admission": "historical synthetic only",
+      "observations": {
+        "Q3-multimodal-device.log": {
+          "mechanism": "device",
+          "phase": "confirm",
+          "start": 0,
+          "count": 2000,
+          "refused": 0,
+          "positiveCounts": {
+            "true": 1886
+          }
+        },
+        "Q3-multimodal-curves_equal.log": {
+          "mechanism": "curves_equal",
+          "phase": "confirm",
+          "start": 0,
+          "count": 2000,
+          "refused": 0,
+          "positiveCounts": {
+            "whole": 1889
+          }
+        },
+        "Q3-multimodal-curve.log": {
+          "mechanism": "curve",
+          "phase": "confirm",
+          "start": 0,
+          "count": 2000,
+          "refused": 0,
+          "positiveCounts": {
+            "whole": 1896
+          }
+        },
+        "Q3-multimodal-fusion.log": {
+          "mechanism": "fusion",
+          "phase": "confirm",
+          "start": 0,
+          "count": 2000,
+          "refused": 0,
+          "positiveCounts": {
+            "flagged": 27,
+            "state": 1906
+          }
+        },
+        "Q3-multimodal-fusion_triple.log": {
+          "mechanism": "fusion_triple",
+          "phase": "confirm",
+          "start": 0,
+          "count": 2000,
+          "refused": 0,
+          "positiveCounts": {
+            "flagged": 1987
+          }
+        }
+      }
+    },
+    {
+      "selection": "capacity",
+      "source": "539e098715ad3ddb683c0bc7513e787cee9a2eef",
+      "tree": "79d1eb54c116a851e6004c552a8db0d785e4af55",
+      "run": 52862699937,
+      "artifact": 18289015843,
+      "archive": "sha256:3dadd280f90009243a43d3dfe4d1adcc02be9e170d7ea02b473db21781b55b32",
+      "admission": "historical synthetic only",
+      "observations": {
+        "Q3-capacity-not_maximal.log": {
+          "mechanism": "not_maximal",
+          "phase": "confirm",
+          "start": 0,
+          "count": 2000,
+          "refused": 0,
+          "positiveCounts": {
+            "critical": 1928,
+            "reserve": 1878,
+            "ten_minutes": 1902,
+            "warned": 2000
+          }
+        },
+        "Q3-capacity-one_person.log": {
+          "mechanism": "one_person",
+          "phase": "confirm",
+          "start": 0,
+          "count": 2000,
+          "refused": 0,
+          "positiveCounts": {
+            "critical": 1911,
+            "reserve": 1910,
+            "ten_minutes": 1905,
+            "warned": 329
+          }
+        },
+        "Q3-capacity-squad.log": {
+          "mechanism": "squad",
+          "phase": "confirm",
+          "start": 0,
+          "count": 2000,
+          "refused": 0,
+          "positiveCounts": {
+            "critical": 1868,
+            "reserve": 1873,
+            "ten_minutes": 1872,
+            "warned": 1810
+          }
+        },
+        "Q3-capacity-three_efforts.log": {
+          "mechanism": "three_efforts",
+          "phase": "confirm",
+          "start": 0,
+          "count": 2000,
+          "refused": 0,
+          "positiveCounts": {
+            "critical": 1890,
+            "reserve": 1900,
+            "ten_minutes": 1883,
+            "warned": 1759
+          }
+        }
+      }
+    },
+    {
+      "selection": "research",
+      "source": "539e098715ad3ddb683c0bc7513e787cee9a2eef",
+      "tree": "79d1eb54c116a851e6004c552a8db0d785e4af55",
+      "run": 52862699937,
+      "artifact": 18289180063,
+      "archive": "sha256:078a76009313b2cc435c02b29e0704887231ee7363cb75b7834e9cafdfa36e50",
+      "admission": "historical synthetic only",
+      "observations": {
+        "Q3-research.log": {
+          "checks": {
+            "beats_last": true,
+            "bias": true,
+            "complete": true,
+            "coverage": true,
+            "repeat": true
+          },
+          "counts": {
+            "average": 640,
+            "combined": 640,
+            "force": 640,
+            "last": 640
+          },
+          "crossover": {
+            "bias": -0.013459692192491577,
+            "coverage": 0.9453125,
+            "n": 128
+          },
+          "delta_nll": -0.0029879779643472416,
+          "gaussian": {
+            "combined": {
+              "coverage": 0.9484375,
+              "nll": 4.350649981403203,
+              "width": 73.07532924673133
+            },
+            "force": {
+              "coverage": 0.9484375,
+              "nll": 4.353637959367551,
+              "width": 73.21260451072912
+            }
+          },
+          "paired_se": 0.0023308624401150824,
+          "rmse": {
+            "average": 22.333457231989357,
+            "combined": 18.758972390111538,
+            "force": 18.814825174139525,
+            "last": 21.636405466762042
+          },
+          "subjects": 128
+        }
+      }
+    },
+    {
+      "selection": "numerical",
+      "source": "539e098715ad3ddb683c0bc7513e787cee9a2eef",
+      "tree": "79d1eb54c116a851e6004c552a8db0d785e4af55",
+      "run": 52862699937,
+      "artifact": 18288074032,
+      "archive": "sha256:8d76cc6930e72f9d06496cb21f2f5de1172b8044e0c31cdc275fd981a7c254ff",
+      "admission": "historical synthetic only",
+      "observations": {
+        "Q2-contrasts.log": {
+          "checked": 16,
+          "passed": 16
+        }
+      }
+    },
+    {
+      "selection": "general",
+      "source": "539e098715ad3ddb683c0bc7513e787cee9a2eef",
+      "tree": "79d1eb54c116a851e6004c552a8db0d785e4af55",
+      "run": 52862699937,
+      "artifact": 18288911744,
+      "archive": "sha256:589f7e7494039a1a02ab15dc80b83f7fd1315044ad68c08dbde5896b7f8756a7",
+      "admission": "historical synthetic only",
+      "observations": {
+        "Q3-general-binary.log": {
+          "mechanism": "binary",
+          "phase": "confirm",
+          "refused": 0,
+          "bias": -0.0009819423913187762,
+          "width": 0.7182362846323233,
+          "coverage": {
+            "share": 0.964,
+            "mcse": 0.004165573189850347,
+            "n": 2000
+          }
+        },
+        "Q3-general-conditions.log": {
+          "mechanism": "conditions",
+          "phase": "confirm",
+          "refused": 0,
+          "bias": null,
+          "width": null,
+          "rejection": {
+            "share": 0.0435,
+            "mcse": 0.004561126505590478,
+            "n": 2000
+          }
+        },
+        "Q3-general-count.log": {
+          "mechanism": "count",
+          "phase": "confirm",
+          "refused": 0,
+          "bias": -0.0009974045621669756,
+          "width": 0.4113256948804519,
+          "coverage": {
+            "share": 0.939,
+            "mcse": 0.005351588549206674,
+            "n": 2000
+          }
+        },
+        "Q3-general-skewed.log": {
+          "mechanism": "skewed",
+          "phase": "confirm",
+          "refused": 0,
+          "bias": -0.011931426032144168,
+          "width": 2.4274953077634045,
+          "coverage": {
+            "share": 0.927,
+            "mcse": 0.005816829033072917,
+            "n": 2000
+          },
+          "rejection": {
+            "share": 0.0805,
+            "mcse": 0.006083574196144894,
+            "n": 2000
+          }
+        },
+        "Q3-general-studies.log": {
+          "mechanism": "studies",
+          "phase": "confirm",
+          "refused": 0,
+          "bias": 0.0003478762035258942,
+          "width": 0.5151785910438649,
+          "coverage": {
+            "share": 0.949,
+            "mcse": 0.004919298730510274,
+            "n": 2000
+          },
+          "spread_coverage": {
+            "share": 0.9435,
+            "mcse": 0.005162739098579358,
+            "n": 2000
+          }
+        }
+      }
+    },
+    {
+      "selection": "planning",
+      "source": "539e098715ad3ddb683c0bc7513e787cee9a2eef",
+      "tree": "79d1eb54c116a851e6004c552a8db0d785e4af55",
+      "run": 52862699937,
+      "artifact": 18286994457,
+      "archive": "sha256:a4fe829bcdf5977bf6f538e171868f33b9f7f948984777b0d4b832ca1a2ce536",
+      "admission": "historical synthetic only",
+      "observations": {
+        "Q3-planning-exact.log": {
+          "mechanism": "exact",
+          "phase": "confirm",
+          "start": 0,
+          "count": 2000,
+          "refused": 0,
+          "positiveCounts": {
+            "agrees": 2000
+          }
+        },
+        "Q3-planning-fidelity.log": {
+          "mechanism": "fidelity",
+          "phase": "confirm",
+          "start": 0,
+          "count": 2000,
+          "refused": 0,
+          "positiveCounts": {
+            "average": 1891
+          }
+        },
+        "Q3-planning-knowing.log": {
+          "mechanism": "knowing",
+          "phase": "confirm",
+          "start": 0,
+          "count": 2000,
+          "refused": 0,
+          "positiveCounts": {
+            "everything": 1891,
+            "q": 1881
+          }
+        },
+        "Q3-planning-moving_together.log": {
+          "mechanism": "moving_together",
+          "phase": "confirm",
+          "start": 0,
+          "count": 2000,
+          "refused": 0,
+          "positiveCounts": {
+            "a": 1884,
+            "b": 1890,
+            "c": 1885
+          }
+        }
+      }
+    }
+  ]
 }
