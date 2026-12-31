@@ -15,16 +15,17 @@ def _short(x) -> list:
     return [[float(f"{v:.4g}") for v in row] for row in np.asarray(x, float).reshape(-1, np.shape(x)[-1])]
 
 
-def look(lab: Lab, kind: str, request: dict) -> dict:
+def look(lab: Lab, kind: str, request: dict, tick=lambda _: None) -> dict:
     if kind not in KINDS:
         raise Refusal("The studio has no such view.")
     try:
         r = CAPABILITIES[kind][0].model_validate(request)
-        out = lab.preview(kind, r)
+        out = lab.preview(kind, r, tick)
     except Limit as error:      # allowed when the person asks for it as exploratory
         return dict(refused=str(error), acceptable=True)
     except (Refusal, KeyError) as error:
         return dict(refused=str(error.args[0]), acceptable=False)
+    out["preview"] = lab.preview_id(kind, out)
     out = {k: v for k, v in out.items() if k not in ("environment", "digest", "request", "twins")}
     if kind in ("squad_sweep", "session_value"):
         return out

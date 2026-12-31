@@ -329,3 +329,28 @@ def test_lost_files_are_reported_and_repaired_by_storing_again(tmp_path):
     with ThreadPoolExecutor(4) as pool:
         assert set(pool.map(lambda _: store.put_blob(b"draws"), range(20))) == {digest}
     assert store.get_blob(digest) == b"draws" and store.verify()["missing"] == []
+
+
+def test_studio_twin_design_preview_binding_replay(ready):
+    from dynamis_science.lab.studio.twin_lab import TOOLS, run
+
+    lab, _, twin = ready
+    tick = lambda _: None
+    for tool, options in [
+        ("simulate", dict(taper_days=7, taper_cut=.4, adherence=.9, dose_cv=.05)),
+        ("stress", dict(missed=2, deviation=.2)),
+        ("sensitivity", dict(ranges={"volume": [.95, 1.05], "adherence": [.95, 1]})),
+        ("sweep", dict(lengths=[0, 7], cuts=[.2, .9])),
+    ]:
+        request = dict(design=dict(tool=tool, twin=twin["digest"], weeks=4, accept_exploratory=True, **options))
+        before = lab.store.history()
+        preview = run(lab, request, tick)
+        assert preview["digest"] is None
+        with pytest.raises(Refusal, match="changed"):
+            run(lab, dict(request, keep=True, preview="wrong"), tick)
+        assert before == lab.store.history()
+        saved = run(lab, dict(request, keep=True, preview=preview["preview"]), tick)
+        opened = run(lab, dict(open=saved["digest"], kind=TOOLS[tool]), tick)
+        key = "summary" if tool == "simulate" else "result"
+        assert opened[key] == saved[key] == preview[key]
+        assert lab.call("replay", dict(digest=saved["digest"]))["matches"]

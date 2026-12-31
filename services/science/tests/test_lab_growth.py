@@ -30,6 +30,19 @@ def test_growth_recovers_shared_curve(tmp_path):
     assert np.all(curve[:,2] < curve[:,1]) and np.all(curve[:,1] < curve[:,3])
     assert result["worker"]["mgcv"]
     assert lab.call("replay",dict(digest=result["digest"]))["matches"]
+    from dynamis_science.lab.studio.panels import panels
+    sample = lab.look("analyse", dict(sheet=sheet["digest"], run=req["run"] | dict(conditional_posterior=True)))
+    graphs = panels(lab, sample)
+    assert len(graphs) == 7
+    first = graphs[0]["points"][0]
+    assert [first[k] for k in ("x", "estimate", "lower", "upper")] == sample["tables"][0]["rows"][0]
+    assert graphs[1]["points"][0]["observation"] == sample["tables"][2]["rows"][0][2]
+    assert graphs[-1]["points"][-1]["estimate"] == sample["tables"][5]["rows"][-1][-1]
+    workflow = dict(question="What is the shared growth curve?",steps=[req])
+    reviewed = lab.review_workflow(workflow)
+    saved = lab.execute_workflow_review(reviewed)
+    assert saved["tables"][1]["rows"] == result["tables"][1]["rows"]
+    assert saved["nodes"][0]["worker"]["mgcv"] == result["worker"]["mgcv"]
     with pytest.raises(Refusal,match="shared time"):
         methods.call("growth",{},dict(group=ids,time=time+ids*20,outcome=outcome))
 

@@ -7,6 +7,7 @@ provider would replace ``propose`` and nothing else.
 from __future__ import annotations
 
 import re
+from hashlib import sha256
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 
@@ -16,6 +17,7 @@ from . import simulate, squad
 from .data import label as named
 from .lab import CAPABILITIES, Lab, Scenario, design_ranges
 from .response import Refusal
+from .store import canonical
 from .squad import PlanSpec, SquadScenario, Who
 
 ACTOR = "assistant"
@@ -299,11 +301,18 @@ def _calibration(lab, question, text, dataset, team=None):
 def approve(lab: Lab, proposal: Proposal, accept_exploratory: bool = False, tick=lambda fraction: None) -> list[dict]:
     """Run exactly the approved steps; the event log names the assistant as the actor."""
     out = []
-    for step in proposal.steps:
+    for index, step in enumerate(proposal.steps):
+        review = dict(question=proposal.question, interpretation=proposal.understood,
+                      step=index+1, reason=step.why, exploratory=accept_exploratory)
         request = dict(step.request)
         if accept_exploratory and "accept_exploratory" in CAPABILITIES[step.capability][0].model_fields:
             request["accept_exploratory"] = True
-        out.append(lab.call(step.capability, request, actor=ACTOR, tick=tick))
+        if step.capability == "research":
+            reviewed = lab.look("research", request, tick)
+            identity = sha256(canonical(reviewed).encode()).hexdigest()
+            out.append(lab._perform("research", request, ACTOR, tick, approval=identity, review=review))
+        else:
+            out.append(lab._perform(step.capability, request, ACTOR, tick, review=review))
     return out
 
 

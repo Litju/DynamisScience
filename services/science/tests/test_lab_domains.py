@@ -102,6 +102,25 @@ def test_domain_requests_share_review_and_manual_authority(tmp_path, method, que
     plan = lab.look("plan_question", dict(question=question, sheet=sheet))
     assert not plan["missing"] and plan["review"]["inputs"]["run"]["method"] == method
     result = lab.execute_review(plan["review"])
-    assert (result | dict(drawing=None)) == research.ask(lab, dict(keep=True, capability="analyse", request=plan["review"]["inputs"]))
+    import hashlib
+    import json
+    event = lab.store.events()[0]
+    receipt = event["detail"]
+    assert event["actor"] == "local-agent"
+    assert hashlib.sha256(receipt["review_json"].encode()).hexdigest() == receipt["review_sha256"]
+    assert json.loads(receipt["review_json"])["proposal"] == plan["review"]
+    manual = dict(capability="analyse", request=plan["review"]["inputs"])
+    assert lab.call(**manual, actor="local-agent", approval="not-a-review") == result
+    assert lab.store.events()[0]["actor"] == "researcher"
+    with pytest.raises(Refusal, match="Inspect a preview"):
+        research.ask(lab, dict(manual, keep=True))
+    preview = research.ask(lab, manual)
+    saved = research.ask(lab, dict(manual, keep=True, preview=preview["preview"]))
+    context = saved["source_context"]
+    assert context == preview["source_context"]
+    assert context["revision"] == sheet and context["current"]
+    assert context["rows"] == frame.height and context["origin"] == "SYNTHETIC"
+    assert context["columns"] == specs("N", "s" if method == "trace" else "day")
+    assert saved == (result | dict(drawing=None, source_context=context))
     assert lab.call("replay", dict(digest=result["digest"]))["matches"]
     assert lab.look("plan_question", dict(question="Processed trace of value", sheet=sheet))["missing"]

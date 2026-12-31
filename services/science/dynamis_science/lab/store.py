@@ -89,8 +89,14 @@ def references(kind: str, body: dict, kinds: dict[str, str]) -> set[str]:
                 continue
             for digest in record.get(key, []):
                 require(digest, expected)
+    if kind == "workflow":
+        steps = body["request"]["steps"]
+        if not steps or list(dict.fromkeys(step["sheet"] for step in steps)) != body.get("parents"):
+            raise IntegrityError("Workflow inputs differ from its lineage.")
+    if kind == "research" and len(body.get("parents", [])) != 1:
+        raise IntegrityError("Missing study protocol.")
     for parent in body.get("parents", []):
-        require(parent, {"sheet": "sheet", "fit_model": "sheet", "search_plans": "fit_model"}.get(kind))
+        require(parent, {"workflow": "sheet", "research": "pulse_protocol", "sheet": "sheet", "fit_model": "sheet", "search_plans": "fit_model"}.get(kind))
     return found
 
 
@@ -102,6 +108,7 @@ class Workspace:
             raise IntegrityError(f"{self.folder} is not empty and is not a lab workspace.")
         (self.folder / "blobs").mkdir(parents=True, exist_ok=True)
         self._path = database
+        self._local = threading.local()
         with self._connect() as db:
             found = db.execute("PRAGMA user_version").fetchone()[0]
             if found > FORMAT:
@@ -110,7 +117,21 @@ class Workspace:
                 db.executescript(f"BEGIN IMMEDIATE; {SCHEMA} PRAGMA user_version={FORMAT}; COMMIT;")
 
     @contextmanager
+    def publication(self):
+        """One writer transaction for a reviewed calculation, versions and event."""
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._local.writer = db
+            try:
+                yield
+            finally:
+                del self._local.writer
+
+    @contextmanager
     def _connect(self):
+        if writer := getattr(self._local, "writer", None):
+            yield writer
+            return
         # One short connection per call: safe from worker threads, and never holds the file open.
         db = sqlite3.connect(self._path, timeout=10)
         try:
@@ -122,10 +143,11 @@ class Workspace:
 
     def put(self, kind: str, body: dict, name: str | None = None) -> str:
         # New analyses contain exact provider evidence. Historical objects are read verbatim.
-        text = canonical(body if kind == "analyse" or body.get("precision") == "canonical-json/1" else rounded(body))
+        text = canonical(body if kind in ("analyse", "workflow") or body.get("precision") == "canonical-json/1" else rounded(body))
         digest = hashlib.sha256(f"{kind}\n{text}".encode()).hexdigest()
         with self._connect() as db:
-            db.execute("BEGIN IMMEDIATE")
+            if not db.in_transaction:
+                db.execute("BEGIN IMMEDIATE")
             db.execute("INSERT OR IGNORE INTO objects VALUES(?,?,?,?)", (digest, kind, _now(), text))
             if name:
                 last = db.execute("SELECT version, digest FROM versions WHERE name=? ORDER BY version DESC LIMIT 1", (name,)).fetchone()
@@ -166,7 +188,7 @@ class Workspace:
     def log(self, actor: str, action: str, status: str, detail: dict) -> None:
         with self._connect() as db:
             db.execute("INSERT INTO events(at, actor, action, status, detail) VALUES(?,?,?,?,?)",
-                       (_now(), actor, action, status, canonical(rounded(detail))))
+                       (_now(), actor, action, status, canonical(detail)))
 
     def export_receipt(self, request: dict) -> dict | None:
         with self._connect() as db:
@@ -204,7 +226,7 @@ class Workspace:
                 body = self.get(digest)
                 needed |= _files(body)
                 references(digests[digest], body, digests)
-            except (IntegrityError, TypeError, AttributeError, ValueError):
+            except (IntegrityError, KeyError, TypeError, AttributeError, ValueError):
                 bad.append(digest)
         blobs = [p for p in (self.folder / "blobs").iterdir() if p.suffix != ".partial"]
         for i, path in enumerate(blobs):

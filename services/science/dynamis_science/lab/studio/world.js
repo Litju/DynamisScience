@@ -1,9 +1,17 @@
 // The 3D studio: one camera, one soft light with real shadows, and points that become whatever is being asked about.
 // Raw WebGL2, no library, so the lab works offline. Every shape is drawn from data.
 const World = (() => {
-const canvas = document.getElementById('gl'), gl = canvas.getContext('webgl2', {antialias: false, alpha: false, powerPreference: 'high-performance'});
-const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
-if (!gl || !gl.getExtension('EXT_color_buffer_float')) { document.documentElement.classList.add('flat'); return {ok: false, scene() {}, label() {}, project: () => [0, 0, 0], pointer() {}, unproject: () => [0, 0]}; }
+const canvas = document.getElementById('gl');
+const fallback = () => {
+  document.documentElement.classList.add('flat');
+  return {ok:false, COUNT:26000, scene(){}, label(){}, project:()=>[0,0,0], pointer(){}, unproject:()=>[0,0]};
+};
+try {
+const gl = canvas.getContext('webgl2', {antialias: false, alpha: false, powerPreference: 'high-performance'});
+const motion = matchMedia('(prefers-reduced-motion:reduce)');
+let still = motion.matches;
+motion.addEventListener?.('change', e => { still = e.matches; });
+if (!gl || !gl.getExtension('EXT_color_buffer_float')) return fallback();
 const COUNT = innerWidth < 760 ? 26000 : 60000;
 
 // small matrix kit ------------------------------------------------------------------------------------
@@ -135,7 +143,7 @@ function step(dt) { if (!still) clock += dt;
   ['eye', 'at', 'fov', 'shift', 'focus', 'blur', 'glow', 'rain'].forEach(q => chase(q, dt, 2.6)); chase('grow', dt, goal.grow ? 1.9 : 6); k = Math.min(1, k + dt / 1.7); cut.now.forEach((r, i) => glide(r, cut.to[i], dt, 5)); glide(HN, HG, dt, pace);
   rod.now.forEach((r, i) => glide(r, rod.to[i], dt, 10)); ball.now.forEach((r, i) => glide(r, ball.to[i], dt, 8)); mouse[2] += (mouse[0] - mouse[2]) * dt * 3; mouse[3] += (mouse[1] - mouse[3]) * dt * 3; spun[0] *= Math.exp(-dt * (held ? 0 : 1.6)); spun[1] *= Math.exp(-dt * (held ? 0 : 1.6));
 }
-function frame(now) { requestAnimationFrame(frame); if (document.hidden) return; step(Math.min(.05, (now - before) / 1000 || .016)); before = now; resize(); frames++;
+function frame(now) { if (!api.ok) return; requestAnimationFrame(frame); if (document.hidden) return; step(Math.min(.05, (now - before) / 1000 || .016)); before = now; resize(); frames++;
   const o = sub(cam.eye, cam.at), a = (still ? 0 : mouse[2] * .10 * cam.fov / .42) + spun[0] + (still ? 0 : Math.sin(clock * .13) * .018), ca = Math.cos(a), sa = Math.sin(a), len = Math.hypot(...o); eye = [cam.at[0] + o[0] * ca + o[2] * sa, Math.max(.25, cam.at[1] + o[1] + ((still ? 0 : mouse[3] * .05) + spun[1]) * len), cam.at[2] + o[2] * ca - o[0] * sa]; aim = cam.at;
   VP = mul(lens(cam.fov, W / H, cam.shift[0], cam.shift[1], len), look(eye, cam.at));
   const mid = [cam.at[0], 1.2, cam.at[2]], LP = mul(box, look(mid.map((v, i) => v + SUNDIR[i] * 30), mid)); let view = VP;
@@ -156,6 +164,15 @@ function frame(now) { requestAnimationFrame(frame); if (document.hidden) return;
 let held = false;
 addEventListener('pointermove', e => { mouse[0] = e.clientX / innerWidth * 2 - 1; mouse[1] = e.clientY / innerHeight * 2 - 1; if (held) { spun[0] -= e.movementX * .005; spun[1] = Math.max(-.3, Math.min(.5, spun[1] + e.movementY * .003)); } });
 canvas.addEventListener('pointerdown', e => { if (!canvas.dataset.lock) held = true; }); addEventListener('pointerup', () => held = false);
+const api = {ok: true, skip(seconds) { for (let i = 0; i < seconds * 30; i++) step(1 / 30); }, M, pace(v) { pace = v; }, tone(name) { tone = LOOK[name]; }, COUNT, scene, project, unproject, label(list) { labels = list; }, get frames() { return frames; }};
+canvas.addEventListener('webglcontextlost', () => {
+  Object.assign(api, fallback());
+  dispatchEvent(new Event('studio-flat'));
+}, {once:true});
 requestAnimationFrame(frame);
-return {ok: true, skip(seconds) { for (let i = 0; i < seconds * 30; i++) step(1 / 30); }, M, pace(v) { pace = v; }, tone(name) { tone = LOOK[name]; }, COUNT, scene, project, unproject, label(list) { labels = list; }, get frames() { return frames; }};
+return api;
+} catch (error) {
+  console.warn('Studio graphics unavailable', error);
+  return fallback();
+}
 })();

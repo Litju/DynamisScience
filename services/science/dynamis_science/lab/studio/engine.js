@@ -33,7 +33,7 @@ function get(kind, o) {
   const request = ASK[kind](o), key = kind + JSON.stringify(request);
   if (!known.has(key)) throw {wait: {kind, request, key}};
   const result = known.get(key);
-  if (!result.refused) o.onResult?.({capability: kind, request: structuredClone(request)});
+  if (!result.refused) o.onResult?.({capability: kind, preview: result.preview, request: structuredClone(request)});
   return result;
 }
 async function load(wait, then) {

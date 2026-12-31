@@ -32,11 +32,15 @@ def main(argv: list[str]) -> int:
                                                    **{k: str(files[k]) for k in ("exposures", "tests", "roster", "injuries")}))
         elif command in ("history", "events", "verify"):
             out = getattr(lab.store, command)()
+        elif command in ("review_workflow", "execute_workflow_review"):
+            text = rest[0] if rest else "{}"
+            payload = json.loads(Path(text[1:]).read_text("utf-8-sig") if text.startswith("@") else text)
+            out = getattr(lab, command)(payload)
         elif command in CAPABILITIES:
             text = rest[0] if rest else "{}"
             out = lab.call(command, json.loads(Path(text[1:]).read_text("utf-8") if text.startswith("@") else text), actor="command line")
         else:
-            raise Refusal(f"Unknown command {command!r}. Commands: demo, tools, history, events, verify, {', '.join(CAPABILITIES)}.")
+            raise Refusal(f"Unknown command {command!r}. Commands: demo, tools, history, events, verify, review_workflow, execute_workflow_review, {', '.join(CAPABILITIES)}.")
     except (Refusal, json.JSONDecodeError, OSError) as error:
         print(f"Refused: {error}", file=sys.stderr)
         return 1
