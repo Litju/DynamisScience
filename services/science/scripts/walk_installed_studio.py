@@ -3,7 +3,6 @@ import json
 import sys
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
 
 
 def admission_review(page, folder):
@@ -162,9 +161,11 @@ def verify_plots(page, result):
                 assert [float(v) for v in values] == ([] if point.get(field) is None else [point[field]]), (title, field, mark)
         intervals = 0
         if plot.get("interval") and 0 < (plot.get("level") or 0) < 1:
-            for p in shown:
+            for p, mark in zip(shown, actual["marks"], strict=True):
                 if all(p.get(k) is not None for k in ("estimate", "lower", "upper")):
                     assert p["lower"] <= p["upper"]
+                    interval = mark.split(" · Estimate ")[-1].split(" · ")[1]
+                    assert list(map(float, interval.split(" to "))) == [p["lower"], p["upper"]], (title, mark)
                     intervals += 1
         assert actual["intervals"] == intervals, title
         if intervals:
@@ -673,6 +674,7 @@ def historical_versions(page, output):
 
 
 def walk(folder, evidence, output):
+    from playwright.sync_api import sync_playwright
     address = (folder / "studio-ready.txt").read_text("ascii")
     assert address.startswith("http://127.0.0.1:") and address.endswith("#pulse")
     errors = []

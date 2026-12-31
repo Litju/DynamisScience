@@ -198,3 +198,40 @@ def test_study_summaries_preserve_refusals_and_signed_gains():
     assert product.arm_results("learned", data)["means_among_evaluated"]["gain_over_simple"] == -.2
     data.update(rows=[], refused=2)
     assert not product.arm_results("learned", data)["estimable"]
+
+
+def test_recovery_requires_reopen_order_and_matching_binaries():
+    initial = "clean-install cold warm research-recovery lab-recovery same-version-repair restore-after-repair uninstall"
+    migration = "baseline baseline-reopen upgrade upgrade-reopen rollback rollback-reopen rollback-uninstall"
+    def record(seq):
+        return dict(steps=[dict(step=k) for k in seq.split()])
+    result = record(initial)
+    steps = initial + " " + migration
+    product.verify_phases(result, record(steps))
+    for change in ("", "upgrade-reopen upgrade-reopen", "rollback"):
+        with pytest.raises(ValueError, match="phase"):
+            product.verify_phases(result, record(steps.replace("upgrade-reopen", change)))
+    build = dict(source="head", tree="tree", installer_sha256="a"*64, executable_sha256="b"*64)
+    installed = build | dict(inventory_sha256="C"*64)
+    product.verify_build(installed, build, "c"*64)
+    with pytest.raises(ValueError, match="SBOM"):
+        product.verify_build(installed, build, "d"*64)
+    for k in build:
+        with pytest.raises(ValueError, match="mismatch"):
+            product.verify_build(installed, build | {k:"e"*64}, "c"*64)
+
+
+def test_failed_study_remains_inspectable_without_promotion(tmp_path):
+    source = dict(commit="abc", tree="def")
+    path = tmp_path/"slopes"/"summary.json"
+    path.parent.mkdir()
+    path.write_text('{"triple_noise":{"passed":false}}')
+    receipt = dict(status="incomplete", source=source, study="slopes", artifacts={"slopes/summary.json":product.digest(path)})
+    (tmp_path/"receipt.json").write_text(json.dumps(receipt))
+    result = product.retained_summaries(tmp_path, "slopes", source)
+    assert result["slopes/summary.json"]["triple_noise"]["passed"] is False
+    with pytest.raises(ValueError, match="Stale"):
+        product.retained_summaries(tmp_path, "slopes", source | dict(commit="other"))
+    path.write_text("{}")
+    with pytest.raises(ValueError, match="Damaged"):
+        product.retained_summaries(tmp_path, "slopes", source)

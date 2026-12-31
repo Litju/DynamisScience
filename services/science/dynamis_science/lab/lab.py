@@ -1689,10 +1689,21 @@ ARCHIVED_FORECAST = ("Archived forecast. The historical check used later exposur
                      "Recompute with the current method before citing or exporting.")
 
 
+SEQUENTIAL_LIMIT = ("In the 800-person recovery study only 2023 of 2048 samples returned estimates, "
+                    "below the required 99%. Under informative loss, nominal intervals missed the "
+                    "stress truth in every trial. Sensitivity bounds are assumptions, not identification.")
+
+
 def presentation(body: dict) -> dict:
     """Only the stored source and replay may see the original withdrawn fields."""
     reasons = withdrawn_from(body)
-    return _without_withdrawn_probabilities(body) | {"withdrawn": reasons} if reasons else sport.historical_context(body)
+    view = sport.historical_context(body)
+    if any(isinstance(node, dict) and node.get("model_version") == "sequential-gformula/2"
+           for node in [body, *body.get("nodes", [])]):
+        notes = view.get("cautions", [])
+        if SEQUENTIAL_LIMIT not in notes:
+            view = view | dict(cautions=[*notes, SEQUENTIAL_LIMIT])
+    return _without_withdrawn_probabilities(view) | {"withdrawn": reasons} if reasons else view
 
 
 def withdrawn_from(body: dict) -> list[str]:
@@ -1769,7 +1780,7 @@ def restrictions(body: dict) -> list[str]:
     """Interpretive limits travel with the comparison, outside the immutable payload."""
     notes = [ARCHIVED_FORECAST] if archived_forecast(body) else []
     notes.extend(withdrawn_from(body))
-    notes.extend(body.get("cautions", []))
+    notes.extend(presentation(body).get("cautions", []))
     for key, field in (("withheld", "reason"), ("limits", "message")):
         notes.extend(item.get(field) for item in body.get(key, []) if isinstance(item, dict))
     return list(dict.fromkeys(note for note in notes if isinstance(note, str) and note))

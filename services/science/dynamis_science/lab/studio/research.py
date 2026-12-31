@@ -243,7 +243,7 @@ def ask(lab, body: dict, tick=lambda _: None) -> dict:
 
 
 def _analysis_view(lab, body: dict) -> dict:
-    body = forecast_context(body)
+    body = forecast_context(presentation(body))
     view = body | dict(drawing=drawing(lab, body)) | projections(lab, body)
     # Always describe the revision used for the computation, even when another
     # sheet is selected. Do not attribute a Lab file to a researchstore cohort.

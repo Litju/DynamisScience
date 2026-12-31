@@ -347,6 +347,24 @@ def check_receipt(folder, issue, selection, expected):
     return digest(folder/"receipt.json")
 
 
+def retained_summaries(folder, key, source):
+    """Retain negative screens even when a study exits nonzero. Never promote them to a pass."""
+    r = read_json(folder/"receipt.json")
+    if (r["source"]["commit"], r["source"]["tree"], r["study"]) != (source["commit"], source["tree"], key):
+        raise ValueError("Stale study record")
+    files = {"slopes": ["slopes/summary.json"],
+             "sequential": ["sequential/800/summary.json", "sequential/1600/summary.json"],
+             "extensions": ["Q3-extensions.log"], "res1083": ["Q3-res1083.log"],
+             "recovery_speed": ["recovery_speed/summary.json"]}[key]
+    result = {}
+    for name in files:
+        if digest(folder/name) != r["artifacts"][name]:
+            raise ValueError("Damaged study summary")
+        data = read_json(folder/name)
+        result[name] = data["summary"] if name.endswith(".log") else data
+    return result
+
+
 def reconcile(issue, root):
     from scripts.combine_studies import GROUPS, combine
     source = identity()
@@ -354,6 +372,8 @@ def reconcile(issue, root):
     for key in ["affected", "numerical", *STUDIES]:
         try:
             folder = root/("synthetic-" + key)
+            if key in ("slopes", "sequential", "extensions", "res1083", "recovery_speed"):
+                outcomes[key] = retained_summaries(folder, key, source)
             verified[key] = check_receipt(folder, issue, key, source)
             if key in ARMS:
                 outcomes[key] = {k: v["outcomes"] for k, v in read_json(folder/"receipt.json")["steps"].items()
@@ -391,10 +411,17 @@ def report(issue, evidence):
     ]:
         try:
             gates[gate] = verify()
-        except (OSError, KeyError, TypeError, ValueError, ET.ParseError) as exc:
+        except (OSError, KeyError, TypeError, ValueError, AssertionError, ET.ParseError) as exc:
             missing.append(f"{gate}: {exc}")
     gates["Q0"] = dict(source=source["commit"], stats=source["stats"], expected_wheel=WHEEL,
                        wheel_verified="Q2" in gates)
+    try:
+        summary = read_json(evidence/"study-summary"/"reconciliation.json")
+        if summary["source"]["commit"] == source["commit"]:
+            report["study_failures"] = summary["failures"]
+            report["study_observations_pending_review"] = summary["outcomes"]
+    except (KeyError, ValueError, TypeError, OSError):
+        missing.append("Missing or incomplete study reconciliation")
     if gates.get("Q1", {}).get("private_pending"):
         missing.append("Private snapshot cases require separate exact-source receipts")
     if gates.get("Q4-Q5", {}).get("partial"):
@@ -445,6 +472,24 @@ def verify_studies(root, issue, source):
     return dict(verified=verified, restrictions="Review each protocol. Below-usual withdrawn")
 
 
+def verify_build(result, build, sbom):
+    for key in ("source", "tree", "installer_sha256", "executable_sha256"):
+        if result[key].lower() != build[key].lower():
+            raise ValueError("Build mismatch " + key)
+    if (result["inventory_sha256"].lower() != sbom or
+            not all(re.fullmatch("[0-9a-fA-F]{64}", build[k]) for k in ("installer_sha256", "executable_sha256"))):
+        raise ValueError("Binary or SBOM mismatch")
+
+
+def verify_phases(result, upgrade):
+    initial = ["clean-install", "cold", "warm", "research-recovery", "lab-recovery", "same-version-repair",
+               "restore-after-repair", "uninstall"]
+    expected = initial + ["baseline", "baseline-reopen", "upgrade", "upgrade-reopen",
+                          "rollback", "rollback-reopen", "rollback-uninstall"]
+    if [s["step"] for s in result["steps"]] != initial or [s["step"] for s in upgrade["steps"]] != expected:
+        raise ValueError("Missing or reordered recovery phase")
+
+
 def verify_install(root, issue, source):
     paths = list(root.rglob("rehearsal.json"))
     if len(paths) != 1:
@@ -452,8 +497,13 @@ def verify_install(root, issue, source):
     folder = paths[0].parent
     result = read_json(paths[0])
     receipt = read_json(folder/"evidence"/"receipt.json")
-    if (receipt["status"] != "executed" or receipt["issue"] != issue
-            or receipt["profile"] != "candidate" or read_json(root/"resources.json")["exit_code"] != 0
+    budget = read_json(root/"resources.json")
+    fields = ("commit", "tree", "data", "stats", "lock", "protocols", "python")
+    if (any(receipt["source"][k] != source[k] for k in fields) or receipt.get("input_copy")
+            or budget["stop_reason"] or not budget["job_peak_mib"] or not budget["limits"]["hosted"]
+            or budget["job_peak_mib"] > budget["limits"]["memory_mib"]
+            or receipt["status"] != "executed" or receipt["issue"] != issue
+            or receipt["profile"] != "candidate" or budget["exit_code"] != 0
             or receipt["source"]["commit"] != source["commit"] or result["source"] != source["commit"]
             or result["tree"] != source["tree"] or receipt["steps"]["Q0-wheel"]["sha256"] != WHEEL):
         raise ValueError("Stale or failed install")
@@ -462,20 +512,29 @@ def verify_install(root, issue, source):
         if step["code"] or step[name] != digest(folder/name):
             raise ValueError("Invalid installed evidence " + name)
     upgrade = read_json(folder/"upgrade.json")
-    phases = {s["step"] for s in upgrade["steps"]}
-    expected = {"clean-install", "cold", "warm", "research-recovery", "lab-recovery", "same-version-repair",
-                "restore-after-repair", "uninstall", "baseline", "upgrade", "rollback", "rollback-uninstall"}
+    verify_build(result, read_json(folder/"build-hashes.json"), step["windows.cdx.json"])
+    verify_phases(result, upgrade)
     hashes = upgrade["logical_hashes"]
-    if (not expected.issubset(phases) or len(hashes) != 3 or not hashes[0] or len(set(hashes)) != 1
+    if (len(hashes) != 3 or not hashes[0] or len(set(hashes)) != 1
             or upgrade["source"] != source["commit"]):
         raise ValueError("Missing phase or inconsistent restoration")
     studio = result["studio"]
     journeys = studio["journeys"]
-    if (len(journeys), len(studio["registry"]), len(studio["variants"])) != (8, 57, 13):
+    from scripts.walk_installed_studio import journey_receipts
+    register = read_json(ROOT/"docs/lab/b0-register.json")
+    methods = {m["id"] for m in register["methods"]}
+    aliases = {"log ratio": "bayesian_persons_log", "shared level": "bayesian_persons_shared"}
+    variants = {aliases.get(m["option"], m["method"]): m["method"] for m in register["variants"]}
+    if (not __debug__ or set(studio["registry"]) != methods or set(studio["variants"]) != set(variants)
+            or any(v["method"] != k for k, v in studio["registry"].items())
+            or any(v["method"] != variants[k] for k, v in studio["variants"].items())
+            or journeys != journey_receipts(studio)
+            or not all(studio[key] for case in journeys.values() for key in case["observations"])):
         raise ValueError("Studio coverage mismatch")
     cases = [*studio["registry"].values(), *studio["variants"].values()]
     if not all(c["form_recalculation_matches"] and c["cli_review_matches"] and c["unknown_option_refused"]
-               and c["display"]["keyboard_return"] and c["result_file_sha256"] for c in cases):
+               and c["display"]["keyboard_return"] and all(re.fullmatch("[0-9a-f]{64}", c[key])
+                   for key in ("export_sha256", "result_file_sha256")) for c in cases):
         raise ValueError("Incomplete installed parity")
     return dict(installer=result["installer_sha256"], executable=result["executable_sha256"],
                 sbom=step["windows.cdx.json"], restored=hashes[0], limitations=result["limits"],

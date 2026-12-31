@@ -41,3 +41,14 @@ def test_archived_brief_warns_about_old_forecast_on_reopening(tmp_path):
     for display in [records(lab, dict(digest=digest))["details"], result(lab, digest, "write_brief")]:
         assert "later exposure" in display["cautions"][0]
     assert lab.store.get(digest) == frozen
+
+
+def test_sequential_screen_is_visible_without_changing_frozen_results():
+    from dynamis_science.lab.lab import SEQUENTIAL_LIMIT, presentation
+    original = dict(model_version="sequential-gformula/2", cautions=["Original"])
+    for record in [original, dict(nodes=[original])]:
+        view = presentation(record)
+        assert presentation(view) == view
+        assert restrictions(record).count(SEQUENTIAL_LIMIT) == 1
+        assert SEQUENTIAL_LIMIT in view["cautions"]
+    assert original["cautions"] == ["Original"]
