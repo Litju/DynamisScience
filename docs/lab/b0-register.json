@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "source": "8c3065f8f9400427ba1ac2453fcb75df72434d6f",
+  "source": "2e7c60582462afd9b01d1cbc2b3e602a08d768ba",
   "history": "f81f855a7490257a47dc35b85bb2d4c0d42e6223",
   "authority": "RES-1103",
   "interpretation": {
@@ -5416,7 +5416,7 @@
     "services/science/dynamis_science/lab/general.py": "0368ad2b72ae19a48fbcffe815091f715fd51307",
     "services/science/dynamis_science/lab/inference.py": "19e6145756b25dabe0c2558d307350b768a74180",
     "services/science/dynamis_science/lab/joint.py": "69db7ac1ef3773c3e5e9064234119f8f9e9546e5",
-    "services/science/dynamis_science/lab/lab.py": "51d1f355ba8465d980d3bf49550a1b893af9b980",
+    "services/science/dynamis_science/lab/lab.py": "f34aa3430a435c4180a82e88542a2546c397077d",
     "services/science/dynamis_science/lab/learned.py": "cc82fa927b1d0bf1a1a0840d3b5a1d4778543979",
     "services/science/dynamis_science/lab/methods.py": "2d144bd38f997871d8a255cb858206d6bb4899ec",
     "services/science/dynamis_science/lab/multimodal.py": "b12abbb42300756d6e5f31324903587797c7a332",
@@ -5427,7 +5427,7 @@
     "services/science/dynamis_science/lab/sequential.py": "05a495e48c75bf092f68fa482f5420bf5b7fb88e",
     "services/science/dynamis_science/lab/slopes.py": "bea2ff4deddb13331f0a579e6039f72bb10eb650",
     "services/science/dynamis_science/lab/sport.py": "75e028a7968f53be048a8b859c616165be9cef31",
-    "services/science/dynamis_science/lab/studio/research.py": "a928225fcd9592edb67cb9c0af59213467be0ac5",
+    "services/science/dynamis_science/lab/studio/research.py": "8d300d8eaead0f696b599263d945c99020dc0760",
     "services/science/scripts/qualify_capacity.py": "b8fd6ca61cfe530cbb1293b0fe3ee5ab23c0d99c",
     "services/science/scripts/qualify_cohort.py": "d358b8f6e3efecc68454c1d6027043bfb79b399f",
     "services/science/scripts/qualify_extensions.py": "f7a99ef8ade266ec72feeaee34683f2787b3c4f5",
@@ -5446,7 +5446,7 @@
     "services/science/scripts/qualify_sequential.py": "1a99d133cf772c8f166b807233600dc882e53b48",
     "services/science/scripts/qualify_slopes.py": "096e861dc84c450aeab526979b60133f2f5b8a32",
     "services/science/scripts/verify_installed_studio.py": "2b9695e930bd751a1546ee5863b399b3c4ce929c",
-    "services/science/scripts/walk_installed_studio.py": "e25a08b188a632d2cb4e029246fcf2cc327120da",
+    "services/science/scripts/walk_installed_studio.py": "770ea0ca7d6ef664e019e35b6789140e5c836b1b",
     "services/science/tests/test_adjustment_graph.py": "afe98b4fb94ab076b48276d067dc4c4bf8f250db",
     "services/science/tests/test_advanced_inference.py": "59b569155b527bd24c54c82dac3ba97572724bc0",
     "services/science/tests/test_advanced_sheet.py": "6f58fb6616f732dcffe72f9ff6cd5e01939bd083",
@@ -5907,6 +5907,891 @@
           }
         }
       }
+    },
+    {
+      "selection": "slopes",
+      "source": "539e098715ad3ddb683c0bc7513e787cee9a2eef",
+      "tree": "79d1eb54c116a851e6004c552a8db0d785e4af55",
+      "run": 52862699937,
+      "artifact": 18289875410,
+      "archive": "sha256:db260384bebded800a3971852b6aa501e89c68ca697abc5e2ad3814b51904eb5",
+      "admission": "historical synthetic only",
+      "exitCode": 1,
+      "observations": {
+        "slopes/summary.json": {
+          "head": "539e098715ad3ddb683c0bc7513e787cee9a2eef",
+          "nominal": {
+            "total": 2048,
+            "available": 2048,
+            "issued": 2021,
+            "withheld": 27,
+            "accepted_misses": [
+              88,
+              97,
+              104
+            ],
+            "coverage_with_refusals_as_misses": [
+              0.94384765625,
+              0.939453125,
+              0.93603515625
+            ],
+            "coverage_conditional": [
+              0.9564571994062345,
+              0.9520039584364176,
+              0.9485403265710044
+            ],
+            "flags_prior_and_residual": [
+              23,
+              22
+            ],
+            "coverage_slope_returning_unseen": [
+              0.95703125,
+              0.95166015625,
+              0.94873046875
+            ],
+            "coverage_mcse": [
+              0.004480994834711341,
+              0.004739457011286093,
+              0.004873445586289243
+            ],
+            "cdf_mean": 0.5065285307863898,
+            "bins": [
+              189,
+              207,
+              199,
+              209,
+              195,
+              208,
+              218,
+              210,
+              211,
+              202
+            ],
+            "pearson": 3.2207031249999996,
+            "mean_log_scores_by_group_individual_then_shared": [
+              [
+                -2.1927541149729755,
+                -3.473073764894833
+              ],
+              [
+                -2.925773899152203,
+                -4.739148710067072
+              ]
+            ],
+            "mean_gain": [
+              1.280319649921859,
+              1.81337481091488
+            ],
+            "gain_mcse": [
+              0.058589479863568224,
+              0.08477145446687394
+            ],
+            "passed": true,
+            "sha256": "2f20a6dace16309a5d2409c09493b2d7211c8e84b516976ab7d45210a5fb3653"
+          },
+          "triple_noise": {
+            "total": 2048,
+            "available": 2048,
+            "issued": 263,
+            "withheld": 1785,
+            "accepted_misses": [
+              30,
+              60,
+              17
+            ],
+            "coverage_with_refusals_as_misses": [
+              0.11376953125,
+              0.09912109375,
+              0.1201171875
+            ],
+            "coverage_conditional": [
+              0.8859315589353612,
+              0.7718631178707225,
+              0.935361216730038
+            ],
+            "flags_prior_and_residual": [
+              1748,
+              1779
+            ],
+            "coverage_slope_returning_unseen": [
+              0.87939453125,
+              0.74951171875,
+              0.935546875
+            ],
+            "coverage_mcse": [
+              0.007196318966579127,
+              0.009574540576405166,
+              0.005426124940866524
+            ],
+            "cdf_mean": 0.5025418974811858,
+            "bins": [
+              316,
+              210,
+              168,
+              151,
+              180,
+              147,
+              162,
+              187,
+              209,
+              318
+            ],
+            "pearson": 173.71874999999997,
+            "mean_log_scores_by_group_individual_then_shared": [
+              [
+                -3.1114412787189987,
+                -4.249347456828142
+              ],
+              [
+                -2.992717723931108,
+                -5.1854209240815
+              ]
+            ],
+            "mean_gain": [
+              1.1379061781091384,
+              2.192703200150394
+            ],
+            "gain_mcse": [
+              0.0768231963924493,
+              0.09482440776075492
+            ],
+            "passed": false,
+            "sha256": "ca5f3c74d2755d157d6304fbd1341c925e3bc5d4c36aad62376808ec11dcca48"
+          },
+          "new_understated": {
+            "total": 2048,
+            "available": 2048,
+            "issued": 290,
+            "withheld": 1758,
+            "accepted_misses": [
+              41,
+              59,
+              18
+            ],
+            "coverage_with_refusals_as_misses": [
+              0.12158203125,
+              0.11279296875,
+              0.1328125
+            ],
+            "coverage_conditional": [
+              0.8586206896551725,
+              0.7965517241379311,
+              0.9379310344827586
+            ],
+            "flags_prior_and_residual": [
+              1725,
+              1740
+            ],
+            "coverage_slope_returning_unseen": [
+              0.87744140625,
+              0.7705078125,
+              0.9375
+            ],
+            "coverage_mcse": [
+              0.007246294340148864,
+              0.009291963602283668,
+              0.005348853100636388
+            ],
+            "cdf_mean": 0.5014156623481708,
+            "bins": [
+              319,
+              207,
+              162,
+              185,
+              149,
+              156,
+              178,
+              165,
+              194,
+              333
+            ],
+            "pearson": 193.45507812499997,
+            "mean_log_scores_by_group_individual_then_shared": [
+              [
+                -3.047850682949965,
+                -4.032237646673817
+              ],
+              [
+                -2.9712161084410074,
+                -5.041049265277845
+              ]
+            ],
+            "mean_gain": [
+              0.9843869637238558,
+              2.06983315683684
+            ],
+            "gain_mcse": [
+              0.07154498820130246,
+              0.09133472279698066
+            ],
+            "passed": false,
+            "sha256": "66b829892e015bd2c3c1e5f27e5e009502688be15e1d6f52de86da45403ca1c5"
+          },
+          "new_calibrated": {
+            "total": 2048,
+            "available": 2048,
+            "issued": 2014,
+            "withheld": 34,
+            "accepted_misses": [
+              96,
+              107,
+              99
+            ],
+            "coverage_with_refusals_as_misses": [
+              0.9365234375,
+              0.93115234375,
+              0.93505859375
+            ],
+            "coverage_conditional": [
+              0.9523336643495531,
+              0.9468718967229395,
+              0.9508440913604767
+            ],
+            "flags_prior_and_residual": [
+              27,
+              28
+            ],
+            "coverage_slope_returning_unseen": [
+              0.95263671875,
+              0.947265625,
+              0.94970703125
+            ],
+            "coverage_mcse": [
+              0.004693745882531556,
+              0.004938758774143497,
+              0.004829292235742105
+            ],
+            "cdf_mean": 0.4997362022220544,
+            "bins": [
+              181,
+              231,
+              201,
+              225,
+              187,
+              208,
+              199,
+              209,
+              191,
+              216
+            ],
+            "pearson": 11.570312500000002,
+            "mean_log_scores_by_group_individual_then_shared": [
+              [
+                -2.584115750233324,
+                -3.2519934341743855
+              ],
+              [
+                -2.9663743853804623,
+                -3.6225165614775996
+              ]
+            ],
+            "mean_gain": [
+              0.6678776839410638,
+              0.6561421760971348
+            ],
+            "gain_mcse": [
+              0.03734104413745133,
+              0.04059207996826621
+            ],
+            "passed": true,
+            "sha256": "d94ba17a8a7ab85271bcd41d1930e1b8447d91be993f7dc43e17ecc1124e1864"
+          }
+        }
+      },
+      "restrictions": [
+        "RES-1077 Understated error invalidates calibration even when diagnostics are quiet."
+      ]
+    },
+    {
+      "selection": "sequential",
+      "source": "539e098715ad3ddb683c0bc7513e787cee9a2eef",
+      "tree": "79d1eb54c116a851e6004c552a8db0d785e4af55",
+      "run": 52862699937,
+      "artifact": 18289720884,
+      "archive": "sha256:704a41b543e738a42347cfff2f59ac860d11aa8cbb5962a57f46c50386cc6084",
+      "admission": "historical synthetic only",
+      "exitCode": 1,
+      "observations": {
+        "sequential/1600/summary.json": {
+          "head": "539e098715ad3ddb683c0bc7513e787cee9a2eef",
+          "samples_sha256": "96141c34eb006dd6064a4513fd69566a26def5fa5b802d0e2482d6d4d0708c46",
+          "n": 1600,
+          "first_seed": 107760000,
+          "lower": {
+            "total": 2048,
+            "available": 2048,
+            "hits": 1947,
+            "truth": 2.94,
+            "coverage": 0.95068359375,
+            "mcse": 0.004784634133484111,
+            "conditional_bias": -0.007407750238040257,
+            "conditional_rmse": 0.15241135489395916,
+            "mean_width": 0.6027712633367432,
+            "original_coverage_screen": true,
+            "coverage_screen": true,
+            "availability_screen": true,
+            "bias_screen": true
+          },
+          "upper": {
+            "total": 2048,
+            "available": 2048,
+            "hits": 1941,
+            "truth": 5.26,
+            "coverage": 0.94775390625,
+            "mcse": 0.004917107782454093,
+            "conditional_bias": -0.0009309558571346938,
+            "conditional_rmse": 0.15620063544832102,
+            "mean_width": 0.6043876025138628,
+            "original_coverage_screen": true,
+            "coverage_screen": true,
+            "availability_screen": true,
+            "bias_screen": true
+          },
+          "nominal": {
+            "total": 2048,
+            "available": 2048,
+            "hits": 1941,
+            "truth": 4.1,
+            "coverage": 0.94775390625,
+            "mcse": 0.004917107782454093,
+            "conditional_bias": -0.004169353047587251,
+            "conditional_rmse": 0.10307370663183453,
+            "mean_width": 0.4039609927416848,
+            "original_coverage_screen": true,
+            "coverage_screen": true,
+            "availability_screen": true,
+            "bias_screen": true
+          },
+          "stress": {
+            "total": 2048,
+            "available": 2048,
+            "hits": 0,
+            "truth": 5.26,
+            "coverage": 0.0,
+            "mcse": 0.0,
+            "conditional_bias": -1.1641693530475874,
+            "conditional_rmse": 1.1687159997489673,
+            "mean_width": 0.4039609927416848,
+            "original_coverage_screen": false,
+            "coverage_screen": false,
+            "availability_screen": true,
+            "bias_screen": false
+          },
+          "stress_expanded": {
+            "total": 2048,
+            "available": 2048,
+            "hits": 1983,
+            "truth": 5.26,
+            "coverage": 0.96826171875,
+            "mcse": 0.003873674341872683,
+            "conditional_bias": -1.1641693530475874,
+            "conditional_rmse": 1.1687159997489673,
+            "mean_width": 2.930056227306208,
+            "original_coverage_screen": true,
+            "coverage_screen": true,
+            "availability_screen": true,
+            "bias_screen": false
+          }
+        },
+        "sequential/800/summary.json": {
+          "head": "539e098715ad3ddb683c0bc7513e787cee9a2eef",
+          "samples_sha256": "b5f8c01d405720203bc450a24e9aab29f59c3e101d2062d7b7d1de8837b5fd65",
+          "n": 800,
+          "first_seed": 107750000,
+          "lower": {
+            "total": 2048,
+            "available": 2023,
+            "hits": 1929,
+            "truth": 2.94,
+            "coverage": 0.94189453125,
+            "mcse": 0.005169453891920762,
+            "conditional_bias": -0.0002568136230853467,
+            "conditional_rmse": 0.2134299554044417,
+            "mean_width": 0.8628118134348914,
+            "original_coverage_screen": true,
+            "coverage_screen": true,
+            "availability_screen": false,
+            "bias_screen": true
+          },
+          "upper": {
+            "total": 2048,
+            "available": 2023,
+            "hits": 1912,
+            "truth": 5.26,
+            "coverage": 0.93359375,
+            "mcse": 0.005501973188348114,
+            "conditional_bias": -0.008466663547025386,
+            "conditional_rmse": 0.21903628393287577,
+            "mean_width": 0.865454457334031,
+            "original_coverage_screen": true,
+            "coverage_screen": true,
+            "availability_screen": false,
+            "bias_screen": true
+          },
+          "nominal": {
+            "total": 2048,
+            "available": 2023,
+            "hits": 1936,
+            "truth": 4.1,
+            "coverage": 0.9453125,
+            "mcse": 0.005024198151185712,
+            "conditional_bias": -0.004361738585055141,
+            "conditional_rmse": 0.14359768774837064,
+            "mean_width": 0.5798517705810159,
+            "original_coverage_screen": true,
+            "coverage_screen": true,
+            "availability_screen": false,
+            "bias_screen": true
+          },
+          "stress": {
+            "total": 2048,
+            "available": 2023,
+            "hits": 0,
+            "truth": 5.26,
+            "coverage": 0.0,
+            "mcse": 0.0,
+            "conditional_bias": -1.1643617385850553,
+            "conditional_rmse": 1.173174978186974,
+            "mean_width": 0.5798517705810159,
+            "original_coverage_screen": false,
+            "coverage_screen": false,
+            "availability_screen": false,
+            "bias_screen": false
+          },
+          "stress_expanded": {
+            "total": 2048,
+            "available": 2023,
+            "hits": 1956,
+            "truth": 5.26,
+            "coverage": 0.955078125,
+            "mcse": 0.004577026326491969,
+            "conditional_bias": -1.1643617385850553,
+            "conditional_rmse": 1.173174978186974,
+            "mean_width": 3.1759232854605206,
+            "original_coverage_screen": true,
+            "coverage_screen": true,
+            "availability_screen": false,
+            "bias_screen": false
+          }
+        }
+      },
+      "restrictions": [
+        "RES-1077 Availability below 99% at 800. Additional recruitment cannot reverse this failure. Informative missingness requires assumptions."
+      ]
+    },
+    {
+      "selection": "recovery_speed",
+      "source": "539e098715ad3ddb683c0bc7513e787cee9a2eef",
+      "tree": "79d1eb54c116a851e6004c552a8db0d785e4af55",
+      "run": 52862699937,
+      "artifact": 18289440422,
+      "archive": "sha256:3cef0c2970b47110d9c5989aaca336b52df63ee61082aaac55659ee75b57d9e2",
+      "admission": "historical synthetic only",
+      "exitCode": 0,
+      "observations": {
+        "recovery_speed/summary.json": {
+          "studies": [
+            {
+              "model": "null",
+              "power": 100,
+              "n": 200,
+              "errors": 0,
+              "refused": 0,
+              "bias": 0.001023929098903838,
+              "slope": 0.955,
+              "short": 0.94,
+              "long": 0.955,
+              "mae": 189.22892719297488,
+              "baseline": 170.31536857120273,
+              "delta": 1.1911026374198173,
+              "oracle": 4.440892098500626e-16,
+              "pass": true
+            },
+            {
+              "model": "faster",
+              "power": 100,
+              "n": 200,
+              "errors": 0,
+              "refused": 0,
+              "bias": 0.00010884351767684542,
+              "slope": 0.94,
+              "short": 0.96,
+              "long": 0.93,
+              "mae": 145.89798489462237,
+              "baseline": 2009.9906556240703,
+              "delta": -1881.7025356238778,
+              "oracle": 6.661338147750939e-16,
+              "pass": true
+            },
+            {
+              "model": "two_rates",
+              "power": 100,
+              "n": 200,
+              "errors": 0,
+              "refused": 0,
+              "short": 0.98,
+              "long": 0.995,
+              "mae": 456.82128838841777,
+              "baseline": 919.5996554738629,
+              "delta": -457.3279450811665,
+              "oracle": 3.3306690738754696e-16
+            },
+            {
+              "model": "drift",
+              "power": 100,
+              "n": 200,
+              "errors": 0,
+              "refused": 0,
+              "bias": -0.0008731233603874811,
+              "slope": 0.94,
+              "short": 0.0,
+              "long": 0.0,
+              "mae": 3103.692921627401,
+              "baseline": 1092.4260578831106,
+              "delta": 1996.6431576789455,
+              "oracle": 8.881784197001252e-16
+            },
+            {
+              "model": "null",
+              "power": 180,
+              "n": 200,
+              "errors": 0,
+              "refused": 0,
+              "bias": 0.002527891960589872,
+              "slope": 0.96,
+              "short": 0.97,
+              "long": 0.935,
+              "mae": 241.34473040928424,
+              "baseline": 215.96182448221998,
+              "delta": 3.39193545862463,
+              "oracle": 6.661338147750939e-16,
+              "pass": true
+            },
+            {
+              "model": "faster",
+              "power": 180,
+              "n": 200,
+              "errors": 0,
+              "refused": 0,
+              "bias": -0.0009422170849656708,
+              "slope": 0.945,
+              "short": 0.94,
+              "long": 0.955,
+              "mae": 212.83584612691402,
+              "baseline": 1722.224176492632,
+              "delta": -1554.3802333209142,
+              "oracle": 8.881784197001252e-16,
+              "pass": true
+            },
+            {
+              "model": "two_rates",
+              "power": 180,
+              "n": 200,
+              "errors": 0,
+              "refused": 0,
+              "short": 0.95,
+              "long": 0.98,
+              "mae": 347.5878717158264,
+              "baseline": 479.05707100540235,
+              "delta": -110.72575426498815,
+              "oracle": 5.551115123125783e-16
+            },
+            {
+              "model": "drift",
+              "power": 180,
+              "n": 200,
+              "errors": 0,
+              "refused": 0,
+              "bias": -0.00015836525814979962,
+              "slope": 0.945,
+              "short": 0.005,
+              "long": 0.0,
+              "mae": 2558.3679188178094,
+              "baseline": 813.9689798967786,
+              "delta": 1740.1476634438027,
+              "oracle": 8.881784197001252e-16
+            }
+          ]
+        }
+      },
+      "restrictions": [
+        "RES-1003 Do not transfer fitted recovery rates across changing dynamics."
+      ]
+    },
+    {
+      "selection": "nn_boundary",
+      "source": "539e098715ad3ddb683c0bc7513e787cee9a2eef",
+      "tree": "79d1eb54c116a851e6004c552a8db0d785e4af55",
+      "run": 52862699937,
+      "artifact": 18288764275,
+      "archive": "sha256:a4d274e0fe5ed273ab4dbfa524dd4c3acf5fa9e390559193577501269219d803",
+      "admission": "historical synthetic only",
+      "exitCode": 0,
+      "observations": {
+        "nn_boundary/records.jsonl": {
+          "total": 48,
+          "passed": 48,
+          "maxLeakageByFrequency": {
+            "0.1": 3.990542626018613e-05,
+            "0.145": 0.4245384686702652,
+            "0.149": 0.76734923906204,
+            "0.151": 0.11295143258204045,
+            "0.155": 0.010130669533645978,
+            "0.25": 1.8244259150660628e-06
+          }
+        }
+      },
+      "restrictions": [
+        "RES-987 Leakage near 0.15 Hz prevents physiological attribution."
+      ]
+    },
+    {
+      "selection": "cohort",
+      "source": "539e098715ad3ddb683c0bc7513e787cee9a2eef",
+      "tree": "79d1eb54c116a851e6004c552a8db0d785e4af55",
+      "run": 52862699937,
+      "artifact": 18288412845,
+      "archive": "sha256:8ea508f2b5fc6179da972151112f53dfeef672d3aa2d49a672c63c58add4b950",
+      "admission": "historical synthetic only",
+      "exitCode": 0,
+      "observations": {
+        "cohort/summary.json": {
+          "head": "539e098715ad3ddb683c0bc7513e787cee9a2eef",
+          "panels_sha256": "36ddae7a2f2effb947ba5877de49791a4486e3501f285e74cb20a42e94183ea4",
+          "replay": true,
+          "nominal": {
+            "available": 2048,
+            "total": 2048,
+            "estimates": {
+              "Common slope": {
+                "bias": -0.00485434080756607,
+                "rmse": 0.6170166254699925,
+                "hits": 1946,
+                "coverage": 0.9501953125,
+                "mcse": 0.004807027154080986,
+                "wilson": [
+                  0.9399020192356375,
+                  0.9588028938914459
+                ],
+                "mean_width": 2.407897235150847,
+                "log_loss": 0.9361000577288923,
+                "pit_deciles": [
+                  205,
+                  201,
+                  195,
+                  191,
+                  205,
+                  203,
+                  228,
+                  203,
+                  229,
+                  188
+                ],
+                "partial_minus_squared_error": {
+                  "mean": 0.00029079530202140864,
+                  "se": 0.0008607040022684345
+                },
+                "partial_minus_log_loss": {
+                  "mean": 0.00038844347654405653,
+                  "se": 0.0011396803431262103
+                }
+              },
+              "Historical mean": {
+                "bias": -0.006508515158004515,
+                "rmse": 1.1331789600141362,
+                "partial_minus_squared_error": {
+                  "mean": -0.9030942440103207,
+                  "se": 0.04542419640290038
+                }
+              },
+              "Individual": {
+                "bias": -0.005030854956108895,
+                "rmse": 0.6173962081505505,
+                "hits": 1939,
+                "coverage": 0.94677734375,
+                "mcse": 0.0049602917941835335,
+                "wilson": [
+                  0.936192048130996,
+                  0.9556897257424111
+                ],
+                "mean_width": 2.408733809641043,
+                "log_loss": 0.9367244059545474,
+                "pit_deciles": [
+                  202,
+                  198,
+                  204,
+                  197,
+                  189,
+                  201,
+                  236,
+                  196,
+                  236,
+                  189
+                ],
+                "partial_minus_squared_error": {
+                  "mean": -0.00017776643027954896,
+                  "se": 0.00016177865144108546
+                },
+                "partial_minus_log_loss": {
+                  "mean": -0.00023590474911126165,
+                  "se": 0.0002140284913811938
+                }
+              },
+              "Last reading": {
+                "bias": 0.004478083023349165,
+                "rmse": 0.9779797051955541,
+                "partial_minus_squared_error": {
+                  "mean": -0.5754439923659844,
+                  "se": 0.027229341005961947
+                }
+              },
+              "Partial pooling": {
+                "bias": -0.005007911685549882,
+                "rmse": 0.6172522267342567,
+                "hits": 1940,
+                "coverage": 0.947265625,
+                "mcse": 0.004938758774143497,
+                "wilson": [
+                  0.9367213446580392,
+                  0.9561351633944645
+                ],
+                "mean_width": 2.4086109220146446,
+                "log_loss": 0.9364885012054363,
+                "pit_deciles": [
+                  203,
+                  200,
+                  201,
+                  197,
+                  189,
+                  199,
+                  236,
+                  197,
+                  236,
+                  190
+                ]
+              }
+            },
+            "passed": true
+          },
+          "stress": {
+            "available": 2048,
+            "total": 2048,
+            "estimates": {
+              "Common slope": {
+                "bias": 0.002834179748043602,
+                "rmse": 0.8306597876290466,
+                "hits": 1754,
+                "coverage": 0.8564453125,
+                "mcse": 0.007748069920852963,
+                "wilson": [
+                  0.8405915900742437,
+                  0.8709643606662888
+                ],
+                "mean_width": 2.407897235150847,
+                "log_loss": 1.345935145690314,
+                "pit_deciles": [
+                  353,
+                  180,
+                  186,
+                  154,
+                  132,
+                  170,
+                  145,
+                  178,
+                  199,
+                  351
+                ],
+                "partial_minus_squared_error": {
+                  "mean": -0.00023912586691399537,
+                  "se": 0.0011741927035418484
+                },
+                "partial_minus_log_loss": {
+                  "mean": -0.0005588623345427997,
+                  "se": 0.0015563744951948384
+                }
+              },
+              "Historical mean": {
+                "bias": 0.0011800053976051342,
+                "rmse": 1.259303562180603,
+                "partial_minus_squared_error": {
+                  "mean": -0.8960889048037368,
+                  "se": 0.05042150500965966
+                }
+              },
+              "Individual": {
+                "bias": 0.0026576655995007633,
+                "rmse": 0.8305764344662325,
+                "hits": 1752,
+                "coverage": 0.85546875,
+                "mcse": 0.007769945596776967,
+                "wilson": [
+                  0.839574141780796,
+                  0.8700323406015431
+                ],
+                "mean_width": 2.408733809641043,
+                "log_loss": 1.3454689603615329,
+                "pit_deciles": [
+                  352,
+                  186,
+                  178,
+                  161,
+                  133,
+                  156,
+                  157,
+                  173,
+                  209,
+                  343
+                ],
+                "partial_minus_squared_error": {
+                  "mean": -0.00010065657362110386,
+                  "se": 0.00021761844920142607
+                },
+                "partial_minus_log_loss": {
+                  "mean": -9.267700576176649e-05,
+                  "se": 0.000288137012338528
+                }
+              },
+              "Last reading": {
+                "bias": 0.012166603578958829,
+                "rmse": 1.1191293422407758,
+                "partial_minus_squared_error": {
+                  "mean": -0.5626939277472527,
+                  "se": 0.03233160192574597
+                }
+              },
+              "Partial pooling": {
+                "bias": 0.002680608870059782,
+                "rmse": 0.8305158378483933,
+                "hits": 1753,
+                "coverage": 0.85595703125,
+                "mcse": 0.007759022970256753,
+                "wilson": [
+                  0.8400828362829247,
+                  0.8704983802785111
+                ],
+                "mean_width": 2.4086109220146446,
+                "log_loss": 1.345376283355771,
+                "pit_deciles": [
+                  350,
+                  190,
+                  178,
+                  160,
+                  131,
+                  160,
+                  152,
+                  175,
+                  208,
+                  344
+                ]
+              }
+            },
+            "passed": false
+          }
+        }
+      },
+      "restrictions": [
+        "RES-1077 Stress calibration failed. No unconditional forecast."
+      ]
     }
   ]
 }
