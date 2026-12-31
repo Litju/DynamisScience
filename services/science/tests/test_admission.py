@@ -7,7 +7,7 @@ import polars as pl
 
 from dynamis_science import admission, qualification
 from dynamis_science.data_root import data_root, paths
-from dynamis_science.desktop.services import DynamisAppService
+from dynamis_science.service import DynamisAppService
 
 
 @pytest.fixture

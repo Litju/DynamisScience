@@ -5,6 +5,15 @@ if ($env:GITHUB_ACTIONS -ne "true" -or $env:RUNNER_ENVIRONMENT -ne "github-hoste
     throw "Use the isolated candidate job on the hosted Windows runner."
 }
 $root = $env:DYNAMISSCIENCE_QA_RUN_ROOT
+# This hosted process uses the QA-owned project environment throughout both builds.
+# The parent uv launcher also exported its unrelated checkout environment.
+if (-not $env:UV_PROJECT_ENVIRONMENT) { throw "Missing isolated project environment" }
+$env:VIRTUAL_ENV = $null
+# Set before either the packaged process or the independent CLI imports NumPy.
+$env:OPENBLAS_NUM_THREADS = "1"
+$env:OMP_NUM_THREADS = "1"
+$env:MKL_NUM_THREADS = "1"
+$env:POLARS_MAX_THREADS = "1"
 if ((git rev-parse HEAD) -ne $env:GITHUB_SHA -or (git status --porcelain)) { throw "Require clean exact source." }
 if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
     $inno = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6"
@@ -15,6 +24,7 @@ if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
 $receipt = @(Get-ChildItem -LiteralPath "$root/build" -Filter "packaging-measurements.json" -Recurse -File)
 if ($receipt.Count -ne 1) { throw "Missing or ambiguous packaging receipt." }
 $package = Get-Content -LiteralPath $receipt[0].FullName -Raw | ConvertFrom-Json
+Copy-Item -LiteralPath $receipt[0].FullName -Destination "$root/packaging-measurements.json"
 if ($package.source_commit -ne $env:GITHUB_SHA -or $package.source_status.Count -or
     (Get-FileHash -LiteralPath $package.installer).Hash -ne $package.installer_sha256 -or
     (Get-FileHash -LiteralPath $package.executable).Hash -ne $package.executable_sha256) {
@@ -29,6 +39,12 @@ $exe = Join-Path $install "DynamisScience.exe"
 $privateRoot = Join-Path $root "private"
 $env:QT_QPA_PLATFORM = "offscreen"
 $env:DYNAMISSCIENCE_SETTINGS_FILE = Join-Path $root "settings.json"
+# Keep the browser driver outside both packaged environments.
+$driver = Join-Path $root "browser-tools"
+$python = Join-Path $env:UV_PROJECT_ENVIRONMENT "Scripts/python.exe"
+uv pip install --python $python --target $driver "playwright==1.51.0"
+if ($LASTEXITCODE) { throw "Browser driver setup failed" }
+$env:NO_PROXY = "127.0.0.1,localhost"
 $env:HTTP_PROXY = $env:HTTPS_PROXY = "http://127.0.0.1:9"
 $env:UV_OFFLINE = "1"
 $steps = [System.Collections.Generic.List[object]]::new()
@@ -53,10 +69,36 @@ function Invoke-CandidateProcess([string]$Label, [string]$Program, [string[]]$Pa
 $settings = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", ('/DIR="{0}"' -f $install))
 Invoke-CandidateProcess "clean-install" $package.installer $settings
 if ((Get-FileHash -LiteralPath $exe).Hash -ne $package.executable_sha256) { throw "Installed binary mismatch" }
+& $python -B "$PSScriptRoot/windows_inventory.py" ($receipt[0].FullName) $install "$root/windows.cdx.json"
+if ($LASTEXITCODE) { throw "Installed inventory verification failed" }
+$paths.inventory_sha256 = (Get-FileHash -LiteralPath "$root/windows.cdx.json").Hash
 foreach ($phase in @("cold", "warm")) {
-    $ready = Join-Path $root "$phase-ready.txt"
-    Invoke-CandidateProcess $phase $exe @("--data-root", $privateRoot, "--benchmark-ready-file", $ready, "--benchmark-exit-after-ready")
-    if (-not (Test-Path -LiteralPath $ready)) { throw "Catalogue did not open." }
+    $workspace = Join-Path $root "$phase-studio"
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $previousRoot = $env:DYNAMISSCIENCE_DATA_ROOT
+    try {
+        $env:DYNAMISSCIENCE_DATA_ROOT = Join-Path $root "synthetic-archive"
+        $studio = Start-Process -FilePath $exe -ArgumentList @("--studio", $workspace, "--quiet", "--write-ready") -PassThru -WindowStyle Hidden
+    } finally { $env:DYNAMISSCIENCE_DATA_ROOT = $previousRoot }
+    try {
+        while (-not (Test-Path -LiteralPath "$workspace/studio-ready.txt")) {
+            if ($studio.HasExited -or $timer.Elapsed.TotalSeconds -gt 240) { throw "Studio did not open ($phase)." }
+            Start-Sleep -Milliseconds 100
+        }
+        $studio.Refresh()
+        $steps.Add(@{step=$phase; wall_ms=$timer.ElapsedMilliseconds; sampled_peak_bytes=$studio.PeakWorkingSet64})
+        if ($phase -eq "warm") {
+            & $python -B "$PSScriptRoot/verify_installed_studio.py" $workspace "$root/studio.json" --registry
+            if ($LASTEXITCODE) { throw "Installed scientific parity failed" }
+            $previousPythonPath = $env:PYTHONPATH
+            try {
+                $env:PYTHONPATH = $driver
+                & $python -B "$PSScriptRoot/walk_installed_studio.py" $workspace "$root/studio.json"
+                if ($LASTEXITCODE) { throw "Installed Studio browser journey failed" }
+            } finally { $env:PYTHONPATH = $previousPythonPath }
+        }
+    }
+    finally { if (-not $studio.HasExited) { $studio.Kill(); $studio.WaitForExit() } }
 }
 Invoke-CandidateProcess "research-recovery" $exe @("--database-smoke", $privateRoot, "$root/research.json")
 Invoke-CandidateProcess "lab-recovery" $exe @("--lab-recovery-smoke", "$root/trial", "$root/lab.json")
@@ -79,7 +121,7 @@ Invoke-CandidateProcess "uninstall" "$install/unins000.exe" @("/VERYSILENT", "/S
 if (Test-Path -LiteralPath $exe) { throw "Uninstall left the program behind." }
 $after = @($files | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash })
 if (($before -join ",") -ne ($after -join ",")) { throw "Private data changed." }
-$clean = $paths + @{installed_path=$exe; steps=$steps; lab=$lab; research=$db.verification.logical_sha256;
+$clean = $paths + @{studio=(Get-Content -LiteralPath "$root/studio.json" -Raw | ConvertFrom-Json); installed_path=$exe; steps=$steps; lab=$lab; research=$db.verification.logical_sha256;
     records=$db.verification.record_counts; preserved=$after;
     limits="Closed HTTP and HTTPS loopback proxy. No air gap. Peak memory samples cover only the launched process."}
 $clean | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath "$root/rehearsal.json" -Encoding utf8
@@ -131,3 +173,8 @@ if ((Test-Path -LiteralPath $exe) -or !(Test-Path -LiteralPath "$legacy/research
     prior_installer_sha256=(Get-FileHash -LiteralPath $old[0].installer).Hash; source=$env:GITHUB_SHA;
     steps=$steps; logical_hashes=$logical; records=$test.verification.record_counts} |
     ConvertTo-Json -Depth 10 | Set-Content -LiteralPath "$root/upgrade.json" -Encoding utf8
+
+if ($env:GITHUB_REF -eq "refs/heads/v2/qualification") {
+    & $python -B "$PSScriptRoot/seal_candidate.py" $root $env:GITHUB_SHA
+    if ($LASTEXITCODE) { throw "Private candidate retention failed" }
+}

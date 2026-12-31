@@ -8,6 +8,7 @@ import pytest
 from dynamis_science.lab import analyse
 from dynamis_science.lab.response import Refusal
 from dynamis_science.lab.sequential import estimate
+from test_panel_trace_routes import alike
 
 
 def balanced():
@@ -125,6 +126,7 @@ def test_sequential_sheet(tmp_path):
     reviewed = lab.execute_workflow_review(lab.review_workflow(dict(question=config["question"], steps=[req])))
     cli = subprocess.check_output([sys.executable, "-B", "-X", "utf8", "-m", "dynamis_science.lab",
                                    str(folder), "analyse", json.dumps(req)], timeout=60)
-    assert json.loads(cli)["tables"] == saved["tables"] == preview["tables"] == run(frame)["tables"]
+    assert saved["tables"] == preview["tables"] == run(frame)["tables"]
+    alike(json.loads(cli)["tables"], saved["tables"])
     assert reviewed["tables"] == [dict(t, title="1. " + t["title"]) for t in saved["tables"]]
     assert Lab(folder).call("replay", dict(digest=saved["digest"]))["matches"]

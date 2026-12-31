@@ -13,6 +13,33 @@ def diagnostics(body: dict) -> dict | None:
     data = dict(schema="validation-summary/1", method=method)
     try:
         tables = body["tables"]
+        if method == "work_balance" and body.get("model_version") == "conditional-recovery/1":
+            _, held, comparison = tables
+            rows = held["rows"]
+            if (held["head"][1:] != ["Median (J)", "Low 95%", "High 95%", "Observed (J)",
+                                    "Unit speed (J)", "Duration (s)"]
+                    or comparison["head"] != ["Individual (J)", "Unit speed (J)", "Later trials"]
+                    or len(comparison["rows"]) != 1 or not 2 <= len(rows) <= 30):
+                return None
+            personal, reference, count = comparison["rows"][0]
+            if (count != len(rows) or not all(map(finite, (personal, reference))) or min(personal, reference) < 0
+                    or any(len(row) != 7 or not all(map(finite, row)) or not row[2] <= row[1] <= row[3]
+                           for row in rows)):
+                return None
+            outside = sum(not row[2] <= row[4] <= row[3] for row in rows)
+            return dict(data, recovery=dict(count=count, outside=outside, personal=personal, reference=reference))
+        if method in {"aipw", "standardize", "sequential"}:
+            tail = tables[-1]
+            sequential = method == "sequential"
+            header = (["Missing mean shift", "Contrast bias", "Lower", "Upper"]
+                      if sequential else ["Bound", "Lower", "Upper"])
+            if tail["head"] != header or len(tail["rows"]) != 1:
+                return None
+            row = tail["rows"][0]
+            if len(row) != len(header) or not all(map(finite, row)) or row[-2] > row[-1]:
+                return None
+            return dict(data, sensitivity=dict(lower=row[-2], upper=row[-1],
+                        assumptions=dict(zip(header[:-2], row[:-2], strict=True))))
         if method == "random_slopes":
             coefficients, scores, checks = tables
             if (coefficients["head"] != ["Level", "Person", "Intercept", "Slope", "Slope SD",

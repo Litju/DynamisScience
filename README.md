@@ -1,9 +1,10 @@
 # DynamisScience
 
-**A Windows-first scientific research workstation and Performance OS, built with Python and native Qt Widgets.**
+[Explore the synthetic V2 pulse study and qualification limits](docs/lab/v2-report.md). The standalone candidate remains under review.
+
+**A local-first scientific research workstation for Windows.**
 
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
-![PySide6](https://img.shields.io/badge/PySide6-Qt%20Widgets-41CD52?logo=qt&logoColor=white)
 ![Scientific stack](https://img.shields.io/badge/NumPy%20%C2%B7%20SciPy%20%C2%B7%20statsmodels-science-4B8BBE)
 ![Licence](https://img.shields.io/badge/licence-All%20rights%20reserved-B22222)
 
@@ -13,18 +14,12 @@ Start with a question or a table of prepared measurements. Use [the Lab](docs/la
 
 ## What it does
 
-DynamisScience brings two local workflows into one desktop application:
+The Studio is the whole program. It opens in its own window, runs the scientific methods in Python and answers only this computer.
 
-- **Research:** project and study authoring, dataset admission and quality control, cohort resolution, frozen analysis plans, qualified runs, diagnostics, evidence, lineage and versioned reports.
-- **Performance OS:** Squad Command, Athlete 360, planning, monitoring, performance tests, match/pose inspection, research links and practitioner reports.
+- **A squad:** questions, digital twins, scenario lab, simulation lab, match day and the weeks ahead.
+- **Any measurements:** sheets with units and roles, statistics, a local assistant, SQL questions, fitted models, trials, workflows, history and evidence to take out.
 
-The research workspaces are **Overview & Protocol**, **Dataset & Cohort**, **Exploration & Signals**, **Analysis Plan & Runs**, **Evidence & Report**, and **Series of experiments**. The series workflow compares version-bound individual experiments descriptively, with explicit design checks and participant/report drill-down. The Performance OS follows **Today → Plan → Monitor → Test → Research → Report**.
-
-The interface uses PySide6/Qt Widgets, pyqtgraph for interactive signals, and Matplotlib for scientific figures and PNG/PDF/SVG exports. Scientific methods and persistent application logic run directly in Python. The desktop application does not require Node.js, a browser runtime, or a local HTTP server.
-
-![Native Performance OS Squad Command](docs/desktop/evidence/g3-performance-today.png)
-
-Additional native evidence: [Research workstation](docs/desktop/evidence/g1-native-synthetic.png), [study authoring](docs/desktop/evidence/g2-study-authoring.png), [Athlete 360](docs/desktop/evidence/g3-performance-athlete.png), and [Match & Pose](docs/desktop/evidence/g3-performance-match.png).
+The earlier Qt desktop was removed on 29 December 2026. Its engine stays, with its tests, in `service.py`: raw force-file admission and quality control, study authoring, analysis plans, reports and the squad demonstration. **Those have no screen in the Studio yet.** Existing data folders are untouched, and the old screens remain in the git history.
 
 ## Run on Windows
 
@@ -32,20 +27,14 @@ Install Python 3.12+ and `uv`, then:
 
 ```powershell
 uv sync --locked --directory services/science
-$env:DYNAMISSCIENCE_DATA_ROOT = 'D:\datasets\DynamisScience'
-uv run --directory services/science python -m dynamis_science.desktop
+uv run --directory services/science python -m dynamis_science.lab.studio D:\Research\MyLab
 ```
 
-The private data root must be an absolute directory outside the repository. On first launch, the application initializes the SQLite WAL research store there or prompts you to choose a root. Admitted research snapshots and user records remain outside Git.
+Choose an empty directory or an existing Lab workspace. In Studio, open **Experiments** for the synthetic twin study or **Statistics** to bring in a prepared table. In the squad view select the dataset revision before building models.
 
-To build the Windows one-directory application and per-user installer:
+Package only in an owned QA scratch directory through `services/science/scripts/qa_run.py run` with the Windows build script. Record the exact source, installer and executable hashes. Development packages require independent validation before distribution.
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File services/science/scripts/build_windows.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File services/science/scripts/test_windows_installer.ps1
-```
-
-The installer includes a deterministic synthetic fixture only. It does not include private Mendeley or MoveSmart records. Installation and uninstall do not remove the configured data root. Qt and Python dependency notices are available under **Help → Open-source licenses** and in [the licensing notice](docs/desktop/THIRD_PARTY_LICENSES.md).
+The installer includes a deterministic synthetic fixture only. It does not include private Mendeley or MoveSmart records. Installation and uninstall do not remove the configured data root. Dependency notices are installed beside the program and are in [the licensing notice](docs/desktop/THIRD_PARTY_LICENSES.md).
 
 ## Scientific integrity and data boundaries
 
@@ -53,7 +42,7 @@ The installer includes a deterministic synthetic fixture only. It does not inclu
 - Synthetic `DS-SYNTH-001` data are labeled as demonstration data and are never empirical evidence.
 - Unsupported models remain marked as prototypes or unavailable. The app does not produce athlete predictions or injury-risk estimates from unsupported methods.
 - Studies, cohorts, plans, runs, evidence, figures, reports and audit history persist in SQLite. Scientific tables and artifacts use Parquet and the configured private filesystem.
-- Database integrity checks, verified online backups, isolated restore rehearsals and independent real-data qualification are available from the native **Tools** menu. Qualification uses the qualified Python methods and an optional local R/lme4 reference; without R, the application records an honest blocked state.
+- Database integrity checks, verified online backups, isolated restore rehearsals and independent real-data qualification are available from `service.py` and the installed program's `--database-smoke` option. Qualification uses the qualified Python methods and an optional local R/lme4 reference; without R, the application records an honest blocked state.
 
 The current packaging measurements are recorded in [G4 evidence](docs/desktop/evidence/g4-packaging-benchmarks.json). The migration status and remaining verification are tracked in [RES-604 progress](docs/desktop/RES-604_PROGRESS.md).
 

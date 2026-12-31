@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 import dynamis_stats
+from dynamis_science.method_catalogue import ANALYSIS_SOURCES, TRUST_SOURCES
 from PyInstaller.building.datastruct import TOC
 
 service_root = Path(SPECPATH).resolve().parent
@@ -24,6 +25,12 @@ if lgpl_notice.is_file():
 r_reference = service_root / "scripts" / "real_mixedlm.R"
 if r_reference.is_file():
     datas.append((str(r_reference), "scripts"))
+# Frozen native analysis hashes the same implementation bytes as the source tree.
+native = service_root / "dynamis_science"
+datas.extend((str(native / name), "dynamis_science") for name in ANALYSIS_SOURCES + TRUST_SOURCES)
+revision = fixture_root.parent / "source-revision.txt"
+revision.write_text(os.environ["DYNAMISSCIENCE_SOURCE_REVISION"], encoding="ascii")
+datas.append((str(revision), "dynamis_science"))
 # The lab: its page, its Julia and R workers, and its own source, which every result is stamped with.
 lab_root = service_root / "dynamis_science" / "lab"
 for found in lab_root.rglob("*"):
@@ -42,26 +49,20 @@ a = Analysis(
     binaries=[],
     datas=datas,
     hiddenimports=[
-        "dynamis_science.desktop.worker",
+        "dynamis_science.worker",
         "dynamis_stats.descriptive",
         "dynamis_stats.reliability",
         "dynamis_stats.agreement",
         "dynamis_stats.contrasts",
         "dynamis_stats.ensemble",
+        "dynamis_stats.research",
         "dynamis_science.lab.studio.__main__",
-        "scripts.res647_walkthrough",
         "dynamis_science.qualification_real",
         "dynamis_science.performance",
         "scripts.sqlite_recovery",
         "matplotlib.backends.backend_agg",
         "matplotlib.backends.backend_pdf",
-        "matplotlib.backends.backend_qtagg",
         "matplotlib.backends.backend_svg",
-        "PySide6.QtOpenGL",
-        "PySide6.QtOpenGLWidgets",
-        # 3D trajectories: workbench/interactive.py imports these lazily
-        "pyqtgraph.opengl",
-        "OpenGL",
     ],
     hookspath=[],
     hooksconfig={},

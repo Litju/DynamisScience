@@ -50,6 +50,34 @@ test('late pages cannot replace new pages or discard them on failure and loaded 
   assert.equal(state().pages.has(15),false);assert.match(errors[0],/open sheet/);
 });
 
+test('complete Studio scripts parse together in the shared page scope', () => {
+  const root = require('node:path').join(__dirname,'../dynamis_science/lab/studio');
+  const read = name => require('node:fs').readFileSync(require('node:path').join(root,name),'utf8');
+  const files = [...read('index.html').matchAll(/<script src="([\w.-]+\.js)"/g)].map(m=>m[1]);
+  assert.ok(files.includes('research.js') && files.includes('studio.js'));
+  new vm.Script(files.map(file=>file==='data.js' ? 'const DATA=null, START={};' : read(file)).join('\n;\n'));
+});
+
+test('initialization and review block competing routes but leave cancellation available', () => {
+  const attributes = new Map();
+  const rail = {setAttribute:(k,v)=>attributes.set(k,v), removeAttribute:k=>attributes.delete(k),
+    getAttribute:k=>attributes.get(k)};
+  const {holdNavigation,blockCompetingLaunch} = vm.runInNewContext(
+    source.slice(source.indexOf('function holdNavigation('),source.indexOf("document.addEventListener('click', blockCompetingLaunch")) +
+    '({holdNavigation,blockCompetingLaunch})', {document:{getElementById:id=>id==='rail' && rail}});
+  const blocked = field => {
+    let prevented=false,stopped=false;
+    blockCompetingLaunch({target:{closest:q=>q.split(',').includes(field)},
+      preventDefault(){prevented=true},stopImmediatePropagation(){stopped=true}});
+    return prevented && stopped;
+  };
+  holdNavigation(true);
+  assert.ok(blocked('[data-go]') && blocked('[data-at]'));
+  assert.equal(blocked('[data-stop-review]'),false);
+  holdNavigation(false);
+  assert.equal(blocked('[data-go]'),false);
+});
+
 test('equal plan explanation requires identical applied rules and exact zero contrast', () => {
   const engine = require('node:fs').readFileSync(require('node:path').join(__dirname,'../dynamis_science/lab/studio/engine.js'),'utf8');
   const same = vm.runInNewContext(engine.slice(engine.indexOf('function sameScenario('),engine.indexOf('function compare(o)'))+'sameScenario');
@@ -62,6 +90,16 @@ test('equal plan explanation requires identical applied rules and exact zero con
   assert.equal(same(a,b,{mean:0,low:-1,high:1}),false);
 });
 
+test('variable summary separates unknown missing counts from zero and prevents stale histogram reuse', () => {
+  const render = vm.runInNewContext(source.slice(source.indexOf('function identityField('),source.indexOf('function column(q)'))+'variableSummary',{esc:String,show:String});
+  const q = {type:'integer',role:'subject',mean:12,name:'id',distinct:10};
+  const sheet = {sheet:'new',rows:10,distribution:{sheet:'old',column:'id',bins:[[1,3,5]]}};
+  assert.match(render(q,sheet),/missing unknown/);
+  assert.doesNotMatch(render(q,sheet),/Mean|tbody/);
+  assert.match(render({...q,missing:0},sheet),/Present 10, missing 0 \(0.0%\)/);
+  assert.match(render({...q,missing:5},{...sheet,rows:100}),/Present 95, missing 5 \(5.0%\)/);
+});
+
 test('Boolean filters send exact user entries for validation including unknown values', () => {
   const read = vm.runInNewContext(source.slice(source.indexOf('function read(el)'),source.indexOf('const variants ='))+'read',{V:{columns:{flag:{type:'boolean'}}}});
   const field=(f,kind,value)=>({dataset:{f,kind},querySelector:()=>({value})});
@@ -70,7 +108,7 @@ test('Boolean filters send exact user entries for validation including unknown v
 });
 
 test('per-exposure phase edits preserve assignments and refuse duplicate or broken lines', () => {
-  const {assignments,assignmentText} = vm.runInNewContext(source.slice(source.indexOf('function assignmentText('),source.indexOf("document.addEventListener('submit', event =>"))+'({assignments,assignmentText})');
+  const {assignments,assignmentText} = vm.runInNewContext(source.slice(source.indexOf('function assignmentText('),source.indexOf("hear('submit', event =>"))+'({assignments,assignmentText})');
   const mapping={'running = 1':'110','Name "A"':'left=right',other:' x ',empty:''};
   assert.deepEqual({...assignments(assignmentText(mapping))},mapping);
   assert.deepEqual({...assignments('minutes = 120')},{minutes:'120'});

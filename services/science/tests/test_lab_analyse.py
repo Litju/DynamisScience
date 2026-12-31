@@ -487,3 +487,26 @@ def test_stored_analysis_preserves_provider_digest(tmp_path):
                            inputs=dict(values=[1.234567890123, 3.1, 6.5]))
             assert verify_evidence(request, envelope)
         assert result["tables"][0]["rows"][0][4] == result["providers"][0]["envelope"]["value"]["mean"]
+
+def test_replay_reports_sub_tolerance_change_without_accepting_it(tmp_path, monkeypatch):
+    lab = Lab(tmp_path / "ws")
+    sheet = lab.call("add_sheet", dict(path=str(HERE / "plant.csv"), name="Plants",
+                                       origin="EMPIRICAL", rights="Bundled R PlantGrowth reference fixture"))
+    saved = lab.call("analyse", dict(sheet=sheet["digest"], run=dict(method="describe", columns=["weight"])))
+    request = dict(digest=saved["digest"])
+    original = lab._without_storing
+    assert lab.call("replay", request)["exact_payload"]
+
+    def changed(*args):
+        out = original(*args)
+        row = out["tables"][0]["rows"][0]
+        index = next(i for i, value in enumerate(row) if type(value) is float and value != 0)
+        row[index] *= 1.00000001
+        return out
+
+    monkeypatch.setattr(lab, "_without_storing", changed)
+    result = lab.call("replay", request)
+    assert not result["matches"] and not result["exact_payload"]
+    assert 0 < result["largest_relative_difference"] < 1e-6
+    assert result["where"].startswith("/tables/0/rows/")
+    assert lab.store.get(saved["digest"], "analyse")["tables"] == saved["tables"]

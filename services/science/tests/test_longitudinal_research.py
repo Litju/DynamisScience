@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from dynamis_science import importer, longitudinal, researchstore
-from dynamis_science.desktop.services import DynamisAppService
+from dynamis_science.service import DynamisAppService
 from test_importer import FIXTURE, _ready
 
 PARTICIPANTS = [f"P{number:02d}" for number in range(1, 13)]
@@ -206,93 +206,6 @@ def test_protocol_scenarios_and_cohort_comparison(service, study):
     assert researchstore.get_entity(identity)["research_context"] == {"scope": "INDIVIDUAL", "subject_id": "P04", "investigation_id": investigation["id"]}
 
 
-def test_native_squad_home_athlete_branches_and_simulation(service, study, tmp_path, qtbot, monkeypatch):
-    from PySide6.QtWidgets import QFileDialog, QInputDialog
-
-    from dynamis_science import squad
-    from dynamis_science.desktop.main_window import MainWindow
-    from dynamis_science.desktop.squad_view import SimulationDialog
-
-    identity = study["id"]
-    squad.save_rules(identity, [{"name": "Low jump height", "category": "In danger", "tone": "negative",
-                                 "conditions": [{"metric_id": "MET-CMJ-HEIGHT", "measure": "latest", "operator": "<", "value": 34}]}])
-    window = MainWindow(service)
-    qtbot.addWidget(window)
-    idle = lambda: qtbot.waitUntil(lambda: not window.runner.active, timeout=30000)
-    idle()
-    window._show_study(identity, service.get_study_detail(identity))
-    idle()
-    home = window.squad
-    # A study opens on its investigation; the squad is one step away.
-    assert window.perspectives.currentWidget() is window.workbench
-    window._open_study_destination("people")
-    assert window.perspectives.currentWidget() is home and home.currentWidget() is home.board
-    assert "Data revision 1" in window.context_title.text()
-    tiles = home.board.tiles()
-    assert len(tiles) == 12
-    danger = [tile for tile in tiles if tile.athlete["flags"]]
-    assert {tile.athlete["subject_id"] for tile in danger} == {"P01", "P02", "P03"}
-    assert all("In danger" in tile.text() for tile in danger)
-
-    # Tap P01: the athlete's investigation. On the athlete page a new branch becomes the individual investigation.
-    p01 = next(tile for tile in tiles if tile.athlete["subject_id"] == "P01")
-    p01.click()
-    idle()
-    assert window.perspectives.currentWidget() is window.workbench
-    assert window.research.training_context.view["query"]["subject_id"] == "P01"
-    window._open_athlete("P01")
-    page = home.athlete_page
-    assert home.currentWidget() is page and "P01" in page.header.text() and page.branch_picker.currentData() is None
-    monkeypatch.setattr(QInputDialog, "getText", lambda *args, **kwargs: ("Plyometric block", True))
-    page.new_branch()
-    idle()
-    panel = window.research.individual
-    assert "Participant P01" in panel.header.text() and page.branch_picker.currentText() == "Branch · Plyometric block"
-    panel.execute()
-    idle()
-    assert panel.run_picker.count() == 1
-
-    # Back to the squad and into P02: P01's measurements are cleared, a late P01 completion is ignored.
-    callbacks = []
-    submit = window.runner.submit
-    monkeypatch.setattr(window.runner, "submit", lambda operation, done, failed: callbacks.append(done))
-    panel.set_investigation(identity, panel.investigation_id)
-    page.back_requested.emit()
-    window._branch_selected("")  # back to the main line
-    window._open_athlete("P02")
-    assert panel.data_table.rowCount() == 0 and "P02" in page.header.text()
-    callbacks[0](service.individual_research(window.investigations[0]["id"]))
-    assert "P01" not in panel.header.text()
-    monkeypatch.setattr(window.runner, "submit", submit)
-
-    # Researcher-defined squad simulation through the native dialog.
-    dialog = SimulationDialog(service, window.run_task, identity, home.board.board, None, window)
-    dialog.trend["worst"].setValue(-3)
-    dialog.run(True)
-    idle()
-    assert dialog.results.rowCount() == 1 and "not a model-based prediction" in dialog.summary.text()
-    assert researchstore.get_entity(identity)["simulations"][0]["definition"]["name"] == "Scenario"
-
-    # Individual export from the branch, then reopen restores the athlete and branch.
-    window._select_scope("INDIVIDUAL", window.investigations[0]["id"])
-    idle()
-    target = tmp_path / "individual.html"
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args, **kwargs: (str(target), ""))
-    window.research.export_report()
-    idle()
-    assert "Individual investigation · participant P01" in target.read_text(encoding="utf-8")
-    window.close()
-    reopened = MainWindow(DynamisAppService())
-    qtbot.addWidget(reopened)
-    qtbot.waitUntil(lambda: not reopened.runner.active, timeout=30000)
-    reopened._show_study(identity, service.get_study_detail(identity))
-    qtbot.waitUntil(lambda: not reopened.runner.active, timeout=30000)
-    assert reopened.perspectives.currentWidget() is reopened.workbench
-    assert reopened.scope_picker.currentData() == reopened.research.individual.investigation_id
-    assert "Participant P01" in reopened.research.individual.header.text()
-    reopened.close()
-
-
 @pytest.mark.parametrize("sessions", [
     [[10], [11, 12, 13], [16]],
     [[1, 2], [4, 8, 12, 16], [20, 21, 22]],
@@ -346,19 +259,3 @@ def test_reports_bind_original_investigation_version(service, study, tmp_path):
     assert section["investigation"]["version"] == inv["version"]
     assert section["investigation"]["question"] == inv["question"]
     assert section["investigation_context"] == "Captured at analysis execution"
-
-
-def test_individual_comparison_discards_completion_after_revision_change(service, study, qtbot, monkeypatch):
-    from dynamis_science.desktop.individual_research import IndividualResearchPanel
-    inv = service.create_individual_investigation(study["id"], "P01", "Revision guard")
-    callbacks = []
-    panel = IndividualResearchPanel(service, lambda op, done, label: callbacks.append(done))
-    qtbot.addWidget(panel)
-    panel.workspace_id, panel.investigation_id = study["id"], inv["id"]
-    panel.payload = {"data_revision_id": study["rev1"], "investigation": inv}
-    rendered=[]
-    monkeypatch.setattr(panel, "_compared", rendered.append)
-    panel.compare()
-    panel.payload = {**panel.payload, "data_revision_id": "new-revision"}
-    callbacks[0]({"data_revision_id": study["rev1"]})
-    assert not rendered

@@ -129,6 +129,14 @@ def test_what_the_page_shows_is_exactly_what_saving_stores(served):
         assert len(studio.lab.store.events()) == before     # looking records nothing
         saved = json.loads(ask("POST", "save", dict(capability=kind, request=shared | request, preview=seen["preview"]))[1])
         assert numbers(seen) == numbers(studio.lab.store.get(saved["digest"])) == numbers(saved), kind
+        if kind == "rank":
+            assert seen["display_unit"] == saved["outcomes"][0]["unit"]
+            for scale in ("mass", "units"):
+                parameters = shared | request | dict(scale=scale, exponent=0.75)
+                preview = json.loads(ask("POST", "look", dict(kind="rank", request=parameters))[1])
+                unit = preview["outcomes"][0]["unit"]
+                assert preview["display_unit"] == unit + (" / kg^0.75" if scale == "mass" else "")
+
         assert studio.lab.call("replay", dict(digest=saved["digest"]))["matches"]
         if "draws" in seen and kind == "squad":     # the drawn sample belongs to the stated numbers
             drawn = np.array(seen["draws"]["each"][1]).mean(axis=1)
@@ -211,7 +219,9 @@ def test_a_model_is_fitted_kept_asked_and_checked_from_the_page(served):
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="Node is not on this computer")
-@pytest.mark.parametrize("name", ["studio_analysis", "studio_fallback"])
+@pytest.mark.parametrize("name", ["studio_analysis", "studio_fallback", "studio_pages", "studio_frozen"])
 def test_the_pages_pass_their_own_checks(name):
-    done = subprocess.run(["node", "--test", str(Path(__file__).with_name(f"{name}.cjs"))], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    done = subprocess.run(["node", "--test", "--test-reporter=tap", str(Path(__file__).with_name(f"{name}.cjs"))], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert done.returncode == 0, done.stdout[-3000:]
+    summary = done.stdout.splitlines()
+    assert "# skipped 0" in summary and "# todo 0" in summary and "# pass 0" not in summary, summary[-12:]

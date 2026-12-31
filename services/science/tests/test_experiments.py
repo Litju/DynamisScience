@@ -5,7 +5,7 @@ from statistics import mean
 import pytest
 
 from dynamis_science import experiments, researchstore
-from dynamis_science.desktop.services import DynamisAppService
+from dynamis_science.service import DynamisAppService
 from test_longitudinal_research import service, study, value, run
 
 

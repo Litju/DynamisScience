@@ -11,7 +11,7 @@ import polars as pl
 from pydantic import TypeAdapter
 
 from .. import analyse, brief, engines, experiment, extensions, models, search, sheets
-from ..lab import presentation
+from ..lab import ARCHIVED_FORECAST, archived_forecast, presentation, restrictions
 from .conduct import inspect_conduct
 from .diagnostics import diagnostics
 from .estimates import estimates
@@ -29,14 +29,42 @@ MOST_POINTS = 1500
 
 def requirements() -> dict:
     """Necessary role and worker checks only. The registered provider decides eligibility."""
-    timed = {"random_slopes", "trace", "visits", "learned_twin", "registered_curves", "sensor_fusion", "growth",
+    timed = {"timetable", "respond", "random_slopes", "trace", "visits", "learned_twin", "registered_curves", "sensor_fusion", "growth",
              "trend", "paired_curve", "functional", "trace_projection", "exposure_twin",
-             "checked_exposure", "cohort_forecast", "new_participant"}
-    subjects = timed | {"paired_agreement", "standardize", "aipw", "sequential"}
+             "checked_exposure", "cohort_forecast", "new_participant", "alignment", "drift_alignment"}
+    subjects = timed | {"bayesian_persons", "capacity", "place", "mixed", "reliability", "load_velocity", "heart_variability", "paired_agreement", "standardize", "aipw", "sequential"}
     workers = {"growth": "r", "mixed": "r", "trend": "julia", "respond": "julia"}
-    roles = {"subject": subjects, "time": timed, "protocol": {"trace", "visits"}, "trial": {"trace"}}
+    roles = {"subject": subjects, "time": timed | {"device_drift"}, "protocol": {"trace", "visits"}, "trial": {"trace"}}
     return {name: dict(roles=[k for k, methods in roles.items() if name in methods], worker=workers.get(name))
             for name in analyse.RUN}
+
+
+def distribution(lab, body, tick):
+    """Read only the requested revision. Never estimate full-sheet counts from a page."""
+    digest, name = body["sheet"], body["column"]
+    frame, columns = lab.sheet(digest)
+    if not isinstance(name,str) or name not in columns:
+        raise Refusal("Choose a column on this sheet revision.")
+    tick(.25)
+    spec, values = columns[name], frame[name].drop_nulls()
+    result = dict(sheet=digest, column=name, rows=len(frame), present=len(values),
+                  missing=len(frame)-len(values), distinct=values.n_unique(), bins=[])
+    if (spec["role"] in {"subject","trial","session","identifier"} or name in {"session_id","trial_id"}
+            or spec["type"] not in {"number","integer"} or not len(values)):
+        return result
+    v = values.to_numpy().astype(float)
+    if not np.isfinite(v).all() or (spec["type"] == "integer" and np.max(np.abs(v)) > 2**53-1):
+        raise Refusal("A numeric histogram cannot safely represent this column.")
+    if v.min() == v.max():
+        result["bins"] = [[float(v[0]),float(v[0]),len(v)]]
+        return result
+    tick(.65)
+    edges = np.linspace(v.min(),v.max(),13)
+    if not np.isfinite(edges).all() or not (np.diff(edges)>0).all():
+        raise Refusal("The range cannot be divided into 12 distinct bins at this precision.")
+    counts = np.histogram(v,bins=edges)[0]
+    result["bins"] = [[float(a),float(b),int(n)] for a,b,n in zip(edges,edges[1:],counts)]
+    return result
 
 
 def start(lab) -> dict:
@@ -98,6 +126,13 @@ def forecast_context(body):
     return body
 
 
+def _history_view(lab, digest, kind):
+    record = presentation(lab.store.get(digest, kind))
+    if kind == "write_brief" and any(archived_forecast(lab.store.get(d)) for d in record.get("parents", [])):
+        return record | dict(cautions=[ARCHIVED_FORECAST, *record.get("cautions", [])])
+    return record
+
+
 def records(lab, body: dict, tick=lambda _: None) -> dict:
     """Inspect the ledger through the same withdrawal filter as other Studio views."""
     if body.get("action") == "integrity":
@@ -113,15 +148,38 @@ def records(lab, body: dict, tick=lambda _: None) -> dict:
         raise Refusal("No saved record with that identity.")
     if body.get("action") == "replay":
         return lab.call("replay", dict(digest=digest), actor="studio", tick=tick)
-    record = forecast_context(presentation(lab.store.get(digest, entry["kind"])))
+    record = forecast_context(_history_view(lab, digest, entry["kind"]))
     keys = ("status", "origin", "request", "limits", "withdrawn", "providers", "environment", "nodes", "handoff")
     if entry["kind"] in KINDS and not record.get("withdrawn") and isinstance(record.get("tables"), list):
         keys += ("tables", "checks", "cautions", "reading", "sheet", "left_out", "method")
-    from .plan_history import comparison_tables
     details = {k: record[k] for k in keys if k in record}
-    if tables := comparison_tables(entry["kind"],record):
-        details.update(tables=tables,left_out=record.get("left_out",[]),
-                       cautions=["Stored simulation intervals apply to the plans and models at this revision."])
+    if notes := restrictions(record):
+        details["restrictions"] = notes
+    if not record.get("withdrawn"):
+        from .plan_history import comparison_tables
+        if tables := comparison_tables(entry["kind"],record):
+            details.update(tables=tables,left_out=record.get("left_out",[]),
+                           cautions=["Stored simulation intervals apply to the plans and models at this revision."])
+        if entry["kind"] == "sheet":
+            lab._check_source(record)
+            quality = record.get("quality", {})
+            details.update(rows=record["rows"], columns=record["columns"], issues=quality.get("issues", []),
+                           transformation=record.get("made", {}).get("how"),
+                           tables=[dict(title="Variables and completeness",
+                                        head=["Variable", "Role", "Unit", "Type", "Missing", "Distinct"],
+                                        rows=[[c["name"], c.get("role"), c.get("unit"), c["type"],
+                                               c.get("missing"), c.get("distinct")] for c in quality.get("columns", [])])])
+        request = record.get("request") or {}
+        if isinstance(request, dict):
+            sources = [*record.get("parents", []), record.get("sheet"), record.get("model"),
+                       record.get("experiment"), record.get("twin"), request.get("pool"), request.get("sheet"), request.get("exposure_sheet")]
+            sources += [s.get("sheet") for s in request.get("steps") or [] if isinstance(s, dict)]
+            sources += list(request.get("results") or [])
+            if entry["kind"] in {"squad","rank"}:
+                sources += list(record.get("twins") or []) + list(request.get("pools") or [])
+            by_digest = {e["digest"]: e for e in entries}
+            details["sources"] = [by_digest[d] for d in dict.fromkeys(x for x in sources if isinstance(x, str))
+                                  if d in by_digest and d != digest]
     return {"entry": entry, "details": details,
             "programme": record.get("result") if entry["kind"] == "programme" else None}
 
@@ -185,7 +243,7 @@ def ask(lab, body: dict, tick=lambda _: None) -> dict:
 
 
 def _analysis_view(lab, body: dict) -> dict:
-    body = forecast_context(body)
+    body = forecast_context(presentation(body))
     view = body | dict(drawing=drawing(lab, body)) | projections(lab, body)
     # Always describe the revision used for the computation, even when another
     # sheet is selected. Do not attribute a Lab file to a researchstore cohort.
@@ -212,7 +270,7 @@ def _analysis_view(lab, body: dict) -> dict:
 def result(lab, digest: str, kind: str = "analyse") -> dict:
     if kind not in KINDS:
         raise Refusal("The studio has no such action.")
-    body = presentation(lab.store.get(digest, kind))
+    body = _history_view(lab, digest, kind)
     if kind == "analyse":
         return dict(digest=digest, **_analysis_view(lab, body))
     if kind == "analyse_experiment":

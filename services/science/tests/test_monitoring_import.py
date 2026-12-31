@@ -129,69 +129,6 @@ def test_events_feed_reports_flag_changes_between_revisions_and_follow_ups(servi
     assert not squad.events(identity)["attention"]
 
 
-def test_native_events_screen_opens_athletes_and_starts_follow_ups(service, tmp_path, qtbot, monkeypatch):
-    from PySide6.QtWidgets import QInputDialog, QPushButton
-
-    from dynamis_science.desktop.main_window import MainWindow
-
-    identity = service.create_workspace("Native events")["study"]["id"]
-    rev1 = service.attach_workspace_data(identity, admit(study_file(tmp_path, range(1, 7), "cmj.csv"), importer.build_context(FIXTURE)))["active_data_revision_id"]
-    service.attach_workspace_data(identity, admit(monitoring_file(tmp_path, range(0, 42), "m.csv"), monitoring_context()),
-                                  link=True, confirm_participant_ids=True, base_revision=rev1)
-    squad.save_rules(identity, [{"name": "Load spike with poor wellness", "category": "In danger", "tone": "negative",
-                                 "conditions": [{"metric_id": "MET-MON-LOAD", "measure": "acute_chronic_ratio", "acute": 7, "chronic": 28, "operator": ">", "value": 1.3},
-                                                {"metric_id": "MET-MON-WELLNESS", "measure": "change_from_baseline_pct", "operator": "<", "value": -20}]}])
-    window = MainWindow(service)
-    qtbot.addWidget(window)
-    idle = lambda: qtbot.waitUntil(lambda: not window.runner.active, timeout=30000)
-    idle()
-    window._show_study(identity, service.get_study_detail(identity))
-    idle()
-    window._show_events_mode()
-    idle()
-    feed = window.events_view
-    assert window.perspectives.currentWidget() is feed and "1 need attention" in feed.title.text()
-    attention = feed.cards()[0]
-    assert "P03" in attention.findChild(type(feed.title)).text()
-    feed.filter.setCurrentIndex(feed.filter.findData("flag"))
-    feed._render()
-    assert all("entered" in card.findChild(type(feed.title)).text() or "no longer" in card.findChild(type(feed.title)).text()
-               for card in feed.cards()[1:])
-    next(b for b in feed.cards()[0].findChildren(QPushButton) if b.text() == "Open athlete").click()
-    idle()
-    assert window.perspectives.currentWidget() is window.workbench
-    assert window.research.training_context.view["query"]["subject_id"] == "P03"
-    window._show_events_mode()
-    idle()
-    monkeypatch.setattr(QInputDialog, "getText", lambda *args, **kwargs: ("Load spike follow-up", True))
-    next(b for b in feed.cards()[0].findChildren(QPushButton) if b.text() == "Start follow-up").click()
-    idle()
-    assert "Participant P03" in window.research.individual.header.text()
-    assert window.squad.athlete_page.branch_picker.currentText() == "Branch · Load spike follow-up"
-    window._show_events_mode()
-    idle()
-    assert "0 need attention" in feed.title.text()
-    window.close()
-
-
-def test_mixed_file_has_targeted_explicit_family_recovery(service, tmp_path, qtbot):
-    from dynamis_science.desktop.import_review import MappingEditor
-    path = tmp_path / "mixed.csv"
-    path.write_text("Athlete,Trial,Jump Height (cm),Body Mass (kg),Peak Force (N),week,Training Load (AU)\nP01,T1,40,80,1800,1,300\n")
-    plan = importer.probe_file(path)
-    assert plan["mapping"]["family"] is None and "Edit mapping" in " ".join(plan["needs"])
-    dialog = MappingEditor(plan)
-    qtbot.addWidget(dialog)
-    dialog.family.setCurrentIndex(dialog.family.findData("ATHLETE_MONITORING"))
-    mon = importer.edit_mapping(plan, dialog.edits())
-    assert mon["mapping"]["family"] == "ATHLETE_MONITORING"
-    assert "jump_height_cm" not in mon["mapping"]["columns"]
-    dialog.family.setCurrentIndex(dialog.family.findData("CMJ_FORCE_PLATFORM"))
-    cmj = importer.edit_mapping(plan, dialog.edits(), {"session_id": "S1", "sampling_hz": 1000})
-    assert cmj["mapping"]["family"] == "CMJ_FORCE_PLATFORM"
-    assert not any(importer.COLUMNS[c][0] == "MON" for c in cmj["mapping"]["columns"])
-
-
 def test_monitoring_requires_explicit_choice_between_measured_axes(service, tmp_path):
     path = tmp_path / "axes.csv"
     path.write_text("Athlete,Date,week,Training Load (AU)\nP01,2026-01-01,1,300\n")

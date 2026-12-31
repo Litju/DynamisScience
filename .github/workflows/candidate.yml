@@ -1,7 +1,8 @@
 name: Windows synthetic installer rehearsal
 on:
+  workflow_dispatch:
   push:
-    branches: [milestone/m5-qualification]
+    branches: [main, v2/qualification]
 permissions:
   contents: read
 jobs:
@@ -18,17 +19,34 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.2'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.10'
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.13.5'
+      - name: Verify and precompile the offline numerical worker
+        run: |
+          $depot = Join-Path $env:RUNNER_TEMP 'dynamis-julia'
+          $env:JULIA_DEPOT_PATH = "$depot;"
+          $env:JULIA_PKG_OFFLINE = 'true'
+          "DYNAMIS_JULIA_DEPOT=$depot" >> $env:GITHUB_ENV
+          "DYNAMIS_JULIA=$((Get-Command julia.exe).Source)" >> $env:GITHUB_ENV
+          julia --startup-file=no --history-file=no --threads=1 --project=dynamis_science/lab/workers -e ' @assert VERSION == v"1.13.5"; using DynamisWorkers'
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: false
       - name: Build and exercise the exact pushed tree with synthetic data
         run: |
           $scratch = Join-Path $env:RUNNER_TEMP 'ds-rehearsal'
-          uv run --frozen python scripts/qa_run.py run --issue RES-1001 --scratch-parent $scratch --max-scratch-mib 8192 --min-free-mib 4096 --timeout-seconds 2400 -- pwsh -NoProfile -File scripts/rehearse_candidate.ps1
+          uv run --frozen python -B -m scripts.qualify_product candidate --issue RES-1103 --hosted
           $result = $LASTEXITCODE
           Get-ChildItem -LiteralPath $scratch -Force -Filter .dynamisscience-qa-run.json -Recurse | ForEach-Object {
             Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json |
-              Select-Object peak_bytes, free_bytes_start, free_bytes_end_before_purge, duration_seconds, exit_code |
+              Select-Object job_peak_mib, limits, stop_reason, peak_bytes, free_bytes_start, free_bytes_end_before_purge, duration_seconds, exit_code |
               ConvertTo-Json | Set-Content -LiteralPath "$scratch/resources.json" -Encoding utf8
           }
           if ($result -ne 0) {
@@ -41,9 +59,20 @@ jobs:
         with:
           name: windows-synthetic-receipt
           path: |
+            ${{ runner.temp }}/ds-rehearsal/*/review-parity.json
             ${{ runner.temp }}/ds-rehearsal/*/rehearsal.json
             ${{ runner.temp }}/ds-rehearsal/*/build-hashes.json
             ${{ runner.temp }}/ds-rehearsal/*/upgrade.json
+            ${{ runner.temp }}/ds-rehearsal/*/windows.cdx.json
             ${{ runner.temp }}/ds-rehearsal/resources.json
+            ${{ runner.temp }}/ds-rehearsal/*/evidence/receipt.json
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: success() && github.ref == 'refs/heads/v2/qualification'
+        with:
+          name: sealed-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/ds-rehearsal/*/candidate.zip.gpg
+          compression-level: 0
           if-no-files-found: error
           retention-days: 7

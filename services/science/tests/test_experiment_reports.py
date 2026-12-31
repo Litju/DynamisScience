@@ -1,12 +1,11 @@
 """Native experiment → saved descriptive result → immutable scientific report."""
 import copy
 
-from PySide6.QtCore import Qt
 
 from dynamis_science import experiments, researchstore
-from dynamis_science.desktop.services import DynamisAppService
-from dynamis_science.desktop.plots import run_figure
-from test_experiment_analysis import service, experiment_study, execute, protocol, visit
+from dynamis_science.service import DynamisAppService
+from dynamis_science.figures import run_figure
+from test_experiment_analysis import service, experiment_study, execute, visit
 
 
 def test_experiment_reports_freeze_corrected_and_original_results(service, experiment_study, tmp_path):
@@ -42,82 +41,6 @@ def test_experiment_reports_freeze_corrected_and_original_results(service, exper
     assert reexported == original_html
     assert 'Corrected actual occasion to 8' not in reexported
     assert DynamisAppService().individual_research(a['id'])['runs'][0]['result'] == first['result']
-
-
-def test_native_experiment_analysis_chart_and_report(qtbot, service, experiment_study, tmp_path, monkeypatch):
-    from PySide6.QtGui import QFont, QFontDatabase
-    from PySide6.QtWidgets import QApplication, QFileDialog
-    from dynamis_science.desktop.main_window import MainWindow
-    import os
-    if os.path.exists('C:/Windows/Fonts/segoeui.ttf'):
-        QFontDatabase.addApplicationFont('C:/Windows/Fonts/segoeui.ttf')
-        QApplication.instance().setFont(QFont('Segoe UI', 10))
-    s = experiment_study
-    a,b = s['athletes']
-    window = MainWindow(service)
-    qtbot.addWidget(window)
-    window.resize(1400,950)
-    window.show()
-    idle = lambda: qtbot.waitUntil(lambda: not window.runner.active, timeout=30000)
-    idle()
-    window._show_study(s['id'], service.get_study_detail(s['id']))
-    idle()
-    window._select_scope('INDIVIDUAL',a['id'])
-    idle()
-    panel = window.research.individual
-    index = next(i for i in range(panel.method_picker.count())
-                 if panel.method_picker.itemData(i)['method_id']=='METH-EXPERIMENT-DESC')
-    panel.method_picker.setCurrentIndex(index)
-    panel.tabs.setCurrentIndex(1)
-    assert panel.run_button.isEnabled() and panel.analysis_protocol.count()==1
-    panel.method_advanced.setChecked(True)
-    assert 'Serial dependence' in panel.method_detail.toPlainText()
-    qtbot.mouseClick(panel.run_button, Qt.MouseButton.LeftButton)
-    idle()
-    saved = panel.run_picker.currentData()
-    assert saved['method_id']=='METH-EXPERIMENT-DESC'
-    assert 'Experimental phase descriptions' in panel.result_view.toPlainText()
-    assert 'NOT_QUALIFIED' in panel.result_view.toPlainText()
-    figure = run_figure(saved)
-    axis = figure.axes[0]
-    assert axis.get_ylabel()=='Session mean (cm)' and 'Actual visit date' in axis.get_xlabel()
-    assert {'BASELINE','INTERVENTION','COMPARISON'} <= set(axis.get_legend_handles_labels()[1])
-    assert any('Missing' in label for label in axis.get_legend_handles_labels()[1])
-    path = tmp_path/'native-experiment-report.html'
-    monkeypatch.setattr(QFileDialog,'getSaveFileName',lambda *args,**kwargs:(str(path),'HTML'))
-    window.research.export_report()
-    idle()
-    assert 'Experimental phase descriptions' in path.read_text(encoding='utf-8')
-    # A new protocol version gets a separate result; exporting history retains the selected version.
-    current = researchstore.get_investigation(a['id'])
-    amendment = protocol()
-    amendment['periods'].append(dict(kind='FOLLOW_UP',label='Additional follow-up',start=21,end=21))
-    amendment['testing_occasions'].append(21)
-    amendment['amendment_reason']='Extend future follow-up'
-    service.save_protocol(a['id'],amendment,current['version'])
-    panel.reload()
-    idle()
-    panel.method_picker.setCurrentIndex(index)
-    assert panel.analysis_protocol.count()==2
-    panel.analysis_protocol.setCurrentIndex(1)
-    panel.execute()
-    idle()
-    assert panel.run_picker.currentData()['result']['protocol_version']==2
-    panel.run_picker.setCurrentIndex(1)
-    assert panel.run_picker.currentData()['id']==saved['id']
-    window.research.export_report()
-    idle()
-    frozen = researchstore.get_report_version(s['id'], researchstore.report_versions(s['id'])[0]['version'])
-    exported = frozen['frozen_content']['research_sections'][0]['experimental_results'][0]
-    assert exported['run_id']==saved['id'] and exported['result']['protocol_version']==1
-    panel.result_tabs.setCurrentIndex(1)
-    if os.environ.get('RES717_ANALYSIS_SCREENSHOT'):
-        panel.grab().save(os.environ['RES717_ANALYSIS_SCREENSHOT'])
-    window._select_scope('INDIVIDUAL',b['id'])
-    idle()
-    assert panel.run_picker.count()==0 and panel.figure_holder.layout().count()==0
-    assert 'P01' not in panel.result_view.toPlainText()
-    window.close()
 
 
 def test_sparse_and_tied_dates_are_explicitly_limited(service, experiment_study):

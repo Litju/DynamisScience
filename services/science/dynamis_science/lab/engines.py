@@ -269,7 +269,7 @@ _SUSPENDED = 0x4
 class _Cage:
     """Memory limit, end-together and peak memory. Elsewhere it does nothing and the peak is reported as 0."""
 
-    def __init__(self, process: subprocess.Popen, memory_mb: int):
+    def __init__(self, process: subprocess.Popen, memory_mb: int, *, max_processes: int = 0):
         self.handle = None
         if os.name != "nt":
             return
@@ -291,6 +291,9 @@ class _Cage:
         self.k.CloseHandle.argtypes = [w.HANDLE]
         limits = Extended()
         limits.basic.flags, limits.job_memory = 0x2000 | 0x200, memory_mb * 1024**2      # end with the handle; limit the whole job
+        if max_processes:
+            limits.basic.flags |= 0x8  # JOB_OBJECT_LIMIT_ACTIVE_PROCESS
+            limits.basic.active = max_processes
         self.handle = self.k.CreateJobObjectW(None, None)
         try:
             ready = self.handle and self.k.SetInformationJobObject(self.handle, 9, ctypes.byref(limits), ctypes.sizeof(limits)) and self.k.AssignProcessToJobObject(self.handle, int(process._handle))

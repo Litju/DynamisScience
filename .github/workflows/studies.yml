@@ -1,32 +1,38 @@
 name: Synthetic scientific studies
 on:
+  workflow_dispatch:
   push:
-    branches: [milestone/m5-qualification]
+    branches: [main, v2/qualification]
 permissions:
   contents: read
 jobs:
-  reproduce:
-    if: github.repository == 'Litju/DynamisScience' && contains(github.event.head_commit.message, '[studies]')
+  guard:
+    if: github.repository == 'Litju/DynamisScience'
     runs-on: windows-latest
-    timeout-minutes: 100
+    timeout-minutes: 150
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
-        study: [individual, squads, below, workers, search, independent, models0, models1, models2, joint0, joint1, joint2, joint3, joint4, joint5, joint6, joint7, joint8, joint9]
+        study: [affected]
+    env:
+      STUDY: ${{ matrix.study }}
+      PYTHONUTF8: 1
     defaults:
       run:
         working-directory: services/science
         shell: pwsh
-    env:
-      STUDY: ${{ matrix.study }}
-      OPENBLAS_NUM_THREADS: 1
-      OMP_NUM_THREADS: 1
-      POLARS_MAX_THREADS: 1
-      PYTHONUTF8: 1
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.2'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.10'
       - uses: julia-actions/setup-julia@v2
         with:
           version: '1.13.5'
@@ -39,51 +45,132 @@ jobs:
           "DYNAMIS_JULIA=$((Get-Command julia.exe).Source)" >> $env:GITHUB_ENV
           julia --startup-file=no --history-file=no --threads=1 --project=dynamis_science/lab/workers -e ' @assert VERSION == v"1.13.5"; using DynamisWorkers'
       - uses: astral-sh/setup-uv@v6
-      - run: uv sync --frozen
-      - name: Reproduce the fixed synthetic study, including negative results
+        with:
+          enable-cache: false
+      - name: Run registered selection in the bounded Windows job
         run: |
-          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw "Source mismatch" }
-          $out = Join-Path $env:RUNNER_TEMP 'studies'
+          $selection = @('scientific','--study',$env:STUDY)
+          if ($env:STUDY -in 'numerical','affected') { $selection = @($env:STUDY) }
+          uv run --frozen python -B -m scripts.qualify_product @selection --issue RES-1103 --hosted
+          $status = $LASTEXITCODE
+          $out = Join-Path $env:RUNNER_TEMP "synthetic-$env:STUDY"
           New-Item -ItemType Directory -Path $out | Out-Null
-          $python = (Resolve-Path .venv/Scripts/python.exe).Path
-          $study = $env:STUDY
-          & $python -c 'from dynamis_science.lab import engines; print(engines.status()); engines.find("julia"); engines.find("r")'
-          if ($LASTEXITCODE) { throw "Missing pinned scientific runtime" }
-          @{commit=$env:GITHUB_SHA; tree=(git rev-parse 'HEAD^{tree}'); study=$study} |
-            ConvertTo-Json | Set-Content "$out/$study-source.json"
-          switch -Regex ($study) {
-            '^individual$' { & $python -m dynamis_science.lab.qualify "$out/individual.json" 40 }
-            '^squads$' { & $python -m dynamis_science.lab.qualify "$out/squads.json" 20 squads }
-            '^below$' {
-              & $python -m dynamis_science.lab.qualify_below develop "$out/develop.json" 6
-              if ($LASTEXITCODE) { throw "Development run failed" }
-              & $python -m dynamis_science.lab.qualify_below holdout "$out/holdout.json" 14 "$out/develop.json"
-            }
-            '^workers$' { & $python -m dynamis_science.lab.qualify_workers "$out/workers.json" 100 }
-            '^(models|joint|search|independent)([0-9]?)$' {
-              $method = $Matches[1]
-              $first = [int]$Matches[2] * 3
-              $parts = @{joint=30; models=9; search=3; independent=3}[$method]
-              $module = if ($study -eq "independent") { "search" } else { $method }
-              $jobs = foreach ($part in $first..($first+2)) {
-                $params = @('-m', "dynamis_science.lab.qualify_$module", "$out/$method.json", '--parts', $parts, '--part', $part)
-                if ($study -eq "independent") { $params += '--holdout' }
-                Start-Process -FilePath $python -ArgumentList $params -WindowStyle Hidden -PassThru -RedirectStandardError "$env:RUNNER_TEMP/$part.err"
-              }
-              foreach ($job in $jobs) {
-                $job.WaitForExit()
-                if ($job.ExitCode -ne 0) {
-                  Get-ChildItem $env:RUNNER_TEMP -Filter '*.err' | ForEach-Object { Get-Content -LiteralPath $_.FullName -Tail 20 }
-                  throw "Part failed"
-                }
-              }
-            }
+          $run = Get-ChildItem "$env:RUNNER_TEMP/ds-rehearsal" -Directory -Filter 'dynamisscience-qa-*'
+          if (@($run).Count -ne 1) { throw "Missing run" }
+          Get-Content "$run/.dynamisscience-qa-run.json" -Raw | ConvertFrom-Json |
+            Select-Object limits, peak_bytes, free_bytes_start, free_bytes_end_before_purge, duration_seconds, job_peak_mib, exit_code, stop_reason |
+            ConvertTo-Json | Set-Content "$out/resources.json"
+          Get-ChildItem "$run/evidence" | Where-Object { $_.Name -notin 'wheel','pytest','cache' } |
+            Copy-Item -Destination $out -Recurse
+          if ($status) {
+            Get-Content "$run/run.log" -Tail 20
+            throw "Study or verification failed"
           }
-          if ($LASTEXITCODE) { throw "Study failed" }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: synthetic-${{ matrix.study }}
-          path: ${{ runner.temp }}/studies/*.json*
+          path: ${{ runner.temp }}/synthetic-${{ matrix.study }}
           if-no-files-found: error
           retention-days: 7
+
+  reproduce:
+    needs: guard
+    if: github.repository == 'Litju/DynamisScience'
+    runs-on: windows-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        study: [numerical, research, general, capacity, inference, gaps, multimodal, planning, learned, extensions, grid, carryover, res1083, cohort, forecast_origins, nn_boundary, recovery_speed, saturation, sequential, slopes, individual, squads, below, workers, search, independent, models0, models1, models2, joint0, joint1, joint2, joint3, joint4, joint5, joint6, joint7, joint8, joint9]
+    env:
+      STUDY: ${{ matrix.study }}
+      PYTHONUTF8: 1
+    defaults:
+      run:
+        working-directory: services/science
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.2'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.10'
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.13.5'
+      - name: Verify and precompile the offline numerical worker
+        run: |
+          $depot = Join-Path $env:RUNNER_TEMP 'dynamis-julia'
+          $env:JULIA_DEPOT_PATH = "$depot;"
+          $env:JULIA_PKG_OFFLINE = 'true'
+          "DYNAMIS_JULIA_DEPOT=$depot" >> $env:GITHUB_ENV
+          "DYNAMIS_JULIA=$((Get-Command julia.exe).Source)" >> $env:GITHUB_ENV
+          julia --startup-file=no --history-file=no --threads=1 --project=dynamis_science/lab/workers -e ' @assert VERSION == v"1.13.5"; using DynamisWorkers'
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - name: Run registered selection in the bounded Windows job
+        run: |
+          $selection = @('scientific','--study',$env:STUDY)
+          if ($env:STUDY -in 'numerical','affected') { $selection = @($env:STUDY) }
+          uv run --frozen python -B -m scripts.qualify_product @selection --issue RES-1103 --hosted
+          $status = $LASTEXITCODE
+          $out = Join-Path $env:RUNNER_TEMP "synthetic-$env:STUDY"
+          New-Item -ItemType Directory -Path $out | Out-Null
+          $run = Get-ChildItem "$env:RUNNER_TEMP/ds-rehearsal" -Directory -Filter 'dynamisscience-qa-*'
+          if (@($run).Count -ne 1) { throw "Missing run" }
+          Get-Content "$run/.dynamisscience-qa-run.json" -Raw | ConvertFrom-Json |
+            Select-Object limits, peak_bytes, free_bytes_start, free_bytes_end_before_purge, duration_seconds, job_peak_mib, exit_code, stop_reason |
+            ConvertTo-Json | Set-Content "$out/resources.json"
+          Get-ChildItem "$run/evidence" | Where-Object { $_.Name -notin 'wheel','pytest','cache' } |
+            Copy-Item -Destination $out -Recurse
+          if ($status) {
+            Get-Content "$run/run.log" -Tail 20
+            throw "Study or verification failed"
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-${{ matrix.study }}
+          path: ${{ runner.temp }}/synthetic-${{ matrix.study }}
+          if-no-files-found: error
+          retention-days: 7
+
+  reconcile:
+    if: always()
+    needs: reproduce
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: synthetic-*
+          path: ${{ runner.temp }}/results
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.10'
+      - uses: astral-sh/setup-uv@v6
+      - working-directory: services/science
+        shell: pwsh
+        env:
+          PRIOR: ${{ needs.reproduce.result }}
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP results
+          uv run --frozen python -B -m scripts.qualify_product report --issue RES-1103 --studies $root
+          if ($LASTEXITCODE -or $env:PRIOR -ne "success") { throw "Incomplete or failed evidence" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: study-summary
+          path: ${{ runner.temp }}/results/*.json
+          if-no-files-found: error

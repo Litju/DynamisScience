@@ -331,6 +331,18 @@ def test_lost_files_are_reported_and_repaired_by_storing_again(tmp_path):
     assert store.get_blob(digest) == b"draws" and store.verify()["missing"] == []
 
 
+def test_roster_columns_matched_by_hand_are_used(tmp_path):
+    files = synthetic.generate_squad(tmp_path, positions={"Winger": (2, 72, 41.0)})
+    text = files["roster"].read_text("utf-8")
+    files["roster"].write_text(text.replace("athlete", "who is it", 1), "utf-8")
+    lab = Lab(tmp_path / "w")
+    base = dict(name="x", origin="SYNTHETIC", **{k: str(files[k]) for k in ("exposures", "tests", "roster")})
+    with pytest.raises(Refusal):
+        lab.call("import_data", base)
+    out = lab.call("import_data", dict(**base, roster_columns={"athlete": "who is it"}))
+    assert lab.roster(out["digest"])["athlete"].to_list() == ["P01", "P02"]
+
+
 def test_studio_twin_design_preview_binding_replay(ready):
     from dynamis_science.lab.studio.twin_lab import TOOLS, run
 

@@ -1,4 +1,4 @@
-"""The one governed interface to the lab. The desktop, the command line and the assistant all call it.
+"""The one governed interface to the lab. The Studio, the command line and the assistant all call it.
 
 Each capability has a typed request, runs deterministic code, stores its result by content digest
 and appends an event naming who asked. Refusals are results too: they are logged with their reasons.
@@ -25,7 +25,7 @@ from dynamis_stats.registry import REGISTRY as STATS_REGISTRY, REVISION as STATS
 from pydantic import Field, ValidationError, field_validator
 
 from . import analyse, availability, brief, comeback, data, experiment, models, monitor, pool, question, response, search, sheets, simulate, squad
-from . import recordings
+from . import recordings, sport
 from .availability import Availability
 from .comeback import Comeback
 from .monitor import AfterMatch, Loads, Programme, RealChange
@@ -35,7 +35,7 @@ from .store import IntegrityError, Workspace, _files, canonical, references, rou
 
 RANGE_MARGIN = 0.15   # tolerated departure from the athlete's observed 7- and 28-day dose range
 MAX_HORIZON = 84
-SOURCES = ("learned.py", "planning.py", "multimodal.py", "inference.py", "domains.py", "advanced.py", "sequential.py", "slopes.py", "data.py", "response.py", "simulate.py", "pool.py", "squad.py", "sheets.py", "analyse.py", "models.py", "joint.py", "search.py", "experiment.py", "question.py", "brief.py", "methods.py", "engines.py", "monitor.py", "availability.py", "comeback.py", "lab.py", "observations.py", "dynamic.py", "saturation.py", "mechanics.py", "trial.py")
+SOURCES = ("estimation.py", "sport.py", "recordings.py", "learned.py", "planning.py", "multimodal.py", "inference.py", "domains.py", "advanced.py", "sequential.py", "slopes.py", "data.py", "response.py", "simulate.py", "pool.py", "squad.py", "sheets.py", "analyse.py", "models.py", "joint.py", "search.py", "experiment.py", "question.py", "brief.py", "methods.py", "engines.py", "monitor.py", "availability.py", "comeback.py", "lab.py", "observations.py", "dynamic.py", "saturation.py", "mechanics.py", "trial.py")
 
 
 class Cancelled(Exception):
@@ -403,6 +403,25 @@ def environment() -> dict:
     return dict(code=code, response=response.VERSION, simulate=simulate.VERSION, python=platform.python_version(),
                 numpy=np.__version__, scipy=scipy.__version__,
                 dynamis_stats=dict(version=STATS_VERSION, catalogue_sha256=catalogue_sha, source_sha256=stats_sha))
+
+
+def _analysis_environment():
+    """Retain settings, not an assertion that every runtime obeyed them."""
+    import os
+    import scipy
+    settings = ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS",
+                "POLARS_MAX_THREADS", "JULIA_NUM_THREADS", "OPENBLAS_CORETYPE")
+    builds = {}
+    for package in (np, scipy):
+        config = getattr(getattr(package, "__config__", None), "CONFIG", {})
+        libs = config.get("Build Dependencies", {})
+        builds[package.__name__] = {key: {name: libs.get(key, {}).get(name)
+                                            for name in ("name", "version", "openblas configuration")}
+                                     for key in ("blas", "lapack")}
+    return dict(environment(), architecture=platform.machine(), processor=platform.processor(),
+                os=platform.system(), os_release=platform.release(), polars=pl.__version__,
+                polars_threads=pl.thread_pool_size(), numerical_libraries=builds,
+                thread_settings={k: os.getenv(k) for k in settings})
 
 
 def _same_code(recorded: dict, current: dict) -> bool:
@@ -775,7 +794,8 @@ class Lab:
                 raise Refusal("Missing or linked export file.")
             with item.open("rb") as stream:
                 hashes[item.name] = hashlib.file_digest(stream, "sha256").hexdigest()
-        return dict(format=2, files=hashes)
+        # A byte-identical ZIP made before the current warning policy still needs renewal.
+        return dict(format=3 if path.suffix == ".zip" else 2, files=hashes)
 
     def _export_sheet(self, r: sheets.ExportSheet, tick) -> dict:
         path, body = Path(r.path), self.store.get(r.sheet, "sheet")
@@ -803,7 +823,7 @@ class Lab:
     def _analyse(self, r: analyse.Analyse, tick) -> dict:
         source = self.store.get(r.sheet, "sheet")
         out = analyse.run(*self.sheet(r.sheet), r.run, tick)
-        body = dict(sheet=r.sheet, sheet_name=source["name"], origin=source["origin"], method=r.run.method, request=r.model_dump(mode="json"), **out, environment=environment())
+        body = dict(sheet=r.sheet, sheet_name=source["name"], origin=source["origin"], method=r.run.method, request=r.model_dump(mode="json"), **out, environment=_analysis_environment())
         return dict(digest=self.store.put("analyse", body, f"analyse/{source['name']}/{r.run.method}"), **json.loads(canonical(body)))
 
     # models of any repeated measurement ----------------------------------------------------------
@@ -904,7 +924,7 @@ class Lab:
         if lost := [d for d in r.results if d not in kinds]:
             raise Refusal(f"No result {lost[0][:12]} in this workspace.")
         self._lineage(r.results, kinds)
-        body = dict(title=r.title, parents=r.results, method="brief", version=brief.VERSION, request=r.model_dump(mode="json"), **brief.write(r, [(d, kinds[d], self.store.get(d)) for d in r.results]), environment=environment())
+        body = dict(title=r.title, parents=r.results, method="brief", version=brief.VERSION, request=r.model_dump(mode="json"), **brief.write(r, [(d, kinds[d], presentation(self.store.get(d))) for d in r.results]), environment=environment())
         # what had already changed when the brief was written; a later replay may find more, so it is not compared
         sources = [b if "sheet_name" in b else self.store.get(b["model"], "fit_model") for b in map(self.store.get, r.results) if "sheet_name" in b or kinds.get(b.get("model")) == "fit_model"]
         body["changed"] = sorted({b["sheet_name"] for b in sources if self.store.latest(f"sheet/{b['sheet_name']}") != b["sheet"]})
@@ -1439,7 +1459,7 @@ class Lab:
         tick(1.)
         origins = {out["origin"] for out in outputs}
         body = dict(question=r.question, request=r.model_dump(mode="json"), status="EXPLORATORY",
-                    origin=origins.pop() if len(origins)==1 else "MIXED", environment=environment(),
+                    origin=origins.pop() if len(origins)==1 else "MIXED", environment=_analysis_environment(),
                     parents=list(dict.fromkeys(step.sheet for step in r.steps)), nodes=outputs,
                     tables=tables, cautions=cautions, left_out=0, checks=[], figure=None,
                     reading=r.question + " " + " ".join(node["reading"] for node in outputs),
@@ -1455,7 +1475,10 @@ class Lab:
         return dict(digest=self.store.put("workflow",body,"workflow/"+r.question), **json.loads(canonical(body)))
 
     def _research(self, r: Research, tick):
-        from . import dynamic, mechanics, observations, trial
+        try:
+            from . import dynamic, mechanics, observations, trial
+        except ImportError as exc:
+            raise Refusal("The matching DynamisStats research provider is unavailable.") from exc
 
         protocol = trial.register(r.seed+3)
         plan = dict(origin="SYNTHETIC", protocol=protocol)
@@ -1511,19 +1534,23 @@ class Lab:
         if kind == "analyse" and "providers" not in stored:
             ignore.add("providers")  # compare historical numbers without attributing new providers
         withdrawn = withdrawn_from(stored)
+        notices = list(dict.fromkeys(restrictions(stored) + restrictions(again)))
         if withdrawn:   # an older record holds numbers the lab no longer computes; the rest must still match
             ignore |= {"withheld"}
             stored = _without_withdrawn_probabilities(stored)
-        strict = stored.get("precision") == "canonical-json/1"
-        if not strict and kind in ("register_experiment", "analyse_experiment"):
+        if "precision" not in stored and kind in ("register_experiment", "analyse_experiment"):
             ignore.add("precision")
         before = {k: v for k, v in stored.items() if k not in ignore}
         after = {k: v for k, v in again.items() if k not in ignore}
         worst, path = _difference(before, after)
         current = again.get("environment") or environment()
         exact = canonical(before) == canonical(after)
-        return dict(replayed=r.digest, kind=kind, withdrawn=withdrawn, matches=exact if strict else worst <= 1e-6,
-                    exact_payload=exact, largest_relative_difference=worst, where=path,
+        strict = kind in ("analyse", "workflow") or stored.get("precision") == "canonical-json/1"
+        return dict(replayed=r.digest, kind=kind, withdrawn=withdrawn, restrictions=notices,
+                    comparison="exact-scientific-payload" if strict else "legacy-relative",
+                    exact_payload=exact, same_environment=stored["environment"] == current,
+                    matches=exact if strict else worst <= 1e-6,
+                    largest_relative_difference=worst if np.isfinite(worst) else None, where=path,
                     same_code=_same_code(stored["environment"], current), recorded=stored["environment"], current=current)
 
     def _replay_sheet(self, digest: str) -> dict:
@@ -1616,7 +1643,7 @@ class Lab:
                     data = self.store.get_blob(blob)
                     if synthetic:
                         add(f"blobs/{blob}", data)
-                add("summary.md", summary_text(chain[r.digest], kinds[r.digest], r.digest))
+                add("summary.md", summary_text(presentation(chain[r.digest]), kinds[r.digest], r.digest))
                 add("README.txt", "Objects are identified by SHA-256 of kind, newline and canonical JSON. "
                     "Views omit withdrawn probabilities and retain only the historical source identity. "
                     "Only wholly synthetic chains include source bytes. Other inputs require separate authorized access. "
@@ -1662,10 +1689,21 @@ ARCHIVED_FORECAST = ("Archived forecast. The historical check used later exposur
                      "Recompute with the current method before citing or exporting.")
 
 
+SEQUENTIAL_LIMIT = ("In the 800-person recovery study only 2023 of 2048 samples returned estimates, "
+                    "below the required 99%. Under informative loss, nominal intervals missed the "
+                    "stress truth in every trial. Sensitivity bounds are assumptions, not identification.")
+
+
 def presentation(body: dict) -> dict:
     """Only the stored source and replay may see the original withdrawn fields."""
     reasons = withdrawn_from(body)
-    return _without_withdrawn_probabilities(body) | {"withdrawn": reasons} if reasons else body
+    view = sport.historical_context(body)
+    if any(isinstance(node, dict) and node.get("model_version") == "sequential-gformula/2"
+           for node in [body, *body.get("nodes", [])]):
+        notes = view.get("cautions", [])
+        if SEQUENTIAL_LIMIT not in notes:
+            view = view | dict(cautions=[*notes, SEQUENTIAL_LIMIT])
+    return _without_withdrawn_probabilities(view) | {"withdrawn": reasons} if reasons else view
 
 
 def withdrawn_from(body: dict) -> list[str]:
@@ -1738,10 +1776,21 @@ def _difference(a, b, path="") -> tuple[float, str]:
     return max(pairs, default=(0.0, ""), key=lambda p: p[0])
 
 
+def restrictions(body: dict) -> list[str]:
+    """Interpretive limits travel with the comparison, outside the immutable payload."""
+    notes = [ARCHIVED_FORECAST] if archived_forecast(body) else []
+    notes.extend(withdrawn_from(body))
+    notes.extend(presentation(body).get("cautions", []))
+    for key, field in (("withheld", "reason"), ("limits", "message")):
+        notes.extend(item.get(field) for item in body.get(key, []) if isinstance(item, dict))
+    return list(dict.fromkeys(note for note in notes if isinstance(note, str) and note))
+
+
 def summary_text(body: dict, kind: str, digest: str) -> str:
     lines = [f"# {kind.replace('_', ' ').capitalize()} {digest[:12]}", "", f"Data origin: **{body['origin']}**", f"Status: **{body.get('status', 'n/a')}**"]
     lines += [f"- {limit['message']}" for limit in body.get("limits", [])]
     lines += [f"- **Do not use `below_count` and `chance_below` in this record.** {reason}" for reason in withdrawn_from(body)]
+    lines += [f"- {item['reason']}" for item in body.get("withheld", []) if isinstance(item, dict) and item.get("reason")]
     if kind == "research":
         study = body["result"]
         p = study["state"]["forecast"]["force"]

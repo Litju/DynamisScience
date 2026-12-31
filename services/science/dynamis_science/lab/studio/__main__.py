@@ -28,7 +28,7 @@ from .look import KINDS, look  # noqa: E402
 from . import research  # noqa: E402
 
 HERE = Path(__file__).parent
-FILES = {"index.html": "text/html", "style.css": "text/css", "world.js": "text/javascript", "kit.js": "text/javascript", "fonts/Geist.woff2": "font/woff2", "engine.js": "text/javascript", "live.js": "text/javascript", "studio.js": "text/javascript", "research.html": "text/html", "research.js": "text/javascript", "pulse.js": "text/javascript"}
+FILES = {"index.html": "text/html", "style.css": "text/css", "world.js": "text/javascript", "kit.js": "text/javascript", "fonts/Geist.woff2": "font/woff2", "engine.js": "text/javascript", "live.js": "text/javascript", "studio.js": "text/javascript", "research.js": "text/javascript", "pulse.js": "text/javascript"}
 SAVES = KINDS   # the only capabilities the page may run; each adds a record and changes nothing else
 ROLES = ("exposures", "tests", "roster", "injuries")
 MOST = 64 * 1024**2
@@ -192,6 +192,22 @@ class Studio:
                     self._proposal = None
                     reviewed = True
                 return research.pulse(self.lab, body, tick, reviewed=reviewed)
+            if task == "distribution":
+                return research.distribution(self.lab, body, tick)
+            if task == "historical_library":
+                from ...scientific_library import get_scientific_library
+                try:
+                    library = get_scientific_library()
+                    result = {k: library.get(k, []) for k in ("metrics", "methods", "models", "protocols", "algorithms")}
+                    if not all(isinstance(rows, list) and all(isinstance(row, dict) and
+                               isinstance(row.get("id"), str) for row in rows) for rows in result.values()):
+                        raise ValueError
+                    return result
+                except (OSError, ValueError, AttributeError, KeyError, TypeError) as exc:
+                    raise Refusal("Cannot read the synthetic definition library.") from exc
+            if task == "frozen_reports":
+                from .archive import reports
+                return reports(body)
             if task == "twin_experiment":
                 from .twin_lab import run
                 return run(self.lab, body, tick)
@@ -318,8 +334,12 @@ def main(argv: list[str]) -> int:
         print(f"This workspace could not be opened. {error}")
         return 1
     server, address = serve(studio)
-    if not studio.dataset and not studio.lab.store.history("sheet/"):
-        address += "research.html#pulse"
+    if not studio.lab.store.history("dataset/") and not studio.lab.store.history("sheet/"):
+        address += "#pulse"
+    if "--quiet" in argv and "--write-ready" in argv:
+        # A windowless qualification run cannot print the temporary loopback address.
+        with (Path(folders[0]) / "studio-ready.txt").open("x", encoding="ascii") as ready:
+            ready.write(address)
     if sys.stdout is not None:
         print(address, flush=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
