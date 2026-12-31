@@ -104,6 +104,21 @@ def legacy_steps(py, name):
             for i in range(first, first + 3)}
 
 
+def arm_results(name, data):
+    """Use registered denominators. Signed forecast gains are not Bernoulli outcomes."""
+    if name == "general":
+        return data
+    if not data["rows"]:
+        return dict(n=data["count"], refused=data["refused"], estimable=False)
+    if name != "learned":
+        from scripts.qualify_inference import summary
+        return summary([data])
+    from statistics import mean
+    rows = data["rows"]
+    return dict(n=data["count"], refused=data["refused"], evaluated=len(rows),
+                means_among_evaluated={k: mean(float(row[k]) for row in rows) for k in rows[0]})
+
+
 def test_ids(path):
     tests = ET.parse(path).findall(".//testcase")
     if not tests or any(any(t.find(tag) is not None for tag in ("skipped", "failure", "error")) for t in tests):
@@ -175,7 +190,8 @@ def execute(profile, study):
                         raise ValueError("Wrong denominator")
                 elif data["start"] or data["count"] != n or len(data["rows"]) + data["refused"] != n:
                     raise ValueError("Missing simulations")
-                step.update(n=n, refused=data["refused"])
+                step.update(n=n, refused=data["refused"], outcomes=arm_results(key.split("-")[1], data))
+                json.dumps(step, allow_nan=False)
             if "--part" in raw:
                 part = raw[raw.index("--part") + 1]
                 target = Path(command[command.index("--parts") - 1])
@@ -320,6 +336,10 @@ def check_receipt(folder, issue, selection, expected):
         for key, command in required.items():
             if key.startswith("Q3-") and r["steps"][key].get("n") != int(command[-1]):
                 raise ValueError("Missing denominator")
+            if key.startswith("Q3-"):
+                arm = read_json(folder/(key + ".log"))
+                if arm_results(study, arm) != r["steps"][key]["outcomes"]:
+                    raise ValueError("Outcome differs from raw study")
     for name, sha in r["artifacts"].items():
         path = (folder/name).resolve()
         if not path.is_relative_to(folder.resolve()) or digest(path) != sha:
@@ -330,10 +350,14 @@ def check_receipt(folder, issue, selection, expected):
 def reconcile(issue, root):
     from scripts.combine_studies import GROUPS, combine
     source = identity()
-    verified, failures = {}, {}
+    verified, failures, outcomes = {}, {}, {}
     for key in ["affected", "numerical", *STUDIES]:
         try:
-            verified[key] = check_receipt(root/("synthetic-" + key), issue, key, source)
+            folder = root/("synthetic-" + key)
+            verified[key] = check_receipt(folder, issue, key, source)
+            if key in ARMS:
+                outcomes[key] = {k: v["outcomes"] for k, v in read_json(folder/"receipt.json")["steps"].items()
+                                 if k.startswith("Q3-")}
         except (KeyError, OSError, ValueError, TypeError) as exc:
             failures[key] = str(exc)
     for group in GROUPS:
@@ -342,7 +366,7 @@ def reconcile(issue, root):
         except (KeyError, OSError, ValueError, TypeError, subprocess.CalledProcessError) as exc:
             failures["join-" + group] = str(exc)
     joined = {k: digest(root/(k+".json")) for k in GROUPS if (root/(k+".json")).is_file()}
-    summary = dict(source=source, verified=verified, failures=failures, joined=joined,
+    summary = dict(source=source, verified=verified, failures=failures, joined=joined, outcomes=outcomes,
                    scientific_acceptance="pending protocol review", below_usual="withdrawn")
     (root/"reconciliation.json").write_text(json.dumps(summary, indent=2), encoding="utf8")
     print(json.dumps(failures))
@@ -400,6 +424,9 @@ def verify_native(root):
     absent = {p.stem for p in (SERVICE/"tests").glob("test_*.py")} - modules
     if absent:
         raise ValueError("Missing test modules " + str(sorted(absent)))
+    for file in (SERVICE/"tests").glob("*.cjs"):
+        if f"tests.test_lab_studio.test_the_pages_pass_their_own_checks[{file.stem}]" not in seen:
+            raise ValueError("Missing JavaScript suite " + file.name)
     return dict(passed=len(seen)-len(omitted), private_pending=omitted, junit=hashes)
 
 

@@ -128,11 +128,23 @@ def verify_plots(page, result):
     for warning in result["cautions"]:
         assert warning in cautions, warning
     plots = (result.get("panels") or {}).get("plots", [])
+    description = result.get("description") or {}
+    # Grouped descriptions draw one additional forest per nonempty column.
+    # These are row means. Person-level intervals belong to Numbers only.
+    if result["method"] == "describe" and description.get("by") and not plots:
+        assert description["schema"] == "description/1"
+        plots = []
+        for item in description["items"]:
+            points = [dict(estimate=g["row_mean"]) for g in item["groups"] if g["row_mean"] is not None]
+            if points:
+                plots.append(dict(title="Row means by " + description["by"], unit=item.get("unit"),
+                                  kind="forest", points=points))
     drawings = page.locator('#board .card svg[role="img"]').evaluate_all("""
         svgs => svgs.filter(s => s.getAttribute('aria-label')?.includes('. Dots show estimates'))
                     .map(s => ({label: s.getAttribute('aria-label'), visible: !!s.getClientRects().length,
-                                marks: s.querySelectorAll('g > title').length,
+                                marks: Array.from(s.querySelectorAll('g > title'), t => t.textContent),
                                 intervals: s.querySelectorAll('g > line').length}))""")
+    assert len(drawings) == len(plots), (result["method"], [d["label"] for d in drawings], len(plots))
     for actual, plot in zip(drawings, plots, strict=True):
         title = plot["title"] + (" (" + plot["unit"] + ")" if plot.get("unit") else "")
         assert actual["visible"] and actual["label"].startswith(title + ". "), title
@@ -142,7 +154,12 @@ def verify_plots(page, result):
         else:
             stride = math.ceil(len(points) / 800)
             shown = [p for i, p in enumerate(points) if i % stride == 0 or i == len(points) - 1]
-        assert actual["marks"] == len(shown) > 0
+        assert len(actual["marks"]) == len(shown) > 0, title
+        for mark, point in zip(actual["marks"], shown, strict=True):
+            parts = mark.split(" · ")
+            for field, label in (("estimate", "Estimate "), ("observation", "Observed ")):
+                values = [v[len(label):] for v in parts if v.startswith(label) and v != label + "unavailable"]
+                assert [float(v) for v in values] == ([] if point.get(field) is None else [point[field]]), (title, field, mark)
         intervals = 0
         if plot.get("interval") and 0 < (plot.get("level") or 0) < 1:
             for p in shown:

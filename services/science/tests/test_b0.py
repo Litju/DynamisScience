@@ -189,3 +189,12 @@ def test_receipt_requires_exact_junit_and_artifacts(tmp_path):
     del files["results.xml"]
     with pytest.raises(ValueError, match="inventory"):
         check(source)
+
+
+def test_study_summaries_preserve_refusals_and_signed_gains():
+    data = dict(mechanism="curve", phase="confirm", count=2, refused=1, rows=[dict(whole=True)])
+    assert product.arm_results("multimodal", data)["whole"][0] == .5
+    data["rows"] = [dict(gain_over_simple=-.2)]
+    assert product.arm_results("learned", data)["means_among_evaluated"]["gain_over_simple"] == -.2
+    data.update(rows=[], refused=2)
+    assert not product.arm_results("learned", data)["estimable"]
